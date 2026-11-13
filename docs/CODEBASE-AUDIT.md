@@ -1187,6 +1187,28 @@ while another transaction holds its row lock, that concurrent attempts still sto
 threshold, and that cleanup skips locked rows while preserving active and recently expired
 windows. One POSIX signal test was skipped on Windows. GitHub listed no open PRs.
 
+The password recovery link pass found a **medium-priority** boundary gap. The public GET
+callback used the authentication library's generic callback and rate limit. The application
+now handles the existing URL at `src/app/api/auth/reset-password/[token]/route.ts`. It limits
+link openings by trusted client IP, bounds token input before lookup, checks expiry using
+PostgreSQL time and sends the token only to the dedicated reset page. It preserves a safe
+on-site destination supplied in existing links. Opening a link does not consume it.
+The callback and reset page send no-store and no-referrer headers, and the email verification
+handler includes those headers on its direct responses as well.
+
+Typecheck, lint, the production build, 827 unit tests, 378 PostgreSQL integration tests and
+26 Chromium scenarios passed. One POSIX signal test was skipped on Windows. The browser
+tests verified destination filtering, rate limits, token reuse before submission, one-time
+password changes, and the Hotmart pending-purchase flow on desktop and mobile in both
+themes. That suite now runs its Hotmart recovery tests in one worker because parallel
+fixtures had overwritten the shared webhook secret. GitHub listed no open PRs.
+
+Reset links still depend on a trusted ingress for IP limits. Existing reset identifiers
+store the bearer token in PostgreSQL, including for first-access delivery retries that
+need the original URL. Changing that representation requires a compatibility and delivery
+design. Email confirmation still consumes a valid link on GET, which can be triggered by
+mail scanners.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

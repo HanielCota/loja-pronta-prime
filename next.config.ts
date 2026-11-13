@@ -89,15 +89,19 @@ const nextConfig: NextConfig = {
       },
       // Place route-specific rules last because Next overrides headers from Route Handlers.
       // Keep authorization codes and email tokens out of the destination's Referer header.
-      ...['/api/shopee/callback', '/api/bling/callback', '/api/auth/verify-email'].map(
-        (source) => ({
-          source,
-          headers: [
-            { key: 'Referrer-Policy', value: 'no-referrer' },
-            { key: 'Cache-Control', value: 'no-store' },
-          ],
-        }),
-      ),
+      ...[
+        '/api/shopee/callback',
+        '/api/bling/callback',
+        '/api/auth/verify-email',
+        '/api/auth/reset-password/:token',
+        '/redefinir-senha',
+      ].map((source) => ({
+        source,
+        headers: [
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'Cache-Control', value: 'no-store' },
+        ],
+      })),
       {
         source: '/api/auth/:path*',
         headers: [{ key: 'Cache-Control', value: 'no-store' }],

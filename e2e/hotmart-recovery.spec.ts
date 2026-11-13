@@ -13,9 +13,14 @@ const emails: string[] = [];
 const codes: string[] = [];
 const password = 'RecoveryTestPassword123!';
 
+// The webhook uses a single settings row, so these tests must share one worker and token.
+test.describe.configure({ mode: 'default' });
+
 test.beforeAll(async () => {
-  if (!new URL(process.env.DATABASE_URL!).pathname.startsWith('/loja_pronta_test_'))
+  if (!new URL(process.env.DATABASE_URL!).pathname.startsWith('/loja_pronta_test_')) {
     throw new Error('An isolated test database is required.');
+  }
+
   await db.$client.query(
     'insert into hotmart_settings(id,encrypted_hottok) values ($1,$2) on conflict(id) do update set encrypted_hottok=excluded.encrypted_hottok',
     ['main', encryptHottok(token)],
@@ -397,7 +402,7 @@ test('Hotmart first access accepts the temporary password and admin promotion re
   await studentContext.close();
 });
 
-for (const mobile of [false, true])
+for (const mobile of [false, true]) {
   for (const dark of [false, true]) {
     test(`pending purchase: ${mobile ? 'mobile' : 'desktop'}, ${dark ? 'dark' : 'light'}`, async ({
       page,
@@ -416,10 +421,13 @@ for (const mobile of [false, true])
       await page.getByRole('link', { name: 'Ver pendências de acesso' }).click();
       await page.getByRole('searchbox', { name: 'Buscar pendências' }).fill(fixture.email);
       await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+      await expect(page).toHaveURL((url) => url.searchParams.get('q') === fixture.email);
+
       const pending = page.getByRole('region', { name: /Pendências de acesso/ });
-      await expect(pending.getByRole('heading', { name: 'Recovery product' })).toBeVisible();
+      const purchase = pending.getByRole('listitem').filter({ hasText: fixture.email });
+      await expect(purchase.getByRole('heading', { name: 'Recovery product' })).toBeVisible();
       await expect(page.getByLabel(/^Segundo token/)).toBeVisible();
-      await expect(page.getByText('ID Hotmart: 6102550')).toBeVisible();
+      await expect(purchase.getByText('ID Hotmart: 6102550')).toBeVisible();
       await expectNoA11yViolations(page);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
@@ -428,7 +436,7 @@ for (const mobile of [false, true])
         path: `.data/hotmart-pending-${mobile ? 'mobile' : 'desktop'}-${dark ? 'dark' : 'light'}.png`,
         fullPage: true,
       });
-      await page.getByRole('link', { name: 'Configurar produto', exact: true }).click();
+      await purchase.getByRole('link', { name: 'Configurar produto', exact: true }).click();
       await expect(page).toHaveURL(/\/admin\/experts\?codigo=.*#expert-offers$/);
       await expect(page.getByLabel('Código do produto na Hotmart')).toHaveValue(fixture.code);
       await select(page, 'Produto', 'SLL', 'sll', false);
@@ -437,6 +445,7 @@ for (const mobile of [false, true])
       await expect(page).toHaveURL(/\/admin\/hotmart\?resultado=configured/);
       await page.getByRole('searchbox', { name: 'Buscar pendências' }).fill(fixture.email);
       await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+      await expect(page).toHaveURL((url) => url.searchParams.get('q') === fixture.email);
       await expect(page.getByText('Nenhuma pendência encontrada para essa busca.')).toBeVisible();
       const access = await db.$client.query(
         'select product from student_products join public."user" on public."user".id=student_products.user_id where email=$1',
@@ -445,6 +454,7 @@ for (const mobile of [false, true])
       expect(access.rows).toEqual([{ product: 'sll' }]);
     });
   }
+}
 
 test('configuration and recovery work without JavaScript; legacy records request real redelivery', async ({
   browser,

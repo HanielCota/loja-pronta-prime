@@ -42,6 +42,7 @@ export const RATE_LIMITS_PER_MINUTE = {
   recoverPerEmail: 3,
   recoverPerIp: 10,
   resetPerIp: 10,
+  openResetLinkPerIp: 30,
   verifyEmailPerIp: 30,
   /** Criar a senha no primeiro acesso (já logada): por conta. */
   firstPasswordPerUser: 5,

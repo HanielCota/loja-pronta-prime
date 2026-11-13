@@ -29,7 +29,7 @@ test('responde igual exista ou não a conta', async ({ page }) => {
   expect(unknown).toBe(existing);
 });
 
-test('ciclo completo: link, senha nova, link usado e login', async ({ page }) => {
+test('ciclo completo: link, senha nova, link usado e login', async ({ page, request }) => {
   const email = studentEmail('redefinir');
   const newPassword = 'minha loja vai bombar';
 
@@ -38,7 +38,30 @@ test('ciclo completo: link, senha nova, link usado e login', async ({ page }) =>
   const token = await latestResetToken(email);
   const link = `/api/auth/reset-password/${token}?callbackURL=%2Fredefinir-senha`;
 
-  await page.goto(link);
+  const opened = await request.get(
+    `/api/auth/reset-password/${token}?callbackURL=https%3A%2F%2Fexample.invalid%2F`,
+    { maxRedirects: 0 },
+  );
+  expect(opened.status()).toBe(303);
+  expect(opened.headers()['referrer-policy']).toBe('no-referrer');
+  expect(opened.headers()['cache-control']).toBe('no-store');
+  const destination = new URL(opened.headers().location!);
+  expect(destination.origin).toBe(new URL(page.url()).origin);
+  expect(destination.pathname).toBe('/redefinir-senha');
+  expect(destination.searchParams.get('token')).toBe(token);
+
+  const next = '/sll?aula=1';
+  const callback = new URLSearchParams({
+    callbackURL: `/redefinir-senha?${new URLSearchParams({ next })}`,
+  });
+  const internal = await request.get(`/api/auth/reset-password/${token}?${callback}`, {
+    maxRedirects: 0,
+  });
+  expect(new URL(internal.headers().location!).searchParams.get('next')).toBe(next);
+
+  const pageResponse = await page.goto(link);
+  expect(pageResponse?.headers()['referrer-policy']).toBe('no-referrer');
+  expect(pageResponse?.headers()['cache-control']).toBe('no-store');
   await expect(page).toHaveURL(/\/redefinir-senha\?token=/);
   await page.getByLabel('Senha nova').fill(newPassword);
   await page.getByRole('button', { name: 'Salvar senha' }).click();
@@ -60,6 +83,22 @@ test('ciclo completo: link, senha nova, link usado e login', async ({ page }) =>
       (await page.context().cookies()).some((c) => c.name.endsWith('session_token')),
     )
     .toBe(true);
+});
+
+test('opening recovery links uses an independent per-IP limit', async ({ request }) => {
+  const options = { maxRedirects: 0, headers: { 'x-forwarded-for': '10.70.42.31' } };
+  const link = `/api/auth/reset-password/${'a'.repeat(129)}`;
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const response = await request.get(link, options);
+    expect(response.status()).toBe(303);
+    expect(response.headers().location).toContain('error=INVALID_TOKEN');
+  }
+
+  const limited = await request.get(link, options);
+  expect(limited.status()).toBe(429);
+  expect(limited.headers()['retry-after']).toBe('60');
+  expect(limited.headers()['cache-control']).toBe('no-store');
+  expect(limited.headers()['referrer-policy']).toBe('no-referrer');
 });
 
 test('link inválido oferece pedir um novo', async ({ page }) => {

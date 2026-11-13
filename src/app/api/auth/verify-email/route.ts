@@ -6,6 +6,8 @@ import { consumeAttempt } from '@/server/auth/rate-limit';
 import { reportAuthError } from '@/server/auth/report-error';
 import { getClientIp } from '@/server/request/client-ip';
 
+const privateHeaders = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
+
 export async function GET(request: Request): Promise<Response> {
   const params = new URL(request.url).searchParams;
   const login = new URL('/entrar', env.BETTER_AUTH_URL);
@@ -21,7 +23,7 @@ export async function GET(request: Request): Promise<Response> {
     if (ip && !(await consumeAttempt('verifyEmailPerIp', ip))) {
       return new Response('Muitas tentativas. Aguarde um minuto e tente de novo.', {
         status: 429,
-        headers: { 'Retry-After': '60' },
+        headers: { ...privateHeaders, 'Retry-After': '60' },
       });
     }
 
@@ -35,8 +37,9 @@ export async function GET(request: Request): Promise<Response> {
     reportAuthError('email confirmation', error);
     return new Response('Não foi possível confirmar o email agora. Tente de novo.', {
       status: 503,
+      headers: privateHeaders,
     });
   }
 
-  return new Response(null, { status: 303, headers: { Location: login.href } });
+  return new Response(null, { status: 303, headers: { ...privateHeaders, Location: login.href } });
 }

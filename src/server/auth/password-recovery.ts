@@ -13,6 +13,30 @@ import {
 import { sendPasswordResetEmail } from './emails';
 import { isRetiredStudentPassword } from './student-password';
 
+async function findPasswordRecovery(token: string) {
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(token)) {
+    return undefined;
+  }
+
+  const identifier = `${RESET_PASSWORD_PREFIX}${token}`;
+  const [candidate] = await db
+    .select({ id: verification.id, userId: verification.value })
+    .from(verification)
+    .where(
+      and(
+        eq(verification.identifier, identifier),
+        gt(verification.expiresAt, sql`clock_timestamp() at time zone 'UTC'`),
+      ),
+    )
+    .limit(1);
+  return candidate;
+}
+
+/** Opening an email link checks its expiry without consuming it. */
+export async function hasPasswordRecoveryLink(token: string): Promise<boolean> {
+  return (await findPasswordRecovery(token)) !== undefined;
+}
+
 /** Issue a compatible link while the requested email still belongs to the locked account. */
 export async function sendRecoveryLink(email: string, redirectTo: string, expectedUserId?: string) {
   const token = await db.transaction(async (tx) => {
@@ -47,7 +71,6 @@ export async function sendRecoveryLink(email: string, redirectTo: string, expect
 /** Consume the link, replace the credential and revoke sessions under the same account lock. */
 export async function completePasswordRecovery(token: string, password: string): Promise<boolean> {
   if (
-    !/^[A-Za-z0-9_-]{1,128}$/.test(token) ||
     password.length < PASSWORD_MIN_LENGTH ||
     password.length > PASSWORD_MAX_LENGTH ||
     isRetiredStudentPassword(password)
@@ -55,16 +78,12 @@ export async function completePasswordRecovery(token: string, password: string):
     return false;
   }
 
-  const identifier = `${RESET_PASSWORD_PREFIX}${token}`;
-  const [candidate] = await db
-    .select({ id: verification.id, userId: verification.value })
-    .from(verification)
-    .where(and(eq(verification.identifier, identifier), gt(verification.expiresAt, new Date())))
-    .limit(1);
+  const candidate = await findPasswordRecovery(token);
   if (!candidate) {
     return false;
   }
 
+  const identifier = `${RESET_PASSWORD_PREFIX}${token}`;
   // Hash before taking the lock. The transaction checks the exact token again afterwards.
   const { password: passwordService } = await auth.$context;
   const hash = await passwordService.hash(password);
