@@ -3,7 +3,7 @@ import path from 'node:path';
 import { Pool } from 'pg';
 import { z } from 'zod';
 import { purchaseExpiresAt } from '../src/features/products/access-term';
-import { readSalesFile } from './read-sales-file';
+import { readBoundedFile } from './read-bounded-file';
 
 const purchaseSchema = z
   .object({
@@ -37,10 +37,10 @@ export type SalesHistoryInput = {
 export async function readSalesHistory(directory: string): Promise<SalesHistoryInput> {
   const manifest = manifestSchema.parse(
     JSON.parse(
-      (await readSalesFile(path.join(directory, 'manifest.json'), 1024 * 1024)).toString('utf8'),
+      (await readBoundedFile(path.join(directory, 'manifest.json'), 1024 * 1024)).toString('utf8'),
     ),
   );
-  const content = await readSalesFile(path.join(directory, 'purchases.json'), 128 * 1024 * 1024);
+  const content = await readBoundedFile(path.join(directory, 'purchases.json'), 128 * 1024 * 1024);
   const preparedSha256 = createHash('sha256').update(content).digest('hex');
   if (
     (manifest.formatVersion === 2 || manifest.preparedSha256 !== undefined) &&

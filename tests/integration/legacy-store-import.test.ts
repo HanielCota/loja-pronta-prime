@@ -1,7 +1,10 @@
 import { afterAll, expect, test } from 'bun:test';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdtemp, rmdir, unlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Pool } from 'pg';
-import { importLegacyStores, type readLegacyImport } from '../../scripts/import-legacy-stores';
+import { importLegacyStores, readLegacyImport } from '../../scripts/import-legacy-stores';
 import { validateLegacySnapshot } from '../../src/features/legacy-stores/model';
 import { getLegacyStoreForUser } from '../../src/features/legacy-stores/server/queries';
 import { db } from '../../src/server/db';
@@ -52,8 +55,48 @@ const sllCode = `legacy-sll-${randomUUID()}`;
 const input = {
   snapshot,
   id: importId,
-  manifest: { project: 'voslzzgajgatdcrueikw', exportedAt: new Date().toISOString(), tables: {} },
-} as Awaited<ReturnType<typeof readLegacyImport>>;
+  manifest: { project: 'voslzzgajgatdcrueikw', exportedAt: new Date().toISOString() },
+} as const;
+
+test('the legacy package reader validates the manifest and checksums before importing', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'legacy-store-import-'));
+  const files = [
+    ['clientes', 'customers.json', snapshot.customers],
+    ['lojas', 'stores.json', snapshot.stores],
+    ['produtos_loja', 'products.json', snapshot.products],
+    ['referencias_hotmart', 'purchases.json', snapshot.purchases],
+  ] as const;
+  try {
+    const tables: Record<string, { rows: number; sha256: string }> = {};
+    for (const [table, file, rows] of files) {
+      const content = JSON.stringify(rows);
+      tables[table] = {
+        rows: rows.length,
+        sha256: createHash('sha256').update(content).digest('hex'),
+      };
+      await writeFile(join(directory, file), content);
+    }
+
+    const manifest = { ...input.manifest, tables };
+    await writeFile(join(directory, 'manifest.json'), JSON.stringify(manifest));
+    expect((await readLegacyImport(directory)).snapshot).toEqual(snapshot);
+    await writeFile(join(directory, 'products.json'), '[]');
+    expect(await rejectionMessage(readLegacyImport(directory))).toBe(
+      'Checksum mismatch: produtos_loja',
+    );
+    await writeFile(
+      join(directory, 'manifest.json'),
+      JSON.stringify({ ...manifest, exportedAt: '2026-10-21' }),
+    );
+    expect(await rejectionMessage(readLegacyImport(directory))).toContain('Invalid ISO datetime');
+  } finally {
+    for (const file of ['manifest.json', ...files.map(([, name]) => name)]) {
+      await unlink(join(directory, file)).catch(() => {});
+    }
+
+    await rmdir(directory);
+  }
+});
 
 afterAll(async () => {
   await pool.query('DELETE FROM hotmart_purchases WHERE product_ucode=$1', [sllCode]);
@@ -136,8 +179,13 @@ test('imports real records atomically, preserves accounts, respects ownership an
   ).toBe(0);
   await pool.query('DELETE FROM legacy_customers WHERE id=$1', [customers[0]!.id]);
 
-  const result = await importLegacyStores(pool, input, true);
+  const results = await Promise.all([
+    importLegacyStores(pool, input, true),
+    importLegacyStores(pool, input, true),
+  ]);
+  const result = results.find((item) => !item.alreadyImported);
   expect(result).toEqual({ alreadyImported: false, newAccounts: 1, granted: 0, skipped: 5 });
+  expect(results.filter((item) => item.alreadyImported)).toHaveLength(1);
   expect(
     (await pool.query('SELECT * FROM manual_product_grants WHERE user_id=ANY($1::text[])', [ids]))
       .rowCount,
@@ -181,6 +229,34 @@ test('imports real records atomically, preserves accounts, respects ownership an
     created.id,
   ]);
   expect((await importLegacyStores(pool, input, true)).alreadyImported).toBe(true);
+  await pool.query('UPDATE legacy_stores SET customer_id=$1 WHERE id=$2', [
+    customers[1]!.id,
+    stores[0]!.id,
+  ]);
+  try {
+    expect(await rejectionMessage(importLegacyStores(pool, input, false))).toBe(
+      'Imported records differ from source: legacy_stores',
+    );
+  } finally {
+    await pool.query('UPDATE legacy_stores SET customer_id=$1 WHERE id=$2', [
+      customers[0]!.id,
+      stores[0]!.id,
+    ]);
+  }
+  const singleConnection = new Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
+  try {
+    expect(
+      await rejectionMessage(
+        importLegacyStores(singleConnection, { ...input, id: randomUUID() }, false),
+      ),
+    ).toContain('different snapshot');
+    expect((await singleConnection.query('SHOW transaction_read_only')).rows[0]).toEqual({
+      transaction_read_only: 'off',
+    });
+    expect((await importLegacyStores(singleConnection, input, false)).alreadyImported).toBe(true);
+  } finally {
+    await singleConnection.end();
+  }
   expect(
     (
       await pool.query(

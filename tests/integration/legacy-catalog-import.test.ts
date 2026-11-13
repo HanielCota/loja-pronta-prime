@@ -12,6 +12,7 @@ import {
 } from '../../src/features/legacy-stores/server/catalog-data';
 import { LEGACY_CATALOG_RUN } from '../../src/config/legacy-catalog';
 import { catalogReviewSchema } from '../../src/features/legacy-stores/catalog-import';
+import { readRecoveredLegacyCatalog } from '../../src/features/legacy-stores/server/recovery';
 import { seedRecoveredCatalog } from '../support/recovered-catalog';
 import { rejection } from '../support/rejection';
 
@@ -41,6 +42,20 @@ test('imports only audited own products, preserves edits on retries, and isolate
       [id, `${id}@example.invalid`],
     );
   fixture = await seedRecoveredCatalog(pool, owner);
+  const linkedStore = randomUUID();
+  await pool.query(
+    `INSERT INTO legacy_stores (id,customer_id,record)
+     SELECT $1,customer_id,record || jsonb_build_object('loja_shopee_vinculada_id',$2::text)
+     FROM legacy_stores WHERE id=$3`,
+    [linkedStore, fixture.storeId.toUpperCase(), fixture.storeId],
+  );
+  try {
+    expect(await readRecoveredLegacyCatalog(pool, owner, linkedStore)).toHaveLength(2);
+    expect(await readRecoveredLegacyCatalog(pool, other, linkedStore)).toEqual([]);
+  } finally {
+    await pool.query('DELETE FROM legacy_stores WHERE id=$1', [linkedStore]);
+  }
+
   expect(await recoveredStores(pool, other)).toHaveLength(0);
   expect(await recoveredProduct(pool, other, fixture.ids[0]!)).toBeNull();
   await rejection(

@@ -3,7 +3,7 @@ import { chmod, mkdir, open, rmdir, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { prepareSalesHistory } from '../src/features/hotmart/sales-history';
-import { readSalesFile } from './read-sales-file';
+import { readBoundedFile } from './read-bounded-file';
 
 const args = process.argv.slice(2);
 const allowed = ['--input=', '--output=', '--as-of=', '--utc-offset=', '--python='];
@@ -28,7 +28,7 @@ if (!input || !output || !asOf || !utcOffset || !/(Z|[+-]\d{2}:\d{2})$/.test(asO
   );
 }
 
-const source = await readSalesFile(input, 32 * 1024 * 1024);
+const source = await readBoundedFile(input, 32 * 1024 * 1024);
 const extractor = fileURLToPath(new URL('./extract-sales-history.py', import.meta.url));
 const extracted = Bun.spawnSync([option('--python=') ?? 'python3', extractor], {
   stdin: source,

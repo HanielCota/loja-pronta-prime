@@ -52,7 +52,7 @@ export async function readRecoveredLegacyCatalog(
       JOIN legacy_customers c ON c.id=s.customer_id WHERE s.id=$2::uuid AND c.user_id=$1
     ), product_store AS (
       SELECT coalesce(linked.id,t.id) id FROM target t LEFT JOIN legacy_stores linked
-        ON linked.id::text=t.record->>'loja_shopee_vinculada_id' AND linked.customer_id=t.customer_id
+        ON linked.id::text=lower(t.record->>'loja_shopee_vinculada_id') AND linked.customer_id=t.customer_id
     ), latest AS (
       SELECT id FROM legacy_catalog_recovery_runs WHERE applied_at IS NOT NULL AND ($3::text IS NULL OR id=$3)
       ORDER BY applied_at DESC,id DESC LIMIT 1

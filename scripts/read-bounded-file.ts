@@ -1,12 +1,12 @@
 import { open } from 'node:fs/promises';
 
 /** Lê no máximo um byte além do limite, mesmo se o arquivo crescer depois de aberto. */
-export async function readSalesFile(filename: string, limit: number): Promise<Buffer> {
+export async function readBoundedFile(filename: string, limit: number): Promise<Buffer> {
   const file = await open(filename, 'r');
   try {
     const stat = await file.stat();
     if (!stat.isFile() || stat.size > limit) {
-      throw new Error('Invalid sales input file or size.');
+      throw new Error('Invalid input file or size.');
     }
 
     const bytes = Buffer.allocUnsafe(stat.size + 1);
@@ -21,7 +21,7 @@ export async function readSalesFile(filename: string, limit: number): Promise<Bu
     }
 
     if (length !== stat.size) {
-      throw new Error('Sales input changed while being read.');
+      throw new Error('Input file changed while being read.');
     }
 
     return bytes.subarray(0, length);

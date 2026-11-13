@@ -1,12 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Pool, type PoolClient } from 'pg';
+import { z } from 'zod';
 import {
   normalizeLegacyEmail,
   validateLegacySnapshot,
   type LegacySnapshot,
 } from '../src/features/legacy-stores/model';
+import { readBoundedFile } from './read-bounded-file';
 
 const SOURCE_PROJECT = 'voslzzgajgatdcrueikw';
 const files = {
@@ -15,24 +16,47 @@ const files = {
   products: ['produtos_loja', 'products.json'],
   purchases: ['referencias_hotmart', 'purchases.json'],
 } as const;
+const BATCH_SIZE = 500;
+const tableManifest = z.object({
+  rows: z.number().int().min(0).max(200_000),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+});
+const manifestSchema = z.object({
+  project: z.literal(SOURCE_PROJECT),
+  exportedAt: z.iso.datetime({ offset: true }),
+  tables: z.object({
+    clientes: tableManifest,
+    lojas: tableManifest,
+    produtos_loja: tableManifest,
+    referencias_hotmart: tableManifest,
+  }),
+});
 
 export async function readLegacyImport(directory: string) {
-  const manifest = JSON.parse(await readFile(path.join(directory, 'manifest.json'), 'utf8')) as {
-    project: string;
-    exportedAt: string;
-    tables: Record<string, { rows: number; sha256: string }>;
-  };
-  if (manifest.project !== SOURCE_PROJECT || !Number.isFinite(Date.parse(manifest.exportedAt)))
-    throw new Error('Unexpected source project or export date.');
+  const manifest = manifestSchema.parse(
+    JSON.parse(
+      (await readBoundedFile(path.join(directory, 'manifest.json'), 1024 * 1024)).toString('utf8'),
+    ),
+  );
   const input: Record<string, unknown> = {};
   const digest = createHash('sha256').update(manifest.project);
+  let remaining = 256 * 1024 * 1024;
   for (const [key, [table, file]] of Object.entries(files)) {
-    const data = await readFile(path.join(directory, file));
+    const data = await readBoundedFile(
+      path.join(directory, file),
+      Math.min(remaining, 128 * 1024 * 1024),
+    );
+    remaining -= data.length;
     const hash = createHash('sha256').update(data).digest('hex');
-    if (hash !== manifest.tables[table]?.sha256) throw new Error(`Checksum mismatch: ${table}`);
-    const rows: unknown = JSON.parse(data.toString('utf8'));
-    if (!Array.isArray(rows) || rows.length !== manifest.tables[table]?.rows)
+    if (hash !== manifest.tables[table].sha256) {
+      throw new Error(`Checksum mismatch: ${table}`);
+    }
+
+    const rows: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(data));
+    if (!Array.isArray(rows) || rows.length !== manifest.tables[table].rows) {
       throw new Error(`Row count mismatch: ${table}`);
+    }
+
     input[key] = rows;
     digest.update(hash);
   }
@@ -59,9 +83,12 @@ async function existingAccounts(client: PoolClient, emails: string[]) {
     FROM "user" u WHERE lower(trim(u.email))=ANY($1::text[])`,
     [emails],
   );
-  if (new Set(rows.map((r) => r.email)).size !== rows.length)
+  const byEmail = new Map(rows.map((row) => [row.email, row]));
+  if (byEmail.size !== rows.length) {
     throw new Error('Destination has duplicate normalized emails; resolve them before importing.');
-  return new Map(rows.map((row) => [row.email, row]));
+  }
+
+  return byEmail;
 }
 
 // Bounded JSON batches avoid SQL interpolation and keep product descriptions out of logs.
@@ -72,8 +99,12 @@ async function writeRecords(
 ) {
   const customers = snapshot.customers.map((record) => ({
     record,
-    user_id: users.get(normalizeLegacyEmail(record.email))!.id,
+    user_id: users.get(normalizeLegacyEmail(record.email))?.id,
   }));
+  if (customers.some(({ user_id }) => !user_id)) {
+    throw new Error('Imported customer account mapping is incomplete.');
+  }
+
   const operations: [unknown[], string][] = [
     [
       customers,
@@ -100,155 +131,165 @@ async function writeRecords(
       FROM jsonb_array_elements($1::jsonb) x ON CONFLICT(transaction_id) DO NOTHING`,
     ],
   ];
-  for (const [records, sql] of operations)
-    for (let start = 0; start < records.length; start += 500)
-      await client.query(sql, [JSON.stringify(records.slice(start, start + 500))]);
+  for (const [records, sql] of operations) {
+    for (let start = 0; start < records.length; start += BATCH_SIZE) {
+      await client.query(sql, [JSON.stringify(records.slice(start, start + BATCH_SIZE))]);
+    }
+  }
 }
 
 export async function verifyLegacyRecords(client: PoolClient, snapshot: LegacySnapshot) {
   const tables = [
-    ['legacy_customers', 'id', 'id', snapshot.customers],
-    ['legacy_stores', 'id', 'id', snapshot.stores],
-    ['legacy_store_products', 'id', 'id', snapshot.products],
-    ['legacy_purchase_references', 'transaction_id', 'transacao_id', snapshot.purchases],
+    ['legacy_customers', "t.id=(x->>'id')::uuid", snapshot.customers],
+    [
+      'legacy_stores',
+      "t.id=(x->>'id')::uuid AND t.customer_id=(x->>'cliente_id')::uuid",
+      snapshot.stores,
+    ],
+    [
+      'legacy_store_products',
+      "t.id=(x->>'id')::uuid AND t.store_id=(x->>'loja_id')::uuid",
+      snapshot.products,
+    ],
+    [
+      'legacy_purchase_references',
+      `t.transaction_id=x->>'transacao_id'
+      AND t.customer_id IS NOT DISTINCT FROM (x->>'cliente_id')::uuid
+      AND t.store_id IS NOT DISTINCT FROM (x->>'loja_id')::uuid`,
+      snapshot.purchases,
+    ],
   ] as const;
-  for (const [table, key, sourceKey, records] of tables) {
-    for (let start = 0; start < records.length; start += 500) {
-      const batch = records.slice(start, start + 500);
+  for (const [table, predicate, records] of tables) {
+    for (let start = 0; start < records.length; start += BATCH_SIZE) {
+      const batch = records.slice(start, start + BATCH_SIZE);
       // Identifiers come only from the fixed list above, never from the export.
       const {
         rows: [result],
       } = await client.query<{ matched: number }>(
         `SELECT count(*)::int AS matched FROM jsonb_array_elements($1::jsonb) x
-         JOIN ${table} t ON t.${key}::text=x->>'${sourceKey}' AND t.record=x`,
+         JOIN ${table} t ON ${predicate} AND t.record=x`,
         [JSON.stringify(batch)],
       );
-      if (result?.matched !== batch.length)
+      if (result?.matched !== batch.length) {
         throw new Error(`Imported records differ from source: ${table}`);
+      }
     }
   }
+
   const {
     rows: [result],
   } = await client.query<{ missing: number }>(
     `SELECT count(*)::int AS missing FROM legacy_customers c
      LEFT JOIN "user" u ON u.id=c.user_id
-     WHERE u.id IS NULL OR lower(trim(u.email))<>lower(trim(c.record->>'email'))`,
+     WHERE c.id=ANY($1::uuid[])
+       AND (u.id IS NULL OR lower(trim(u.email)) IS DISTINCT FROM lower(trim(c.record->>'email')))`,
+    [snapshot.customers.map(({ id }) => id)],
   );
-  if (result?.missing) throw new Error('Imported customer account mapping is incomplete.');
+  if (result?.missing !== 0) {
+    throw new Error('Imported customer account mapping is incomplete.');
+  }
 }
 
 export async function importLegacyStores(
   pool: Pool,
-  input: Awaited<ReturnType<typeof readLegacyImport>>,
+  input: {
+    snapshot: LegacySnapshot;
+    id: string;
+    manifest: Pick<z.infer<typeof manifestSchema>, 'project' | 'exportedAt'>;
+  },
   apply: boolean,
 ) {
   const { snapshot, id, manifest } = input;
   const emails = snapshot.customers.map((row) => normalizeLegacyEmail(row.email));
-  let client = await pool.connect();
-  let existing: Awaited<ReturnType<typeof existingAccounts>>;
+  const client = await pool.connect();
+  let discard = false;
   try {
-    await client.query('BEGIN READ ONLY');
-    existing = await existingAccounts(client, emails);
-    const { rows } = await client.query('SELECT id FROM legacy_store_imports WHERE id=$1', [id]);
-    if (rows.length) {
+    if (apply) {
+      await client.query('BEGIN');
+      await client.query("SET LOCAL lock_timeout = '15s'");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('legacy-store-import'))");
+    } else {
+      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    }
+
+    await client.query("SET LOCAL TIME ZONE 'UTC'");
+    const { rows } = await client.query<{ id: string }>(
+      'SELECT id FROM legacy_store_imports WHERE source_project=$1',
+      [manifest.project],
+    );
+    if (rows.length === 1 && rows[0]?.id === id) {
       await verifyLegacyRecords(client, snapshot);
       await client.query('ROLLBACK');
       return { alreadyImported: true, newAccounts: 0, granted: 0, skipped: 0 };
     }
-    const { rows: prior } = await client.query(
-      'SELECT id FROM legacy_store_imports WHERE source_project=$1',
-      [manifest.project],
-    );
-    if (prior.length)
-      throw new Error('A different snapshot was imported already; reconcile changes explicitly.');
-    await client.query('ROLLBACK');
-  } finally {
-    client.release();
-  }
-  const missing = snapshot.customers.filter(
-    (row) => !existing.has(normalizeLegacyEmail(row.email)),
-  );
-  const protectedAccounts = [...existing.values()].filter(
-    (u) => u.banned || u.revoked || (u.role && u.role !== 'user'),
-  );
-  console.info(
-    JSON.stringify({
-      sourceCustomers: snapshot.customers.length,
-      sourceStores: snapshot.stores.length,
-      sourceProducts: snapshot.products.length,
-      sourcePurchases: snapshot.purchases.length,
-      newAccounts: missing.length,
-      matchedAccounts: existing.size,
-      protectedAccounts: protectedAccounts.length,
-      existingStudentsWithoutPassword: [...existing.values()].filter(
-        (u) => (!u.role || u.role === 'user') && !u.has_password,
-      ).length,
-      previewOnly: !apply,
-    }),
-  );
-  if (!apply)
-    return {
-      alreadyImported: false,
-      newAccounts: missing.length,
-      granted: 0,
-      skipped: protectedAccounts.length,
-    };
 
-  client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    await client.query("SET LOCAL TIME ZONE 'UTC'");
-    await client.query("SET LOCAL lock_timeout = '15s'");
-    await client.query("SELECT pg_advisory_xact_lock(hashtext('legacy-store-import'))");
-    const { rows: prior } = await client.query(
-      'SELECT id FROM legacy_store_imports WHERE source_project=$1',
-      [manifest.project],
+    if (rows.length > 0) {
+      throw new Error('A different snapshot was imported already; reconcile changes explicitly.');
+    }
+
+    const existing = await existingAccounts(client, emails);
+    const missing = snapshot.customers.filter(
+      (row) => !existing.has(normalizeLegacyEmail(row.email)),
     );
-    if (prior.length) throw new Error('Another import completed; run the preview again.');
-    existing = await existingAccounts(client, emails);
+    const matched = [...existing.values()];
+    const protectedAccounts = matched.filter(
+      (u) => u.banned || u.revoked || (u.role && u.role !== 'user'),
+    ).length;
+    console.info(
+      JSON.stringify({
+        sourceCustomers: snapshot.customers.length,
+        sourceStores: snapshot.stores.length,
+        sourceProducts: snapshot.products.length,
+        sourcePurchases: snapshot.purchases.length,
+        newAccounts: missing.length,
+        matchedAccounts: existing.size,
+        protectedAccounts,
+        existingStudentsWithoutPassword: matched.filter(
+          (u) => (!u.role || u.role === 'user') && !u.has_password,
+        ).length,
+        previewOnly: !apply,
+      }),
+    );
+    if (!apply) {
+      await client.query('ROLLBACK');
+      return {
+        alreadyImported: false,
+        newAccounts: missing.length,
+        granted: 0,
+        skipped: protectedAccounts,
+      };
+    }
+
     let created = 0;
-    const createdIds = new Set<string>();
-    for (const row of snapshot.customers) {
-      const email = normalizeLegacyEmail(row.email);
-      if (existing.has(email)) continue;
-      const { rows } = await client.query<{ id: string }>(
+    for (let start = 0; start < missing.length; start += BATCH_SIZE) {
+      const batch = missing.slice(start, start + BATCH_SIZE).map((row) => {
+        const email = normalizeLegacyEmail(row.email);
+        return { id: randomUUID(), email, name: row.nome?.trim() || email.split('@')[0] };
+      });
+      const result = await client.query(
         `INSERT INTO "user"(id,name,email,email_verified,must_change_password,role)
-         VALUES($1,$2,$3,true,false,'user') ON CONFLICT(email) DO NOTHING RETURNING id`,
-        [randomUUID(), row.nome?.trim() || email.split('@')[0], email],
+         SELECT id,name,email,true,false,'user' FROM jsonb_to_recordset($1::jsonb)
+           AS incoming(id text,name text,email text)
+         ORDER BY email ON CONFLICT(email) DO NOTHING`,
+        [JSON.stringify(batch)],
       );
-      if (rows[0]) {
-        created++;
-        createdIds.add(rows[0].id);
-      }
+      created += result.rowCount ?? 0;
     }
-    existing = await existingAccounts(client, emails);
-    await writeRecords(client, snapshot, existing);
-    const granted = 0;
-    let skipped = 0;
-    for (const account of existing.values()) {
-      if (account.banned || account.revoked || (account.role && account.role !== 'user')) {
-        skipped++;
-        continue;
-      }
-      // New accounts are invisible to other transactions until commit and need no shared lock.
-      if (!createdIds.has(account.id))
-        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [account.id]);
-      const current = createdIds.has(account.id)
-        ? account
-        : (await existingAccounts(client, [account.email])).get(account.email);
-      if (
-        !current ||
-        current.banned ||
-        current.revoked ||
-        (current.role && current.role !== 'user')
-      ) {
-        skipped++;
-        continue;
-      }
-      // Store references do not establish a paid access term. Membership must come from a
-      // dated Hotmart purchase or an explicit dated administrative grant, never this import.
-      skipped++;
+
+    // Trava as contas finais antes de gravar o histórico: trocar o email conflita com essas
+    // travas. A importação nunca libera acesso a produto.
+    const { rows: bindings } = await client.query<{ id: string; email: string }>(
+      'SELECT id, lower(trim(email)) AS email FROM "user" WHERE lower(trim(email))=ANY($1::text[]) ORDER BY id FOR SHARE',
+      [emails],
+    );
+    const accounts = new Map(bindings.map((account) => [account.email, account]));
+    if (accounts.size !== bindings.length) {
+      throw new Error(
+        'Destination has duplicate normalized emails; resolve them before importing.',
+      );
     }
+
+    await writeRecords(client, snapshot, accounts);
     await verifyLegacyRecords(client, snapshot);
     await client.query(
       `INSERT INTO legacy_store_imports
@@ -265,21 +306,31 @@ export async function importLegacyStores(
       ],
     );
     await client.query('COMMIT');
-    return { alreadyImported: false, newAccounts: created, granted, skipped };
+    return { alreadyImported: false, newAccounts: created, granted: 0, skipped: accounts.size };
   } catch (error) {
-    await client.query('ROLLBACK');
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      discard = true;
+    }
+
     throw error;
   } finally {
-    client.release();
+    client.release(discard);
   }
 }
 
 if (import.meta.main) {
   const args = process.argv.slice(2);
   const directory = args.find((arg) => arg.startsWith('--input='))?.slice('--input='.length);
-  if (!directory || args.some((arg) => !arg.startsWith('--input=') && arg !== '--apply'))
+  if (!directory || args.some((arg) => !arg.startsWith('--input=') && arg !== '--apply')) {
     throw new Error('Usage: import-legacy-stores --input=/private/snapshot [--apply]');
-  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required.');
+  }
+
+  if (!process.env.DATABASE_URL) {
+    throw new Error('DATABASE_URL is required.');
+  }
+
   const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
     max: 1,

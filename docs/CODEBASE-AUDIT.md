@@ -1359,6 +1359,33 @@ between files; an operator still needs to trust the source and the package direc
 file privacy depends on the parent's ACL. The production source report was not available in
 the isolated workspace. No production import was performed.
 
+The legacy store snapshot pass found **medium-priority** import integrity and scalability
+gaps in `scripts/import-legacy-stores.ts` and `src/features/legacy-stores/model.ts`. A failed
+preview could return a connection to the pool with a read-only transaction open. Applying
+the snapshot created accounts one at a time and checked each matched account again even
+though the import grants no product access. The importer now rolls back failures and
+discards connections if rollback fails, creates accounts in batches of 500, and locks the
+matched account rows before writing customer bindings. Concurrent attempts with the same
+snapshot verify the same receipt. Preview runs in a read-only repeatable-read snapshot.
+
+The package reader validates the manifest, file size, UTF-8, checksums and row counts.
+Relationship validation uses sets and maps rather than scanning every store and purchase
+for each customer. UUID comparison follows PostgreSQL case-insensitive identity while
+preserving source values. Verification checks indexed foreign keys and JSONB content,
+including nullable purchase links, and scopes account checks to the source snapshot.
+The recovered catalog uses the same UUID comparison for historical linked stores.
+
+Typecheck, lint, the production build, 833 unit tests, 391 PostgreSQL integration tests,
+two isolated sales-extractor tests and seven Chromium legacy store scenarios passed.
+One POSIX signal test was skipped on Windows. Tests covered concurrent replay, rollback,
+connection reuse, altered foreign keys, manifest checksums, and mixed-case links with
+account isolation. Browser coverage included desktop and mobile in both themes and a
+native flow without JavaScript. GitHub listed no open PRs.
+
+Production snapshot size, lock duration and peak memory remain unmeasured. The original
+export was unavailable in this checkout. The importer retains the existing policy of
+linking accounts by normalized email and creating accounts without credentials or grants.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual
