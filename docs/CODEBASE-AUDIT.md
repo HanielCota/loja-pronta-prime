@@ -1311,6 +1311,32 @@ Production ingress and log collection must be checked for query strings, credent
 path segments, request headers and bodies. The reviewed repository does not configure
 production access-log redaction.
 
+The lead export and write pass found **medium-priority** gaps in
+`src/features/leads/server/queries.ts`, `src/features/leads/server/actions.ts` and
+`src/features/leads/csv.ts`. The export trusted the earlier session snapshot and could
+return contacts after an intervening role change. It now rechecks the initiating
+administrator and session after reading the export rows. Writes recheck and lock that
+same authority in the transaction, and new owners must still be eligible when assigned.
+The edit timestamp advances on every write even within the same millisecond, so a
+stale form cannot pass version validation in that case. Exports guard full-width
+formula prefixes and serialize one row at a time without keeping a second table of
+formatted fields. The parser applies its row cap equally to files with and without a
+final newline.
+
+Typecheck, lint, the production build, 832 unit tests and 390 PostgreSQL integration
+tests passed. One POSIX signal test was skipped on Windows. Integration tests exercised
+the CSV endpoint while an administrator role change held the account lock and verified
+that a stale edit failed after a same-millisecond update. The Chromium patch-note test
+checked administrator access and rendering on desktop and mobile in both themes.
+GitHub listed no open PRs.
+
+CSV uses an apostrophe guard to preserve compatibility with existing exports. The
+[OWASP CSV guidance](https://community.owasp.org/attacks/CSV_Injection) documents that
+spreadsheet software may strip protections when users save and reopen CSV. An export
+format with explicitly typed text cells would address that workflow. An export already
+authorized and returned cannot be recalled. The existing 10,000-contact cap still
+applies, and export memory and query latency at that cap remain unmeasured in production.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

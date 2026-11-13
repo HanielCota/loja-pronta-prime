@@ -4,7 +4,12 @@ import { eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireAdmin } from '@/features/admin/server/access';
+import {
+  hasCurrentAdminSession,
+  type AdminSessionActor,
+} from '@/features/admin/server/current-session';
 import { hasAdminRole } from '@/features/admin/access';
+import { errorMetadata } from '@/lib/error-metadata';
 import { db } from '@/server/db';
 import { leadActivities, leads, user } from '@/server/db/schema';
 import {
@@ -35,50 +40,64 @@ export type ImportState = {
   skipped?: number;
 };
 
-async function validOwner(id: string): Promise<boolean> {
-  if (!id) return true;
-  const [owner] = await db
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+const accessChanged = 'Seu acesso mudou. Entre novamente para continuar.';
+const invalidOwner = 'Escolha uma administradora ativa.';
+
+async function validOwner(tx: Transaction, id: string): Promise<boolean> {
+  if (!id) {
+    return true;
+  }
+
+  const [owner] = await tx
     .select({ role: user.role, banned: user.banned })
     .from(user)
     .where(eq(user.id, id))
-    .limit(1);
+    .for('share');
   return Boolean(owner && !owner.banned && hasAdminRole(owner.role));
 }
 
-async function leadOwnerId(id: string): Promise<string | null> {
-  const [lead] = await db
-    .select({ ownerId: leads.ownerId })
-    .from(leads)
-    .where(eq(leads.id, id))
-    .limit(1);
-  return lead?.ownerId ?? null;
+function adminActor(session: Awaited<ReturnType<typeof requireAdmin>>): AdminSessionActor {
+  return { userId: session.user.id, sessionId: session.session.id };
+}
+
+/** A versão da edição sempre aumenta, mesmo com duas gravações no mesmo milissegundo. */
+function nextRevision(previous: Date): Date {
+  return new Date(Math.max(Date.now(), previous.getTime() + 1));
 }
 
 function reportWriteError(error: unknown): string {
   let current: unknown = error;
   for (let i = 0; i < 4 && current && typeof current === 'object'; i++) {
-    if ('code' in current && current.code === '23505')
+    if ('code' in current && current.code === '23505') {
       return 'Esse email ou WhatsApp já está cadastrado, inclusive nos arquivados. Busque o contato antes de continuar.';
+    }
+
     current = 'cause' in current ? current.cause : undefined;
   }
   // Keep personal data and SQL parameters out of logs.
-  console.error('[leads] Contact write failed.', {
-    errorKind: error instanceof Error ? error.name : typeof error,
-  });
+  console.error('[leads] Contact write failed.', errorMetadata(error));
   return 'Não foi possível salvar agora. Tente de novo.';
 }
 
 export async function saveLead(state: LeadFormState, form: FormData): Promise<LeadFormState> {
   const session = await requireAdmin('/leads');
-  const values = Object.fromEntries(
-    LEAD_FIELDS.map((field) => [
-      field,
-      typeof form.get(field) === 'string' ? form.get(field) : EMPTY_LEAD[field],
-    ]),
-  ) as LeadValues;
-  const attempt = state.attempt + 1;
+  const values = { ...EMPTY_LEAD };
+  for (const field of LEAD_FIELDS) {
+    const value = form.get(field);
+    if (typeof value === 'string') {
+      values[field] = value;
+    }
+  }
+
+  const attempt =
+    Number.isSafeInteger(state?.attempt) &&
+    state.attempt >= 0 &&
+    state.attempt < Number.MAX_SAFE_INTEGER
+      ? state.attempt + 1
+      : 1;
   const parsed = leadSchema.safeParse(values);
-  if (!parsed.success)
+  if (!parsed.success) {
     return {
       attempt,
       values,
@@ -87,18 +106,24 @@ export async function saveLead(state: LeadFormState, form: FormData): Promise<Le
       ),
       message: 'Confira os campos indicados.',
     };
+  }
+
   const idValue = form.get('id');
-  const editing = typeof idValue === 'string' && Boolean(idValue);
-  const id = editing ? (idValue as string) : crypto.randomUUID();
-  // Responsável que saiu da equipe continua no contato até alguém trocar: exigir "ativa" aqui
-  // obrigava a admin a apagar o responsável só para salvar outra mudança.
-  const keepsOwner =
-    editing && Boolean(parsed.data.ownerId) && (await leadOwnerId(id)) === parsed.data.ownerId;
-  if (!keepsOwner && !(await validOwner(parsed.data.ownerId)))
-    return { attempt, values, errors: { ownerId: 'Escolha uma administradora ativa.' } };
+  const existingId = typeof idValue === 'string' && idValue.length > 0 ? idValue : undefined;
+  const id = existingId ?? crypto.randomUUID();
   try {
     const result = await db.transaction(async (tx) => {
-      if (!editing) {
+      if (!(await hasCurrentAdminSession(tx, adminActor(session)))) {
+        return { message: accessChanged };
+      }
+
+      const { ownerId } = parsed.data;
+      const ownerIsActive = await validOwner(tx, ownerId);
+      if (!existingId) {
+        if (!ownerIsActive) {
+          return { errors: { ownerId: invalidOwner } };
+        }
+
         await tx.insert(leads).values({ id, ...leadRecord(parsed.data) });
         await tx.insert(leadActivities).values({
           id: crypto.randomUUID(),
@@ -109,10 +134,25 @@ export async function saveLead(state: LeadFormState, form: FormData): Promise<Le
         });
         return undefined;
       }
+
       const [before] = await tx.select().from(leads).where(eq(leads.id, id)).for('update').limit(1);
-      if (!before || before.archivedAt) return 'Esse contato está arquivado ou não existe mais.';
-      if (before.updatedAt.toISOString() !== form.get('version'))
-        return 'Esse contato mudou em outra tela. Recarregue a página para conferir os dados antes de salvar.';
+      if (!before || before.archivedAt) {
+        return { message: 'Esse contato está arquivado ou não existe mais.' };
+      }
+
+      if (before.updatedAt.toISOString() !== form.get('version')) {
+        return {
+          message:
+            'Esse contato mudou em outra tela. Recarregue a página para conferir os dados antes de salvar.',
+        };
+      }
+
+      // Responsável que saiu da equipe continua no contato até alguém trocar: exigir "ativa" aqui
+      // obrigava a admin a apagar o responsável só para salvar outra mudança.
+      if (!ownerIsActive && before.ownerId !== ownerId) {
+        return { errors: { ownerId: invalidOwner } };
+      }
+
       const data = leadRecord(parsed.data);
       const changes = LEAD_FIELDS.filter((field) => {
         if (field === 'tags') {
@@ -145,7 +185,7 @@ export async function saveLead(state: LeadFormState, form: FormData): Promise<Le
           : `Dados atualizados: ${changes.map((field) => labels[field]).join(', ')}.`;
       await tx
         .update(leads)
-        .set({ ...data, updatedAt: new Date() })
+        .set({ ...data, updatedAt: nextRevision(before.updatedAt) })
         .where(eq(leads.id, id));
       await tx.insert(leadActivities).values({
         id: crypto.randomUUID(),
@@ -156,7 +196,9 @@ export async function saveLead(state: LeadFormState, form: FormData): Promise<Le
       });
       return undefined;
     });
-    if (result) return { attempt, values, message: result };
+    if (result) {
+      return { attempt, values, ...result };
+    }
   } catch (error) {
     return { attempt, values, message: reportWriteError(error) };
   }
@@ -168,12 +210,21 @@ export async function addLeadNote(_state: { message?: string; saved?: boolean },
   const session = await requireAdmin('/leads');
   const id = String(form.get('id') ?? '');
   const note = String(form.get('note') ?? '').trim();
-  if (!note || note.length > 3000)
+  if (!note || note.length > 3000) {
     return { message: 'Escreva uma anotação com até 3.000 caracteres.', saved: false };
+  }
+
   try {
     const result = await db.transaction(async (tx) => {
+      if (!(await hasCurrentAdminSession(tx, adminActor(session)))) {
+        return 'access_changed';
+      }
+
       const [lead] = await tx.select().from(leads).where(eq(leads.id, id)).for('update').limit(1);
-      if (!lead || lead.archivedAt) return false;
+      if (!lead || lead.archivedAt) {
+        return false;
+      }
+
       await tx.insert(leadActivities).values({
         id: crypto.randomUUID(),
         leadId: id,
@@ -181,11 +232,21 @@ export async function addLeadNote(_state: { message?: string; saved?: boolean },
         kind: 'note',
         body: note,
       });
-      await tx.update(leads).set({ updatedAt: new Date() }).where(eq(leads.id, id));
+      await tx
+        .update(leads)
+        .set({ updatedAt: nextRevision(lead.updatedAt) })
+        .where(eq(leads.id, id));
       return true;
     });
-    if (!result) return { message: 'Restaure o contato antes de anotar.', saved: false };
-  } catch {
+    if (result === 'access_changed') {
+      return { message: accessChanged, saved: false };
+    }
+
+    if (!result) {
+      return { message: 'Restaure o contato antes de anotar.', saved: false };
+    }
+  } catch (error) {
+    console.error('[leads] Could not save a contact note.', errorMetadata(error));
     return { message: 'Não foi possível salvar a anotação. Tente de novo.', saved: false };
   }
   revalidatePath(`/leads/${id}`);
@@ -198,11 +259,18 @@ export async function archiveLead(form: FormData) {
   const id = String(form.get('id') ?? '');
   const restore = form.get('restore') === 'yes';
   await db.transaction(async (tx) => {
+    if (!(await hasCurrentAdminSession(tx, adminActor(session)))) {
+      return;
+    }
+
     const [lead] = await tx.select().from(leads).where(eq(leads.id, id)).for('update').limit(1);
-    if (!lead || Boolean(lead.archivedAt) === !restore) return;
+    if (!lead || Boolean(lead.archivedAt) === !restore) {
+      return;
+    }
+
     await tx
       .update(leads)
-      .set({ archivedAt: restore ? null : new Date(), updatedAt: new Date() })
+      .set({ archivedAt: restore ? null : new Date(), updatedAt: nextRevision(lead.updatedAt) })
       .where(eq(leads.id, id));
     await tx.insert(leadActivities).values({
       id: crypto.randomUUID(),
@@ -225,15 +293,19 @@ export async function importLeads(_state: ImportState, form: FormData): Promise<
       !file.size ||
       file.size > 2 * 1024 * 1024 ||
       !file.name.toLowerCase().endsWith('.csv')
-    )
+    ) {
       return { message: 'Escolha um arquivo CSV de até 2 MB.' };
+    }
+
     try {
       const parsed = readLeadCsv(decodeLeadCsv(new Uint8Array(await file.arrayBuffer())));
-      if (parsed.errors.length)
+      if (parsed.errors.length) {
         return {
           message: 'Corrija a planilha e envie de novo. Nenhum contato foi importado.',
           errors: parsed.errors,
         };
+      }
+
       return { preview: parsed.leads };
     } catch (error) {
       return {
@@ -243,12 +315,17 @@ export async function importLeads(_state: ImportState, form: FormData): Promise<
   }
   const payload = form.get('payload');
   const ownerId = String(form.get('ownerId') ?? '');
-  if (!(await validOwner(ownerId))) return { message: 'Escolha uma administradora ativa.' };
   let inputs: LeadInput[];
   try {
-    if (typeof payload !== 'string' || payload.length > 2 * 1024 * 1024) throw new Error();
+    if (typeof payload !== 'string' || payload.length > 2 * 1024 * 1024) {
+      return { message: 'A prévia não é válida. Envie o arquivo de novo.' };
+    }
+
     const rows: unknown = JSON.parse(payload);
-    if (!Array.isArray(rows) || !rows.length || rows.length > MAX_IMPORT_ROWS) throw new Error();
+    if (!Array.isArray(rows) || !rows.length || rows.length > MAX_IMPORT_ROWS) {
+      return { message: 'A prévia não é válida. Envie o arquivo de novo.' };
+    }
+
     inputs = rows.map((row: unknown) =>
       leadSchema.parse({ ...(row as Record<string, unknown>), ownerId }),
     );
@@ -257,6 +334,14 @@ export async function importLeads(_state: ImportState, form: FormData): Promise<
   }
   try {
     const imported = await db.transaction(async (tx) => {
+      if (!(await hasCurrentAdminSession(tx, adminActor(session)))) {
+        return 'access_changed';
+      }
+
+      if (!(await validOwner(tx, ownerId))) {
+        return 'invalid_owner';
+      }
+
       // Keep input order and let the unique indexes ignore duplicates and repeated submissions.
       let created = 0;
       for (let offset = 0; offset < inputs.length; offset += IMPORT_BATCH_SIZE) {
@@ -284,6 +369,13 @@ export async function importLeads(_state: ImportState, form: FormData): Promise<
 
       return created;
     });
+    if (imported === 'access_changed' || imported === 'invalid_owner') {
+      return {
+        message: imported === 'access_changed' ? accessChanged : invalidOwner,
+        preview: inputs,
+      };
+    }
+
     revalidatePath('/leads');
     return { imported, skipped: inputs.length - imported, message: 'Importação concluída.' };
   } catch (error) {

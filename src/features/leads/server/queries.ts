@@ -12,6 +12,7 @@ import {
   sql,
 } from 'drizzle-orm';
 import { requireAdmin } from '@/features/admin/server/access';
+import { hasCurrentAdminSession } from '@/features/admin/server/current-session';
 import { hasAdminRole } from '@/features/admin/access';
 import { parseWhatsapp } from '@/features/loja-pronta/whatsapp';
 import { db } from '@/server/db';
@@ -75,23 +76,27 @@ function leadOrder(filters: LeadFilters) {
 }
 
 export async function listLeadsForExport(filters: LeadFilters) {
-  await requireAdmin('/leads');
-  return db
-    .select({
-      name: leads.name,
-      email: leads.email,
-      phone: leads.phone,
-      source: leads.source,
-      product: leads.product,
-      stage: leads.stage,
-      nextContact: leads.nextContact,
-      tags: leads.tags,
-      lostReason: leads.lostReason,
-    })
-    .from(leads)
-    .where(leadWhere(filters))
-    .orderBy(...leadOrder(filters))
-    .limit(LEADS_EXPORT_LIMIT + 1);
+  const admin = await requireAdmin('/leads');
+  const actor = { userId: admin.user.id, sessionId: admin.session.id };
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .select({
+        name: leads.name,
+        email: leads.email,
+        phone: leads.phone,
+        source: leads.source,
+        product: leads.product,
+        stage: leads.stage,
+        nextContact: leads.nextContact,
+        tags: leads.tags,
+        lostReason: leads.lostReason,
+      })
+      .from(leads)
+      .where(leadWhere(filters))
+      .orderBy(...leadOrder(filters))
+      .limit(LEADS_EXPORT_LIMIT + 1);
+    return (await hasCurrentAdminSession(tx, actor)) ? rows : null;
+  });
 }
 
 export async function listLeads(filters: LeadFilters) {

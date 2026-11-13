@@ -1,5 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import { csvCell, decodeLeadCsv, MAX_IMPORT_COLUMNS, parseCsv, readLeadCsv, writeCsv } from './csv';
+import {
+  csvCell,
+  decodeLeadCsv,
+  MAX_IMPORT_COLUMNS,
+  MAX_IMPORT_ROWS,
+  parseCsv,
+  readLeadCsv,
+  writeCsv,
+} from './csv';
 
 const line = (count: number) => Array.from({ length: count }, (_, index) => `c${index}`).join(';');
 
@@ -150,9 +158,30 @@ describe('planilha de leads', () => {
     expect(unknown).toContain('e mais 15');
     expect(unknown.length).toBeLessThan(200);
   });
+  test('enforces the row limit with and without a trailing newline', () => {
+    const row = 'Ana;ana@example.com';
+    const atLimit = `nome;email\n${`${row}\n`.repeat(MAX_IMPORT_ROWS - 1)}${row}`;
+    expect(parseCsv(atLimit)).toHaveLength(MAX_IMPORT_ROWS + 1);
+    expect(parseCsv(`${atLimit}\n`)).toHaveLength(MAX_IMPORT_ROWS + 1);
+    expect(() => parseCsv(`${atLimit}\n${row}`)).toThrow('Envie até');
+    expect(() => parseCsv(`${atLimit}\n${row}\n`)).toThrow('Envie até');
+  });
   test('exportação escapa aspas e impede fórmulas em células', () => {
-    for (const value of ['=HYPERLINK("url")', '+123', '-cmd', '@SUM(1)', '  =2+2', '\tformula'])
+    for (const value of [
+      '=HYPERLINK("url")',
+      '+123',
+      '-cmd',
+      '@SUM(1)',
+      '  =2+2',
+      '\tformula',
+      '＝1',
+      ' ＋1',
+      '－1',
+      '＠1',
+    ]) {
       expect(csvCell(value)).toStartWith('"\'');
+    }
+
     expect(csvCell('Ana "Maria"')).toBe('"Ana ""Maria"""');
     expect(
       parseCsv(

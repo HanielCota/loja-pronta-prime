@@ -59,50 +59,92 @@ export function parseCsv(content: string): string[][] {
       continue;
     }
     if (char === '"') {
-      if (cell || closed) throw new Error('Aspas fora do lugar na planilha.');
+      if (cell || closed) {
+        throw new Error('Aspas fora do lugar na planilha.');
+      }
+
       quoted = true;
       continue;
     }
     if (char === delimiter || char === '\n' || char === '\r') {
       row.push(cell);
-      if (row.length > MAX_IMPORT_COLUMNS) throw new Error(tooManyColumns);
+      if (row.length > MAX_IMPORT_COLUMNS) {
+        throw new Error(tooManyColumns);
+      }
+
       cell = '';
       closed = false;
-      if (char === delimiter) continue;
-      if (row.some((value) => value.trim())) rows.push(row);
+      if (char === delimiter) {
+        continue;
+      }
+
+      if (row.some((value) => value.trim())) {
+        rows.push(row);
+      }
+
       row = [];
-      if (char === '\r' && text[i + 1] === '\n') i++;
-      if (rows.length > MAX_IMPORT_ROWS + 1)
+      if (char === '\r' && text[i + 1] === '\n') {
+        i++;
+      }
+
+      if (rows.length > MAX_IMPORT_ROWS + 1) {
         throw new Error(`Envie até ${MAX_IMPORT_ROWS} contatos por vez.`);
+      }
+
       continue;
     }
-    if (closed) throw new Error('Há texto depois das aspas na planilha.');
+
+    if (closed) {
+      throw new Error('Há texto depois das aspas na planilha.');
+    }
+
     cell += char;
   }
-  if (quoted) throw new Error('Faltou fechar as aspas na planilha.');
+
+  if (quoted) {
+    throw new Error('Faltou fechar as aspas na planilha.');
+  }
+
   row.push(cell);
-  if (row.length > MAX_IMPORT_COLUMNS) throw new Error(tooManyColumns);
-  if (row.some((value) => value.trim())) rows.push(row);
+  if (row.length > MAX_IMPORT_COLUMNS) {
+    throw new Error(tooManyColumns);
+  }
+
+  if (row.some((value) => value.trim())) {
+    if (rows.length === MAX_IMPORT_ROWS + 1) {
+      throw new Error(`Envie até ${MAX_IMPORT_ROWS} contatos por vez.`);
+    }
+
+    rows.push(row);
+  }
+
   return rows;
 }
 
 export function readLeadCsv(content: string): { leads: LeadInput[]; errors: string[] } {
   const [headers, ...rows] = parseCsv(content);
-  if (!headers || !rows.length)
+  if (!headers || !rows.length) {
     throw new Error('A planilha precisa ter cabeçalho e pelo menos um contato.');
-  if (rows.length > MAX_IMPORT_ROWS)
-    throw new Error(`Envie até ${MAX_IMPORT_ROWS} contatos por vez.`);
+  }
+
   const names = headers.map((name) => name.trim().toLowerCase());
-  if (new Set(names).size !== names.length) throw new Error('A planilha tem colunas repetidas.');
-  if (!names.includes('nome') || (!names.includes('email') && !names.includes('whatsapp')))
+  if (new Set(names).size !== names.length) {
+    throw new Error('A planilha tem colunas repetidas.');
+  }
+
+  if (!names.includes('nome') || (!names.includes('email') && !names.includes('whatsapp'))) {
     throw new Error('Use as colunas nome e email ou whatsapp. Baixe o modelo para começar.');
+  }
+
   const unknown = names.filter(
     (name) => !CSV_HEADERS.includes(name as (typeof CSV_HEADERS)[number]),
   );
-  if (unknown.length)
+  if (unknown.length) {
     throw new Error(
       `Colunas não reconhecidas: ${unknown.slice(0, 5).join(', ')}${unknown.length > 5 ? ` e mais ${unknown.length - 5}` : ''}. Use o modelo do painel.`,
     );
+  }
+
   const leads: LeadInput[] = [],
     errors: string[] = [];
   rows.forEach((row, index) => {
@@ -134,11 +176,15 @@ export function readLeadCsv(content: string): { leads: LeadInput[]; errors: stri
   return { leads, errors };
 }
 
-/** A exportação não pode transformar conteúdo de um contato em fórmula ao abrir no Excel. */
+/**
+ * A exportação não pode transformar conteúdo de um contato em fórmula ao abrir no Excel,
+ * inclusive com os sinais de largura total.
+ */
 export function csvCell(value: string): string {
-  const safe = /^[\s]*[=+@-]/.test(value) || /^[\t\r\n]/.test(value) ? `'${value}` : value;
+  const safe = /^\s*[=+@＝＋－＠-]/u.test(value) || /^[\t\r\n]/.test(value) ? `'${value}` : value;
   return `"${safe.replaceAll('"', '""')}"`;
 }
-export function writeCsv(rows: string[][]): string {
-  return `\uFEFF${rows.map((row) => row.map(csvCell).join(';')).join('\r\n')}\r\n`;
+export function writeCsv(rows: Iterable<readonly string[]>): string {
+  const lines = Array.from(rows, (row) => row.map(csvCell).join(';'));
+  return `\uFEFF${lines.join('\r\n')}\r\n`;
 }
