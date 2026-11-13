@@ -722,6 +722,13 @@
       "when": 1796676781172,
       "tag": "0102_account-email-queue",
       "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1796677211444,
+      "tag": "0103_auth-expiry-indexes",
+      "breakpoints": true
     }
   ]
 }

@@ -1529,6 +1529,26 @@ tests and the Chromium administrator notes scenario passed. Windows skipped one 
 signal test. The supervisor still has a 30-second grace period, so longer operations can be
 interrupted and rely on their queue recovery rules. GitHub listed no open PRs.
 
+The authentication retention pass found a **medium-priority** database contention issue in
+`src/features/auth/server/maintenance.ts` (`pruneExpiredAuthRows`). The worker deleted every
+expired session and verification past the seven-day retention window in unbounded statements.
+The new queries process up to 5,000 rows per table in expiry and ID order, skip rows held by other
+transactions and stop scheduling batches during shutdown. The worker runs auth cleanup about once
+per minute to drain backlogs. Migration `0099_auth-expiry-indexes` adds the two ordered indexes.
+Each index build can block writes to its table during migration. Index build time and production
+cleanup throughput remain unmeasured.
+
+The PostgreSQL fixture loads 5,002 expired rows per table, locks the oldest rows and verifies that
+the first run skips them and deletes exactly one batch. Two later runs remove the remaining expired
+rows and preserve records within retention. The existing Shopee test still verifies that cleanup
+keeps current OAuth return origins. The packaged worker exited cleanly on SIGTERM under Node.js 24
+in Linux after the migration was applied to an isolated database.
+
+Typecheck, lint, the production build, 833 unit tests, 406 PostgreSQL integration tests and
+the Chromium administrator notes scenario passed. The integration runner skipped one POSIX
+migration signal test on Windows. Drizzle found no further changes after generating the indexes.
+GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

@@ -1,8 +1,8 @@
-import { lt, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { session, verification } from '@/server/db/schema';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const AUTH_CLEANUP_BATCH_SIZE = 5_000;
 
 /** Delete one bounded batch of expired counters without waiting for in-flight attempts. */
 export async function pruneExpiredRateLimits(): Promise<void> {
@@ -22,16 +22,35 @@ export async function pruneExpiredRateLimits(): Promise<void> {
 /**
  * Prune old auth records and expired Shopee authorization states outside request handling.
  */
-export async function pruneExpiredAuthRows(now = new Date()): Promise<void> {
-  const limit = new Date(now.getTime() - 7 * DAY_MS);
-  await db.delete(session).where(lt(session.expiresAt, limit));
-  await db.delete(verification).where(lt(verification.expiresAt, limit));
+export async function pruneExpiredAuthRows(signal?: AbortSignal): Promise<void> {
+  for (const table of [session, verification]) {
+    if (signal?.aborted) {
+      return;
+    }
+
+    await db.execute(sql`
+      with expired as (
+        select ${table.id} as id from ${table}
+        where ${table.expiresAt} < (statement_timestamp() at time zone 'UTC') - interval '7 days'
+        order by ${table.expiresAt}, ${table.id}
+        limit ${AUTH_CLEANUP_BATCH_SIZE}
+        for update skip locked
+      )
+      delete from ${table}
+      using expired where ${table.id} = expired.id
+    `);
+  }
+
+  if (signal?.aborted) {
+    return;
+  }
+
   await db.execute(sql`
     with expired as (
       select state_hash from shopee_authorization_states
       where expires_at <= statement_timestamp()
       order by expires_at, state_hash
-      limit 5000
+      limit ${AUTH_CLEANUP_BATCH_SIZE}
       for update skip locked
     )
     delete from shopee_authorization_states as states

@@ -127,6 +127,7 @@ export async function runAssistantWorker(shutdown: AbortController, once: boolea
     let nextSupportRun = 0;
     let nextAuthCleanup = 0;
     let nextShopeeRenewal = 0;
+    let nextCollectionCleanup = 0;
     let nextRateLimitCleanup = 0;
     let failures = 0;
     while (!signal.aborted) {
@@ -164,16 +165,18 @@ export async function runAssistantWorker(shutdown: AbortController, once: boolea
           });
       }
 
-      // One hourly cleanup is sufficient for expired sessions.
+      // Lotes pequenos a cada minuto: dá conta de um acúmulo sem um delete grande que trava a tabela.
       if (Date.now() >= nextAuthCleanup) {
-        nextAuthCleanup = Date.now() + 60 * 60_000;
-        await pruneExpiredAuthRows().catch((error: unknown) =>
-          console.error(`[auth] Expired session cleanup unavailable (${describeError(error)}).`),
+        nextAuthCleanup = Date.now() + 60_000;
+        await pruneExpiredAuthRows(signal).catch((error: unknown) =>
+          console.error(
+            `[auth] Expired authentication record cleanup failed (${describeError(error)}).`,
+          ),
         );
-        if (signal.aborted) {
-          break;
-        }
+      }
 
+      if (!signal.aborted && Date.now() >= nextCollectionCleanup) {
+        nextCollectionCleanup = Date.now() + 60 * 60_000;
         await pruneStaleAssistantHeartbeats().catch((error: unknown) =>
           console.warn(`[assistant] Heartbeat cleanup failed (${describeError(error)}).`),
         );

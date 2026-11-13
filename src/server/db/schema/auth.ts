@@ -49,7 +49,10 @@ export const session = pgTable(
       .references(() => user.id, { onDelete: 'cascade' }),
     impersonatedBy: text('impersonated_by'),
   },
-  (table) => [index('session_userId_idx').on(table.userId)],
+  (table) => [
+    index('session_userId_idx').on(table.userId),
+    index('session_expiry_idx').on(table.expiresAt, table.id),
+  ],
 );
 
 export const account = pgTable(
@@ -89,7 +92,10 @@ export const verification = pgTable(
       .$onUpdate(() => /* @__PURE__ */ new Date())
       .notNull(),
   },
-  (table) => [index('verification_identifier_idx').on(table.identifier)],
+  (table) => [
+    index('verification_identifier_idx').on(table.identifier),
+    index('verification_expiry_idx').on(table.expiresAt, table.id),
+  ],
 );
 
 export const accountEmailKind = pgEnum('account_email_kind', ['password-reset', 'verification']);
