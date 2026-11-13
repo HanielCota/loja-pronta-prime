@@ -1,0 +1,1 @@
+ALTER TABLE "bling_connections" ADD COLUMN "refresh_attempt" uuid;

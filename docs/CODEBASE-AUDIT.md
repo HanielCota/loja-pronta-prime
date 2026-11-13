@@ -1739,6 +1739,28 @@ POSIX signal case was skipped on Windows. Six Chromium scenarios covered the Bli
 both themes and viewport sizes, student access denial and administrator notes. Drizzle found
 no additional schema changes. GitHub listed no open PRs.
 
+The Bling rotation pass found a **high-priority** replay gap in
+`src/features/bling/server/connection.ts` (`claimPreviewCredentials`, `previewCredentials`).
+If the provider rotated the token before a process exit or local rollback, the database could
+retain the old token as usable. Migration `0104_bling-refresh-attempt` adds a nullable claim ID.
+The app commits the claim and revocation marker before calling Bling outside the transaction.
+Only the exact claim on the same credential revision can save the returned pair. Disconnect and
+new authorization proceed during the provider call and invalidate a late result. On ambiguous
+failure or an abandoned claim, the connection requires authorization again. A successful rotation
+preserves the shared connection even if the requesting administrator loses access, while that
+request must still pass authorization before it can read and display company data.
+
+Concurrent previews wait briefly with unlocked status reads and reuse the committed result.
+The tests cover a committed claim visible during provider I/O, a single rotation for concurrent
+previews, a late response after disconnect or reauthorization, and a persisted abandoned claim.
+Provider exchanges were simulated. During rollout, retire old web processes before permitting
+new-version refreshes because the old code can race with the new credential lifecycle.
+
+Typecheck, lint, the production build, 835 unit tests and 420 integration tests passed. One
+POSIX signal case was skipped on Windows. Six Chromium scenarios covered the Bling panel and
+administrator notes in both themes and viewport sizes, and access denial for students.
+GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

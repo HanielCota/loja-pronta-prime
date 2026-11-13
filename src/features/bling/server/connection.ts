@@ -1,4 +1,5 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { and, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
 import {
   hasCurrentAdminSession,
@@ -25,6 +26,12 @@ import {
 const stateHash = (state: string) => createHash('sha256').update(state).digest('hex');
 const owner = (userId: string, clientId: string, companyId: string) =>
   `bling:main:${userId}:${clientId}:${companyId}`;
+const refreshWaitMs = 12_000;
+const refreshInProgress = sql<boolean>`coalesce(
+  ${blingConnections.refreshAttempt} is not null and
+  ${blingConnections.revokedAt} > statement_timestamp() - make_interval(secs => ${refreshWaitMs / 1000}),
+  false
+)`;
 
 /** Serialize changes to the shared connection across processes. */
 async function locked<T>(
@@ -157,6 +164,7 @@ export async function finishBlingAuthorization(
       ),
       expiresAt: tokens.expiresAt,
       revokedAt: null,
+      refreshAttempt: null,
       updatedAt: new Date(),
     };
     return await locked(async (tx) => {
@@ -199,6 +207,7 @@ export async function getBlingStatus() {
     .select({
       companyName: blingConnections.companyName,
       revokedAt: blingConnections.revokedAt,
+      refreshing: refreshInProgress,
       clientId: blingConnections.clientId,
       companyCnpj: blingConnections.companyCnpj,
     })
@@ -206,12 +215,140 @@ export async function getBlingStatus() {
     .where(eq(blingConnections.id, 'main'));
   if (
     !connection ||
-    connection.revokedAt ||
+    (connection.revokedAt && !connection.refreshing) ||
     connection.clientId !== config.BLING_CLIENT_ID ||
     connection.companyCnpj !== config.BLING_EXPECTED_CNPJ
   )
     return { status: 'disconnected' as const };
   return { status: 'connected' as const, companyName: connection.companyName };
+}
+
+async function claimPreviewCredentials(actor: AdminSessionActor, config: BlingConfiguration) {
+  return locked(async (tx) => {
+    if (!(await hasCurrentAdminSession(tx, actor))) {
+      return null;
+    }
+
+    const [row] = await tx
+      .select({ connection: blingConnections, refreshing: refreshInProgress })
+      .from(blingConnections)
+      .where(eq(blingConnections.id, 'main'));
+    if (
+      !row ||
+      row.connection.clientId !== config.BLING_CLIENT_ID ||
+      row.connection.companyCnpj !== config.BLING_EXPECTED_CNPJ
+    ) {
+      return null;
+    }
+
+    if (row.refreshing) {
+      return { kind: 'waiting' } as const;
+    }
+
+    const current = row.connection;
+    if (current.revokedAt) {
+      return null;
+    }
+
+    const tokenOwner = owner(current.userId, current.clientId, current.companyId);
+    const fresh = current.expiresAt.getTime() > Date.now() + 60_000;
+    let token: string;
+    try {
+      token = decryptShopeeToken(
+        fresh ? current.accessTokenEncrypted : current.refreshTokenEncrypted,
+        config.BLING_TOKEN_ENCRYPTION_KEY,
+        tokenOwner,
+      );
+    } catch (error) {
+      reportBlingFailure('refresh', error);
+      return null;
+    }
+
+    const version = current.accessTokenEncrypted;
+    if (fresh) {
+      return { kind: 'ready', token, version } as const;
+    }
+
+    const attempt = randomUUID();
+    // A marca gravada antes da chamada impede repetir o refresh mesmo se o processo cair antes de
+    // salvar a resposta.
+    await tx
+      .update(blingConnections)
+      .set({ refreshAttempt: attempt, revokedAt: sql`clock_timestamp()` })
+      .where(eq(blingConnections.id, 'main'));
+    return { kind: 'refresh', attempt, refreshToken: token, tokenOwner, version } as const;
+  });
+}
+
+async function previewCredentials(
+  actor: AdminSessionActor,
+  config: BlingConfiguration,
+  fetcher: typeof fetch,
+) {
+  const deadline = performance.now() + refreshWaitMs;
+  let claim = await claimPreviewCredentials(actor, config);
+  if (claim?.kind === 'waiting') {
+    while (performance.now() < deadline) {
+      await delay(250);
+      const [status] = await db
+        .select({ refreshing: refreshInProgress })
+        .from(blingConnections)
+        .where(eq(blingConnections.id, 'main'));
+      if (!status?.refreshing) {
+        break;
+      }
+    }
+
+    claim = await claimPreviewCredentials(actor, config);
+  }
+
+  if (claim?.kind !== 'refresh') {
+    return claim?.kind === 'ready' ? claim : null;
+  }
+
+  const attempt = and(
+    eq(blingConnections.id, 'main'),
+    eq(blingConnections.refreshAttempt, claim.attempt),
+    eq(blingConnections.accessTokenEncrypted, claim.version),
+    isNotNull(blingConnections.revokedAt),
+  );
+  try {
+    const tokens = await requestBlingTokens(config, { refreshToken: claim.refreshToken }, fetcher);
+    const version = encryptShopeeToken(
+      tokens.accessToken,
+      config.BLING_TOKEN_ENCRYPTION_KEY,
+      claim.tokenOwner,
+    );
+    const [saved] = await db
+      .update(blingConnections)
+      .set({
+        accessTokenEncrypted: version,
+        refreshTokenEncrypted: encryptShopeeToken(
+          tokens.refreshToken,
+          config.BLING_TOKEN_ENCRYPTION_KEY,
+          claim.tokenOwner,
+        ),
+        expiresAt: tokens.expiresAt,
+        refreshAttempt: null,
+        revokedAt: null,
+      })
+      .where(attempt)
+      .returning({ id: blingConnections.id });
+    if (!saved || !(await db.transaction((tx) => hasCurrentAdminSession(tx, actor)))) {
+      return null;
+    }
+
+    return { token: tokens.accessToken, version };
+  } catch (error) {
+    reportBlingFailure('refresh', error);
+    // Sem confirmar o resultado no Bling ou no banco, a conexão continua revogada.
+    await db
+      .update(blingConnections)
+      .set({ refreshAttempt: null })
+      .where(attempt)
+      .catch((cleanupError: unknown) => reportBlingFailure('refresh', cleanupError));
+    return null;
+  }
 }
 
 export async function readBlingPreview(actor: AdminSessionActor, fetcher: typeof fetch = fetch) {
@@ -220,80 +357,7 @@ export async function readBlingPreview(actor: AdminSessionActor, fetcher: typeof
     throw new BlingError('unavailable');
   }
 
-  const credentials = await locked(async (tx) => {
-    if (!(await hasCurrentAdminSession(tx, actor))) {
-      return null;
-    }
-
-    const [connection] = await tx
-      .select()
-      .from(blingConnections)
-      .where(eq(blingConnections.id, 'main'));
-    if (
-      !connection ||
-      connection.revokedAt ||
-      connection.clientId !== config.BLING_CLIENT_ID ||
-      connection.companyCnpj !== config.BLING_EXPECTED_CNPJ
-    ) {
-      return null;
-    }
-
-    const tokenOwner = owner(connection.userId, connection.clientId, connection.companyId);
-    if (connection.expiresAt.getTime() > Date.now() + 60_000) {
-      try {
-        return {
-          token: decryptShopeeToken(
-            connection.accessTokenEncrypted,
-            config.BLING_TOKEN_ENCRYPTION_KEY,
-            tokenOwner,
-          ),
-          version: connection.accessTokenEncrypted,
-        };
-      } catch {
-        return null;
-      }
-    }
-
-    try {
-      const tokens = await requestBlingTokens(
-        config,
-        {
-          refreshToken: decryptShopeeToken(
-            connection.refreshTokenEncrypted,
-            config.BLING_TOKEN_ENCRYPTION_KEY,
-            tokenOwner,
-          ),
-        },
-        fetcher,
-      );
-      const version = encryptShopeeToken(
-        tokens.accessToken,
-        config.BLING_TOKEN_ENCRYPTION_KEY,
-        tokenOwner,
-      );
-      await tx
-        .update(blingConnections)
-        .set({
-          accessTokenEncrypted: version,
-          refreshTokenEncrypted: encryptShopeeToken(
-            tokens.refreshToken,
-            config.BLING_TOKEN_ENCRYPTION_KEY,
-            tokenOwner,
-          ),
-          expiresAt: tokens.expiresAt,
-        })
-        .where(eq(blingConnections.id, 'main'));
-      return { token: tokens.accessToken, version };
-    } catch (error) {
-      // An uncertain rotation requires a new authorization instead of replaying the refresh token.
-      reportBlingFailure('refresh', error);
-      await tx
-        .update(blingConnections)
-        .set({ revokedAt: new Date() })
-        .where(eq(blingConnections.id, 'main'));
-      return null;
-    }
-  });
+  const credentials = await previewCredentials(actor, config, fetcher);
   if (!credentials) {
     throw new BlingError('authorization');
   }

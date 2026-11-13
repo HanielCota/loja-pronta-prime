@@ -8,6 +8,7 @@ import { blingAuthorizationStates, blingConnections } from '@/server/db/schema/b
 import {
   beginBlingAuthorization,
   finishBlingAuthorization,
+  getBlingStatus,
   readBlingPreview,
   removeBlingConnection,
 } from '@/features/bling/server/connection';
@@ -236,6 +237,90 @@ test('concurrent previews rotate once and persist both new tokens', async () => 
   expect(renewals).toBe(1);
   expect(previews).toHaveLength(2);
 }, 15000);
+
+test.each(['disconnect', 'reauthorize'] as const)(
+  'a refresh commits its claim before calling Bling and cannot overwrite %s',
+  async (operation) => {
+    const value = await state();
+    expect(await finishBlingAuthorization(callback(value), config, accepted)).toBe('connected');
+    await db.update(blingConnections).set({ expiresAt: new Date(0) });
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<Response>();
+    let reads = 0;
+    const pending = readBlingPreview(
+      actor,
+      transport((url) => {
+        if (url.pathname.endsWith('/oauth/token')) {
+          started.resolve();
+          return release.promise;
+        }
+
+        reads++;
+        return Response.json({ data: [] });
+      }),
+    );
+    void pending.catch(() => {});
+    try {
+      await Promise.race([started.promise, pending]);
+      const [claimed] = await db.select().from(blingConnections);
+      expect(claimed?.refreshAttempt).toBeString();
+      expect(claimed?.revokedAt).toBeInstanceOf(Date);
+      expect((await getBlingStatus()).status).toBe('connected');
+
+      if (operation === 'disconnect') {
+        await removeBlingConnection(actor);
+      } else {
+        expect(await finishBlingAuthorization(callback(await state()), config, accepted)).toBe(
+          'connected',
+        );
+      }
+
+      release.resolve(tokens('late'));
+      expect(await rejectionMessage(pending)).toContain('novamente');
+      expect(reads).toBe(0);
+      const [current] = await db.select().from(blingConnections);
+      if (operation === 'disconnect') {
+        expect(current).toBeUndefined();
+      } else {
+        expect(current?.refreshAttempt).toBeNull();
+        expect(current?.revokedAt).toBeNull();
+        expect(current?.accessTokenEncrypted).not.toBe(claimed?.accessTokenEncrypted);
+      }
+    } finally {
+      release.resolve(tokens());
+      await pending.catch(() => {});
+    }
+  },
+  15_000,
+);
+
+test('an abandoned refresh blocks the old token and requires fresh authorization', async () => {
+  expect(await finishBlingAuthorization(callback(await state()), config, accepted)).toBe(
+    'connected',
+  );
+  await db.update(blingConnections).set({
+    expiresAt: new Date(0),
+    revokedAt: new Date(0),
+    refreshAttempt: randomUUID(),
+  });
+  let calls = 0;
+  expect((await getBlingStatus()).status).toBe('disconnected');
+  expect(
+    await rejectionMessage(
+      readBlingPreview(
+        actor,
+        transport(() => {
+          calls++;
+          return tokens();
+        }),
+      ),
+    ),
+  ).toContain('novamente');
+  expect(calls).toBe(0);
+  expect(await finishBlingAuthorization(callback(await state()), config, accepted)).toBe(
+    'connected',
+  );
+});
 
 test('uncertain rotation requires reauthorization and disconnect removes the tokens', async () => {
   await db
