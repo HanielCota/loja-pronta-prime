@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, mock, test } from 'bun:test';
+import { afterAll, beforeAll, expect, mock, spyOn, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { db } from '@/server/db';
 import type { StoredStream } from '@/server/storage';
@@ -18,6 +18,7 @@ mock.module('@/features/auth/server/session', () => ({
 
 const { GET } =
   await import('@/app/(member)/loja-pronta/(painel)/produtos/recovered/[id]/images/[index]/route');
+const { readStorageObject } = await import('@/server/storage/read-object');
 
 function preview(index = '0') {
   const id = fixture.ids[0]!;
@@ -99,6 +100,61 @@ test('recovered image checks size and hash before serving a private response', a
   expect((await preview('999')).status).toBe(404);
   expect(stream).toHaveBeenCalledTimes(3);
 });
+
+test('recovered image times out waiting for storage and cancels a late body', async () => {
+  const deadline = new AbortController();
+  const timeout = spyOn(AbortSignal, 'timeout').mockReturnValueOnce(deadline.signal);
+  const opening = Promise.withResolvers<StoredStream>();
+  const started = Promise.withResolvers<void>();
+  const cancelled = Promise.withResolvers<void>();
+  stream.mockImplementationOnce(() => {
+    started.resolve();
+    return opening.promise;
+  });
+
+  try {
+    const response = preview();
+    await started.promise;
+    deadline.abort(new DOMException('Storage deadline exceeded', 'TimeoutError'));
+    const unavailable = await response;
+    expect(unavailable.status).toBe(503);
+    expect(unavailable.headers.get('Cache-Control')).toBe(PRIVATE_MEDIA_CACHE);
+    expect(timeout).toHaveBeenCalledWith(15_000);
+  } finally {
+    timeout.mockRestore();
+    opening.resolve(
+      storedImage(
+        new ReadableStream<Uint8Array>({
+          cancel() {
+            cancelled.resolve();
+          },
+        }),
+      ),
+    );
+  }
+
+  await cancelled.promise;
+});
+
+test('an already aborted object read does not open storage', async () => {
+  stream.mockClear();
+  const reason = new Error('Request cancelled');
+  const result = await readStorageObject('test/image', 100, AbortSignal.abort(reason)).catch(
+    (error: unknown) => error,
+  );
+  expect(result).toBe(reason);
+  expect(stream).not.toHaveBeenCalled();
+});
+
+test.each([0, -1, 1.5, NaN, Infinity])(
+  'an invalid object size limit of %s does not open storage',
+  async (limit) => {
+    stream.mockClear();
+    const result = await readStorageObject('test/image', limit).catch((error: unknown) => error);
+    expect(result).toBeInstanceOf(RangeError);
+    expect(stream).not.toHaveBeenCalled();
+  },
+);
 
 test('recovered image rejects a session revoked while storage is reading', async () => {
   stream.mockClear();

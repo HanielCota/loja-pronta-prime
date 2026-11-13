@@ -1853,6 +1853,25 @@ notes on desktop and mobile, in both themes and without JavaScript. The recovere
 endpoint used a storage fixture in integration tests, and the browser test intercepted its
 image request. GitHub listed no open PRs.
 
+The buffered storage pass found a **medium-priority** availability gap in
+`src/server/storage/read-object.ts`, `readStorageObject`. The reader started its 15-second
+timer before opening storage, but still awaited the provider's promise if it ignored
+cancellation. The reader now rejects on cancellation independently of the provider, cancels
+any body delivered after cancellation, and rejects invalid byte limits before opening
+storage. The same signal covers opening and body consumption. The provider operation can
+remain pending if the underlying transport never honors cancellation or settles. Direct
+streaming routes have a separate lifetime and still depend on their adapter during opening.
+
+The PostgreSQL and storage fixture regression makes the provider ignore the signal, checks
+that the private preview returns 503 before the provider settles, and then verifies that the
+late body is cancelled. It also checks pre-aborted requests and nonpositive, fractional
+and nonfinite byte limits. Internal storage timeout comments and request-body test descriptions
+are now in English. The UTF-8 fixture still uses multibyte characters.
+
+Typecheck, lint, the production build, 836 unit tests and 435 integration tests passed. The
+Windows run skipped one POSIX signal test. Chromium verified administrator-only patch notes
+on desktop and mobile, in both themes and without JavaScript. GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual
