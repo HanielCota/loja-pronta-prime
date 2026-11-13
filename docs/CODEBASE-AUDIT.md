@@ -1813,6 +1813,23 @@ Typecheck, lint, the production build, 836 unit tests and 425 integration tests 
 POSIX signal case was skipped on Windows. Chromium verified the administrative note on mobile
 and desktop, in both themes and without JavaScript. GitHub listed no open PRs.
 
+The storage health pass found a **medium-priority** availability gap in
+`src/app/api/health/storage/route.ts`. The route passed a five-second cancellation signal to
+S3 but still waited for the SDK promise. A retry delay or a transport that did not settle on
+cancellation could therefore hold every request sharing that probe. The route now resolves 503
+at its own deadline and signals cancellation. It keeps the single pending slot until the
+provider settles and ignores a late success. The 30-second cache uses a monotonic clock, and
+provider diagnostics use bounded error metadata.
+
+The regression simulates an adapter that ignores cancellation, checks that callers get 503
+without starting more provider work, and verifies recovery after the outstanding check settles
+and the cached failure expires. A permanently unsettled adapter leaves this process reporting
+storage unavailable. Live S3 transport and multi-process request volumes were not measured.
+
+Typecheck, lint, the production build, 836 unit tests and 426 integration tests passed. One
+POSIX signal case was skipped on Windows. Chromium verified the administrative note across both
+themes and viewport sizes and without JavaScript. GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

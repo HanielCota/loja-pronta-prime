@@ -1,4 +1,5 @@
 import { storage } from '@/server/storage';
+import { errorMetadata } from '@/lib/error-metadata';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,42 +9,51 @@ const CHECK_TIMEOUT_MS = 5_000;
 let cached: { ok: boolean; at: number } | undefined;
 let pending: Promise<boolean> | undefined;
 
-async function storageResponds(): Promise<boolean> {
+async function storageResponds(signal: AbortSignal): Promise<boolean> {
   try {
-    await storage().check(AbortSignal.timeout(CHECK_TIMEOUT_MS));
+    await storage().check(signal);
     return true;
   } catch (error) {
-    // Report the HTTP status and error type without logging provider details.
-    const metadata =
-      typeof error === 'object' && error !== null && '$metadata' in error
-        ? error.$metadata
-        : undefined;
-    const status =
-      typeof metadata === 'object' && metadata !== null && 'httpStatusCode' in metadata
-        ? metadata.httpStatusCode
-        : undefined;
-    console.error('[health] Storage check failed.', {
-      errorKind: error instanceof Error ? error.name : typeof error,
-      httpStatus: typeof status === 'number' && Number.isInteger(status) ? status : undefined,
-    });
+    if (!signal.aborted) {
+      const { kind, status } = errorMetadata(error);
+      console.error('[health] Storage check failed.', { errorKind: kind, httpStatus: status });
+    }
+
     return false;
   }
 }
 
-async function storageHealth(): Promise<boolean> {
-  if (cached && Date.now() - cached.at < CACHE_MS) {
-    return cached.ok;
+function storageHealth(): Promise<boolean> {
+  if (pending) {
+    return pending;
   }
 
-  pending ??= storageResponds()
-    .then((ok) => {
-      cached = { ok, at: Date.now() };
-      return ok;
-    })
-    .finally(() => {
-      pending = undefined;
-    });
-  return pending;
+  if (cached && performance.now() - cached.at < CACHE_MS) {
+    return Promise.resolve(cached.ok);
+  }
+
+  const controller = new AbortController();
+  const { promise, resolve } = Promise.withResolvers<boolean>();
+  pending = promise;
+  const finish = (ok: boolean) => {
+    cached = { ok, at: performance.now() };
+    resolve(ok);
+  };
+  const timeout = setTimeout(() => {
+    controller.abort();
+    console.warn('[health] Storage check timed out.');
+    finish(false);
+  }, CHECK_TIMEOUT_MS);
+  // Mantém a checagem em andamento até o provedor responder, mesmo depois do prazo do HTTP.
+  void storageResponds(controller.signal).then((ok) => {
+    clearTimeout(timeout);
+    if (!controller.signal.aborted) {
+      finish(ok);
+    }
+
+    pending = undefined;
+  });
+  return promise;
 }
 
 /** Storage monitoring is separate from the readiness probe that can restart the application. */
