@@ -1,6 +1,8 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { env } from '@/config/env';
+import { errorMetadata } from '@/lib/error-metadata';
+import { databaseErrorMetadata } from './error';
 import * as schema from './schema';
 
 function createPool(): Pool {
@@ -13,7 +15,12 @@ function createPool(): Pool {
     options: '-c timezone=UTC',
   });
   // Handle idle connection errors so the pool can replace the socket without crashing Node.
-  pool.on('error', (error) => console.error(`[db] Idle connection failed (${error.name}).`));
+  pool.on('error', (error) =>
+    console.error('[db] Idle connection failed.', {
+      errorKind: errorMetadata(error).kind,
+      ...databaseErrorMetadata(error),
+    }),
+  );
   return pool;
 }
 

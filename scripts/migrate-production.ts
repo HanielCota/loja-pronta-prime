@@ -1,4 +1,4 @@
-import { DatabaseError, Pool } from 'pg';
+import { Pool } from 'pg';
 import { applyProductionMigrations } from './apply-production-migrations';
 import pandaCatalog from '../data/sll/panda-videos.json';
 import { importInitialSllContent } from '../src/features/sll/server/import-initial-content';
@@ -8,6 +8,8 @@ import { importSllTools } from '../src/features/sll/tools/server/import-tools';
 import { publishToolMaterials } from '../src/features/sll/tools/server/publish-materials';
 import { ensureInitialAssistantPlaybooks } from '../src/features/assistant/server/initial-playbooks';
 import { db } from '../src/server/db';
+import { databaseErrorMetadata } from '../src/server/db/error';
+import { errorMetadata } from '../src/lib/error-metadata';
 import { revokeRetiredPasswords } from '../src/server/auth/revoke-retired-passwords';
 
 let step = 'configuration';
@@ -76,11 +78,10 @@ async function applyMigrations(): Promise<void> {
 
 // A failure prevents the supervisor from starting the web server and worker.
 applyMigrations().catch((error: unknown) => {
-  const cause = error instanceof Error ? (error.cause ?? error) : error;
   console.error('[migration] Production initialization failed.', {
     step,
-    errorKind: error instanceof Error ? error.name : typeof error,
-    databaseCode: cause instanceof DatabaseError ? cause.code : undefined,
+    errorKind: errorMetadata(error).kind,
+    databaseCode: databaseErrorMetadata(error)?.sqlState,
   });
   process.exitCode = 1;
 });

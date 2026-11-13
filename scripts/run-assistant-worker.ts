@@ -7,6 +7,7 @@ import { processHotmartFirstAccessEmail } from '../src/features/hotmart/server/f
 import { processAccountEmail } from '../src/server/auth/account-email-queue';
 import { setTimeout as delay } from 'node:timers/promises';
 import { db } from '../src/server/db';
+import { databaseErrorMetadata } from '../src/server/db/error';
 import { randomUUID } from 'node:crypto';
 import { errorMetadata } from '../src/lib/error-metadata';
 import {
@@ -40,7 +41,9 @@ const MAX_CONSECUTIVE_FAILURES = 5;
 /** Report the error type and code because raw messages can contain SQL, tokens or student data. */
 function describeError(error: unknown) {
   const { kind, code } = errorMetadata(error);
-  return code ? `${kind} ${code}` : kind;
+  const database = databaseErrorMetadata(error);
+  const diagnosticCode = database ? database.sqlState : code;
+  return diagnosticCode ? `${kind} ${diagnosticCode}` : kind;
 }
 
 async function waitForNextCycle(signal: AbortSignal) {

@@ -1781,6 +1781,20 @@ and mobile, both themes and native forms. One further Chromium scenario covered 
 notes. The development server logged an aborted request while the browser assertions passed.
 GitHub listed no open PRs.
 
+The database diagnostics pass found a **medium-priority** observability gap in
+`scripts/run-assistant-worker.ts:40`, `src/app/api/health/route.ts:29`, and
+`src/features/legacy-stores/server/catalog-data.ts:106`. Worker logs dropped SQLSTATE when
+Drizzle wrapped a PostgreSQL failure. Readiness omitted the code even for direct errors, and
+catalog logging only classified direct PostgreSQL errors. The shared diagnostic reads only a
+validated five-character SQLSTATE from PostgreSQL errors or their Drizzle wrapper. Worker,
+readiness, job, catalog, pool and migration diagnostics reuse it. Public readiness continues to
+return only the health status. Regression tests verify the code survives wrapping and the
+database message, query text and parameters are excluded from these logs.
+
+Typecheck, lint, the production build, 836 unit tests and 424 integration tests passed. One
+POSIX signal case was skipped on Windows. The regression checked the public 503 response and
+recovery after a database error. GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

@@ -1,4 +1,6 @@
 import { hasHealthyAssistantWorker } from '@/server/runtime-health';
+import { databaseErrorMetadata } from '@/server/db/error';
+import { errorMetadata } from '@/lib/error-metadata';
 
 export const dynamic = 'force-dynamic';
 const PROBE_TIMEOUT_MS = 4_000;
@@ -26,7 +28,8 @@ function checkReadiness(): Promise<boolean> {
       clearTimeout(timeout);
       pending = undefined;
       console.error('[health] Database readiness probe failed.', {
-        errorKind: error instanceof Error ? error.name : typeof error,
+        errorKind: errorMetadata(error).kind,
+        ...databaseErrorMetadata(error),
       });
       resolve(false);
     },

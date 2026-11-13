@@ -1,4 +1,6 @@
-import { expect, mock, test } from 'bun:test';
+import { expect, mock, spyOn, test } from 'bun:test';
+import { DrizzleQueryError } from 'drizzle-orm';
+import { DatabaseError } from 'pg';
 
 const endPool = mock(async () => {});
 const processRecoveredPublication = mock(async () => false);
@@ -9,6 +11,7 @@ const claimAssistantJob = mock(
 const processAssistantJob = mock(async () => 'done');
 const writeAssistantHeartbeat = mock(async () => {});
 const removeAssistantHeartbeat = mock(async () => {});
+const pruneExpiredAuthRows = mock(async () => {});
 
 mock.module('@/server/db', () => ({ db: { $client: { end: endPool } } }));
 mock.module('@/features/legacy-stores/server/publication-runtime', () => ({
@@ -26,7 +29,7 @@ mock.module('@/server/runtime-health', () => ({
   pruneStaleAssistantHeartbeats: async () => {},
 }));
 mock.module('@/features/auth/server/maintenance', () => ({
-  pruneExpiredAuthRows: async () => {},
+  pruneExpiredAuthRows,
   pruneExpiredRateLimits: async () => {},
 }));
 mock.module('@/features/staff/server/visit-reconciliation', () => ({
@@ -110,5 +113,22 @@ test('a stop interrupts the idle wait and removes the heartbeat before closing t
   } finally {
     clearTimeout(timeout);
     await running;
+  }
+});
+
+test('maintenance failures preserve the SQLSTATE without logging the query or parameters', async () => {
+  const cause = new DatabaseError('private database detail', 0, 'error');
+  cause.code = '55P03';
+  pruneExpiredAuthRows.mockRejectedValueOnce(
+    new DrizzleQueryError('select private_data', ['private token'], cause),
+  );
+  const report = spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    await runAssistantWorker(new AbortController(), true);
+    expect(report.mock.calls).toEqual([
+      ['[auth] Expired authentication record cleanup failed (Error 55P03).'],
+    ]);
+  } finally {
+    report.mockRestore();
   }
 });

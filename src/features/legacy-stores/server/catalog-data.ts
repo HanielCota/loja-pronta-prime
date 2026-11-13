@@ -1,4 +1,4 @@
-import { DatabaseError, type Pool, type PoolClient } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { and, eq, exists, isNull, or, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { z } from 'zod';
@@ -14,6 +14,7 @@ import { readRecoveredLegacyCatalog } from './recovery';
 import type { RecoveredPublicationStatus } from '../publication';
 import { effectiveProductAccess } from '@/features/products/server/eligibility';
 import { session, studentProducts, user } from '@/server/db/schema';
+import { databaseErrorMetadata } from '@/server/db/error';
 import { VISIT_MINUTES } from '@/features/staff/visit-window';
 
 type Client = Pick<PoolClient, 'query'>;
@@ -106,10 +107,9 @@ export function reportCatalogWriteFailure(
   operation: 'import' | 'review' | 'publication-review' | 'publication-confirmation',
   error: unknown,
 ) {
-  const code = error instanceof DatabaseError ? error.code : undefined;
   console.error('[legacy-catalog] Catalog write failed.', {
     operation,
-    sqlState: code && /^[A-Z0-9]{5}$/.test(code) ? code : undefined,
+    ...databaseErrorMetadata(error),
   });
 }
 const recoveredStoreId = z.guid();
