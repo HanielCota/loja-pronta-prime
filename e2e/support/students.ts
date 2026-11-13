@@ -60,6 +60,7 @@ export type StudentKind =
   | 'perfilfotooutra'
   | 'revisaconversa'
   | 'revisamarca'
+  | 'brand-private-images'
   | 'revisatravada'
   | 'mascotesono';
 

@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '@/server/db';
 import { logoStudio } from '@/server/db/schema';
@@ -46,6 +46,20 @@ export async function getLogoStudio(userId: string): Promise<LogoStudio> {
     .from(logoStudio)
     .where(eq(logoStudio.userId, userId));
   return toStudio(row);
+}
+
+/** Check the persisted image reference without parsing the gallery for each request. */
+export async function hasStudioLogo(userId: string, key: string): Promise<boolean> {
+  const [match] = await db
+    .select({ userId: logoStudio.userId })
+    .from(logoStudio)
+    .where(
+      and(
+        eq(logoStudio.userId, userId),
+        sql`${logoStudio.logos} @> ${JSON.stringify([{ key }])}::jsonb`,
+      ),
+    );
+  return match !== undefined;
 }
 
 /** Guarda as escolhas (todas de uma vez: são só dela, e a tela manda sempre o conjunto inteiro). */

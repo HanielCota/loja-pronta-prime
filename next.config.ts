@@ -13,6 +13,10 @@ const contentPolicy = "frame-ancestors 'none'; object-src 'none'; base-uri 'self
 const nextConfig: NextConfig = {
   // A imagem leva só os arquivos usados pelo servidor, sem as ferramentas de desenvolvimento.
   output: 'standalone',
+  // Sharp loads its platform libraries at runtime, beyond the traced JavaScript imports.
+  outputFileTracingIncludes: {
+    '/*': ['./node_modules/@img/sharp-*/lib/**/*', './node_modules/@img/sharp-libvips-*/**/*'],
+  },
   reactStrictMode: true,
   // Sem o cabeçalho "X-Powered-By: Next.js" (não conta pra ninguém com o que o site é feito).
   poweredByHeader: false,
@@ -83,18 +87,24 @@ const nextConfig: NextConfig = {
           { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' },
         ],
       },
-      // A regra específica vem por último: o Next sobrescreve o cabeçalho definido pela rota.
-      // O código e o estado do retorno não podem aparecer no Referer da página seguinte.
-      ...['/api/shopee/callback', '/api/bling/callback'].map((source) => ({
-        source,
-        headers: [
-          { key: 'Referrer-Policy', value: 'no-referrer' },
-          { key: 'Cache-Control', value: 'no-store' },
-        ],
-      })),
+      // Place route-specific rules last because Next overrides headers from Route Handlers.
+      // Keep authorization codes and email tokens out of the destination's Referer header.
+      ...['/api/shopee/callback', '/api/bling/callback', '/api/auth/verify-email'].map(
+        (source) => ({
+          source,
+          headers: [
+            { key: 'Referrer-Policy', value: 'no-referrer' },
+            { key: 'Cache-Control', value: 'no-store' },
+          ],
+        }),
+      ),
       {
         source: '/api/auth/:path*',
         headers: [{ key: 'Cache-Control', value: 'no-store' }],
+      },
+      {
+        source: '/admin/entregas/:id',
+        headers: [{ key: 'Cache-Control', value: 'private, no-store' }],
       },
       // Native form submissions follow the 303 to Shopee when JavaScript is unavailable.
       ...[

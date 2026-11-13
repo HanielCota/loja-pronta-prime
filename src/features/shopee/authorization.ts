@@ -3,10 +3,12 @@ import { SHOPEE_CALLBACK_PATH } from '@/config/shopee';
 import { hasControlCharacters } from '@/lib/text';
 import { hasAdminRole } from '@/features/admin/access';
 
-// No zod 4 o refine roda mesmo depois de z.url() recusar: sem a guarda, `new URL('')` estoura
-// dentro do safeParse e uma variável vazia derrubaria toda tela da Shopee em vez de desligá-la.
+// Zod can run this refinement on invalid URLs, so check before constructing one.
 const redirectUriSchema = z.url().refine((value) => {
-  if (!URL.canParse(value)) return false;
+  if (!URL.canParse(value)) {
+    return false;
+  }
+
   const url = new URL(value);
   return (
     url.protocol === 'https:' &&
@@ -18,17 +20,37 @@ const redirectUriSchema = z.url().refine((value) => {
   );
 }, 'Use um endereço HTTPS de retorno, sem parâmetros ou credenciais.');
 
+const partnerId = z.number().int().positive().safe();
+const pilotUserIds = z
+  .string()
+  .max(2000)
+  .refine(
+    (value) =>
+      value === '' ||
+      value.split(',').every((id) => {
+        const trimmed = id.trim();
+        return trimmed.length > 0 && !/\s/.test(trimmed) && !hasControlCharacters(id);
+      }),
+  );
+
 export const shopeeConfigurationSchema = z
   .object({
-    SHOPEE_PARTNER_ID: z.coerce.number().int().positive().safe(),
+    SHOPEE_PARTNER_ID: z.union([
+      partnerId,
+      z
+        .string()
+        .regex(/^[1-9]\d{0,15}$/)
+        .transform(Number)
+        .pipe(partnerId),
+    ]),
     SHOPEE_PARTNER_KEY: z.string().min(1).max(500),
     SHOPEE_TOKEN_ENCRYPTION_KEY: z.string().regex(/^[a-f0-9]{64}$/i),
     SHOPEE_ENVIRONMENT: z.enum(['live', 'sandbox']).default('live'),
     SHOPEE_ENABLED: z.enum(['true', 'false']).default('false'),
     SHOPEE_CALLBACK_MODE: z.enum(['automatic', 'manual']).default('automatic'),
     SHOPEE_REDIRECT_URI: redirectUriSchema.optional(),
-    /** Restringe o piloto sem dar acesso administrativo à conta de teste. */
-    SHOPEE_PILOT_USER_IDS: z.string().max(2000).default(''),
+    /** Restrict the pilot without granting an administrative role to testers. */
+    SHOPEE_PILOT_USER_IDS: pilotUserIds.default(''),
   })
   .refine(
     (value) => value.SHOPEE_CALLBACK_MODE !== 'manual' || Boolean(value.SHOPEE_REDIRECT_URI),
@@ -39,22 +61,23 @@ export const shopeeConfigurationSchema = z
   );
 export type ShopeeConfiguration = z.infer<typeof shopeeConfigurationSchema>;
 
-/** O piloto vale também nas actions e no callback, não só na exibição do botão. */
+/** Apply the same pilot access rule to the UI, server actions and callback. */
 export function canUseShopee(
   config: ShopeeConfiguration | null,
   userId: string,
   role: string | null | undefined,
 ) {
-  if (!config || config.SHOPEE_ENABLED !== 'true') return false;
-  const pilot = config.SHOPEE_PILOT_USER_IDS.split(',')
-    .map((id) => id.trim())
-    .filter(Boolean);
-  const selected = pilot.includes(userId);
+  if (!config || config.SHOPEE_ENABLED !== 'true') {
+    return false;
+  }
+
   const admin = hasAdminRole(role);
-  return (
-    (!pilot.length || selected || admin) &&
-    (config.SHOPEE_ENVIRONMENT === 'live' || selected || admin)
-  );
+  const pilot = config.SHOPEE_PILOT_USER_IDS;
+  if (admin || pilot === '') {
+    return admin || config.SHOPEE_ENVIRONMENT === 'live';
+  }
+
+  return userId.length > 0 && pilot.split(',').some((id) => id.trim() === userId);
 }
 
 export function shopeeApplicationId(config: ShopeeConfiguration) {

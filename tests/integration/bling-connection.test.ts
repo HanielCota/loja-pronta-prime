@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { db } from '@/server/db';
-import { user } from '@/server/db/schema/auth';
+import { session, user } from '@/server/db/schema/auth';
 import { blingAuthorizationStates, blingConnections } from '@/server/db/schema/bling';
 import {
   beginBlingAuthorization,
@@ -11,9 +11,10 @@ import {
   removeBlingConnection,
 } from '@/features/bling/server/connection';
 import type { BlingConfiguration } from '@/features/bling/model';
-import { rejectionMessage } from '../support/rejection';
+import { rejection, rejectionMessage } from '../support/rejection';
 
 const userId = randomUUID();
+const actor = { userId, sessionId: randomUUID() };
 const config: BlingConfiguration = {
   BLING_ENABLED: 'true',
   BLING_CLIENT_ID: 'test-client',
@@ -24,9 +25,19 @@ const config: BlingConfiguration = {
 const previous = Object.fromEntries(Object.keys(config).map((key) => [key, process.env[key]]));
 beforeAll(async () => {
   Object.assign(process.env, config);
-  await db
-    .insert(user)
-    .values({ id: userId, name: 'Piloto Bling', email: `${userId}@example.invalid` });
+  await db.insert(user).values({
+    id: userId,
+    name: 'Bling pilot',
+    email: `${userId}@example.invalid`,
+    role: 'admin',
+    mustChangePassword: false,
+  });
+  await db.insert(session).values({
+    id: actor.sessionId,
+    userId,
+    token: randomUUID(),
+    expiresAt: new Date(Date.now() + 60 * 60_000),
+  });
 });
 afterAll(async () => {
   await db.delete(user).where(eq(user.id, userId));
@@ -53,13 +64,10 @@ const tokens = (access = 'test-access') =>
   });
 
 async function state() {
-  return new URL(await beginBlingAuthorization(userId, 'test-session', config)).searchParams.get(
-    'state',
-  )!;
+  return new URL(await beginBlingAuthorization(actor, config)).searchParams.get('state')!;
 }
 const callback = (value: string) => ({
-  userId,
-  sessionId: 'test-session',
+  ...actor,
   state: value,
   denied: false,
   code: 'test-code',
@@ -72,12 +80,12 @@ const accepted = transport((url) =>
       }),
 );
 
-test('callback confere dona, sessão, validade e consumo único antes de chamar o Bling', async () => {
+test('the callback checks owner, session, expiry and single use before calling Bling', async () => {
   const value = await state();
   let calls = 0;
   const never = transport(() => {
     calls++;
-    throw new Error('Não deveria chamar API.');
+    throw new Error('Unexpected provider call.');
   });
   expect(
     await finishBlingAuthorization({ ...callback(value), userId: 'wrong-user' }, config, never),
@@ -103,7 +111,7 @@ test('callback confere dona, sessão, validade e consumo único antes de chamar 
   expect(await finishBlingAuthorization(callback(expired), config, never)).toBe('expired');
 }, 15000);
 
-test('empresa errada, recusa e falha não sobrescrevem uma conexão válida', async () => {
+test('a wrong company, denial and transport failure preserve a valid connection', async () => {
   const value = await state();
   const wrong = transport((url) =>
     url.pathname.endsWith('/oauth/token')
@@ -131,7 +139,7 @@ test('empresa errada, recusa e falha não sobrescrevem uma conexão válida', as
   expect(connection?.companyCnpj).toBe(config.BLING_EXPECTED_CNPJ);
 }, 15000);
 
-test('renovação concorrente faz uma troca e persiste os dois novos tokens', async () => {
+test('concurrent previews rotate once and persist both new tokens', async () => {
   await db
     .update(blingConnections)
     .set({ expiresAt: new Date(0) })
@@ -148,12 +156,12 @@ test('renovação concorrente faz uma troca e persiste os dois novos tokens', as
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer rotated');
     return Response.json({ data: [] });
   });
-  const previews = await Promise.all([readBlingPreview(api), readBlingPreview(api)]);
+  const previews = await Promise.all([readBlingPreview(actor, api), readBlingPreview(actor, api)]);
   expect(renewals).toBe(1);
   expect(previews).toHaveLength(2);
 }, 15000);
 
-test('resultado incerto de renovação exige nova autorização e desconexão remove os tokens', async () => {
+test('uncertain rotation requires reauthorization and disconnect removes the tokens', async () => {
   await db
     .update(blingConnections)
     .set({ expiresAt: new Date(0) })
@@ -161,6 +169,7 @@ test('resultado incerto de renovação exige nova autorização e desconexão re
   expect(
     await rejectionMessage(
       readBlingPreview(
+        actor,
         transport(() => {
           throw new Error('unknown remote outcome');
         }),
@@ -172,7 +181,96 @@ test('resultado incerto de renovação exige nova autorização e desconexão re
     .from(blingConnections)
     .where(eq(blingConnections.id, 'main'));
   expect(connection?.revokedAt).toBeInstanceOf(Date);
-  await removeBlingConnection();
+  await removeBlingConnection(actor);
   expect(await db.select().from(blingConnections)).toHaveLength(0);
   expect(await db.select().from(blingAuthorizationStates)).toHaveLength(0);
+});
+
+test('the callback consumes its code before I/O and refuses to save after access is removed', async () => {
+  const value = await state();
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<Response>();
+  const pending = finishBlingAuthorization(
+    callback(value),
+    config,
+    transport((url) => {
+      if (url.pathname.endsWith('/oauth/token')) {
+        started.resolve();
+        return release.promise;
+      }
+
+      return accepted(url);
+    }),
+  );
+  try {
+    expect(await Promise.race([started.promise.then(() => 'started'), pending])).toBe('started');
+    const [claim] = await db.select().from(blingAuthorizationStates);
+    expect(claim?.consumedAt).toBeInstanceOf(Date);
+    expect(await finishBlingAuthorization(callback(value), config, accepted)).toBe('expired');
+    await db.update(user).set({ role: 'user' }).where(eq(user.id, userId));
+    release.resolve(tokens());
+    expect(await pending).toBe('expired');
+    expect(await db.select().from(blingConnections)).toHaveLength(0);
+  } finally {
+    release.resolve(tokens());
+    await pending;
+    await db.update(user).set({ role: 'admin' }).where(eq(user.id, userId));
+  }
+});
+
+test('disconnect finishes while a callback is waiting for Bling and prevents its save', async () => {
+  const value = await state();
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<Response>();
+  const pending = finishBlingAuthorization(
+    callback(value),
+    config,
+    transport((url) => {
+      if (url.pathname.endsWith('/oauth/token')) {
+        started.resolve();
+        return release.promise;
+      }
+
+      return accepted(url);
+    }),
+  );
+  try {
+    expect(await Promise.race([started.promise.then(() => 'started'), pending])).toBe('started');
+    await removeBlingConnection(actor);
+    release.resolve(tokens());
+    expect(await pending).toBe('expired');
+    expect(await db.select().from(blingConnections)).toHaveLength(0);
+  } finally {
+    release.resolve(tokens());
+    await pending;
+  }
+});
+
+test('a preview discarded after session expiry leaves the shared connection active', async () => {
+  expect(await finishBlingAuthorization(callback(await state()), config, accepted)).toBe(
+    'connected',
+  );
+  const lookup = transport(async (url) => {
+    if (url.pathname.endsWith('/produtos')) {
+      await db
+        .update(session)
+        .set({ expiresAt: new Date(0) })
+        .where(eq(session.id, actor.sessionId));
+    }
+
+    return Response.json({ data: [] });
+  });
+  try {
+    expect(await rejection(readBlingPreview(actor, lookup))).toMatchObject({
+      reason: 'authorization',
+    });
+    const [connection] = await db.select().from(blingConnections);
+    expect(connection?.revokedAt).toBeNull();
+  } finally {
+    await db
+      .update(session)
+      .set({ expiresAt: new Date(Date.now() + 60 * 60_000) })
+      .where(eq(session.id, actor.sessionId));
+    await removeBlingConnection(actor);
+  }
 });

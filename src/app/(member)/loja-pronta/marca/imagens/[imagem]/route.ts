@@ -1,21 +1,31 @@
-import { readLogoImage } from '@/features/brand/logo-studio/server/logo-images';
+import {
+  isLogoImageId,
+  logoImageKey,
+  STORED_LOGO_MAX_BYTES,
+} from '@/features/brand/logo-studio/server/logo-images';
+import { hasStudioLogo } from '@/features/brand/logo-studio/server/studio-store';
 import { getOwnBrandForImage } from '@/features/brand/server/brand';
+import { privateImageNotFound, privateImageResponse } from '@/server/storage/private-image';
 
-/**
- * Um logo do estúdio (pra ela ver e escolher). Só os dela: a chave é montada com o id da
- * sessão, então o id de outra aluna simplesmente não existe aqui. A imagem de um id nunca muda.
- */
-export async function GET(_request: Request, { params }: { params: Promise<{ imagem: string }> }) {
-  const owner = await getOwnBrandForImage();
-  if (!owner) return new Response('Não encontrado', { status: 404 });
+/** Serve a studio logo that belongs to the authenticated account. */
+export async function GET(request: Request, { params }: { params: Promise<{ imagem: string }> }) {
   const { imagem } = await params;
-  const png = await readLogoImage(owner.userId, imagem);
-  if (!png) return new Response('Não encontrado', { status: 404 });
-  return new Response(new Uint8Array(png), {
-    headers: {
-      'Content-Type': 'image/png',
-      'Cache-Control': 'private, max-age=31536000, immutable',
-      'X-Content-Type-Options': 'nosniff',
-    },
+  if (!isLogoImageId(imagem)) {
+    return privateImageNotFound();
+  }
+
+  const owner = await getOwnBrandForImage();
+  if (!owner) {
+    return privateImageNotFound();
+  }
+
+  const key = logoImageKey(owner.userId, imagem);
+  if (owner.brand.logoImage !== key && !(await hasStudioLogo(owner.userId, key))) {
+    return privateImageNotFound();
+  }
+
+  return privateImageResponse(request, key, {
+    type: 'image/png',
+    maxBytes: STORED_LOGO_MAX_BYTES,
   });
 }

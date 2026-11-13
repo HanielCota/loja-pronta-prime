@@ -1,4 +1,4 @@
-import { afterAll, expect, mock, test } from 'bun:test';
+import { afterAll, beforeAll, expect, mock, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { eq, inArray } from 'drizzle-orm';
 import sharp from 'sharp';
@@ -11,13 +11,18 @@ import {
   learningContentBlocks,
   learningBanners,
   learningNodeDrafts,
+  session,
+  user,
 } from '@/server/db/schema';
 
+const adminId = randomUUID();
+const sessionId = randomUUID();
 mock.module('@/features/auth/server/session', () => ({
-  // Sem visita da equipe ("Entrar como aluna"): a sessão é da própria pessoa.
   getVisit: async () => null,
-  getActiveSession: async () => ({ user: { role: 'admin' } }),
-  getSessionState: async () => ({ status: 'active', session: { user: { role: 'admin' } } }),
+  getSessionState: async () => ({
+    status: 'active',
+    session: { user: { id: adminId, role: 'admin' }, session: { id: sessionId } },
+  }),
   needsFirstPassword: () => false,
 }));
 mock.module('@/server/request/origin', () => ({ hasTrustedOrigin: () => true }));
@@ -43,16 +48,35 @@ mock.module('@/server/storage', () => ({
 }));
 const { POST: uploadMaterial } = await import('@/app/api/admin/learning-content/media/route');
 const { POST: uploadCover } = await import('@/app/api/sll/course-cover/[trackId]/route');
+const { DELETE: deleteCover } = await import('@/app/api/sll/course-cover/[trackId]/route');
 const { POST: uploadBanner } = await import('@/app/api/admin/sll-banners/[bannerId]/media/route');
 const trackIds: string[] = [],
   nodeIds: string[] = [],
   bannerIds: string[] = [];
+beforeAll(async () => {
+  await db.insert(user).values({
+    id: adminId,
+    email: `${adminId}@example.invalid`,
+    name: 'Fixture administrator',
+    role: 'admin',
+    mustChangePassword: false,
+  });
+  await db.insert(session).values({
+    id: sessionId,
+    userId: adminId,
+    token: randomUUID(),
+    expiresAt: new Date(Date.now() + 3_600_000),
+    updatedAt: new Date(),
+  });
+});
+
 afterAll(async () => {
   if (nodeIds.length)
     await db.delete(learningNodeDrafts).where(inArray(learningNodeDrafts.nodeId, nodeIds));
   if (trackIds.length) await db.delete(learningTracks).where(inArray(learningTracks.id, trackIds));
   if (bannerIds.length)
     await db.delete(learningBanners).where(inArray(learningBanners.id, bannerIds));
+  await db.delete(user).where(eq(user.id, adminId));
   await db.$client.end();
 });
 
@@ -171,6 +195,38 @@ async function fixture(kind: 'lesson' | 'track' | 'banner') {
 }
 
 for (const kind of ['lesson', 'track', 'banner'] as const) {
+  test(`${kind}: revocation while uploading leaves the existing media intact`, async () => {
+    const item = await fixture(kind);
+    const gate = holdUpload();
+    const pending = item.upload();
+    try {
+      await gate.started;
+      if (kind === 'track') {
+        await db.update(user).set({ role: 'user' }).where(eq(user.id, adminId));
+      } else {
+        await db
+          .update(session)
+          .set({ expiresAt: new Date(0) })
+          .where(eq(session.id, sessionId));
+      }
+
+      gate.release();
+      expect((await pending).status).toBe(401);
+      expect(stored).toEqual(new Set([item.oldKey]));
+      expect(await item.liveKey()).toEqual(
+        kind === 'lesson' ? expect.objectContaining({ storageKey: item.oldKey }) : item.oldKey,
+      );
+    } finally {
+      gate.release();
+      await pending;
+      await db.update(user).set({ role: 'admin' }).where(eq(user.id, adminId));
+      await db
+        .update(session)
+        .set({ expiresAt: new Date(Date.now() + 3_600_000) })
+        .where(eq(session.id, sessionId));
+    }
+  });
+
   test(`${kind}: upload iniciado antes da publicação permanece no rascunho`, async () => {
     const item = await fixture(kind),
       gate = holdUpload();
@@ -216,6 +272,47 @@ for (const kind of ['lesson', 'track', 'banner'] as const) {
     expect(stored).toEqual(new Set([item.oldKey]));
   });
 }
+
+test('an older attachment upload cannot replace a newer committed attachment', async () => {
+  const item = await fixture('lesson');
+  const gate = holdUpload();
+  const first = item.upload();
+  await gate.started;
+  uploadHook = undefined;
+  try {
+    expect((await item.upload()).status).toBe(200);
+    const live = await item.liveKey();
+    const storedAfterCommit = new Set(
+      [...stored].filter(
+        (key) => key === item.oldKey || key === (live as { storageKey: string }).storageKey,
+      ),
+    );
+    gate.release();
+    expect((await first).status).toBe(409);
+    expect(await item.liveKey()).toEqual(live);
+    expect(stored).toEqual(storedAfterCommit);
+  } finally {
+    gate.release();
+    await first;
+  }
+});
+
+test('cover removal checks the initiating session before writing', async () => {
+  const item = await fixture('track');
+  await db.update(session).set({ impersonatedBy: adminId }).where(eq(session.id, sessionId));
+  try {
+    const response = await deleteCover(
+      new Request('http://localhost/cover', { method: 'DELETE' }),
+      {
+        params: Promise.resolve({ trackId: item.id }),
+      },
+    );
+    expect(response.status).toBe(401);
+    expect(await item.liveKey()).toBe(item.oldKey);
+  } finally {
+    await db.update(session).set({ impersonatedBy: null }).where(eq(session.id, sessionId));
+  }
+});
 
 test('falha no cache após salvar a capa mantém o arquivo já referenciado no banco', async () => {
   const item = await fixture('track');

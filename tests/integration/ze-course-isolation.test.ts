@@ -10,6 +10,7 @@ import { rejectionMessage } from '../support/rejection';
 const [zeId, priId, dualId, manualZeId] = Array.from({ length: 4 }, () => randomUUID());
 const adminId = randomUUID();
 const entitledAdminId = randomUUID();
+const sessionIds = new Map<string, string>();
 let currentId = zeId!;
 let sessionStatus = 'active';
 let needsPassword = false;
@@ -32,7 +33,7 @@ const session = () => ({
     role: [adminId, entitledAdminId].includes(currentId) ? 'user,admin' : 'user',
     mustChangePassword: false,
   },
-  session: { createdAt: new Date() },
+  session: { id: sessionIds.get(currentId), createdAt: new Date() },
 });
 mock.module('@/features/auth/server/session', () => ({
   // Sem visita da equipe ("Entrar como aluna"): a sessão é da própria pessoa.
@@ -56,9 +57,13 @@ mock.module('next/cache', () => ({
   revalidatePath: () => {},
   revalidateTag: () => {},
 }));
-mock.module('@/server/storage', () => ({
-  storage: () => ({ stream: async () => ({ body: 'Authorized material', length: 19 }) }),
-}));
+const stream = mock(
+  async (_key: string): Promise<{ body: ReadableStream<Uint8Array>; length: number }> => ({
+    body: new Blob(['Authorized material']).stream(),
+    length: 19,
+  }),
+);
+mock.module('@/server/storage', () => ({ storage: () => ({ stream }) }));
 
 const { requireProduct, requireProductAction } = await import('@/features/products/server/access');
 const { getZeCourse, getZeLesson } = await import('@/features/ze-mauro/server/catalog');
@@ -102,6 +107,18 @@ beforeAll(async () => {
     expert: 'ze',
     manualExpert: 'ze',
   });
+  for (const id of [zeId!, priId!, dualId!, manualZeId!, adminId, entitledAdminId]) {
+    const sessionId = randomUUID();
+    sessionIds.set(id, sessionId);
+    await db.insert(s.session).values({
+      id: sessionId,
+      userId: id,
+      token: randomUUID(),
+      expiresAt: new Date(Date.now() + 60_000),
+      updatedAt: new Date(),
+    });
+  }
+
   await db.insert(s.hotmartProductMappings).values([
     { productUcode: zeCode, access: 'sll', expert: 'ze', primary: false },
     { productUcode: priCode, access: 'sll', expert: 'pri', primary: false },
@@ -278,6 +295,16 @@ test('Zé course completion rejects foreign lessons and keeps progress private',
     `redirect:/ze-mauro/aula/${zeLessonId}?resultado=saved`,
   );
   expect((await getZeCourse()).completed.has(zeLessonId)).toBe(true);
+  const [first] = await db
+    .select()
+    .from(s.learningLessonProgress)
+    .where(eq(s.learningLessonProgress.userId, currentId));
+  expect(await rejectionMessage(setZeLessonCompletion(form))).toContain('resultado=saved');
+  const [repeated] = await db
+    .select()
+    .from(s.learningLessonProgress)
+    .where(eq(s.learningLessonProgress.userId, currentId));
+  expect(repeated?.completedAt).toEqual(first?.completedAt);
   currentId = dualId!;
   expect((await getZeCourse()).completed.has(zeLessonId)).toBe(false);
   expect((await setSllLessonCompletion(zeTrackId, zeLessonId, true)).saved).toBe(false);
@@ -285,6 +312,41 @@ test('Zé course completion rejects foreign lessons and keeps progress private',
   form.set('completed', 'false');
   expect(await rejectionMessage(setZeLessonCompletion(form))).toContain('resultado=saved');
   expect((await getZeCourse()).completed.has(zeLessonId)).toBe(false);
+});
+
+test('Zé completion checks live publication and session state before writing', async () => {
+  currentId = zeId!;
+  const form = new FormData();
+  form.set('lessonId', zeLessonId);
+  form.set('completed', 'true');
+  await db
+    .update(s.learningLessons)
+    .set({ archivedAt: new Date() })
+    .where(eq(s.learningLessons.id, zeLessonId));
+  try {
+    expect(await rejectionMessage(setZeLessonCompletion(form))).toContain('resultado=invalid');
+  } finally {
+    await db
+      .update(s.learningLessons)
+      .set({ archivedAt: null })
+      .where(eq(s.learningLessons.id, zeLessonId));
+  }
+
+  const sessionId = sessionIds.get(currentId)!;
+  await db.update(s.session).set({ expiresAt: new Date() }).where(eq(s.session.id, sessionId));
+  try {
+    expect(await rejectionMessage(setZeLessonCompletion(form))).toContain('resultado=invalid');
+    const [progress] = await db
+      .select()
+      .from(s.learningLessonProgress)
+      .where(eq(s.learningLessonProgress.userId, currentId));
+    expect(progress?.completedAt).toBeNull();
+  } finally {
+    await db
+      .update(s.session)
+      .set({ expiresAt: new Date(Date.now() + 60_000) })
+      .where(eq(s.session.id, sessionId));
+  }
 });
 
 test('administrator preview needs an active account but no student entitlement', async () => {
@@ -359,6 +421,119 @@ test('Zé course materials reject cross-course downloads before reaching storage
   expect(
     (await material(request, { params: Promise.resolve({ blockId: priMaterialId }) })).status,
   ).toBe(200);
+});
+
+test('published media rejects stale versions and rechecks authorization before storage', async () => {
+  const id = randomUUID();
+  const storageKey = 'private/illustration.webp';
+  await db.insert(s.learningContentBlocks).values({
+    id,
+    lessonId: zeLessonId,
+    kind: 'image',
+    data: { storageKey, contentType: 'image/webp', size: 19, alt: 'An example' },
+  });
+  const request = (version: string) =>
+    material(new Request(`http://localhost/api/sll/material/${id}?v=${version}`), {
+      params: Promise.resolve({ blockId: id }),
+    });
+  currentId = zeId!;
+  try {
+    const previousCalls = stream.mock.calls.length;
+    expect((await request('old.webp')).status).toBe(404);
+    expect(stream).toHaveBeenCalledTimes(previousCalls);
+    const allowed = await request('access-illustration.webp');
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers.get('cache-control')).toBe('private, no-store');
+    expect(allowed.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(await allowed.text()).toBe('Authorized material');
+    expect(stream.mock.calls.at(-1)?.[0]).toBe(storageKey);
+
+    currentId = priId!;
+    const denied = await request('access-illustration.webp');
+    expect(denied.status).toBe(404);
+    expect(denied.headers.get('cache-control')).toBe('no-store');
+    expect(stream).toHaveBeenCalledTimes(previousCalls + 1);
+  } finally {
+    await db.delete(s.learningContentBlocks).where(eq(s.learningContentBlocks.id, id));
+  }
+});
+
+test.each(['file replaced', 'session revoked'] as const)(
+  'published lesson material cancels the opened stream if %s',
+  async (scenario) => {
+    const id = randomUUID();
+    currentId = zeId!;
+    const sessionId = sessionIds.get(currentId)!;
+    const data = { storageKey: 'private/original.webp', contentType: 'image/webp', alt: 'Fixture' };
+    await db
+      .insert(s.learningContentBlocks)
+      .values({ id, lessonId: zeLessonId, kind: 'image', data });
+    let canceled = false;
+    stream.mockImplementationOnce(async () => {
+      if (scenario === 'file replaced') {
+        await db
+          .update(s.learningContentBlocks)
+          .set({ data: { ...data, storageKey: 'private/new.webp' } })
+          .where(eq(s.learningContentBlocks.id, id));
+      } else {
+        await db
+          .update(s.session)
+          .set({ expiresAt: new Date() })
+          .where(eq(s.session.id, sessionId));
+      }
+
+      return {
+        body: new ReadableStream({
+          cancel() {
+            canceled = true;
+          },
+        }),
+        length: 19,
+      };
+    });
+    try {
+      const response = await material(new Request(`http://localhost/api/sll/material/${id}`), {
+        params: Promise.resolve({ blockId: id }),
+      });
+      expect(response.status).toBe(404);
+      expect(await response.text()).toBe('');
+      expect(canceled).toBe(true);
+    } finally {
+      await db.delete(s.learningContentBlocks).where(eq(s.learningContentBlocks.id, id));
+      await db
+        .update(s.session)
+        .set({ expiresAt: new Date(Date.now() + 60_000) })
+        .where(eq(s.session.id, sessionId));
+    }
+  },
+);
+
+test('legacy download metadata is served as a safe attachment', async () => {
+  const id = randomUUID();
+  await db.insert(s.learningContentBlocks).values({
+    id,
+    lessonId: zeLessonId,
+    kind: 'file',
+    data: {
+      storageKey: 'private/legacy.pdf',
+      fileName: "material'().pdf",
+      contentType: 'invalid\r\nheader',
+      size: 19,
+    },
+  });
+  currentId = zeId!;
+  try {
+    const response = await material(new Request(`http://localhost/api/sll/material/${id}`), {
+      params: Promise.resolve({ blockId: id }),
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('application/octet-stream');
+    expect(response.headers.get('content-disposition')).toBe(
+      "attachment; filename*=UTF-8''material%27%28%29.pdf",
+    );
+  } finally {
+    await db.delete(s.learningContentBlocks).where(eq(s.learningContentBlocks.id, id));
+  }
 });
 
 test('course navigation excludes lesson text while the authorized lesson loads its own content', async () => {

@@ -12,21 +12,20 @@ type AuthEmail = {
 const MAX_ATTEMPTS = 3;
 const TIMEOUT_MS = 10_000;
 
-/** O nome do erro ajuda no log sem expor email, token ou mensagem bruta do provedor. */
+/** Classify delivery failures without exposing recipients, links or raw provider messages. */
 export class EmailDeliveryError extends Error {
   constructor(
     code: string,
     readonly retryable = false,
   ) {
-    super('Não foi possível enviar o email de acesso.');
+    super('Could not deliver the account email.');
     this.name = `EmailDeliveryError:${code}`;
   }
 }
 
 /**
- * Fora de produção, `EMAIL_DELIVERY=log` registra o link em vez de enviar, mesmo com o Resend
- * configurado no `.env.local`: os testes automáticos usam endereços inventados (de domínios que
- * existem) e não podem mandar emails de verdade. Em produção é ignorado.
+ * Allow development and isolated tests to capture links without delivering real emails, even
+ * when Resend credentials are configured. Production ignores the flag.
  */
 function deliveryDisabled() {
   return process.env.NODE_ENV !== 'production' && process.env.EMAIL_DELIVERY === 'log';
@@ -39,8 +38,8 @@ async function deliver(
 ): Promise<void> {
   if (!env.RESEND_API_KEY || !env.EMAIL_FROM || deliveryDisabled()) {
     if (process.env.NODE_ENV === 'production') throw new EmailDeliveryError('not_configured');
-    // Sem credenciais em dev, continua possível testar o acesso sem enviar emails reais.
-    console.info(`[auth] link de ${kind} (só em dev): ${url}`);
+    // Keep links available for local testing when the provider is disabled.
+    console.info(`[auth] ${kind} link (development only): ${url}`);
     return;
   }
 
@@ -51,7 +50,7 @@ async function deliver(
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     let response: Response;
     try {
-      // A API é chamada diretamente para nunca registrar mensagens cruas do provedor.
+      // Avoid logging raw provider messages.
       response = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
@@ -95,7 +94,7 @@ async function deliver(
       throw new EmailDeliveryError(`http_${response.status}`, retryable);
     }
 
-    // Falhas temporárias ganham tentativas limitadas; permissão e domínio exigem correção.
+    // Retry transient failures with bounded backoff.
     await setTimeout(1000 * 2 ** attempt);
   }
 }

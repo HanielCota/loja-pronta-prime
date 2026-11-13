@@ -5,16 +5,17 @@ import { db } from '@/server/db';
 import { countMemoryAttempt, type MemoryAttempt } from '@/lib/rate-limit-memory';
 
 const MINUTE_SECONDS = 60;
-/** Contadores vencidos são apagados de vez em quando (não a cada tentativa). */
-const CLEANUP_CHANCE = 0.01;
-/** Teto por processo, inclusive quando o banco cai e chegam muitas identidades diferentes. */
+const CLEANUP_INTERVAL_MS = 5 * 60_000;
+/** Limit memory use during a database outage, even with many distinct identities. */
 const MEMORY_MAX_ENTRIES = 10_000;
 
 type RateLimitScope = keyof typeof RATE_LIMITS_PER_MINUTE | keyof typeof RATE_LIMITS_LONG;
 
-/** O limite e a janela de cada regra (a maioria é por minuto). */
 function limitFor(scope: RateLimitScope): { max: number; windowSeconds: number } {
-  if (scope in RATE_LIMITS_LONG) return RATE_LIMITS_LONG[scope as keyof typeof RATE_LIMITS_LONG];
+  if (scope in RATE_LIMITS_LONG) {
+    return RATE_LIMITS_LONG[scope as keyof typeof RATE_LIMITS_LONG];
+  }
+
   return {
     max: RATE_LIMITS_PER_MINUTE[scope as keyof typeof RATE_LIMITS_PER_MINUTE],
     windowSeconds: MINUTE_SECONDS,
@@ -22,11 +23,10 @@ function limitFor(scope: RateLimitScope): { max: number; windowSeconds: number }
 }
 
 /**
- * Conta a tentativa no Postgres numa instrução só: insere ou soma, e recomeça do 1 quando a
- * janela venceu. Por ser uma instrução atômica, pedidos simultâneos nunca leem o mesmo valor
- * (cada um soma em cima do outro), então ninguém passa do limite com rajadas paralelas.
+ * PostgreSQL serializes attempts on the same key. Stop rewriting the row once the current window
+ * is full, and restart at one when it expires.
  */
-async function countInDatabase(key: string, windowSeconds: number): Promise<number> {
+async function countInDatabase(key: string, max: number, windowSeconds: number): Promise<boolean> {
   const result = await db.execute<{ points: number }>(sql`
     insert into rate_limits (key, points, expire)
     values (${key}, 1, now() + make_interval(secs => ${windowSeconds}))
@@ -35,20 +35,28 @@ async function countInDatabase(key: string, windowSeconds: number): Promise<numb
         then 1 else rate_limits.points + 1 end,
       expire = case when rate_limits.expire is null or rate_limits.expire <= now()
         then excluded.expire else rate_limits.expire end
+    where rate_limits.expire is null or rate_limits.expire <= now() or rate_limits.points < ${max}
     returning points
   `);
-  if (Math.random() < CLEANUP_CHANCE) {
+  const now = Date.now();
+  if (now >= (globalForLimits.authRateLimitNextCleanup ?? 0)) {
+    globalForLimits.authRateLimitNextCleanup = now + CLEANUP_INTERVAL_MS;
     void db
       .execute(sql`delete from rate_limits where expire < now() - interval '1 hour'`)
-      .catch(() => {});
+      .catch((error: unknown) => {
+        console.warn('[rate-limit] Expired counter cleanup failed.', {
+          errorKind: error instanceof Error ? error.name : typeof error,
+        });
+      });
   }
-  return Number(result.rows[0]?.points ?? 0);
+
+  return result.rows.length === 1;
 }
 
-// Reserva em memória, por processo: se o banco cair, continua limitando em vez de liberar tudo.
-// Reaproveitada entre recargas do dev.
+// Share process-local limits and the cleanup schedule across development reloads.
 const globalForLimits = globalThis as unknown as {
   authRateLimitMemory?: Map<string, MemoryAttempt>;
+  authRateLimitNextCleanup?: number;
 };
 
 function countInMemory(key: string, windowSeconds: number): number {
@@ -56,43 +64,39 @@ function countInMemory(key: string, windowSeconds: number): number {
   return countMemoryAttempt(memory, key, windowSeconds, MEMORY_MAX_ENTRIES, Date.now());
 }
 
-/**
- * Conta uma tentativa e diz se ela ainda está dentro do limite (do minuto, ou da janela longa da
- * regra).
- * `identity` é o que está sendo limitado (um email ou um IP).
- */
+/** Count an attempt against the given identity and report whether it is within the limit. */
 export async function consumeAttempt(scope: RateLimitScope, identity: string): Promise<boolean> {
-  // Só o hash vai pro banco: a identidade pode ser um email.
+  // Hash identities before storing them because they can include an email address.
   const key = `auth:${scope}:${createHash('sha256').update(identity).digest('base64url')}`;
 
   const { max, windowSeconds } = limitFor(scope);
-  let points: number;
   try {
-    points = await countInDatabase(key, windowSeconds);
+    return await countInDatabase(key, max, windowSeconds);
   } catch (error) {
-    console.error(
-      `[rate-limit] banco indisponível, usando o limite em memória: ${error instanceof Error ? error.name : String(error)}`,
-    );
-    points = countInMemory(key, windowSeconds);
+    console.error('[rate-limit] Database unavailable. Using process-local limits.', {
+      scope,
+      errorKind: error instanceof Error ? error.name : typeof error,
+    });
+    return countInMemory(key, windowSeconds) <= max;
   }
-  return points <= max;
 }
 
 /**
- * Confere vários limites em ordem e para no primeiro estourado, sem contar a tentativa nos
- * seguintes. Devolve a regra estourada (ou `undefined` se passou em todas).
- *
- * A ordem importa: do limite mais apertado pro mais largo. Uma tentativa barrada pelo limite de
- * email + IP não pode subir o contador só do email: senão um único IP enche o teto da conta e
- * trava a dona dela, de qualquer lugar.
+ * Return the first exceeded scope, leaving later counters untouched. Put narrower scopes first so
+ * a source rejected by the email-and-IP limit cannot also exhaust the account-wide limit.
  */
 export async function consumeAttempts(
   checks: readonly (readonly [RateLimitScope, string | undefined])[],
 ): Promise<RateLimitScope | undefined> {
   for (const [scope, identity] of checks) {
-    // Sem identidade (IP desconhecido): essa regra não se aplica.
-    if (identity === undefined) continue;
-    if (!(await consumeAttempt(scope, identity))) return scope;
+    if (identity === undefined) {
+      continue;
+    }
+
+    if (!(await consumeAttempt(scope, identity))) {
+      return scope;
+    }
   }
+
   return undefined;
 }

@@ -1,5 +1,7 @@
 import { cleanTypedText, hasControlCharacters } from '@/lib/text';
 
+export const HOTMART_TOKEN_MAX_LENGTH = 500;
+
 type SettingsInput = { token: string; secondaryToken: string; sllCode: string; storeCode: string };
 type SettingsParseResult = { ok: true; value: SettingsInput } | { ok: false; message: string };
 
@@ -44,7 +46,9 @@ export function parseHotmartSettings(form: FormData): SettingsParseResult {
     [value.token, value.secondaryToken].some(
       (candidate) =>
         candidate &&
-        (candidate.length < 8 || candidate.length > 500 || hasControlCharacters(candidate)),
+        (candidate.length < 8 ||
+          candidate.length > HOTMART_TOKEN_MAX_LENGTH ||
+          hasControlCharacters(candidate)),
     )
   ) {
     return { ok: false, message: 'O token precisa ter entre 8 e 500 caracteres.' };

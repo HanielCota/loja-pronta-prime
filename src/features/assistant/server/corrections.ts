@@ -17,7 +17,7 @@ import { matchesSupplierOffer } from '../supplier-offer';
 import { publicationOfferFingerprint } from '../publication-selection';
 import { canPublishSupplierOffers } from './supplier-publication-policy';
 
-/** Nova confirmação usa dados recentes do mesmo SKU, loja e aplicativo. Nunca cria um sexto item. */
+/** Reconfirmation refreshes the existing item's approval for its current authorization. */
 export async function publicationCorrections(userId: string) {
   let config;
   try {
@@ -94,7 +94,10 @@ export async function publicationCorrections(userId: string) {
         previousPrice: item.payload.original_price,
         price: parsed.data.original_price,
         stock: parsed.data.normal_stock,
-        fingerprint: publicationOfferFingerprint(parsed.data, item),
+        fingerprint: publicationOfferFingerprint(parsed.data, {
+          ...item,
+          authorizationId: connection.authorizationId,
+        }),
       },
     ];
   });
@@ -180,12 +183,21 @@ export async function reauthorizePublicationItem(userId: string, itemId: string,
       !payload.success ||
       item.itemId !== null ||
       !matchesSupplierOffer(payload.data, ready.product) ||
-      publicationOfferFingerprint(payload.data, item) !== expected
+      publicationOfferFingerprint(payload.data, {
+        ...item,
+        authorizationId: connection.authorizationId,
+      }) !== expected
     )
       return false;
     await tx
       .update(assistantPublicationItems)
-      .set({ payload: payload.data, status: 'pending', failure: null, authorizedAt: new Date() })
+      .set({
+        payload: payload.data,
+        authorizationId: connection.authorizationId,
+        status: 'pending',
+        failure: null,
+        authorizedAt: new Date(),
+      })
       .where(eq(assistantPublicationItems.id, item.id));
     await tx
       .update(assistantJobs)

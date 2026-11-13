@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { isStoreLogoKey } from './store-images';
+import { isStoreLogoKey } from './logo-key';
 
 test.each([
   'logos/student/3ad8e19c-6458-4d2e-b543-f784e9de4651.png',

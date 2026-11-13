@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { brandStepHeader, canOpenBrandStep, resumeBrandStep } from './steps';
+import { brandLogoSrc, brandStepHeader, canOpenBrandStep, resumeBrandStep } from './steps';
 
 const EMPTY = { name: null, logoImage: null, description: null };
 
@@ -35,4 +35,10 @@ describe('passos da marca', () => {
     expect(canOpenBrandStep('descricao', { ...EMPTY, name: 'Bella' })).toBe(false);
     expect(canOpenBrandStep('nome', EMPTY)).toBe(true);
   });
+});
+
+test('the selected logo URL identifies the file without the account storage path', () => {
+  expect(brandLogoSrc({ logoImage: 'logos/account/example.png' })).toBe(
+    '/loja-pronta/marca/logo.png?v=access-example.png',
+  );
 });

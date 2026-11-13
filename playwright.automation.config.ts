@@ -15,6 +15,7 @@ export default defineConfig({
     env: {
       ...ASSISTANT_TEST_CONFIGURATION,
       SHOPEE_DUPLICATION_ENABLED: 'true',
+      E2E_SHOPEE_CONFLICTING_PRICE: 'true',
       NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --require=${path.resolve('e2e/support/shopee-readonly-api.cjs')}`,
     },
   },

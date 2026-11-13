@@ -43,6 +43,10 @@ describe('publication variations', () => {
     expect(parse([model([0, 1])]).success).toBe(false);
   });
 
+  test('rejects repeated combinations even when the SKU differs', () => {
+    expect(parse([model([0, 0]), { ...model([0, 0]), model_sku: 'another' }]).success).toBe(false);
+  });
+
   test('rejects variations with fewer or more indexes than tiers', () => {
     expect(parse([model([0])]).success).toBe(false);
     expect(

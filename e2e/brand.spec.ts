@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectNoA11yViolations, signIn } from './support/auth';
 import { choose, createLogo, expectLogo, goOn, pickAll, tweakLogo } from './support/logo-studio';
-import { PASSWORD, studentEmail } from './support/students';
+import { database, PASSWORD, studentEmail } from './support/students';
 
 const step = (name: string) => new RegExp(`/loja-pronta/marca/${name}(\\?.*)?$`);
 
@@ -534,6 +534,71 @@ test('a marca só abre depois da conversa; o logo é só da dona', async ({ page
   await expect(page).toHaveURL(/\/loja-pronta(\/conversa\/\w+)?$/);
   for (const path of ['/loja-pronta/marca/logo.png', '/loja-pronta/marca/imagens/e2e-logo-0001']) {
     expect((await page.request.get(path)).status()).toBe(404);
+  }
+});
+
+test('brand image links are private across themes and stop loading after revocation', async ({
+  page,
+}) => {
+  const email = studentEmail('brand-private-images');
+  await signIn(page, email, PASSWORD, '/loja-pronta/marca/pronta');
+  const selected = page.getByRole('img', { name: /^Logo da loja/ }).first();
+  await expect(selected).toHaveAttribute(
+    'src',
+    '/loja-pronta/marca/logo.png?v=access-e2e-logo-0001.png',
+  );
+  for (const viewport of [
+    { width: 1440, height: 1000 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    for (const theme of ['claro', 'escuro']) {
+      const toggle = page.getByRole('button', { name: `Ativar tema ${theme}` });
+      if (await toggle.count()) {
+        await toggle.click();
+      }
+
+      await expectLogoLoaded(page, /^Logo da loja/);
+    }
+  }
+
+  const paths = [
+    (await selected.getAttribute('src'))!,
+    '/loja-pronta/marca/imagens/e2e-logo-0001?v=access-e2e-logo-0001',
+  ];
+  const readImages = () =>
+    page.evaluate(
+      async (urls) =>
+        Promise.all(
+          urls.map(async (url) => {
+            const response = await fetch(url);
+            await response.arrayBuffer();
+            return [response.status, response.headers.get('cache-control')];
+          }),
+        ),
+      paths,
+    );
+  expect(await readImages()).toEqual([
+    [200, 'private, no-store'],
+    [200, 'private, no-store'],
+  ]);
+  const {
+    rows: [owner],
+  } = await database().query<{ id: string }>('select id from "user" where email = $1', [email]);
+  await database().query(
+    "delete from student_products where user_id = $1 and product = 'loja-pronta'",
+    [owner!.id],
+  );
+  try {
+    expect(await readImages()).toEqual([
+      [404, 'private, no-store'],
+      [404, 'private, no-store'],
+    ]);
+  } finally {
+    await database().query(
+      "insert into student_products (user_id, product) values ($1, 'loja-pronta')",
+      [owner!.id],
+    );
   }
 });
 

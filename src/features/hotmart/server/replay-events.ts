@@ -3,14 +3,23 @@ import { db } from '@/server/db';
 import { hotmartEvents } from '@/server/db/schema';
 import {
   HOTMART_RETRYABLE_RESULTS,
+  HOTMART_REVOCATION_EVENTS,
   hotmartEventForReplay,
   isRetryableHotmartResult,
+  staleHotmartEventResult,
 } from '../recovery';
 import { mentorshipProductUcode } from './mentorship-purchase';
 import { processHotmartEvent } from './process-event';
 
+// Um reembolso antigo marcado como "aviso antigo" volta pra fila: a compra pode ter sido gravada depois.
 export const pendingHotmartCondition = () =>
-  inArray(hotmartEvents.result, [...HOTMART_RETRYABLE_RESULTS]);
+  or(
+    inArray(hotmartEvents.result, [...HOTMART_RETRYABLE_RESULTS]),
+    and(
+      eq(hotmartEvents.result, staleHotmartEventResult),
+      inArray(hotmartEvents.event, [...HOTMART_REVOCATION_EVENTS]),
+    ),
+  );
 
 // As qualificações explícitas preservam a tabela externa nas subconsultas do Drizzle.
 export const configuredHotmartProduct = sql<boolean>`(
@@ -47,7 +56,7 @@ export async function replayPendingHotmartEvents(scope?: string | { productIds: 
         isNotNull(hotmartEvents.eventCreatedAt),
         isNotNull(hotmartEvents.eventVersion),
         or(
-          inArray(hotmartEvents.event, ['PURCHASE_REFUNDED', 'PURCHASE_CHARGEBACK']),
+          inArray(hotmartEvents.event, [...HOTMART_REVOCATION_EVENTS]),
           isNotNull(hotmartEvents.orderedAt),
         ),
       ),
@@ -70,9 +79,12 @@ export async function replayPendingHotmartEvents(scope?: string | { productIds: 
       if (!isRetryableHotmartResult(await processHotmartEvent(event))) {
         recovered++;
       }
-    } catch {
+    } catch (error) {
       failed++;
-      console.error('[hotmart] Pending event recovery failed.');
+      console.error('[hotmart] Pending event recovery failed.', {
+        eventType: stored.event,
+        errorKind: error instanceof Error ? error.name : typeof error,
+      });
     }
   }
 

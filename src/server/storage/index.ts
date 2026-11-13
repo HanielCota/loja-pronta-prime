@@ -12,44 +12,47 @@ import { env } from '@/config/env';
 import { CONNECTION_TIMEOUT_MS, REQUEST_TIMEOUT_MS, uploadTimeoutMs } from './timeouts';
 
 /**
- * Onde os arquivos do sistema ficam (os logos e os vídeos): o bucket S3, em dev e em produção.
- * Quem usa só conhece as operações abaixo, com uma chave ("logos/<aluna>/<id>.png"). As chaves
- * são sempre montadas pelo sistema, nunca vindas da URL.
+ * Store application files in an S3-compatible bucket. Callers pass server-generated keys such as
+ * `logos/<student>/<id>.png`.
  */
 export type Storage = {
   put(key: string, body: Uint8Array, contentType: string): Promise<void>;
-  /** O arquivo, ou `null` se não existe. */
+  /** Return the file or `null` if it is missing. */
   get(key: string): Promise<Uint8Array | null>;
   /**
-   * Um pedaço do arquivo (ou ele todo), pra tocar vídeo: o navegador pede trechos (`range`, como
-   * o cabeçalho Range: "bytes=0-") pra avançar e voltar. Não existe: `null`.
+   * Stream the whole file or the range requested by the browser for seeking. Return `null`
+   * if the object is missing. A signal can abort the request before the response opens.
    */
-  stream(key: string, range?: string): Promise<StoredStream | null>;
-  /** Apaga um arquivo (não existir não é erro). */
+  stream(key: string, range?: string, signal?: AbortSignal): Promise<StoredStream | null>;
+  /** Delete a file. Missing objects count as success. */
   remove(key: string): Promise<void>;
-  /** Apaga tudo que começa com o prefixo (ex.: "logos/<aluna>/"). */
+  /** Delete up to 1,000 distinct keys and return the keys the provider could not delete. */
+  removeMany(keys: readonly string[], signal?: AbortSignal): Promise<ReadonlySet<string>>;
+  /** Delete objects beneath a specific prefix, such as `logos/<student>/`. */
   removeAll(prefix: string): Promise<void>;
-  /** Confere se o bucket responde com as credenciais configuradas (falha: lança o erro). */
-  check(): Promise<void>;
+  /** Verify access with the configured credentials and throw on failure. */
+  check(signal?: AbortSignal): Promise<void>;
 };
 
 export type StoredStream = {
-  body: ReadableStream;
+  body: ReadableStream<Uint8Array>;
   /**
-   * Bytes deste pedaço. Ausente quando o provedor não informa: um 0 inventado viraria
-   * `Content-Length: 0` com corpo, e o navegador receberia o arquivo vazio.
+   * Length of this segment in bytes. Omit it when the provider does not report a length so the
+   * HTTP response does not announce an empty body.
    */
   length: number | undefined;
-  /** "bytes 0-999/5000", quando é um pedaço. */
+  /** The range for a partial response, for example `bytes 0-999/5000`. */
   contentRange: string | undefined;
   contentType: string | undefined;
 };
 
-/** Chave segura: letras, números, "-", "_", "." e "/" (sem "..", sem começar com "/"). */
+/** Allow simple relative keys and reject parent traversal. */
 const KEY = /^(?!\/)(?!.*\.\.)[\w./-]{1,200}$/;
 
 function assertKey(key: string) {
-  if (!KEY.test(key)) throw new Error('Chave de arquivo inválida');
+  if (!KEY.test(key)) {
+    throw new Error('Invalid storage object key');
+  }
 }
 
 function s3Storage(): Storage {
@@ -59,21 +62,54 @@ function s3Storage(): Storage {
     ...(env.S3_ENDPOINT ? { endpoint: env.S3_ENDPOINT } : {}),
     forcePathStyle: env.S3_FORCE_PATH_STYLE === 'true',
     credentials: { accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY },
-    // Sem limite, um bucket que não responde prende a requisição (e o worker) para sempre. O
-    // prazo vale até a resposta começar: um vídeo pausado continua lendo o corpo sem cair. O
-    // envio ganha mais tempo conforme o tamanho (veja `put`).
+    // Bound the time until the response starts. Uploads get a size-dependent timeout.
     requestHandler: {
       connectionTimeout: CONNECTION_TIMEOUT_MS,
       requestTimeout: REQUEST_TIMEOUT_MS,
       throwOnRequestTimeout: true,
     },
   });
+  async function removeMany(keys: readonly string[], signal?: AbortSignal) {
+    if (keys.length > 1000) {
+      throw new RangeError('A storage delete batch supports up to 1,000 keys');
+    }
+
+    const requested = new Set(keys);
+    for (const key of requested) {
+      assertKey(key);
+    }
+
+    const failed = new Set<string>();
+    if (requested.size === 0) {
+      return failed;
+    }
+
+    const result = await client.send(
+      new DeleteObjectsCommand({
+        Bucket,
+        Delete: { Objects: Array.from(requested, (Key) => ({ Key })), Quiet: true },
+      }),
+      signal ? { abortSignal: signal } : undefined,
+    );
+    for (const error of result.Errors ?? []) {
+      if (!error.Key || !requested.has(error.Key)) {
+        throw new Error('Storage returned an unidentified deletion failure');
+      }
+
+      if (error.Code !== 'NoSuchKey') {
+        failed.add(error.Key);
+      }
+    }
+
+    return failed;
+  }
+
   return {
     async put(key, body, contentType) {
       assertKey(key);
       await client.send(
         new PutObjectCommand({ Bucket, Key: key, Body: body, ContentType: contentType }),
-        // O bucket só responde depois de receber o arquivo inteiro: 15 s não mandam um vídeo.
+        // The provider can wait for the entire upload before responding.
         { requestTimeout: uploadTimeoutMs(body.byteLength) },
       );
     },
@@ -87,11 +123,12 @@ function s3Storage(): Storage {
         throw error;
       }
     },
-    async stream(key, range) {
+    async stream(key, range, signal) {
       assertKey(key);
       try {
         const object = await client.send(
           new GetObjectCommand({ Bucket, Key: key, ...(range ? { Range: range } : {}) }),
+          signal ? { abortSignal: signal } : undefined,
         );
         if (!object.Body) return null;
         return {
@@ -109,25 +146,50 @@ function s3Storage(): Storage {
       assertKey(key);
       await client.send(new DeleteObjectCommand({ Bucket, Key: key }));
     },
-    async check() {
-      await client.send(new HeadBucketCommand({ Bucket }));
+    removeMany,
+    async check(signal) {
+      await client.send(
+        new HeadBucketCommand({ Bucket }),
+        signal ? { abortSignal: signal } : undefined,
+      );
     },
     async removeAll(prefix) {
-      // Um prefixo vazio ou curto demais apagaria o bucket inteiro: só pastas de verdade.
+      // Require a nested directory prefix to keep the deletion scoped.
       assertKey(prefix);
       if (!prefix.endsWith('/') || prefix.split('/').length < 3) {
-        throw new Error('Prefixo de arquivos inválido');
+        throw new Error('Invalid storage object prefix');
       }
+
       let ContinuationToken: string | undefined;
+      const seenTokens = new Set<string>();
       do {
         const page = await client.send(
           new ListObjectsV2Command({ Bucket, Prefix: prefix, ContinuationToken }),
         );
-        const keys = (page.Contents ?? []).flatMap((item) => (item.Key ? [{ Key: item.Key }] : []));
-        if (keys.length) {
-          await client.send(new DeleteObjectsCommand({ Bucket, Delete: { Objects: keys } }));
+        const next = page.IsTruncated ? page.NextContinuationToken : undefined;
+        if (page.IsTruncated && (!next || seenTokens.has(next))) {
+          throw new Error('Storage listing did not provide the next page');
         }
-        ContinuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
+
+        if (next) {
+          seenTokens.add(next);
+        }
+
+        const keys: string[] = [];
+        for (const { Key: key } of page.Contents ?? []) {
+          if (!key?.startsWith(prefix)) {
+            throw new Error('Storage listing returned an object outside the requested prefix');
+          }
+
+          keys.push(key);
+        }
+
+        const failed = await removeMany(keys);
+        if (failed.size > 0) {
+          throw new Error(`Storage could not delete ${failed.size} object(s)`);
+        }
+
+        ContinuationToken = next;
       } while (ContinuationToken);
     },
   };
@@ -135,7 +197,7 @@ function s3Storage(): Storage {
 
 let instance: Storage | undefined;
 
-/** O bucket configurado (o cliente é criado uma vez). */
+/** Reuse the configured bucket client within this process. */
 export function storage(): Storage {
   instance ??= s3Storage();
   return instance;

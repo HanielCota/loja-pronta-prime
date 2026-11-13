@@ -5,8 +5,9 @@ import { db } from '@/server/db';
 import * as s from '@/server/db/schema';
 import { auth } from '@/server/auth/auth';
 import { DEFAULT_STUDENT_PASSWORD } from '@/server/auth/student-password';
+import { completePasswordRecovery, sendRecoveryLink } from '@/server/auth/password-recovery';
 import { parseHotmartEvent } from '@/features/hotmart/event';
-import { pendingRefundResult } from '@/features/hotmart/recovery';
+import { pendingRefundResult, staleHotmartEventResult } from '@/features/hotmart/recovery';
 import { hasMentorshipPurchase } from '@/features/hotmart/server/mentorship-purchase';
 import { productIdentityConflict } from '@/features/hotmart/server/product-identity';
 import { rejectionMessage } from '../support/rejection';
@@ -194,17 +195,15 @@ test('configuring a product recovers its retained approval and creates a working
   expect(
     await db.query.account.findFirst({ where: eq(s.account.userId, account!.id) }),
   ).toBeDefined();
-  await auth.api.requestPasswordReset({
-    body: { email: event.data.buyer.email, redirectTo: '/redefinir-senha' },
-  });
+  expect(await sendRecoveryLink(event.data.buyer.email, '/redefinir-senha')).toBe(true);
   const reset = await db.query.verification.findFirst({
     where: eq(s.verification.value, account!.id),
   });
   expect(reset?.identifier).toStartWith('reset-password:');
   const personal = 'Recovered-personal-password!';
-  await auth.api.resetPassword({
-    body: { token: reset!.identifier.slice('reset-password:'.length), newPassword: personal },
-  });
+  expect(
+    await completePasswordRecovery(reset!.identifier.slice('reset-password:'.length), personal),
+  ).toBe(true);
   const login = await auth.api.signInEmail({
     body: { email: event.data.buyer.email, password: personal },
   });
@@ -279,6 +278,39 @@ test('an unmapped refund blocks a live approval and recovery never restores the 
     ).toHaveLength(0);
 });
 
+test('pending refunds apply only to compatible product identities', async () => {
+  const event = purchase();
+  const productId = event.data.product.id!;
+  const { transaction } = event.data.purchase;
+  const refundId = randomUUID();
+  await map(event.data.product.ucode);
+  await db.insert(s.hotmartEvents).values({
+    id: refundId,
+    event: 'PURCHASE_REFUNDED',
+    transaction,
+    buyerEmail: event.data.buyer.email,
+    productUcode: event.data.product.ucode,
+    productId: productId + 1,
+    result: 'Produto sem acesso configurado.',
+  });
+  expect(await processHotmartEvent(event)).toBe('Compra aprovada; acesso liberado.');
+
+  const next = {
+    ...event,
+    id: randomUUID(),
+    creation_date: event.creation_date + 1000,
+    data: { ...event.data, product: { ucode: event.data.product.ucode } },
+  };
+  expect(await processHotmartEvent(next)).toBe('Compra aprovada; acesso liberado.');
+  const stored = await db.query.hotmartPurchases.findFirst({
+    where: eq(s.hotmartPurchases.transaction, transaction),
+  });
+  expect(stored).toMatchObject({ productId, active: true });
+
+  await db.update(s.hotmartEvents).set({ productId }).where(eq(s.hotmartEvents.id, refundId));
+  expect(await processHotmartEvent({ ...next, id: randomUUID() })).toBe(pendingRefundResult);
+});
+
 test('unknown products, undated approvals and legacy events stay pending without synthetic dates', async () => {
   const unknown = purchase();
   await processHotmartEvent(unknown);
@@ -334,4 +366,117 @@ test('recovery and pending buyer data require administrative access', async () =
   } finally {
     authorized = true;
   }
+});
+
+test('a delayed refund revokes an active purchase and cannot be reversed by later approval', async () => {
+  const approved = purchase();
+  await map(approved.data.product.ucode);
+  expect(await processHotmartEvent(approved)).toBe('Compra aprovada; acesso liberado.');
+  const refund = {
+    ...approved,
+    id: randomUUID(),
+    event: 'PURCHASE_REFUNDED',
+    creation_date: approved.creation_date - 1000,
+    data: {
+      ...approved.data,
+      purchase: { transaction: approved.data.purchase.transaction },
+    },
+  };
+  expect(await processHotmartEvent(refund)).toBe('Reembolso recebido; acesso recalculado.');
+  const stored = await db.query.hotmartPurchases.findFirst({
+    where: eq(s.hotmartPurchases.transaction, approved.data.purchase.transaction),
+  });
+  expect(stored).toMatchObject({ active: false, lastEventAt: new Date(approved.creation_date) });
+  expect(
+    await db.query.studentProducts.findFirst({
+      where: eq(s.studentProducts.userId, stored!.userId!),
+    }),
+  ).toBeUndefined();
+  expect(
+    await processHotmartEvent({
+      ...approved,
+      id: randomUUID(),
+      creation_date: approved.creation_date + 1000,
+    }),
+  ).toBe(staleHotmartEventResult);
+});
+
+test('recovery reopens a historical stale chargeback and clears the pending record', async () => {
+  const approved = purchase();
+  const code = approved.data.product.ucode;
+  await map(code);
+  await processHotmartEvent(approved);
+  const id = randomUUID();
+  await db.insert(s.hotmartEvents).values({
+    id,
+    event: 'PURCHASE_CHARGEBACK',
+    transaction: approved.data.purchase.transaction,
+    buyerEmail: approved.data.buyer.email,
+    productUcode: code,
+    productId: approved.data.product.id,
+    eventVersion: approved.version,
+    eventCreatedAt: new Date(approved.creation_date - 1000),
+    result: staleHotmartEventResult,
+  });
+
+  expect((await getHotmartPendingState(approved.data.buyer.email, 1)).total).toBe(1);
+  expect(await replayPendingHotmartEvents(code)).toEqual({ recovered: 1, failed: 0 });
+  expect((await getHotmartPendingState(approved.data.buyer.email, 1)).total).toBe(0);
+  expect(
+    await db.query.hotmartPurchases.findFirst({
+      where: eq(s.hotmartPurchases.transaction, approved.data.purchase.transaction),
+    }),
+  ).toMatchObject({ active: false });
+});
+
+test('the same event ID changes at most one purchase across concurrent deliveries', async () => {
+  const first = purchase();
+  const second = { ...purchase(), id: first.id };
+  await map(first.data.product.ucode);
+  await map(second.data.product.ucode);
+  const results = await Promise.all([processHotmartEvent(first), processHotmartEvent(second)]);
+  expect(results.toSorted()).toEqual(['Aviso já recebido.', 'Compra aprovada; acesso liberado.']);
+  expect(
+    await db.query.hotmartPurchases.findMany({
+      where: inArray(s.hotmartPurchases.transaction, [
+        first.data.purchase.transaction,
+        second.data.purchase.transaction,
+      ]),
+    }),
+  ).toHaveLength(1);
+});
+
+test('a pending event keeps its original identity while accepting missing purchase details', async () => {
+  const original = purchase();
+  const code = original.data.product.ucode;
+  const undated = {
+    ...original,
+    data: {
+      ...original.data,
+      purchase: {
+        transaction: original.data.purchase.transaction,
+      },
+    },
+  };
+  await map(code);
+  expect(await processHotmartEvent(undated)).toBe('Compra sem data original; acesso não liberado.');
+  const conflicting = {
+    ...original,
+    data: {
+      ...original.data,
+      purchase: {
+        ...original.data.purchase,
+        transaction: randomUUID(),
+      },
+    },
+  };
+  expect(await processHotmartEvent(conflicting)).toBe(
+    'Aviso repetido com dados diferentes; acesso mantido.',
+  );
+  expect(
+    await db.query.hotmartPurchases.findFirst({
+      where: eq(s.hotmartPurchases.transaction, conflicting.data.purchase.transaction),
+    }),
+  ).toBeUndefined();
+  expect(await processHotmartEvent(original)).toBe('Compra aprovada; acesso liberado.');
 });

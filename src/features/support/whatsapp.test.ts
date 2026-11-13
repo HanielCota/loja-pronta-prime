@@ -28,6 +28,7 @@ describe('WhatsApp junto dos chamados', () => {
     expect(whatsappContactFor(phones, 'lessons')?.name).toBe('Dani');
     expect(whatsappContactFor(phones, 'shipping')?.name).toBe('Mylena');
     expect(whatsappContactFor(phones, 'payment')).toBeNull();
+    expect(whatsappContactFor(phones, 'constructor')).toBeNull();
   });
 
   test('sem número não tem link ("Em breve")', () => {

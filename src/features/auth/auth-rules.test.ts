@@ -82,6 +82,8 @@ describe('parseLoginReason', () => {
     // Confirmado sem erro não é erro (a tela mostra um aviso positivo).
     expect(parseLoginReason(EMAIL_CONFIRMED_REASON)).toBeUndefined();
     expect(parseLoginReason('inventado')).toBeUndefined();
+    expect(parseLoginReason('constructor')).toBeUndefined();
+    expect(parseLoginReason('__proto__')).toBeUndefined();
     expect(parseLoginReason(undefined, 'OUTRO')).toBeUndefined();
   });
 });

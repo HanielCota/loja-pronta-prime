@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { auth } from '@/server/auth/auth';
+import { brasiliaDate } from '@/features/support/support-hours';
 import { closeDatabase, database, PASSWORD } from './support/students';
 import { expectNoA11yViolations, signIn } from './support/auth';
 
@@ -107,9 +108,7 @@ test('access deadlines and legacy review work across themes, sizes and without J
       const reader = await context.newPage();
       await reader.goto(`/admin/contas/${target.id}`);
       await reader.getByLabel('Prazo do acesso', { exact: true }).selectOption('purchase');
-      await reader
-        .getByLabel('Data da compra ou do vencimento')
-        .fill(new Date().toISOString().slice(0, 10));
+      await reader.getByLabel('Data da compra ou do vencimento').fill(brasiliaDate(new Date()));
       await reader
         .getByLabel('Motivo da alteração')
         .fill('Original receipt checked without JavaScript');

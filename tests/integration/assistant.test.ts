@@ -3,11 +3,10 @@ import {
   type PublicationSelection,
 } from '@/features/assistant/publication-selection';
 import { env } from '@/config/env';
-import { generateAssistantAdvice } from '@/features/assistant/server/advice';
-import { availableSupplierProducts } from '@/features/assistant/server/catalog';
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { generateAssistantAdvice, readAssistantAdvice } from '@/features/assistant/server/advice';
+import { afterAll, beforeAll, expect, spyOn, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '@/server/db';
 import {
@@ -24,17 +23,27 @@ import {
   assistantPublicationItems,
   assistantPlaybooks,
   assistantPlans,
+  learningTracks,
+  learningStages,
+  learningModules,
+  learningLessons,
+  sllPlanIntake,
   assistantPlanProgress,
   shopeeCollectionRuns,
   shopeeMetricSnapshots,
   assistantCategoryExperiments,
+  session,
 } from '@/server/db/schema';
 import { shopeeConfigurationSchema, shopeeTokenOwner } from '@/features/shopee/authorization';
 import { encryptShopeeToken } from '@/lib/shopee-protocol';
 import { readShopeeResource } from '@/features/shopee/server/resources';
+import { ShopeeApiError } from '@/features/shopee/server/client';
+import { findListingsBySku } from '@/features/shopee/server/listing-search';
 import { removeShopeeConnection } from '@/features/shopee/server/connection';
 import {
   createAssistantPlan,
+  archiveAssistantPlan,
+  recordAssistantIntake,
   publishAssistantPlaybook,
   setAssistantTask,
   hasAssistantLessonReference,
@@ -45,12 +54,16 @@ import {
   processAssistantJob,
   createPublicationBatch,
   evaluatePublicationBatch,
+  finishVariationPublication,
   reconcilePublicationItem,
 } from '@/features/assistant/server/operations';
 import { collectStoreMetrics, readStoreObservations } from '@/features/assistant/server/metrics';
 import { readCategoryExperiments } from '@/features/assistant/server/experiments';
+import { saveCategoryExperiment } from '@/features/assistant/server/experiment-write';
+import { requestStoreCollection } from '@/features/assistant/server/collection-request';
 import { starterPlaybooks, publicationPayloadSchema, DAY_MS } from '@/features/assistant/model';
 import { buildProductVariations } from '@/features/assistant/supplier-offer';
+import { availableSupplierProducts } from '@/features/assistant/server/catalog';
 import { rejection, rejectionMessage } from '../support/rejection';
 
 const ids: string[] = [];
@@ -141,6 +154,7 @@ async function catalog(id: string, count = 5) {
         userId: id,
         shopId: connection!.shopId,
         applicationId: 'live:123',
+        authorizationId: connection!.authorizationId,
       }),
     ]);
     const product = {
@@ -285,9 +299,34 @@ test('the supplier pilot lists and publishes offers only for the exact account a
 test('planos são versionados, idempotentes e o progresso só pertence à dona', async () => {
   const id = await account('sll');
   const other = await account('sll');
-  const reference = randomUUID();
+  const [track] = await db
+    .insert(learningTracks)
+    .values({
+      kind: 'complementary_course',
+      slug: randomUUID(),
+      title: 'Fixture',
+      expert: 'pri',
+      status: 'published',
+    })
+    .returning();
+  const [stage] = await db
+    .insert(learningStages)
+    .values({ trackId: track!.id, slug: 'stage', title: 'Fixture', status: 'published' })
+    .returning();
+  const [module] = await db
+    .insert(learningModules)
+    .values({ stageId: stage!.id, slug: 'module', title: 'Fixture', status: 'published' })
+    .returning();
+  const [lesson] = await db
+    .insert(learningLessons)
+    .values({ moduleId: module!.id, slug: 'lesson', title: 'Fixture', status: 'published' })
+    .returning();
+  const reference = lesson!.id;
   const book = { ...starterPlaybooks()[0]!, title: supplierId };
   book.actions[0]!.lessonId = reference;
+  await db.update(learningTracks).set({ expert: 'ze' }).where(eq(learningTracks.id, track!.id));
+  expect(await publishAssistantPlaybook(book, id, true)).toEqual([]);
+  await db.update(learningTracks).set({ expert: 'pri' }).where(eq(learningTracks.id, track!.id));
   await publishAssistantPlaybook(book, id, true);
   const [left, right] = await Promise.all([
     createAssistantPlan(id, { storeAge: 'under_7_days', strategy: 'organic' }),
@@ -312,8 +351,25 @@ test('planos são versionados, idempotentes e o progresso só pertence à dona',
   ).toBe(book.actions[0]!.title);
   expect(await hasAssistantLessonReference(id, reference)).toBe(true);
   expect(await hasAssistantLessonReference(other, reference)).toBe(false);
-  await db.update(assistantPlans).set({ active: false }).where(eq(assistantPlans.id, left!.id));
+  expect(await recordAssistantIntake(id, 'over_7_days')).toBe(false);
+  expect(await archiveAssistantPlan(id)).toBe(true);
   expect(await hasAssistantLessonReference(id, reference)).toBe(false);
+  expect(await setAssistantTask(id, left!.id, 'dia-1', false)).toBe(false);
+  const [archived] = await db.select().from(assistantPlans).where(eq(assistantPlans.id, left!.id));
+  expect(archived?.active).toBe(false);
+  expect(await recordAssistantIntake(id, 'exactly_7_days')).toBe(true);
+  expect(
+    await createAssistantPlan(id, { storeAge: 'exactly_7_days', strategy: 'organic' }),
+  ).toBeNull();
+  const [intake] = await db.select().from(sllPlanIntake).where(eq(sllPlanIntake.userId, id));
+  expect(intake?.storeAge).toBe('exactly_7_days');
+  await db.delete(manualProductGrants).where(eq(manualProductGrants.userId, id));
+  expect(await archiveAssistantPlan(id)).toBe(false);
+  expect(await recordAssistantIntake(id, 'over_7_days')).toBe(false);
+  expect(
+    await createAssistantPlan(id, { storeAge: 'under_7_days', strategy: 'organic' }),
+  ).toBeNull();
+  await db.delete(learningTracks).where(eq(learningTracks.id, track!.id));
 });
 
 test('leituras têm origem fixa, assinatura e erros externos sem tokens', async () => {
@@ -395,8 +451,270 @@ test('coleta pagina anúncios e guarda ausência sem zero; coleta parcial nunca 
   const data = await readStoreObservations(id);
   expect(data.status).toBe('stale');
   expect(data.items).toHaveLength(2);
+  const [completed] = await db
+    .select()
+    .from(shopeeCollectionRuns)
+    .where(eq(shopeeCollectionRuns.id, runId));
+  await db.insert(shopeeCollectionRuns).values(
+    Array.from({ length: 100 }, (_, index) => ({
+      userId: id,
+      shopId: completed!.shopId,
+      applicationId: completed!.applicationId,
+      authorizationId: completed!.authorizationId,
+      status: 'failed' as const,
+      startedAt: new Date(completed!.startedAt.getTime() + 1000 + index),
+    })),
+  );
+  const fallback = await readStoreObservations(id);
+  expect(fallback.status).toBe('stale');
+  expect(fallback.runs.find((run) => run.status === 'completed')?.id).toBe(runId);
+  expect(fallback.items).toEqual(data.items);
   const other = await account('sll');
   expect((await readStoreObservations(other)).items).toEqual([]);
+});
+
+test('store observations and advice stay within the current Shopee authorization', async () => {
+  const id = await account('sll');
+  const [connection] = await db
+    .select()
+    .from(shopeeConnections)
+    .where(eq(shopeeConnections.userId, id));
+  if (!connection) {
+    throw new Error('The observation fixture has no connection.');
+  }
+
+  const previousKey = env.OPENAI_API_KEY;
+  env.OPENAI_API_KEY = 'integration-only';
+  const fetcher = transport(() => {
+    throw new Error('Advice must not send data from an earlier authorization.');
+  });
+  const scope = {
+    userId: id,
+    shopId: connection.shopId,
+    applicationId: connection.applicationId,
+    status: 'completed' as const,
+  };
+  const oldId = randomUUID();
+  const currentId = randomUUID();
+  const newAuthorization = randomUUID();
+  try {
+    await db.insert(shopeeCollectionRuns).values({ ...scope, id: oldId });
+    await db
+      .insert(shopeeMetricSnapshots)
+      .values({ runId: oldId, itemId: 1, title: 'Earlier listing', categoryId: 10, views: 2 });
+    expect((await readStoreObservations(id)).items).toHaveLength(1);
+    expect(await generateAssistantAdvice(id, fetcher)).toBe('collect');
+    await db
+      .update(shopeeCollectionRuns)
+      .set({ authorizationId: connection.authorizationId })
+      .where(eq(shopeeCollectionRuns.id, oldId));
+    await db
+      .update(shopeeConnections)
+      .set({ authorizationId: newAuthorization })
+      .where(eq(shopeeConnections.userId, id));
+    expect(await readStoreObservations(id)).toMatchObject({
+      status: 'pending',
+      runs: [],
+      items: [],
+      windows: [],
+    });
+    expect(await generateAssistantAdvice(id, fetcher)).toBe('collect');
+
+    await db.insert(shopeeCollectionRuns).values({
+      ...scope,
+      id: currentId,
+      authorizationId: newAuthorization,
+      startedAt: new Date(Date.now() - 1000),
+    });
+    await db
+      .insert(shopeeMetricSnapshots)
+      .values({ runId: currentId, itemId: 1, title: 'Current listing', categoryId: 10, views: 12 });
+    expect(await readStoreObservations(id)).toMatchObject({
+      status: 'ready',
+      items: [{ title: 'Current listing' }],
+      windows: [],
+    });
+    expect(await db.select().from(assistantAdvice).where(eq(assistantAdvice.userId, id))).toEqual(
+      [],
+    );
+  } finally {
+    env.OPENAI_API_KEY = previousKey;
+  }
+});
+
+test('manual collection is deduplicated per authorization and stale jobs do not contact Shopee', async () => {
+  const userId = await account('sll');
+  const actor = { userId, sessionId: randomUUID() };
+  await db.insert(session).values({
+    id: actor.sessionId,
+    userId,
+    token: randomUUID(),
+    expiresAt: new Date(Date.now() + DAY_MS),
+  });
+  const [connection] = await db
+    .select({ authorizationId: shopeeConnections.authorizationId })
+    .from(shopeeConnections)
+    .where(eq(shopeeConnections.userId, userId));
+  if (!connection) {
+    throw new Error('The collection fixture has no connection.');
+  }
+
+  expect(await Promise.all([requestStoreCollection(actor), requestStoreCollection(actor)])).toEqual(
+    [true, true],
+  );
+  const [original] = await db.select().from(assistantJobs).where(eq(assistantJobs.userId, userId));
+  expect(original).toMatchObject({
+    kind: 'collect',
+    collectionAuthorizationId: connection.authorizationId,
+  });
+  const replacement = randomUUID();
+  await db
+    .update(shopeeConnections)
+    .set({ authorizationId: replacement, accessTokenExpiresAt: new Date(0) })
+    .where(eq(shopeeConnections.userId, userId));
+  expect(await requestStoreCollection(actor)).toBe(true);
+  const queued = await db.select().from(assistantJobs).where(eq(assistantJobs.userId, userId));
+  expect(
+    queued.map(({ collectionAuthorizationId }) => collectionAuthorizationId).toSorted(),
+  ).toEqual([connection.authorizationId, replacement].toSorted());
+
+  if (!original) {
+    throw new Error('The original collection was not queued.');
+  }
+
+  const [stale] = await db
+    .update(assistantJobs)
+    .set({ status: 'running', attempts: 1, leaseUntil: new Date(Date.now() + DAY_MS) })
+    .where(eq(assistantJobs.id, original.id))
+    .returning();
+  if (!stale) {
+    throw new Error('The original collection was not claimed.');
+  }
+
+  let calls = 0;
+  expect(
+    await processAssistantJob(
+      stale,
+      transport(() => {
+        calls++;
+        throw new Error('An obsolete collection contacted the provider.');
+      }),
+    ),
+  ).toBe('blocked');
+  expect(calls).toBe(0);
+  expect(
+    await db.select().from(shopeeCollectionRuns).where(eq(shopeeCollectionRuns.userId, userId)),
+  ).toEqual([]);
+  await db.delete(session).where(eq(session.id, actor.sessionId));
+  expect(await requestStoreCollection(actor)).toBe(false);
+  await db.delete(assistantJobs).where(eq(assistantJobs.userId, userId));
+});
+
+test.each(['duplicate details', 'foreign counters', 'reconnected', 'access revoked'] as const)(
+  'a collection discards staged snapshots after %s',
+  async (scenario) => {
+    const id = await account('sll');
+    const listings = Array.from({ length: 51 }, (_, index) => index + 1);
+    await rejection(
+      collectStoreMetrics(
+        id,
+        config,
+        transport(async (url) => {
+          if (url.pathname.endsWith('get_item_list')) {
+            return envelope({
+              item: listings.map((item_id) => ({ item_id })),
+              has_next_page: false,
+            });
+          }
+
+          const items = url.searchParams.get('item_id_list')!.split(',').map(Number);
+          if (url.pathname.endsWith('get_item_base_info')) {
+            const rows = items.map((item_id) => ({ item_id, item_name: 'Listing' }));
+            return envelope({
+              item_list:
+                items[0] === 51 && scenario === 'duplicate details' ? [rows[0], rows[0]] : rows,
+            });
+          }
+
+          if (items[0] === 51 && scenario === 'reconnected') {
+            await db
+              .update(shopeeConnections)
+              .set({ authorizationId: randomUUID() })
+              .where(eq(shopeeConnections.userId, id));
+          }
+
+          if (items[0] === 51 && scenario === 'access revoked') {
+            await db.delete(manualProductGrants).where(eq(manualProductGrants.userId, id));
+          }
+
+          return envelope({
+            item_list: items[0] === 51 && scenario === 'foreign counters' ? [{ item_id: 52 }] : [],
+          });
+        }),
+      ),
+    );
+    const [run] = await db
+      .select()
+      .from(shopeeCollectionRuns)
+      .where(eq(shopeeCollectionRuns.userId, id));
+    expect(run?.status).toBe('failed');
+    expect(
+      await db.select().from(shopeeMetricSnapshots).where(eq(shopeeMetricSnapshots.runId, run!.id)),
+    ).toEqual([]);
+  },
+);
+
+test('an incomplete listing traversal keeps the last complete metrics and blocks publication', async () => {
+  const userId = await account();
+  const initial = await collectStoreMetrics(
+    userId,
+    config,
+    transport((url) => {
+      if (url.pathname.endsWith('get_item_list')) {
+        return envelope({ item: [{ item_id: 1 }], has_next_page: false, total_count: 1 });
+      }
+
+      return envelope({ item_list: [{ item_id: 1, item_name: 'Previous listing', views: 5 }] });
+    }),
+  );
+  const incomplete = transport((url) => {
+    if (url.pathname.endsWith('get_item_list')) {
+      return envelope({ has_next_page: false, total_count: 1 });
+    }
+
+    throw new Error('An incomplete terminal page should stop before another API call.');
+  });
+  expect(await rejection(collectStoreMetrics(userId, config, incomplete))).toMatchObject({
+    reason: 'response',
+  });
+  const observations = await readStoreObservations(userId);
+  expect(observations.status).toBe('stale');
+  expect(observations.items).toMatchObject([{ itemId: 1, title: 'Previous listing' }]);
+  const runs = await db
+    .select()
+    .from(shopeeCollectionRuns)
+    .where(eq(shopeeCollectionRuns.userId, userId));
+  expect(runs.find(({ id }) => id === initial)).toMatchObject({ status: 'completed' });
+  expect(runs.find(({ id }) => id !== initial)).toMatchObject({
+    status: 'failed',
+    failure: 'response',
+  });
+
+  await createPublicationBatch(userId, await catalog(userId), 'varied');
+  const job = await nextPublish(userId);
+  expect(job).toMatchObject({ userId, kind: 'publish' });
+  const sent: string[] = [];
+  const guarded = ((input: URL, init: RequestInit) => {
+    sent.push(input.pathname);
+    return incomplete(input, init);
+  }) as typeof fetch;
+  expect(await processAssistantJob(job!, guarded)).toBe('blocked');
+  expect(sent).toEqual(['/api/v2/product/get_item_list']);
+  const failedJob = await db.query.assistantJobs.findFirst({
+    where: eq(assistantJobs.id, job!.id),
+  });
+  expect(failedJob).toMatchObject({ status: 'blocked', failure: 'response' });
+  await db.delete(assistantJobs).where(eq(assistantJobs.userId, userId));
 });
 
 test('seleção exige cinco, categoria compatível e catálogo atual; repetição retorna o mesmo lote', async () => {
@@ -568,7 +886,6 @@ test('reinício de worker marca escrita como incerta e recupera somente leituras
       kind: 'publish',
       deduplicationKey: randomUUID(),
       status: 'running',
-      leaseUntil: past,
       runAt: past,
     },
     {
@@ -592,6 +909,155 @@ test('reinício de worker marca escrita como incerta e recupera somente leituras
     )[0]?.status,
   ).toBe('unknown');
   await db.update(assistantJobs).set({ status: 'completed' }).where(eq(assistantJobs.userId, id));
+});
+
+test('concurrent workers claim only one collection per account and recover missing leases', async () => {
+  const userId = await account('sll');
+  const otherUserId = await account('sll');
+  const due = new Date(Date.now() - 300_000);
+  const [first, second, other] = await db
+    .insert(assistantJobs)
+    .values([
+      { userId, kind: 'collect', deduplicationKey: randomUUID(), runAt: due },
+      { userId, kind: 'collect', deduplicationKey: randomUUID(), runAt: due },
+      {
+        userId: otherUserId,
+        kind: 'collect',
+        deduplicationKey: randomUUID(),
+        runAt: new Date(due.getTime() + 1000),
+      },
+    ])
+    .returning();
+  const claims = await Promise.all([claimAssistantJob(), claimAssistantJob()]);
+  const owned = claims.filter((job) => job?.userId === userId);
+  expect(owned).toHaveLength(1);
+  const claimed = owned[0]!;
+  const waiting = claimed.id === first!.id ? second! : first!;
+  const otherClaim =
+    claims.find((job) => job?.userId === otherUserId) ?? (await claimAssistantJob());
+  expect(otherClaim?.id).toBe(other!.id);
+  expect(await claimAssistantJob()).toBeNull();
+
+  await db
+    .update(assistantJobs)
+    .set({ leaseUntil: null, runAt: new Date(due.getTime() - 1000) })
+    .where(eq(assistantJobs.id, claimed.id));
+  expect(await claimAssistantJob()).toMatchObject({ id: claimed.id, attempts: 2 });
+
+  await db
+    .update(assistantJobs)
+    .set({ status: 'completed' })
+    .where(eq(assistantJobs.id, claimed.id));
+  expect(await claimAssistantJob()).toMatchObject({ id: waiting.id, attempts: 1 });
+  await db.delete(assistantJobs).where(eq(assistantJobs.userId, userId));
+  await db.delete(assistantJobs).where(eq(assistantJobs.userId, otherUserId));
+});
+
+test('a manual refresh preserves the next periodic collection and retries can coexist with it', async () => {
+  const userId = await account('sll');
+  const actor = { userId, sessionId: randomUUID() };
+  await db.insert(session).values({
+    id: actor.sessionId,
+    userId,
+    token: randomUUID(),
+    expiresAt: new Date(Date.now() + DAY_MS),
+  });
+  const [connection] = await db
+    .select({ authorizationId: shopeeConnections.authorizationId })
+    .from(shopeeConnections)
+    .where(eq(shopeeConnections.userId, userId));
+  const nextRunAt = new Date(Date.now() + DAY_MS);
+  const [periodic] = await db
+    .insert(assistantJobs)
+    .values({
+      userId,
+      kind: 'collect',
+      recurringCollection: true,
+      collectionAuthorizationId: connection!.authorizationId,
+      deduplicationKey: randomUUID(),
+      runAt: nextRunAt,
+    })
+    .returning();
+
+  expect(await requestStoreCollection(actor)).toBe(true);
+  const manual = await claimAssistantJob();
+  expect(manual).toMatchObject({ userId, recurringCollection: false });
+  expect(await processAssistantJob(manual!, transport(emptyReads))).toBe('completed');
+  const pending = await db
+    .select()
+    .from(assistantJobs)
+    .where(and(eq(assistantJobs.userId, userId), eq(assistantJobs.status, 'pending')));
+  expect(pending.map(({ id, runAt }) => ({ id, runAt }))).toEqual([
+    { id: periodic!.id, runAt: nextRunAt },
+  ]);
+
+  await db
+    .update(assistantJobs)
+    .set({ runAt: new Date(0) })
+    .where(eq(assistantJobs.id, periodic!.id));
+  const claimed = await claimAssistantJob();
+  expect(claimed?.id).toBe(periodic!.id);
+  const [successor] = await db
+    .insert(assistantJobs)
+    .values({
+      userId,
+      kind: 'collect',
+      recurringCollection: true,
+      collectionAuthorizationId: connection!.authorizationId,
+      deduplicationKey: randomUUID(),
+      runAt: nextRunAt,
+    })
+    .returning();
+  const duplicate = await db
+    .insert(assistantJobs)
+    .values({
+      userId,
+      kind: 'collect',
+      recurringCollection: true,
+      collectionAuthorizationId: connection!.authorizationId,
+      deduplicationKey: randomUUID(),
+      runAt: nextRunAt,
+    })
+    .onConflictDoNothing()
+    .returning();
+  expect(duplicate).toEqual([]);
+
+  await db
+    .update(assistantJobs)
+    .set({ leaseUntil: new Date(0) })
+    .where(eq(assistantJobs.id, periodic!.id));
+  const retried = await claimAssistantJob();
+  expect(retried).toMatchObject({ id: periodic!.id, attempts: 2, recurringCollection: false });
+  expect(await processAssistantJob(retried!, transport(emptyReads))).toBe('completed');
+  const remaining = await db
+    .select()
+    .from(assistantJobs)
+    .where(and(eq(assistantJobs.userId, userId), eq(assistantJobs.status, 'pending')));
+  expect(remaining.map(({ id }) => id)).toEqual([successor!.id]);
+  await db.delete(assistantJobs).where(eq(assistantJobs.userId, userId));
+});
+
+test('overlapping exhausted legacy jobs leave one pending periodic collection', async () => {
+  const userId = await account('sll');
+  const expired = {
+    userId,
+    kind: 'collect' as const,
+    status: 'running' as const,
+    attempts: MAX_INTERRUPTED_ATTEMPTS,
+    leaseUntil: new Date(0),
+    runAt: new Date(0),
+  };
+  await db.insert(assistantJobs).values([
+    { ...expired, deduplicationKey: randomUUID() },
+    { ...expired, deduplicationKey: randomUUID() },
+  ]);
+  expect(await Promise.all([claimAssistantJob(), claimAssistantJob()])).toEqual([null, null]);
+  const jobs = await db.select().from(assistantJobs).where(eq(assistantJobs.userId, userId));
+  expect(jobs.filter((job) => job.status === 'blocked')).toHaveLength(2);
+  expect(jobs.filter((job) => job.status === 'pending')).toMatchObject([
+    { recurringCollection: true, collectionAuthorizationId: null },
+  ]);
+  await db.delete(assistantJobs).where(eq(assistantJobs.userId, userId));
 });
 
 test('leitura interrompida volta à fila só até o teto de tentativas', async () => {
@@ -626,7 +1092,7 @@ test('leitura interrompida volta à fila só até o teto de tentativas', async (
   await db.update(assistantJobs).set({ status: 'completed' }).where(eq(assistantJobs.userId, id));
 });
 
-test('avaliação exige cinco dias de dados completos e comparação pertence à dona', async () => {
+test('evaluation requires five complete days and category comparisons belong to the account', async () => {
   const id = await account();
   const keys = await catalog(id);
   const batchId = await createPublicationBatch(id, keys, 'varied');
@@ -675,6 +1141,16 @@ test('avaliação exige cinco dias de dados completos e comparação pertence à
       })),
     );
   }
+  const last = runs.at(-1)!;
+  await db
+    .update(shopeeCollectionRuns)
+    .set({ completedAt: new Date(Date.now() + DAY_MS) })
+    .where(eq(shopeeCollectionRuns.id, last.id));
+  expect((await evaluatePublicationBatch(id, batchId))?.status).toBe('insufficient');
+  await db
+    .update(shopeeCollectionRuns)
+    .set({ completedAt: last.startedAt })
+    .where(eq(shopeeCollectionRuns.id, last.id));
   expect((await evaluatePublicationBatch(id, batchId))?.status).toBe('ready');
   await db.insert(assistantCategoryExperiments).values({
     userId: id,
@@ -683,6 +1159,17 @@ test('avaliação exige cinco dias de dados completos e comparação pertence à
     leftItemId: 8000,
     rightItemId: 8001,
     baselineRunId: runs[0]!.id,
+  });
+  expect((await readCategoryExperiments(id))[0]?.result.status).toBe('compared');
+  const futureRun = randomUUID();
+  await db.insert(shopeeCollectionRuns).values({
+    id: futureRun,
+    userId: id,
+    shopId: connection!.shopId,
+    applicationId: 'live:123',
+    status: 'completed',
+    startedAt: new Date(Date.now() - 100),
+    completedAt: new Date(Date.now() + DAY_MS),
   });
   expect((await readCategoryExperiments(id))[0]?.result.status).toBe('compared');
   const other = await account('sll');
@@ -704,6 +1191,211 @@ test('avaliação exige cinco dias de dados completos e comparação pertence à
     { runId: middle!.id, itemId: 8001, title: 'Dois', categoryId: 20, views: 100 },
   ]);
   expect((await readCategoryExperiments(id))[0]?.result.status).toBe('incomparable');
+});
+
+test('category experiment creation rechecks live access and the initiating connection under contention', async () => {
+  const userId = await account('sll');
+  const actor = { userId, sessionId: randomUUID() };
+  const [connection] = await db
+    .select()
+    .from(shopeeConnections)
+    .where(eq(shopeeConnections.userId, userId));
+  if (!connection) {
+    throw new Error('The experiment fixture has no connection.');
+  }
+
+  await db.insert(session).values({
+    id: actor.sessionId,
+    userId,
+    token: randomUUID(),
+    expiresAt: new Date(Date.now() + DAY_MS),
+  });
+  const [baseline] = await db
+    .insert(shopeeCollectionRuns)
+    .values({
+      userId,
+      shopId: connection.shopId,
+      applicationId: connection.applicationId,
+      status: 'completed',
+      startedAt: new Date(Date.now() - 2_000),
+      completedAt: new Date(Date.now() - 1_000),
+    })
+    .returning({ id: shopeeCollectionRuns.id });
+  if (!baseline) {
+    throw new Error('The experiment fixture has no baseline.');
+  }
+
+  await db.insert(shopeeMetricSnapshots).values(
+    [11, 12].map((itemId) => ({
+      runId: baseline.id,
+      itemId,
+      categoryId: itemId,
+      title: 'Listing',
+    })),
+  );
+  const selection = { left: 11, right: 12, minViews: 100 };
+  const blocker = await db.$client.connect();
+  const whileQueued = async (change: () => Promise<unknown>) => {
+    await blocker.query('begin');
+    await blocker.query('select pg_advisory_xact_lock(hashtext($1))', [
+      `assistant-experiment:${userId}`,
+    ]);
+    const {
+      rows: [backend],
+    } = await blocker.query<{ pid: number }>('select pg_backend_pid() as pid');
+    const pending = saveCategoryExperiment(actor, selection);
+    try {
+      let waiting = false;
+      for (let check = 0; check < 100 && !waiting; check++) {
+        const result = await blocker.query(
+          'select 1 from pg_stat_activity where wait_event = $1 and $2 = any(pg_blocking_pids(pid))',
+          ['advisory', backend?.pid],
+        );
+        waiting = result.rows.length > 0;
+        if (!waiting) {
+          await Bun.sleep(10);
+        }
+      }
+
+      expect(waiting).toBe(true);
+      await change();
+    } finally {
+      await blocker.query('rollback');
+      await pending;
+    }
+
+    return pending;
+  };
+  try {
+    expect(
+      await whileQueued(() =>
+        db
+          .update(shopeeConnections)
+          .set({ authorizationId: randomUUID() })
+          .where(eq(shopeeConnections.userId, userId)),
+      ),
+    ).toBe(false);
+    expect(
+      await whileQueued(() =>
+        db.delete(manualProductGrants).where(eq(manualProductGrants.userId, userId)),
+      ),
+    ).toBe(false);
+    await db.insert(manualProductGrants).values({ userId, product: 'sll' });
+    expect(
+      await whileQueued(async () => {
+        await db
+          .update(manualProductGrants)
+          .set({ expiresAt: new Date(Date.now() + 200) })
+          .where(eq(manualProductGrants.userId, userId));
+        await Bun.sleep(250);
+      }),
+    ).toBe(false);
+    await db
+      .update(manualProductGrants)
+      .set({ expiresAt: null })
+      .where(eq(manualProductGrants.userId, userId));
+    expect(
+      await whileQueued(() =>
+        db
+          .update(session)
+          .set({ impersonatedBy: 'staff-fixture' })
+          .where(eq(session.id, actor.sessionId)),
+      ),
+    ).toBe(false);
+    await db.update(session).set({ impersonatedBy: null }).where(eq(session.id, actor.sessionId));
+    expect(
+      await Promise.all([
+        saveCategoryExperiment(actor, selection),
+        saveCategoryExperiment(actor, selection),
+      ]),
+    ).toEqual([true, true]);
+    const experiments = await db
+      .select()
+      .from(assistantCategoryExperiments)
+      .where(eq(assistantCategoryExperiments.userId, userId));
+    expect(experiments).toHaveLength(1);
+    expect(experiments[0]).toMatchObject({
+      baselineRunId: baseline.id,
+      leftItemId: 11,
+      rightItemId: 12,
+      minViews: 100,
+    });
+  } finally {
+    blocker.release();
+  }
+});
+
+test('shared listing history keeps each experiment baseline and separates views from CTR resets', async () => {
+  const id = await account();
+  const [connection] = await db
+    .select({ shopId: shopeeConnections.shopId })
+    .from(shopeeConnections)
+    .where(eq(shopeeConnections.userId, id));
+  if (!connection) {
+    throw new Error('The category comparison fixture has no shop.');
+  }
+
+  const scope = { userId: id, shopId: connection.shopId, applicationId: 'live:123' };
+  const times = [3, 2, 1].map((days) => new Date(Date.now() - days * DAY_MS));
+  const [before, middle, after] = await db
+    .insert(shopeeCollectionRuns)
+    .values(
+      times.map((time) => ({
+        ...scope,
+        status: 'completed' as const,
+        startedAt: time,
+        completedAt: time,
+      })),
+    )
+    .returning({ id: shopeeCollectionRuns.id });
+  if (!before || !middle || !after) {
+    throw new Error('The category comparison fixture has incomplete runs.');
+  }
+
+  await db.insert(shopeeMetricSnapshots).values(
+    [before, middle, after].flatMap(({ id: runId }, index) =>
+      [11, 12].map((itemId) => ({
+        runId,
+        itemId,
+        categoryId: itemId,
+        title: 'Listing',
+        views: index * (itemId === 11 ? 150 : 200),
+        impressions: 1000 + index * 1000,
+        clicks: itemId === 11 ? [100, 20, 120][index]! : index * 100,
+      })),
+    ),
+  );
+  await db.insert(assistantCategoryExperiments).values(
+    [before, middle].map(({ id: baselineRunId }) => ({
+      ...scope,
+      leftItemId: 11,
+      rightItemId: 12,
+      baselineRunId,
+      minViews: 100,
+    })),
+  );
+
+  const results = await readCategoryExperiments(id);
+  expect(results.find(({ baselineRunId }) => baselineRunId === before.id)?.result).toMatchObject({
+    status: 'compared',
+    preferredItemId: 12,
+    leftCtr: null,
+    rightCtr: 0.1,
+  });
+  expect(results.find(({ baselineRunId }) => baselineRunId === middle.id)?.result).toMatchObject({
+    status: 'compared',
+    preferredItemId: 12,
+    leftCtr: 0.1,
+    rightCtr: 0.1,
+  });
+
+  await db
+    .delete(shopeeMetricSnapshots)
+    .where(and(eq(shopeeMetricSnapshots.runId, middle.id), eq(shopeeMetricSnapshots.itemId, 11)));
+  expect((await readCategoryExperiments(id)).map(({ result }) => result.status)).toEqual([
+    'incomparable',
+    'incomparable',
+  ]);
 });
 
 test('SKU existente e acesso revogado impedem a escrita externa', async () => {
@@ -793,6 +1485,7 @@ test('IA reserva uma chamada por coleta, rejeita IDs inventados e limita três t
           userId: id,
           shopId: connection!.shopId,
           applicationId: 'live:123',
+          authorizationId: connection!.authorizationId,
           status: 'completed',
           startedAt: new Date(Date.now() - 10000 + index * 1000),
         })
@@ -839,6 +1532,7 @@ test('uma orientação válida fica salva e não faz nova chamada ao ser solicit
         userId: id,
         shopId: connection!.shopId,
         applicationId: 'live:123',
+        authorizationId: connection!.authorizationId,
         status: 'completed',
       })
       .returning();
@@ -851,8 +1545,15 @@ test('uma orientação válida fica salva e não faz nova chamada ao ser solicit
       sales: 0,
     });
     let calls = 0;
-    const fetcher = transport(() => {
+    const fetcher = transport((_url, init) => {
       calls++;
+      expect(JSON.parse(String(init.body))).toMatchObject({
+        store: false,
+        input: JSON.stringify({
+          candidates: [{ action: 'collect-period', itemId: null }],
+          data: [],
+        }),
+      });
       return Response.json({
         id: 'resp_test_valid',
         object: 'response',
@@ -877,10 +1578,105 @@ test('uma orientação válida fica salva e não faz nova chamada ao ser solicit
     expect(calls).toBe(1);
     const [advice] = await db.select().from(assistantAdvice).where(eq(assistantAdvice.userId, id));
     expect(advice?.priorities).toEqual([{ action: 'collect-period', itemId: null }]);
+    expect((await readAssistantAdvice(id)).advice?.id).toBe(advice?.id);
+    await db
+      .update(assistantAdvice)
+      .set({ priorities: [{ action: 'review-offer', itemId: 99999 }] })
+      .where(eq(assistantAdvice.userId, id));
+    expect((await readAssistantAdvice(id)).advice).toBeUndefined();
+    expect(await generateAssistantAdvice(id, fetcher)).toBe('already-requested');
+    expect(calls).toBe(1);
   } finally {
     env.OPENAI_API_KEY = previousKey;
   }
 });
+
+test.each(['reconnected', 'access revoked', 'new collection', 'incomplete', 'oversized'] as const)(
+  'advice is discarded when its source or response is %s',
+  async (scenario) => {
+    const previousKey = env.OPENAI_API_KEY;
+    env.OPENAI_API_KEY = 'integration-only';
+    try {
+      const id = await account('sll');
+      const [connection] = await db
+        .select()
+        .from(shopeeConnections)
+        .where(eq(shopeeConnections.userId, id));
+      const source = {
+        userId: id,
+        shopId: connection!.shopId,
+        applicationId: connection!.applicationId,
+        authorizationId: connection!.authorizationId,
+        status: 'completed' as const,
+      };
+      await db
+        .insert(shopeeCollectionRuns)
+        .values({ ...source, startedAt: new Date(Date.now() - 1000) });
+      let canceled = false;
+      const result = await generateAssistantAdvice(
+        id,
+        transport(async () => {
+          if (scenario === 'reconnected') {
+            await db
+              .update(shopeeConnections)
+              .set({ authorizationId: randomUUID() })
+              .where(eq(shopeeConnections.userId, id));
+          }
+
+          if (scenario === 'access revoked') {
+            await db.delete(manualProductGrants).where(eq(manualProductGrants.userId, id));
+          }
+
+          if (scenario === 'new collection') {
+            await db.insert(shopeeCollectionRuns).values(source);
+          }
+
+          if (scenario === 'oversized') {
+            return new Response(
+              new ReadableStream({
+                start(controller) {
+                  controller.enqueue(new Uint8Array(128 * 1024 + 1));
+                },
+                cancel() {
+                  canceled = true;
+                },
+              }),
+              { headers: { 'content-type': 'application/json' } },
+            );
+          }
+
+          return Response.json({
+            id: 'resp_test',
+            object: 'response',
+            status: scenario === 'incomplete' ? 'incomplete' : 'completed',
+            output: [
+              {
+                type: 'message',
+                role: 'assistant',
+                content: [
+                  {
+                    type: 'output_text',
+                    text: JSON.stringify({
+                      priorities: [{ action: 'collect-period', itemId: null }],
+                    }),
+                  },
+                ],
+              },
+            ],
+          });
+        }),
+      );
+      expect(result).toBe('unavailable');
+      const [saved] = await db.select().from(assistantAdvice).where(eq(assistantAdvice.userId, id));
+      expect(saved).toMatchObject({ status: 'failed', priorities: [] });
+      if (scenario === 'oversized') {
+        expect(canceled).toBe(true);
+      }
+    } finally {
+      env.OPENAI_API_KEY = previousKey;
+    }
+  },
+);
 
 test('preço alterado exige nova confirmação da dona e nunca reautoriza resultado incerto', async () => {
   const { publicationCorrections, reauthorizePublicationItem } =
@@ -1025,6 +1821,145 @@ test('estoque alterado durante a busca de SKUs é conferido antes da escrita', a
   await db.update(assistantJobs).set({ status: 'completed' }).where(eq(assistantJobs.userId, id));
 });
 
+test.each(['reconnected', 'legacy'] as const)(
+  'batch publications require a current confirmation for %s authorizations',
+  async (scenario) => {
+    const { publicationCorrections, reauthorizePublicationItem } =
+      await import('@/features/assistant/server/corrections');
+    const id = await account();
+    const keys = await catalog(id);
+    if (scenario === 'reconnected') {
+      await db
+        .update(shopeeConnections)
+        .set({ authorizationId: randomUUID() })
+        .where(eq(shopeeConnections.userId, id));
+      expect(await rejectionMessage(createPublicationBatch(id, keys, 'varied'))).toContain(
+        'offer-changed',
+      );
+    }
+
+    const { products } = await availableSupplierProducts(id, null);
+    expect(products).toHaveLength(5);
+    await createPublicationBatch(
+      id,
+      products.map((product) => [product.supplierId, product.sku, product.fingerprint]),
+      'varied',
+    );
+    await db
+      .update(assistantJobs)
+      .set({ runAt: new Date(Date.now() + DAY_MS) })
+      .where(eq(assistantJobs.userId, id));
+    const [item] = await db
+      .select()
+      .from(assistantPublicationItems)
+      .where(eq(assistantPublicationItems.userId, id));
+    const [job] = await db
+      .update(assistantJobs)
+      .set({ status: 'running', attempts: 1, leaseUntil: new Date(Date.now() + 300_000) })
+      .where(eq(assistantJobs.deduplicationKey, `publish:${item!.id}`))
+      .returning();
+    if (scenario === 'legacy') {
+      await db
+        .update(assistantPublicationItems)
+        .set({ authorizationId: null })
+        .where(eq(assistantPublicationItems.id, item!.id));
+    } else {
+      await db
+        .update(shopeeConnections)
+        .set({ authorizationId: randomUUID() })
+        .where(eq(shopeeConnections.userId, id));
+    }
+
+    let requests = 0;
+    expect(
+      await processAssistantJob(
+        job!,
+        transport(() => {
+          requests++;
+          return envelope({});
+        }),
+      ),
+    ).toBe('blocked');
+    expect(requests).toBe(0);
+    const [correction] = await publicationCorrections(id);
+    expect(correction?.itemId).toBe(item!.id);
+    await db
+      .update(shopeeConnections)
+      .set({ authorizationId: randomUUID() })
+      .where(eq(shopeeConnections.userId, id));
+    expect(await reauthorizePublicationItem(id, item!.id, correction!.fingerprint)).toBe(false);
+    const [fresh] = await publicationCorrections(id);
+    expect(await reauthorizePublicationItem(id, item!.id, fresh!.fingerprint)).toBe(true);
+    const retried = await claimAssistantJob();
+    expect(retried?.id).toBe(job!.id);
+    expect(
+      await processAssistantJob(
+        retried!,
+        transport((url) =>
+          url.pathname.endsWith('add_item') ? envelope({ item_id: 81001 }) : emptyReads(url),
+        ),
+      ),
+    ).toBe('completed');
+    await db.update(assistantJobs).set({ status: 'completed' }).where(eq(assistantJobs.userId, id));
+  },
+);
+
+test.each(['missing', 'unexpected', 'duplicate'] as const)(
+  'SKU lookup rejects %s listing details',
+  async (scenario) => {
+    const access = { shopId: 1, accessToken: 'test-access' };
+    const listing = { item_id: 17, item_sku: 'target', item_name: 'Expected' };
+    const details =
+      scenario === 'missing'
+        ? []
+        : scenario === 'unexpected'
+          ? [listing, { ...listing, item_id: 18 }]
+          : [listing, listing];
+    await rejection(
+      findListingsBySku(
+        config,
+        access,
+        'target',
+        transport((url) =>
+          url.pathname.endsWith('get_item_list')
+            ? envelope({ item: [{ item_id: 17 }], has_next_page: false })
+            : envelope({ item_list: details }),
+        ),
+        ['NORMAL'],
+      ),
+    );
+  },
+);
+
+test('SKU lookup fetches details once for overlapping catalog pages and statuses', async () => {
+  const batches: string[] = [];
+  const matches = await findListingsBySku(
+    config,
+    { shopId: 1, accessToken: 'test-access' },
+    'target',
+    transport((url) => {
+      if (url.pathname.endsWith('get_item_list')) {
+        const nextPage =
+          url.searchParams.get('item_status') === 'NORMAL' &&
+          url.searchParams.get('offset') === '0';
+        return envelope({
+          item: nextPage ? [{ item_id: 17 }, { item_id: 17 }] : [{ item_id: 17 }, { item_id: 18 }],
+          has_next_page: nextPage,
+          next_offset: nextPage ? 100 : 0,
+        });
+      }
+
+      const id = url.searchParams.get('item_id_list')!;
+      batches.push(id);
+      return envelope({
+        item_list: [{ item_id: Number(id), item_sku: id === '17' ? 'target' : '', item_name: id }],
+      });
+    }),
+  );
+  expect(matches.map((row) => row.item_id)).toEqual([17]);
+  expect(batches).toEqual(['17', '18']);
+});
+
 test('worker antigo não envia depois que uma publicação ainda não iniciada é retomada', async () => {
   const id = await account();
   const keys = await catalog(id);
@@ -1097,6 +2032,66 @@ test('a resposta aceita após a expiração é persistida sem deixar um job ince
   await db.update(assistantJobs).set({ status: 'completed' }).where(eq(assistantJobs.userId, id));
 });
 
+test('an expired collection cannot publish metrics or overwrite a replacement attempt', async () => {
+  const id = await account('sll');
+  const [queued] = await db
+    .insert(assistantJobs)
+    .values({
+      userId: id,
+      kind: 'collect',
+      deduplicationKey: `collect:lease-test:${id}`,
+      runAt: new Date(0),
+    })
+    .returning({ id: assistantJobs.id });
+  const original = await claimAssistantJob();
+  expect(original?.id).toBe(queued?.id);
+  if (!original) {
+    throw new Error('The collection job was not claimed.');
+  }
+
+  let replacement: Awaited<ReturnType<typeof claimAssistantJob>> = null;
+  const fetcher = transport(async (url) => {
+    if (url.pathname.endsWith('get_item_list')) {
+      return envelope({ item: [{ item_id: 17 }], has_next_page: false });
+    }
+
+    if (url.pathname.endsWith('get_item_base_info')) {
+      await db
+        .update(assistantJobs)
+        .set({ leaseUntil: new Date(0) })
+        .where(eq(assistantJobs.id, original.id));
+      replacement = await claimAssistantJob();
+      return envelope({ item_list: [{ item_id: 17, item_name: 'Fixture listing' }] });
+    }
+
+    if (url.pathname.endsWith('get_item_extra_info')) {
+      return envelope({ item_list: [{ item_id: 17, views: 1 }] });
+    }
+
+    throw new Error('Unexpected marketplace request.');
+  });
+  expect(await processAssistantJob(original, fetcher)).toBe('stale');
+  expect(replacement).toMatchObject({ id: original.id, attempts: original.attempts + 1 });
+  expect(
+    await db.query.assistantJobs.findFirst({ where: eq(assistantJobs.id, original.id) }),
+  ).toMatchObject({ status: 'running', attempts: original.attempts + 1 });
+  const [run] = await db
+    .select()
+    .from(shopeeCollectionRuns)
+    .where(eq(shopeeCollectionRuns.userId, id));
+  expect(run).toMatchObject({ status: 'failed', failure: 'lease-lost' });
+  expect(
+    await db.select().from(shopeeMetricSnapshots).where(eq(shopeeMetricSnapshots.runId, run!.id)),
+  ).toEqual([]);
+
+  if (!replacement) {
+    throw new Error('The expired job was not reclaimed.');
+  }
+
+  expect(await processAssistantJob(replacement, transport(emptyReads))).toBe('completed');
+  await db.delete(assistantJobs).where(eq(assistantJobs.userId, id));
+});
+
 test('uma falha temporária mantém a próxima coleta e o agendamento não contorna acesso removido', async () => {
   const id = await account('sll');
   await db.insert(assistantJobs).values({
@@ -1106,14 +2101,26 @@ test('uma falha temporária mantém a próxima coleta e o agendamento não conto
     runAt: new Date(Date.now() - 1000),
   });
   const job = await claimAssistantJob();
-  expect(
-    await processAssistantJob(
-      job!,
-      transport(() => {
-        throw new Error('timeout');
-      }),
-    ),
-  ).toBe('blocked');
+  const warn = spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    expect(
+      await processAssistantJob(
+        job!,
+        transport(() => new Response(null, { status: 429 })),
+      ),
+    ).toBe('blocked');
+    expect(warn).toHaveBeenCalledWith('[assistant] Job ended with a failure.', {
+      jobId: job!.id,
+      jobKind: 'collect',
+      attempt: 1,
+      status: 'blocked',
+      reason: 'unavailable',
+      httpStatus: 429,
+    });
+  } finally {
+    warn.mockRestore();
+  }
+
   const [next] = await db
     .select()
     .from(assistantJobs)
@@ -1147,6 +2154,110 @@ test('uma falha temporária mantém a próxima coleta e o agendamento não conto
       .from(assistantJobs)
       .where(and(eq(assistantJobs.userId, id), eq(assistantJobs.status, 'pending'))),
   ).toHaveLength(0);
+});
+
+test('a collection database failure is recorded separately and keeps the next scheduled run', async () => {
+  const userId = await account('sll');
+  await db
+    .insert(assistantJobs)
+    .values({ userId, kind: 'collect', deduplicationKey: randomUUID() });
+  const job = await claimAssistantJob();
+  expect(job?.userId).toBe(userId);
+
+  // PostgreSQL text rejects zero bytes, letting this fixture fail during snapshot persistence.
+  const title = 'synthetic-listing-secret\0';
+  const log = spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    expect(
+      await processAssistantJob(
+        job!,
+        transport((url) => {
+          if (url.pathname.endsWith('get_item_list')) {
+            return envelope({ item: [{ item_id: 1 }], has_next_page: false });
+          }
+
+          return envelope({
+            item_list: url.pathname.endsWith('get_item_base_info')
+              ? [{ item_id: 1, item_name: title }]
+              : [],
+          });
+        }),
+      ),
+    ).toBe('blocked');
+    expect(log.mock.calls).toEqual([
+      [
+        '[assistant] Job ended with an internal failure.',
+        {
+          jobId: job!.id,
+          jobKind: 'collect',
+          attempt: 1,
+          status: 'blocked',
+          reason: 'internal',
+          source: 'database',
+          sqlState: '22021',
+        },
+      ],
+    ]);
+  } finally {
+    log.mockRestore();
+  }
+
+  const [run] = await db
+    .select()
+    .from(shopeeCollectionRuns)
+    .where(eq(shopeeCollectionRuns.userId, userId));
+  expect(run).toMatchObject({ status: 'failed', failure: 'internal' });
+  const jobs = await db.select().from(assistantJobs).where(eq(assistantJobs.userId, userId));
+  expect(jobs).toHaveLength(2);
+  expect(jobs.find(({ id }) => id === job!.id)).toMatchObject({
+    status: 'blocked',
+    failure: 'internal',
+  });
+  expect(jobs.find(({ id }) => id !== job!.id)).toMatchObject({
+    status: 'pending',
+    recurringCollection: true,
+  });
+  await db.delete(assistantJobs).where(eq(assistantJobs.userId, userId));
+});
+
+test('a failed collection cleanup preserves the original provider error', async () => {
+  const userId = await account('sll');
+  const secret = 'synthetic-provider-secret';
+  const log = spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const error = await rejection(
+      collectStoreMetrics(
+        userId,
+        config,
+        transport(async () => {
+          // Force the cleanup UPDATE to fail after the run has started.
+          await db.execute(sql`
+            alter table shopee_collection_runs
+            add constraint test_collection_cleanup
+            check (status <> 'failed') not valid
+          `);
+          return new Response(secret, { status: 503 });
+        }),
+      ),
+    );
+    expect(error).toBeInstanceOf(ShopeeApiError);
+    expect(error).toMatchObject({ reason: 'unavailable', httpStatus: 503 });
+    expect(log.mock.calls).toEqual([
+      [
+        '[assistant] Could not discard a failed collection.',
+        {
+          runId: expect.any(String),
+          failure: 'unavailable',
+          cleanup: { reason: 'internal', source: 'database', sqlState: '23514' },
+        },
+      ],
+    ]);
+  } finally {
+    log.mockRestore();
+    await db.execute(sql`
+      alter table shopee_collection_runs drop constraint if exists test_collection_cleanup
+    `);
+  }
 });
 
 test('lote seguinte termina publicado sem aguardar uma análise que só existe para o lote inicial', async () => {
@@ -1210,6 +2321,7 @@ test('uma resposta perdida nas variações conserva o ID do pai e não cria outr
     userId: id,
     shopId: connection!.shopId,
     applicationId: 'live:123',
+    authorizationId: connection!.authorizationId,
   });
   await createPublicationBatch(id, keys, 'varied');
   await db
@@ -1253,16 +2365,23 @@ test('uma resposta perdida nas variações conserva o ID do pai e não cria outr
   await processAssistantJob(job!, fetcher);
   expect(parents).toBe(1);
   expect(modelWrites).toBe(1);
+  let activationWrites = 0;
+  let listingStatus = 'UNLIST';
   const resolved = transport((url) => {
     if (url.pathname.endsWith('get_item_list'))
       return envelope({
-        item: url.searchParams.get('item_status') === 'NORMAL' ? [{ item_id: 99001 }] : [],
+        item: url.searchParams.get('item_status') === listingStatus ? [{ item_id: 99001 }] : [],
         has_next_page: false,
       });
     if (url.pathname.endsWith('get_item_base_info'))
       return envelope({
         item_list: [
-          { item_id: 99001, item_sku: sku, item_name: mapped.item_name, item_status: 'NORMAL' },
+          {
+            item_id: 99001,
+            item_sku: sku,
+            item_name: mapped.item_name,
+            item_status: listingStatus,
+          },
         ],
       });
     if (url.pathname.endsWith('get_model_list'))
@@ -1279,12 +2398,30 @@ test('uma resposta perdida nas variações conserva o ID do pai e não cria outr
       });
     throw new Error('A conciliação não deve escrever');
   });
+  const activate = transport((url, init) => {
+    if (init.method === 'POST') {
+      expect(url.pathname).toEndWith('update_item');
+      activationWrites++;
+      listingStatus = 'NORMAL';
+      throw new Error('Activation response was lost');
+    }
+
+    return resolved(url, init);
+  });
+  await rejection(finishVariationPublication(id, item!.id, activate));
+  expect(await finishVariationPublication(id, item!.id, activate)).toBe(false);
+  expect(activationWrites).toBe(1);
+  const [activation] = await db
+    .select()
+    .from(assistantPublicationItems)
+    .where(eq(assistantPublicationItems.id, item!.id));
+  expect(activation).toMatchObject({ status: 'unknown', failure: 'activation-uncertain' });
   expect((await reconcilePublicationItem(id, item!.id, resolved)).status).toBe('matched');
   expect(parents).toBe(1);
 });
 
-test.each(['initializing variations', 'activating the listing'])(
-  'disconnecting stops the worker before %s',
+test.each(['initializing variations', 'activating the listing', 'revoked product access'])(
+  'the worker rechecks live permission before the next publication write (%s)',
   async (stage) => {
     const id = await account();
     const keys = await catalog(id);
@@ -1312,6 +2449,7 @@ test.each(['initializing variations', 'activating the listing'])(
       userId: id,
       shopId: connection!.shopId,
       applicationId: connection!.applicationId,
+      authorizationId: connection!.authorizationId,
     });
     await createPublicationBatch(id, keys, 'varied');
     const [item] = await db
@@ -1332,8 +2470,21 @@ test.each(['initializing variations', 'activating the listing'])(
       if (path === 'init_tier_variation' || path === 'update_item') return envelope({});
       if (path === 'get_model_list') {
         modelReads++;
-        if (modelReads === (stage === 'initializing variations' ? 1 : 2))
-          await removeShopeeConnection(id, config);
+        if (modelReads === (stage === 'initializing variations' ? 1 : 2)) {
+          if (stage === 'revoked product access') {
+            await db
+              .delete(manualProductGrants)
+              .where(
+                and(
+                  eq(manualProductGrants.userId, id),
+                  eq(manualProductGrants.product, 'loja-pronta'),
+                ),
+              );
+          } else {
+            await removeShopeeConnection(id, config);
+          }
+        }
+
         return envelope(
           modelReads === 1
             ? { tier_variation: [], model: [] }
@@ -1364,7 +2515,7 @@ test.each(['initializing variations', 'activating the listing'])(
   },
 );
 
-test.each(['UNLIST', 'BANNED', 'NORMAL'])(
+test.each(['UNLIST', 'BANNED', 'NORMAL', 'different item'])(
   'simple listing reconciliation requires a live item before advancing the batch (%s)',
   async (status) => {
     const id = await account();
@@ -1379,7 +2530,7 @@ test.each(['UNLIST', 'BANNED', 'NORMAL'])(
         .update(assistantPublicationItems)
         .set(
           item.id === target.id
-            ? { status: 'unknown' }
+            ? { status: 'unknown', ...(status === 'different item' ? { itemId: 9998 } : {}) }
             : { status: 'published', itemId: 70000 + index, publishedAt: new Date() },
         )
         .where(eq(assistantPublicationItems.id, item.id));
@@ -1389,11 +2540,12 @@ test.each(['UNLIST', 'BANNED', 'NORMAL'])(
       .update(assistantJobs)
       .set({ status: 'unknown' })
       .where(eq(assistantJobs.deduplicationKey, `publish:${target.id}`));
+    const remoteStatus = status === 'different item' ? 'NORMAL' : status;
     const fetcher = transport((url, init) => {
       expect(init.method).not.toBe('POST');
       if (url.pathname.endsWith('get_item_list'))
         return envelope({
-          item: url.searchParams.get('item_status') === status ? [{ item_id: 9999 }] : [],
+          item: url.searchParams.get('item_status') === remoteStatus ? [{ item_id: 9999 }] : [],
           has_next_page: false,
         });
       if (url.pathname.endsWith('get_item_base_info'))
@@ -1403,7 +2555,7 @@ test.each(['UNLIST', 'BANNED', 'NORMAL'])(
               item_id: 9999,
               item_sku: target.sku,
               item_name: target.payload.item_name,
-              item_status: status,
+              item_status: remoteStatus,
             },
           ],
         });

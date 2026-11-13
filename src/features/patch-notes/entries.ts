@@ -869,6 +869,192 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a atualização, se você desconectar e reconectar a mesma loja, prepare e confirme novamente os anúncios recuperados que ainda aguardavam envio. A fila não usa a confirmação anterior.',
       },
+      {
+        kind: 'Correção',
+        title: 'Mais estabilidade na preparação de anúncios da Shopee',
+        description:
+          'Após a atualização, o sistema corrige uma falha ao baixar imagens de fornecedores e respeita o limite de atributos ao preparar anúncios recuperados.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Validade do acesso da equipe à conta da aluna',
+        description:
+          'Após a atualização, a plataforma encerra a visita se não conseguir confirmar que ela ainda está dentro do prazo.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Email de primeiro acesso respeita a validade da compra',
+        description:
+          'Após a atualização, se o acesso vencer antes do envio, a aluna não receberá um convite atrasado para criar a senha.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Monitoramento dos arquivos da plataforma',
+        description:
+          'Após a atualização, verificações simultâneas da disponibilidade dos arquivos usam uma única consulta, inclusive quando o armazenamento está fora do ar.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Limpeza de dados de chamados antigos',
+        description:
+          'Após a atualização, a limpeza de chamados antigos também vai remover nomes de anexos já apagados e comentários de avaliações que passaram do prazo. Se houver uma falha, a plataforma poderá retomar a limpeza no mesmo dia.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Data da compra ao liberar acesso manual',
+        description:
+          'Após a atualização, a data da compra só será aceita quando o dia começar no horário de Brasília.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Proteção na entrada e na recuperação de senha',
+        description:
+          'Após a atualização, endereços de internet equivalentes serão tratados da mesma forma ao aplicar o limite de tentativas.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Criação de contas no painel administrativo',
+        description:
+          'Após a atualização, a conta e os acessos escolhidos serão salvos juntos. Se houver uma falha, a administração poderá tentar de novo com o mesmo email.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Links de recuperação após mudanças na conta',
+        description:
+          'Após a atualização, links de recuperação já emitidos perderão a validade quando a senha mudar ou quando o email for trocado pelo painel. Se precisar recuperar o acesso, peça um novo link.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Confirmação de email vinculada à conta',
+        description:
+          'Após a atualização, o link de confirmação valerá uma vez para a conta que o solicitou. Se você receber um aviso de link inválido, entre com seu email e sua senha para pedir outro.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Links do suporte no WhatsApp',
+        description:
+          'Após a atualização, o redirecionamento abrirá o WhatsApp enquanto a plataforma registra o clique em segundo plano. A contagem vai ignorar pré-carregamentos do navegador e limitar registros repetidos.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Reembolsos e avisos repetidos da Hotmart',
+        description:
+          'Após a atualização, um reembolso recebido com atraso será aplicado à compra certa. Avisos repetidos só poderão alterar a compra original. Reembolsos ignorados antes da correção poderão aparecer nas pendências para nova tentativa.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Revogação de acesso no painel',
+        description:
+          'Após a atualização, remover o acesso de uma conta também vai bloquear as liberações e compras daquela área quando a matrícula estiver ausente. Se o email mudar durante a operação, o painel vai pedir que você confira o endereço.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Acesso ao curso de cada especialista',
+        description:
+          'Após a atualização, a preferência salva só vai abrir o curso de um especialista se a compra ou a liberação daquele curso ainda estiver válida.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Verificação de acesso aos materiais do SLL',
+        description:
+          'Após a atualização, capas, imagens e materiais vão consultar seu acesso ao abrir. Se uma imagem for atualizada, reabra a aula ou o curso para carregar a versão atual.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Importação e exportação de contatos',
+        description:
+          'Após a atualização, a importação gravará os contatos em grupos e a exportação buscará apenas os campos que entram na planilha. Contatos duplicados continuarão sendo ignorados na importação.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Foco visível nos menus laterais',
+        description:
+          'Após a atualização, ao navegar com a tecla Tab no painel ou no SLL, o destaque do item ficará visível mesmo perto da borda do menu.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Progresso do Método SLL em várias abas',
+        description:
+          'Após a atualização, se você desfizer uma conclusão que abriu outra etapa, uma aba antiga só poderá registrar progresso se a aula ainda estiver disponível.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Lista de pessoas online mais estável',
+        description:
+          'Após a atualização, dados inválidos sobre a aula ou o aparelho não vão interromper a lista de pessoas online. Avisos de presença muito frequentes serão limitados.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Restauração de versões no painel',
+        description:
+          'Após a atualização, se duas pessoas restaurarem o mesmo conteúdo ao mesmo tempo, cada restauração vai usar a versão anterior disponível na sua vez.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Validação de materiais antes de publicar aulas',
+        description:
+          'Após a atualização, materiais com tamanho de arquivo inválido precisarão ser corrigidos antes de publicar a aula.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Ordem das trilhas no painel',
+        description:
+          'Após a atualização, os botões Subir e Descer vão mover cada trilha dentro da sua própria lista. Criações e restaurações simultâneas receberão posições distintas.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Ordem de banners e recursos no painel',
+        description:
+          'Após a atualização, se alguém arquivar um banner ou recurso enquanto outra pessoa arrasta a lista, o painel vai pedir que a lista seja atualizada antes de salvar a ordem.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Vínculos de aulas na instalação do SLL',
+        description:
+          'Nas novas instalações após a atualização, os recursos da Pri e os roteiros iniciais do assistente serão vinculados às aulas publicadas do catálogo da Pri.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Downloads dos materiais das calculadoras do SLL',
+        description:
+          'Após a atualização, o link de download deixa de funcionar assim que o recurso é arquivado. Se houver uma falha ao abrir o arquivo, a plataforma vai avisar para tentar novamente mais tarde.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Acesso aos vídeos e legendas da Loja Pronta',
+        description:
+          'Após a atualização, a plataforma vai conferir o acesso ao abrir um vídeo ou uma legenda e ao buscar um trecho do vídeo. Quando um vídeo e sua legenda forem trocados juntos, a plataforma vai publicar os dois na mesma atualização.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Acesso às fotos de perfil e aos logos da loja',
+        description:
+          'Após a atualização, ao abrir uma foto de perfil ou um logo da loja, o navegador vai consultar a plataforma para confirmar que a imagem ainda está disponível para aquela conta. A nova foto e o nome escolhido vão aparecer assim que forem salvos.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Planilha e retomada da entrega assistida',
+        description:
+          'Após a atualização, a plataforma vai conferir a planilha antes de aceitar a entrega. Se uma oferta mudar durante a conferência, será preciso revisar a seleção. Se a entrega for liberada e assumida de novo, a pessoa responsável precisará abrir um novo formulário para confirmar os anúncios.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Acesso à Shopee na entrega assistida',
+        description:
+          'Após a atualização, apenas a pessoa responsável pela entrega poderá consultar o login e a senha da Shopee. O painel só mostra os dados ao tocar em Mostrar acesso à loja e registra quem fez a consulta.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Prévia e download do kit de banners',
+        description:
+          'Após a atualização, se a marca, a aprovação do kit ou o acesso mudar enquanto o banner estiver sendo preparado, a plataforma vai conferir a versão novamente antes de entregar o arquivo.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Envios após reconectar a loja da Shopee',
+        description:
+          'Após a atualização, se uma alteração de anúncio ainda estiver na fila quando você reconectar a loja, prepare a alteração de novo. A marca já confirmada poderá entrar na fila com a nova conexão. Se o resultado de um envio estiver a conferir, consulte a Shopee antes de tentar novamente.',
+      },
     ],
   },
   {

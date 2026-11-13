@@ -16,7 +16,7 @@ import {
 } from '../initial-content';
 import { sllLibrarySourceNumber } from '../source-numbers';
 
-/** Só cria trilhas ausentes. Conteúdo do admin, arquivos e progresso nunca são copiados ou alterados. */
+/** Install missing tracks and resources while preserving existing content and progress. */
 export async function importInitialSllContent(
   pool: Pool,
   content: InitialSllContent = initialSllContent(),
@@ -28,8 +28,14 @@ export async function importInitialSllContent(
   try {
     await client.query('BEGIN');
     await client.query("SET LOCAL lock_timeout = '30s'");
-    // Dois deploys simultâneos não podem criar partes de uma mesma trilha.
+    // Retain the release lock for compatibility with an overlapping older deploy.
     await client.query('SELECT pg_advisory_xact_lock(748310071::bigint)');
+    await client.query(
+      "select pg_advisory_xact_lock(hashtextextended('learning-collection:track:root', 0))",
+    );
+    await client.query(
+      "select pg_advisory_xact_lock(hashtextextended('learning-collection:resource:root', 0))",
+    );
     const db = drizzle(client);
     for (const track of content.tracks) {
       const [created] = await db
@@ -45,10 +51,13 @@ export async function importInitialSllContent(
         })
         .onConflictDoNothing()
         .returning({ id: learningTracks.id });
-      // Inclusive trilhas arquivadas ou em rascunho: a decisão do admin prevalece.
-      if (!created) continue;
+      // Existing drafts and archived tracks reflect administrator decisions.
+      if (!created) {
+        continue;
+      }
+
       summary.tracks++;
-      const lessonsBySlug = new Map<string, string>();
+      const lessonsBySlug = new Map<string, string[]>();
       const references: Array<{ id: string; target: string }> = [];
       for (const [stagePosition, stage] of track.stages.entries()) {
         const [createdStage] = await db
@@ -89,7 +98,12 @@ export async function importInitialSllContent(
                 status: 'published',
               })
               .returning({ id: learningLessons.id });
-            lessonsBySlug.set(lesson.slug, createdLesson!.id);
+            const ids = lessonsBySlug.get(lesson.slug);
+            if (ids) {
+              ids.push(createdLesson!.id);
+            } else {
+              lessonsBySlug.set(lesson.slug, [createdLesson!.id]);
+            }
             summary.lessons++;
             if (lesson.relatedLessonSlug)
               references.push({ id: createdLesson!.id, target: lesson.relatedLessonSlug });
@@ -106,21 +120,28 @@ export async function importInitialSllContent(
         }
       }
       for (const reference of references) {
-        const relatedLessonId = lessonsBySlug.get(reference.target);
-        if (!relatedLessonId) throw new Error('Aula de referência não importada.');
+        const relatedLessonId = lessonsBySlug
+          .get(reference.target)
+          ?.find((id) => id !== reference.id);
+        if (!relatedLessonId) {
+          throw new Error('The referenced lesson was not imported.');
+        }
+
         await db
           .update(learningLessons)
           .set({ relatedLessonId })
           .where(eq(learningLessons.id, reference.id));
       }
     }
-    for (const resource of content.resources) {
+    if (content.resources.length) {
       const created = await db
         .insert(learningResources)
-        .values({ ...resource, status: 'published' })
+        .values(
+          content.resources.map((resource) => ({ ...resource, status: 'published' as const })),
+        )
         .onConflictDoNothing()
         .returning({ id: learningResources.id });
-      summary.resources += created.length;
+      summary.resources = created.length;
     }
     await client.query(checkOnly ? 'ROLLBACK' : 'COMMIT');
     return summary;

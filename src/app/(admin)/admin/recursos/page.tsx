@@ -54,7 +54,10 @@ export default async function AdminResourcesPage({
     db.query.learningNodeDrafts.findMany({
       where: eq(learningNodeDrafts.kind, 'resource'),
     }),
-    db.query.learningNodeHistory.findMany({ where: eq(learningNodeHistory.kind, 'resource') }),
+    db.query.learningNodeHistory.findMany({
+      columns: { nodeId: true },
+      where: eq(learningNodeHistory.kind, 'resource'),
+    }),
     db.query.learningResourceLessons.findMany(),
     db.query.learningLessons.findMany({
       columns: { id: true, title: true, position: true },

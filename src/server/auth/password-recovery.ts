@@ -1,0 +1,119 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { and, eq, gt, sql } from 'drizzle-orm';
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, RESET_LINK_TTL_HOURS } from '@/config/auth';
+import { env } from '@/config/env';
+import { db } from '@/server/db';
+import { account, user, verification } from '@/server/db/schema';
+import { auth } from './auth';
+import {
+  RESET_PASSWORD_PREFIX,
+  revokeAccountAccess,
+  revokeEmailVerificationLinks,
+} from './credential-lifecycle';
+import { sendPasswordResetEmail } from './emails';
+import { isRetiredStudentPassword } from './student-password';
+
+/** Issue a compatible link while the requested email still belongs to the locked account. */
+export async function sendRecoveryLink(email: string, redirectTo: string, expectedUserId?: string) {
+  const token = await db.transaction(async (tx) => {
+    const [owner] = await tx
+      .select({ id: user.id })
+      .from(user)
+      .where(and(eq(user.email, email), expectedUserId ? eq(user.id, expectedUserId) : undefined))
+      .for('update');
+    if (!owner) {
+      return null;
+    }
+
+    const generatedToken = randomBytes(24).toString('base64url');
+    await tx.insert(verification).values({
+      id: randomUUID(),
+      identifier: `${RESET_PASSWORD_PREFIX}${generatedToken}`,
+      value: owner.id,
+      expiresAt: new Date(Date.now() + RESET_LINK_TTL_HOURS * 60 * 60_000),
+    });
+    return generatedToken;
+  });
+  if (!token) {
+    return false;
+  }
+
+  const url = new URL(`/api/auth/reset-password/${token}`, env.BETTER_AUTH_URL);
+  url.searchParams.set('callbackURL', redirectTo);
+  await sendPasswordResetEmail({ to: email, url: url.href });
+  return true;
+}
+
+/** Consume the link, replace the credential and revoke sessions under the same account lock. */
+export async function completePasswordRecovery(token: string, password: string): Promise<boolean> {
+  if (
+    !/^[A-Za-z0-9_-]{1,128}$/.test(token) ||
+    password.length < PASSWORD_MIN_LENGTH ||
+    password.length > PASSWORD_MAX_LENGTH ||
+    isRetiredStudentPassword(password)
+  ) {
+    return false;
+  }
+
+  const identifier = `${RESET_PASSWORD_PREFIX}${token}`;
+  const [candidate] = await db
+    .select({ id: verification.id, userId: verification.value })
+    .from(verification)
+    .where(and(eq(verification.identifier, identifier), gt(verification.expiresAt, new Date())))
+    .limit(1);
+  if (!candidate) {
+    return false;
+  }
+
+  // Hash before taking the lock. The transaction checks the exact token again afterwards.
+  const { password: passwordService } = await auth.$context;
+  const hash = await passwordService.hash(password);
+  return db.transaction(async (tx) => {
+    const [owner] = await tx
+      .select({ id: user.id })
+      .from(user)
+      .where(eq(user.id, candidate.userId))
+      .for('update');
+    if (!owner) {
+      return false;
+    }
+
+    const [consumed] = await tx
+      .delete(verification)
+      .where(
+        and(
+          eq(verification.id, candidate.id),
+          eq(verification.identifier, identifier),
+          eq(verification.value, owner.id),
+          gt(verification.expiresAt, sql`clock_timestamp() at time zone 'UTC'`),
+        ),
+      )
+      .returning({ id: verification.id });
+    if (!consumed) {
+      return false;
+    }
+
+    const [credential] = await tx
+      .update(account)
+      .set({ password: hash })
+      .where(and(eq(account.userId, owner.id), eq(account.providerId, 'credential')))
+      .returning({ id: account.id });
+    if (!credential) {
+      await tx.insert(account).values({
+        id: randomUUID(),
+        userId: owner.id,
+        accountId: owner.id,
+        providerId: 'credential',
+        password: hash,
+      });
+    }
+
+    await tx
+      .update(user)
+      .set({ emailVerified: true, mustChangePassword: false, usesDefaultStudentPassword: false })
+      .where(eq(user.id, owner.id));
+    await revokeAccountAccess(tx, owner.id, false, true);
+    await revokeEmailVerificationLinks(tx, owner.id);
+    return true;
+  });
+}

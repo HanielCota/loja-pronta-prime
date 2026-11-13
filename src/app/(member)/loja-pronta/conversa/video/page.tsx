@@ -15,26 +15,31 @@ import { requireProduct } from '@/features/products/server/access';
 import { SellBridgeAccessLink } from '@/features/sellbridge/server/access-link';
 import { VideoGate } from '@/features/videos/components/video-gate';
 import { getVideo } from '@/features/videos/server/videos';
+import { storageKeyVersion, versionedSrc } from '@/lib/storage-version';
 
 export const metadata: Metadata = { title: 'Vídeo de orientação' };
 
 const TITLE_ID = 'video-titulo';
 const SLOT = 'orientacao';
 
-/**
- * Logo depois de enviar a conversa: o vídeo que explica como a loja vai ficar pronta. Sem vídeo
- * enviado (ou conversa ainda não enviada), a página leva pra onde ela estaria sem ele.
- */
+/** Show the orientation after the onboarding conversation is submitted. */
 export default async function OrientationVideoPage() {
   const { session } = await requireProduct('loja-pronta', VIDEO_PATH);
   const [{ completedAt }, video] = await Promise.all([
     getOnboarding(session.user.id),
     getVideo(SLOT),
   ]);
-  if (!completedAt) redirect(CONVERSATION_PATH);
-  if (!video) redirect(DONE_PATH);
+  if (!completedAt) {
+    redirect(CONVERSATION_PATH);
+  }
+
+  if (!video) {
+    redirect(DONE_PATH);
+  }
+
   const name = greetingName(session.user);
   const { title, minWatch } = VIDEOS[SLOT];
+  const path = `/loja-pronta/videos/${SLOT}`;
 
   return (
     <ConversationLayout
@@ -57,11 +62,10 @@ export default async function OrientationVideoPage() {
         </div>
         <FocusOnArrival targetId={TITLE_ID} />
         <VideoGate
-          // O endereço muda quando o vídeo é trocado: o navegador não mostra o antigo.
-          src={`/loja-pronta/videos/${SLOT}?v=${video.updatedAt.getTime()}`}
+          src={versionedSrc(path, storageKeyVersion(video.key))}
           captions={
             video.captionsKey
-              ? `/loja-pronta/videos/${SLOT}?legenda=1&v=${video.updatedAt.getTime()}`
+              ? `${versionedSrc(path, storageKeyVersion(video.captionsKey))}&legenda=1`
               : undefined
           }
           title={title}

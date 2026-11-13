@@ -26,6 +26,8 @@ export const CALCULATORS: Record<
   },
 };
 
+export const TOOL_MATERIALS_RESOURCE_SLUG = 'materiais-sll';
+
 export const TOOL_MATERIALS = [
   {
     slug: 'guia-ferramentas',
@@ -45,7 +47,7 @@ export const TOOL_MATERIALS = [
   },
 ] as const;
 
-/** Inventário dos originais; ficam em breve até um arquivo real ser enviado na aula. */
+/** Original materials stay marked as coming soon until a file is uploaded to the lesson. */
 export const ORIGINAL_MATERIALS = [
   {
     lessonSlug: 'como-gerar-etiqueta',

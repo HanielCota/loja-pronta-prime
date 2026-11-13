@@ -31,7 +31,10 @@ import {
   recoveredPublicationOptions,
   recoveredCategoryOptions,
 } from '../../src/features/legacy-stores/server/publication-options';
-import type { PublicationContext } from '../../src/features/legacy-stores/publication';
+import {
+  RECOVERED_REVIEW_TTL,
+  type PublicationContext,
+} from '../../src/features/legacy-stores/publication';
 import { rejection } from '../support/rejection';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -92,6 +95,9 @@ function api(
   options: {
     timeout?: boolean;
     badModels?: boolean;
+    modelPriceOffset?: number;
+    activeModelPriceOffset?: number;
+    duplicateReadback?: boolean;
     duplicate?: string;
     region?: string;
     shopStatus?: string;
@@ -153,7 +159,14 @@ function api(
         tier_variation: models?.tier_variation ?? [],
         model: (models?.model ?? []).map((model: any) => ({
           ...model,
-          price_info: [{ original_price: model.original_price }],
+          price_info: [
+            {
+              original_price:
+                model.original_price +
+                (options.modelPriceOffset ?? 0) +
+                (status === 'NORMAL' ? (options.activeModelPriceOffset ?? 0) : 0),
+            },
+          ],
           stock_info_v2: {
             summary_info: {
               total_available_stock: options.badModels ? 999 : model.seller_stock[0].stock,
@@ -161,7 +174,7 @@ function api(
           },
         })),
       };
-    else if (path.endsWith('/get_item_base_info'))
+    else if (path.endsWith('/get_item_base_info')) {
       response = {
         item_list: [
           {
@@ -178,7 +191,11 @@ function api(
           },
         ],
       };
-    else if (path.endsWith('/update_item')) {
+      if (options.duplicateReadback) {
+        const { item_list } = response as { item_list: unknown[] };
+        item_list.push(item_list[0]);
+      }
+    } else if (path.endsWith('/update_item')) {
       status = body.item_status;
       response = {};
     } else throw new Error(`Unexpected API path ${path}`);
@@ -186,7 +203,7 @@ function api(
   }) as typeof fetch;
   return { calls, fetcher };
 }
-async function reviewed(index: number, target = destination) {
+async function reviewed(index: number, target = destination, reference?: Date) {
   const id = fixture.ids[index]!;
   await saveRecoveredPublicationOptions(
     pool,
@@ -207,6 +224,7 @@ async function reviewed(index: number, target = destination) {
       publication.id,
       target,
       input(context.version),
+      reference,
     ),
   ).toBe(true);
   return { id, imported, row: (await recoveredPublication(pool, owner, id))! };
@@ -233,7 +251,7 @@ test('recovered publication requires a current owned review and exact destinatio
       'INSERT INTO "user"(id,name,email,email_verified,must_change_password) VALUES($1,$1,$2,true,false)',
       [id, `${id}@example.invalid`],
     );
-  fixture = await seedRecoveredCatalog(pool, owner, 16);
+  fixture = await seedRecoveredCatalog(pool, owner, 25);
   await importRecoveredProducts(pool, owner, { storeId: fixture.storeId, productIds: fixture.ids });
   await pool.query(
     "INSERT INTO shopee_connections(user_id,shop_id,application_id,authorization_id,access_token_encrypted,refresh_token_encrypted,access_token_expires_at) VALUES($1,321,'live:1',$2,'test','test',now()+interval '1 hour')",
@@ -387,6 +405,138 @@ test('uncertain writes, mismatched models, changed ownership and expired leases 
   ]);
 });
 
+test('a fractional-cent model price never activates the recovered listing', async () => {
+  const { job } = await confirmed(16);
+  const fake = api({ modelPriceOffset: 0.001 });
+  expect(await executeRecoveredPublication(pool, job, deps(fake))).toBe('unknown');
+  expect(fake.calls.filter((call) => call.path.endsWith('/add_item'))).toHaveLength(1);
+  expect(fake.calls.filter((call) => call.path.endsWith('/update_item'))).toHaveLength(0);
+});
+
+test('duplicate item details prevent activation of a recovered listing', async () => {
+  const { id, job } = await confirmed(22);
+  const fake = api({ duplicateReadback: true });
+  expect(await executeRecoveredPublication(pool, job, deps(fake))).toBe('unknown');
+  expect(fake.calls.filter(({ path }) => path.endsWith('/update_item'))).toHaveLength(0);
+  expect(await recoveredPublication(pool, owner, id)).toMatchObject({
+    status: 'unknown',
+    item_id: 101,
+  });
+});
+
+test('model drift after activation leaves the recovered listing unconfirmed', async () => {
+  const { id, job } = await confirmed(23);
+  const fake = api({ activeModelPriceOffset: 0.01 });
+  expect(await executeRecoveredPublication(pool, job, deps(fake))).toBe('unknown');
+  expect(fake.calls.filter(({ path }) => path.endsWith('/update_item'))).toHaveLength(1);
+  expect(fake.calls.filter(({ path }) => path.endsWith('/get_model_list'))).toHaveLength(2);
+  expect(await recoveredPublication(pool, owner, id)).toMatchObject({
+    status: 'unknown',
+    item_id: 101,
+  });
+});
+
+test('details for another item cannot clear the historical listing check', async () => {
+  const { id, job } = await confirmed(24);
+  await pool.query(
+    "UPDATE legacy_stores SET record=jsonb_set(record,'{shopee_shop_id}',to_jsonb($2::text)) WHERE id=$1",
+    [fixture.storeId, destination.shopId],
+  );
+  const fake = api();
+  try {
+    expect(await executeRecoveredPublication(pool, job, deps(fake))).toBe('blocked');
+    expect(fake.calls.map(({ path }) => path)).toEqual(['/api/v2/product/get_item_base_info']);
+    expect(await recoveredPublication(pool, owner, id)).toMatchObject({
+      status: 'blocked',
+      item_id: null,
+    });
+  } finally {
+    await pool.query(
+      "UPDATE legacy_stores SET record=jsonb_set(record,'{shopee_shop_id}',to_jsonb('123'::text)) WHERE id=$1",
+      [fixture.storeId],
+    );
+  }
+});
+
+test('an interrupted send with no lease stays uncertain and cannot contact Shopee again', async () => {
+  const { id, job } = await confirmed(19);
+  await pool.query(
+    "update legacy_catalog_publications set status='sending',lease_until=null where id=$1",
+    [job.id],
+  );
+  const stale = api();
+  let accessReads = 0;
+  expect(
+    await executeRecoveredPublication(pool, job, {
+      ...deps(stale),
+      readAccess: async () => {
+        accessReads++;
+        throw new Error('A stale claim cannot read Shopee credentials.');
+      },
+    }),
+  ).toBe('stale');
+  expect(accessReads).toBe(0);
+  expect(stale.calls).toHaveLength(0);
+  expect(await claimRecoveredPublication(pool)).toBeNull();
+  expect(await recoveredPublication(pool, owner, id)).toMatchObject({
+    status: 'unknown',
+    failure: 'interrupted',
+    lease_id: null,
+    lease_until: null,
+  });
+});
+
+test('recovery skips a locked interrupted job and still claims pending work', async () => {
+  const interrupted = await confirmed(20);
+  await pool.query('update legacy_catalog_publications set lease_id=null where id=$1', [
+    interrupted.job.id,
+  ]);
+  const pending = await reviewed(21);
+  expect(
+    await confirmRecoveredPublication(
+      pool,
+      owner,
+      pending.id,
+      pending.row.fingerprint!,
+      destination,
+    ),
+  ).toBe(true);
+  const blocker = await pool.connect();
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await blocker.query('begin');
+    await blocker.query('select id from legacy_catalog_publications where id=$1 for update', [
+      interrupted.job.id,
+    ]);
+    const claim = claimRecoveredPublication(pool);
+    try {
+      const deadline = new Promise<never>((_resolve, reject) => {
+        timeout = setTimeout(() => reject(new Error('Recovery waited on the locked job.')), 2000);
+      });
+      expect(await Promise.race([claim, deadline])).toMatchObject({
+        id: pending.row.id,
+        status: 'preparing',
+      });
+    } finally {
+      clearTimeout(timeout);
+      await blocker.query('rollback');
+      await claim;
+    }
+  } finally {
+    blocker.release();
+  }
+
+  expect(await claimRecoveredPublication(pool)).toBeNull();
+  expect(await recoveredPublication(pool, owner, interrupted.id)).toMatchObject({
+    status: 'blocked',
+    failure: 'interrupted',
+  });
+  await pool.query(
+    "update legacy_catalog_publications set status='blocked',lease_id=null,lease_until=null where id=$1",
+    [pending.row.id],
+  );
+});
+
 test('recovered publication blocks duplicate SKUs, altered source records and corrupt images', async () => {
   const duplicate = await confirmed(9);
   // Exact SKU response is read from the queued snapshot, never from a browser-supplied identifier.
@@ -466,6 +616,108 @@ test('a queued recovered listing without a recorded authorization requires a new
   expect(await executeRecoveredPublication(pool, job, deps(fake))).toBe('blocked');
   expect(fake.calls).toHaveLength(0);
   expect((await recoveredPublication(pool, owner, id))?.failure).toBe('authorization-changed');
+});
+
+test('confirmation checks the current session and review deadline after waiting for locks', async () => {
+  const { id, row } = await reviewed(
+    17,
+    destination,
+    new Date(Date.now() - RECOVERED_REVIEW_TTL + 2500),
+  );
+  await pool.query("insert into student_products (user_id,product) values ($1,'loja-pronta')", [
+    owner,
+  ]);
+  await pool.query(
+    "insert into manual_product_grants (user_id,product) values ($1,'loja-pronta')",
+    [owner],
+  );
+  const sessionId = randomUUID();
+  await pool.query(
+    `insert into session (id,user_id,token,expires_at,updated_at)
+    values ($1,$2,$1,now() + interval '1 hour',now())`,
+    [sessionId, owner],
+  );
+  const submit = () =>
+    confirmRecoveredPublication(pool, owner, id, row.fingerprint!, destination, undefined, {
+      sessionId,
+    });
+  const blocker = await pool.connect();
+  try {
+    await blocker.query('begin');
+    await blocker.query('select pg_advisory_xact_lock(hashtext($1))', [owner]);
+    await blocker.query('update session set impersonated_by=$2 where id=$1', [sessionId, other]);
+    const refused = submit();
+    await blocker.query('commit');
+    expect(await refused).toBeNull();
+    expect((await recoveredPublication(pool, owner, id))?.status).toBe('review');
+
+    await pool.query('update session set impersonated_by=null where id=$1', [sessionId]);
+    await blocker.query('begin');
+    await blocker.query('select id from legacy_catalog_imports where id=$1 for update', [
+      row.import_id,
+    ]);
+    const expired = submit();
+    await blocker.query(
+      'select pg_sleep(greatest(0,extract(epoch from ($1::timestamptz - clock_timestamp()))))',
+      [row.expires_at],
+    );
+    await blocker.query('commit');
+    expect(await expired).toBe(false);
+    expect((await recoveredPublication(pool, owner, id))?.status).toBe('review');
+    expect(await claimRecoveredPublication(pool)).toBeNull();
+  } finally {
+    await blocker.query('rollback');
+    blocker.release();
+    await pool.query('delete from session where id=$1', [sessionId]);
+  }
+});
+
+test('saved publication options cannot be reviewed after the same shop reconnects', async () => {
+  const productId = fixture.ids[18]!;
+  const sessionId = randomUUID();
+  await pool.query(
+    `insert into session (id,user_id,token,expires_at,updated_at)
+    values ($1,$2,$1,now() + interval '1 hour',now())`,
+    [sessionId, owner],
+  );
+  const row = await saveRecoveredPublicationOptions(
+    pool,
+    owner,
+    productId,
+    destination.applicationId,
+    destination.shopId,
+    context,
+    { sessionId, authorizationId: destination.authorizationId },
+  );
+  expect(row?.authorization_id).toBe(destination.authorizationId);
+  const replacement = randomUUID();
+  try {
+    await pool.query('update shopee_connections set authorization_id=$2 where user_id=$1', [
+      owner,
+      replacement,
+    ]);
+    const imported = await importedProduct(pool, owner, productId);
+    await rejection(
+      reviewRecoveredPublication(
+        pool,
+        owner,
+        productId,
+        imported!.revision,
+        row!.id,
+        { ...destination, authorizationId: replacement },
+        input(context.version),
+        undefined,
+        { sessionId },
+      ),
+    );
+    expect((await recoveredPublication(pool, owner, productId))?.status).toBe('editing');
+  } finally {
+    await pool.query('update shopee_connections set authorization_id=$2 where user_id=$1', [
+      owner,
+      destination.authorizationId,
+    ]);
+    await pool.query('delete from session where id=$1', [sessionId]);
+  }
 });
 
 test('reconnecting the same shop before the worker runs requires a new review and confirmation', async () => {
@@ -574,4 +826,62 @@ test('the preparation deadline stops brand pagination and cancels the active req
   expect(activeRequestAborted).toBe(true);
   expect(offsets).toEqual(['0', '100']);
   expect(error).toMatchObject({ name: 'ShopeeApiError', reason: 'unavailable' });
+});
+
+function sampleAttributes(count: number) {
+  return Array.from({ length: count }, (_, index) => ({
+    attribute_id: index + 2,
+    mandatory: false,
+    name: `Attribute ${index + 2}`,
+  }));
+}
+
+test('recovered publication enforces the total attribute budget before fetching brands', async () => {
+  for (const scenario of [
+    { attributeTree: sampleAttributes(1000), accepted: true },
+    { attributeTree: sampleAttributes(1001), accepted: false },
+    {
+      attributeTree: [
+        {
+          attribute_id: 1,
+          mandatory: false,
+          name: 'Parent attribute',
+          attribute_value_list: [
+            { value_id: 1, name: 'Child group', child_attribute_list: sampleAttributes(999) },
+          ],
+        },
+        { attribute_id: 1001, mandatory: false, name: 'Sibling after the child group' },
+      ],
+      accepted: false,
+    },
+  ]) {
+    const fake = api();
+    const fetcher = (async (request, init) => {
+      if (new URL(String(request)).pathname.endsWith('/get_attribute_tree')) {
+        return Response.json({
+          error: '',
+          response: { list: [{ category_id: 10, attribute_tree: scenario.attributeTree }] },
+        });
+      }
+
+      return fake.fetcher(request, init);
+    }) as typeof fetch;
+    const preparation = loadRecoveredPublicationOptions(
+      config,
+      { shopId: 321, accessToken: 'test' },
+      10,
+      new AbortController().signal,
+      fetcher,
+    );
+    if (scenario.accepted) {
+      expect((await preparation).attributes).toHaveLength(1000);
+    } else {
+      const error = await rejection(preparation);
+      expect(error).toMatchObject({ message: 'Category attributes exceed the supported limits.' });
+    }
+
+    expect(fake.calls.some((call) => call.path.endsWith('/get_brand_list'))).toBe(
+      scenario.accepted,
+    );
+  }
 });

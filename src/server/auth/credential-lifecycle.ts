@@ -4,6 +4,27 @@ import type { db } from '@/server/db';
 import { account, session, user, verification } from '@/server/db/schema';
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export const RESET_PASSWORD_PREFIX = 'reset-password:';
+export const VERIFY_EMAIL_PREFIX = 'verify-email:';
+
+export async function revokeEmailVerificationLinks(tx: Transaction, userId: string) {
+  await tx
+    .delete(verification)
+    .where(
+      and(eq(verification.value, userId), like(verification.identifier, `${VERIFY_EMAIL_PREFIX}%`)),
+    );
+}
+
+export async function revokePasswordResetLinks(tx: Transaction, userId: string) {
+  await tx
+    .delete(verification)
+    .where(
+      and(
+        eq(verification.value, userId),
+        like(verification.identifier, `${RESET_PASSWORD_PREFIX}%`),
+      ),
+    );
+}
 
 /** The caller holds the user's row lock throughout the credential or role change. */
 export async function revokeAccountAccess(
@@ -26,8 +47,9 @@ export async function revokeAccountAccess(
     })
     .where(eq(user.id, userId));
   await tx.delete(session).where(eq(session.userId, userId));
-  if (revokeVisits) await tx.delete(session).where(eq(session.impersonatedBy, userId));
-  await tx
-    .delete(verification)
-    .where(and(eq(verification.value, userId), like(verification.identifier, 'reset-password:%')));
+  if (revokeVisits) {
+    await tx.delete(session).where(eq(session.impersonatedBy, userId));
+  }
+
+  await revokePasswordResetLinks(tx, userId);
 }

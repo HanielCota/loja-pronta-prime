@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { shopeePriceSchema } from '@/features/shopee/price';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 export const INITIAL_PRODUCTS = 5;
@@ -74,7 +75,7 @@ export type MetricWindow = MetricValues & {
   end: string;
 };
 
-/** Queda de um contador significa reinício/correção; não equivale a zero atividade. */
+/** A decreasing counter indicates a reset or a correction. */
 export function counterDifference(before: number | null, after: number | null) {
   if (
     before === null ||
@@ -92,14 +93,18 @@ export function observationWindow(
   before: MetricObservation,
   after: MetricObservation,
 ): MetricWindow | null {
+  const start = Date.parse(before.collectedAt);
+  const end = Date.parse(after.collectedAt);
   if (
     before.itemId !== after.itemId ||
     before.categoryId !== after.categoryId ||
-    !Number.isFinite(Date.parse(before.collectedAt)) ||
-    !Number.isFinite(Date.parse(after.collectedAt)) ||
-    Date.parse(after.collectedAt) <= Date.parse(before.collectedAt)
-  )
+    !Number.isFinite(start) ||
+    !Number.isFinite(end) ||
+    end <= start
+  ) {
     return null;
+  }
+
   return {
     itemId: after.itemId,
     categoryId: after.categoryId,
@@ -112,29 +117,52 @@ export function observationWindow(
   };
 }
 
-/** Uma queda ou ausência intermediária invalida a diferença daquele contador. */
+/** Missing intermediate observations or counter resets invalidate the affected result. */
 export function observationSeries(series: (MetricObservation | undefined)[]): MetricWindow | null {
-  if (series.length < 2 || series.some((row) => !row)) return null;
-  const rows = series as MetricObservation[];
-  const window = observationWindow(rows[0]!, rows.at(-1)!);
-  if (!window || rows.some((row, index) => index > 0 && !observationWindow(rows[index - 1]!, row)))
+  const first = series[0];
+  const last = series.at(-1);
+  if (series.length < 2 || !first || !last) {
     return null;
-  for (const key of ['views', 'impressions', 'clicks', 'sales'] as const) {
-    if (
-      rows.some(
-        (row, index) => index > 0 && counterDifference(rows[index - 1]![key], row[key]) === null,
-      )
-    )
-      window[key] = null;
   }
+
+  const window = observationWindow(first, last);
+  if (!window) {
+    return null;
+  }
+
+  let previous = first;
+  let previousTime = Date.parse(first.collectedAt);
+  for (let index = 1; index < series.length; index++) {
+    const current = series[index];
+    if (!current || current.itemId !== first.itemId || current.categoryId !== first.categoryId) {
+      return null;
+    }
+
+    const time = Date.parse(current.collectedAt);
+    if (!Number.isFinite(time) || time <= previousTime) {
+      return null;
+    }
+
+    for (const key of ['views', 'impressions', 'clicks', 'sales'] as const) {
+      if (window[key] !== null && counterDifference(previous[key], current[key]) === null) {
+        window[key] = null;
+      }
+    }
+
+    previous = current;
+    previousTime = time;
+  }
+
   return window;
 }
 
-/** CTR usa impressões do mesmo intervalo, nunca visualizações da página como substituto. */
+/** CTR uses impressions from the same observation window. */
 export function clickThroughRate(values: MetricValues) {
   if (
     values.clicks === null ||
     values.impressions === null ||
+    !Number.isSafeInteger(values.clicks) ||
+    !Number.isSafeInteger(values.impressions) ||
     values.impressions <= 0 ||
     values.clicks < 0 ||
     values.clicks > values.impressions
@@ -154,11 +182,14 @@ export function compareCategories(left: MetricWindow, right: MetricWindow, minVi
       status: 'invalid' as const,
       message: 'Escolha dois anúncios de categorias diferentes.',
     };
+  const start = Date.parse(left.start);
+  const end = Date.parse(left.end);
   if (
     left.start !== right.start ||
     left.end !== right.end ||
-    !Number.isFinite(Date.parse(left.start)) ||
-    Date.parse(left.end) <= Date.parse(left.start)
+    !Number.isFinite(start) ||
+    !Number.isFinite(end) ||
+    end <= start
   )
     return {
       status: 'incomparable' as const,
@@ -169,6 +200,8 @@ export function compareCategories(left: MetricWindow, right: MetricWindow, minVi
   if (
     left.views === null ||
     right.views === null ||
+    !Number.isSafeInteger(left.views) ||
+    !Number.isSafeInteger(right.views) ||
     left.views < minViews ||
     right.views < minViews
   )
@@ -195,6 +228,10 @@ export function batchObservationState(publishedAt: Date | null, now: Date = new 
   if (!Number.isFinite(publishedAt.getTime()) || publishedAt > now)
     return { status: 'invalid' as const, readyAt: null };
   const readyAt = new Date(publishedAt.getTime() + OBSERVATION_DAYS * DAY_MS);
+  if (!Number.isFinite(readyAt.getTime())) {
+    return { status: 'invalid' as const, readyAt: null };
+  }
+
   return { status: now >= readyAt ? ('ready' as const) : ('observing' as const), readyAt };
 }
 
@@ -218,7 +255,7 @@ export const publicationPayloadSchema = z.object({
   description: z.string().trim().min(1).max(5000),
   category_id: z.number().int().positive().safe(),
   item_sku: z.string().trim().min(1).max(100),
-  original_price: z.number().positive().max(1_000_000),
+  original_price: shopeePriceSchema,
   normal_stock: z.number().int().min(1).max(1_000_000),
   weight: z.number().positive().max(1000),
   condition: z.literal('NEW'),
@@ -279,15 +316,14 @@ export const publicationPayloadSchema = z.object({
           z.object({
             tier_index: z.array(z.number().int().nonnegative()).min(1).max(2),
             model_sku: z.string().min(1).max(100),
-            original_price: z.number().positive().max(1_000_000),
+            original_price: shopeePriceSchema,
             normal_stock: z.number().int().nonnegative().max(1_000_000),
           }),
         )
         .min(1)
         .max(100),
     })
-    // Cada variação aponta para uma opção que existe: um índice fora da lista viraria "undefined"
-    // na tela da aluna e seria recusado pela Shopee de qualquer jeito.
+    // Validate indexes before rendering a variation name or sending it to Shopee.
     .refine(
       (variations) =>
         variations.model.every(
@@ -298,6 +334,10 @@ export const publicationPayloadSchema = z.object({
             ),
         ),
       { error: 'Variação aponta para uma opção que não existe.' },
+    )
+    .refine(
+      ({ model }) => new Set(model.map((row) => row.tier_index.join(','))).size === model.length,
+      { error: 'Cada combinação de opções precisa aparecer uma única vez.' },
     )
     .optional(),
 });

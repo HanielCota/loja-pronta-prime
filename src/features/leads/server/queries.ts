@@ -19,6 +19,7 @@ import { leadActivities, leads, user } from '@/server/db/schema';
 import { todayInBrazil, type LeadFilters } from '../model';
 
 export const LEADS_PAGE_SIZE = 30;
+export const LEADS_EXPORT_LIMIT = 10_000;
 
 export async function leadOptions() {
   await requireAdmin('/leads');
@@ -66,7 +67,34 @@ function leadWhere(filters: LeadFilters) {
   );
 }
 
-export async function listLeads(filters: LeadFilters, exportAll = false) {
+function leadOrder(filters: LeadFilters) {
+  return [
+    ...(filters.due ? [asc(leads.nextContact), desc(leads.updatedAt)] : [desc(leads.updatedAt)]),
+    asc(leads.id),
+  ];
+}
+
+export async function listLeadsForExport(filters: LeadFilters) {
+  await requireAdmin('/leads');
+  return db
+    .select({
+      name: leads.name,
+      email: leads.email,
+      phone: leads.phone,
+      source: leads.source,
+      product: leads.product,
+      stage: leads.stage,
+      nextContact: leads.nextContact,
+      tags: leads.tags,
+      lostReason: leads.lostReason,
+    })
+    .from(leads)
+    .where(leadWhere(filters))
+    .orderBy(...leadOrder(filters))
+    .limit(LEADS_EXPORT_LIMIT + 1);
+}
+
+export async function listLeads(filters: LeadFilters) {
   await requireAdmin('/leads');
   const where = leadWhere(filters);
   const [count] = await db
@@ -81,12 +109,9 @@ export async function listLeads(filters: LeadFilters, exportAll = false) {
     .from(leads)
     .leftJoin(user, eq(leads.ownerId, user.id))
     .where(where)
-    .orderBy(
-      ...(filters.due ? [asc(leads.nextContact), desc(leads.updatedAt)] : [desc(leads.updatedAt)]),
-      asc(leads.id),
-    )
-    .limit(exportAll ? 10001 : LEADS_PAGE_SIZE)
-    .offset(exportAll ? 0 : (page - 1) * LEADS_PAGE_SIZE);
+    .orderBy(...leadOrder(filters))
+    .limit(LEADS_PAGE_SIZE)
+    .offset((page - 1) * LEADS_PAGE_SIZE);
   return { rows, total, page, pages };
 }
 

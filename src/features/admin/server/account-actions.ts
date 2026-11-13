@@ -4,7 +4,6 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { and, eq, ne } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { revalidateAdminOverview } from './overview-cache';
-import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { auth } from '@/server/auth/auth';
 import { reportAuthError } from '@/server/auth/report-error';
@@ -13,10 +12,15 @@ import {
   issueStudentTemporaryPassword,
   resetStudentForEmailRecovery,
 } from '@/server/auth/reset-student-password';
-import { revokeAccountAccess } from '@/server/auth/credential-lifecycle';
-import { revokeFirstPasswordLink } from '@/server/auth/first-password-link';
+import {
+  revokeAccountAccess,
+  revokeEmailVerificationLinks,
+  revokePasswordResetLinks,
+} from '@/server/auth/credential-lifecycle';
+import { sendRecoveryLink } from '@/server/auth/password-recovery';
 import { isRetiredStudentPassword } from '@/server/auth/student-password';
 import {
+  account as authAccount,
   manualProductGrants,
   productAccessEvents,
   session,
@@ -32,7 +36,7 @@ export type AccountActionState = { message: string; saved: boolean };
 export type TemporaryPasswordState = AccountActionState & { password?: string };
 
 export type NewAccountState = {
-  /** Cresce a cada resposta: o formulário recomeça com o que foi digitado. */
+  /** Advance on each failure so the form restores the submitted values. */
   attempt: number;
   errors?: NewAccountErrors;
   values?: {
@@ -46,9 +50,8 @@ export type NewAccountState = {
 };
 
 /**
- * Cria uma conta pelo painel: aluna ou admin, com os produtos escolhidos (liberação manual, com
- * histórico) e o primeiro acesso por email (o link de criar senha) ou por senha temporária (que
- * ela troca ao entrar). Depois, abre a tela da conta nova.
+ * Create an account, its credential and the selected manual grants in one transaction.
+ * Request the invitation only after the account is committed.
  */
 export async function createAccount(
   previous: NewAccountState,
@@ -76,52 +79,62 @@ export async function createAccount(
     errors,
     values,
   });
-  if (!parsed.ok) return fail(parsed.errors);
+  if (!parsed.ok) {
+    return fail(parsed.errors);
+  }
+
   const account = parsed.account;
-  if (account.password && isRetiredStudentPassword(account.password))
+  if (account.password && isRetiredStudentPassword(account.password)) {
     return fail({ password: 'Escolha uma senha temporária diferente.' });
+  }
 
   const existing = await db.query.user.findFirst({
     columns: { id: true },
     where: eq(user.email, account.email),
   });
-  if (existing) return fail({ email: 'Já existe uma conta com esse email.' });
-
-  let userId: string;
-  try {
-    const created = await auth.api.createUser({
-      body: {
-        email: account.email,
-        name: account.name,
-        // Por email, ela cria a senha pelo link: a senha inicial é aleatória e ninguém a conhece.
-        password: account.password ?? randomBytes(48).toString('base64url'),
-        role: account.admin ? 'admin' : 'user',
-        // Quem criou é a admin: o email não precisa de outra confirmação. Com senha temporária,
-        // ela troca no primeiro acesso; pelo link do email, a senha já é dela.
-        data: { emailVerified: true, mustChangePassword: account.access === 'password' },
-      },
-    });
-    userId = created.user.id;
-  } catch (error) {
-    // Outra admin pode ter criado o mesmo email no mesmo instante.
-    const concurrent = await db.query.user.findFirst({
-      columns: { id: true },
-      where: eq(user.email, account.email),
-    });
-    if (concurrent) return fail({ email: 'Já existe uma conta com esse email.' });
-    reportAuthError('criação de conta pelo painel', error);
-    return fail({ form: 'Não foi possível criar a conta agora. Tente de novo.' });
+  if (existing) {
+    return fail({ email: 'Já existe uma conta com esse email.' });
   }
 
-  if (account.products.length) {
-    await db.transaction(async (tx) => {
+  const userId = randomUUID();
+  try {
+    const { password: passwordService } = await auth.$context;
+    // Email invitations start with an unknown password until the recipient chooses one.
+    const passwordHash = await passwordService.hash(
+      account.password ?? randomBytes(48).toString('base64url'),
+    );
+    const created = await db.transaction(async (tx) => {
+      const [inserted] = await tx
+        .insert(user)
+        .values({
+          id: userId,
+          email: account.email,
+          name: account.name,
+          role: account.admin ? 'admin' : 'user',
+          emailVerified: true,
+          mustChangePassword: account.access === 'password',
+        })
+        .onConflictDoNothing({ target: user.email })
+        .returning({ id: user.id });
+      if (!inserted) {
+        return false;
+      }
+
+      await tx.insert(authAccount).values({
+        id: randomUUID(),
+        userId,
+        accountId: userId,
+        providerId: 'credential',
+        password: passwordHash,
+      });
       for (const product of account.products) {
-        await tx.insert(studentProducts).values({ userId, product }).onConflictDoNothing();
-        // Manual: um reembolso da Hotmart depois não tira o que a admin liberou.
-        await tx
-          .insert(manualProductGrants)
-          .values({ userId, product, expiresAt: account.expirations[product]! })
-          .onConflictDoNothing();
+        const expiresAt = account.expirations[product];
+        if (!expiresAt) {
+          throw new Error('Validated account grant has no expiration date');
+        }
+
+        await tx.insert(studentProducts).values({ userId, product });
+        await tx.insert(manualProductGrants).values({ userId, product, expiresAt });
         await tx.insert(productAccessEvents).values({
           id: randomUUID(),
           targetUserId: userId,
@@ -129,22 +142,27 @@ export async function createAccount(
           product,
           action: 'granted',
           reason: 'Conta criada no painel',
-          expiresAt: account.expirations[product]!,
+          expiresAt,
         });
       }
+
+      return true;
     });
+    if (!created) {
+      return fail({ email: 'Já existe uma conta com esse email.' });
+    }
+  } catch (error) {
+    reportAuthError('account creation from the admin panel', error);
+    return fail({ form: 'Não foi possível criar a conta agora. Tente de novo.' });
   }
 
   let emailSent = true;
   if (account.access === 'email') {
     try {
-      await auth.api.requestPasswordReset({
-        body: { email: account.email, redirectTo: '/redefinir-senha' },
-        headers: await headers(),
-      });
+      emailSent = await sendRecoveryLink(account.email, '/redefinir-senha', userId);
     } catch (error) {
       emailSent = false;
-      reportAuthError('convite da conta criada no painel', error);
+      reportAuthError('invitation for an account created from the admin panel', error);
     }
   }
 
@@ -167,7 +185,7 @@ function refresh(id: string) {
   revalidatePath(`/admin/contas/${id}`);
 }
 
-/** Salva nome, email, função e a troca obrigatória de senha. */
+/** Save the account's profile, role and password change requirement. */
 export async function saveAccount(
   _previous: AccountActionState,
   data: FormData,
@@ -182,71 +200,97 @@ export async function saveAccount(
     };
   }
 
-  const result = await db.transaction(async (tx) => {
-    const [target] = await tx
-      .select({
-        role: user.role,
-        email: user.email,
-        credentialVersion: user.credentialVersion,
-      })
-      .from(user)
-      .where(eq(user.id, id))
-      .for('update');
-    if (!target) {
-      return { message: 'Essa conta não existe mais.', saved: false };
-    }
+  const result = await db
+    .transaction(async (tx) => {
+      const [target] = await tx
+        .select({
+          role: user.role,
+          email: user.email,
+          credentialVersion: user.credentialVersion,
+        })
+        .from(user)
+        .where(eq(user.id, id))
+        .for('update');
+      if (!target) {
+        return { message: 'Essa conta não existe mais.', saved: false };
+      }
 
-    if (
-      data.has('credentialVersion') &&
-      data.get('credentialVersion') !== (target.credentialVersion ?? '')
-    ) {
+      if (
+        data.has('credentialVersion') &&
+        data.get('credentialVersion') !== (target.credentialVersion ?? '')
+      ) {
+        return {
+          message: 'O acesso desta conta mudou. Atualize a página antes de salvar.',
+          saved: false,
+        };
+      }
+
+      const wasAdmin = hasAdminRole(target.role);
+      if (id === admin.user.id && !edit.admin && wasAdmin)
+        return { message: 'Você não pode tirar a sua própria função de admin.', saved: false };
+
+      const promoted = edit.admin && !wasAdmin;
+      const emailChanged = target.email !== edit.email;
+      if (promoted && emailChanged)
+        return { message: 'Salve o email antes de mudar a função para admin.', saved: false };
+      const taken = await tx.query.user.findFirst({
+        columns: { id: true },
+        where: and(eq(user.email, edit.email), ne(user.id, id)),
+      });
+      if (taken) return { message: 'Esse email já é de outra conta.', saved: false };
+
+      await tx
+        .update(user)
+        .set({
+          name: edit.name,
+          preferredName: edit.preferredName,
+          email: edit.email,
+          role: withAdminRole(target.role, edit.admin),
+          mustChangePassword: edit.mustChangePassword,
+          ...(emailChanged && edit.admin === wasAdmin ? { credentialVersion: randomUUID() } : {}),
+        })
+        .where(eq(user.id, id));
+      if (edit.admin !== wasAdmin) {
+        await revokeAccountAccess(tx, id, promoted, wasAdmin);
+      } else if (emailChanged) {
+        await revokePasswordResetLinks(tx, id);
+      }
+
+      if (emailChanged) {
+        await revokeEmailVerificationLinks(tx, id);
+      }
+
       return {
-        message: 'O acesso desta conta mudou. Atualize a página antes de salvar.',
-        saved: false,
+        message: promoted
+          ? 'Função de admin salva. Para entrar, a pessoa precisa criar uma senha pelo link de recuperação no email dela.'
+          : 'Alterações salvas.',
+        saved: true,
       };
-    }
+    })
+    .catch((error: unknown) => {
+      const cause = error instanceof Error && error.cause ? error.cause : error;
+      if (
+        typeof cause === 'object' &&
+        cause !== null &&
+        'code' in cause &&
+        cause.code === '23505' &&
+        'constraint' in cause &&
+        cause.constraint === 'user_email_unique'
+      ) {
+        return { message: 'Esse email já é de outra conta.', saved: false };
+      }
 
-    const wasAdmin = hasAdminRole(target.role);
-    if (id === admin.user.id && !edit.admin && wasAdmin)
-      return { message: 'Você não pode tirar a sua própria função de admin.', saved: false };
-
-    const promoted = edit.admin && !wasAdmin;
-    if (promoted && target.email !== edit.email)
-      return { message: 'Salve o email antes de mudar a função para admin.', saved: false };
-    const taken = await tx.query.user.findFirst({
-      columns: { id: true },
-      where: and(eq(user.email, edit.email), ne(user.id, id)),
+      reportAuthError('account update from the admin panel', error);
+      return { message: 'Não foi possível salvar agora. Tente de novo.', saved: false };
     });
-    if (taken) return { message: 'Esse email já é de outra conta.', saved: false };
+  if (result.saved) {
+    refresh(id);
+  }
 
-    await tx
-      .update(user)
-      .set({
-        name: edit.name,
-        preferredName: edit.preferredName,
-        email: edit.email,
-        role: withAdminRole(target.role, edit.admin),
-        mustChangePassword: edit.mustChangePassword,
-      })
-      .where(eq(user.id, id));
-    if (edit.admin !== wasAdmin) {
-      await revokeAccountAccess(tx, id, promoted, wasAdmin);
-    } else if (target.email !== edit.email) {
-      await revokeFirstPasswordLink(tx, id);
-    }
-
-    return {
-      message: promoted
-        ? 'Função de admin salva. Para entrar, a pessoa precisa criar uma senha pelo link de recuperação no email dela.'
-        : 'Alterações salvas.',
-      saved: true,
-    };
-  });
-  if (result.saved) refresh(id);
   return result;
 }
 
-/** Bloqueia (encerrando as sessões abertas) ou desbloqueia a conta. */
+/** Block the account and close its sessions, or restore access. */
 export async function setAccountBlocked(
   _previous: AccountActionState,
   data: FormData,
@@ -254,7 +298,7 @@ export async function setAccountBlocked(
   const id = accountId(data);
   const admin = await requireAdmin(id ? `/admin/contas/${id}` : '/admin/contas');
   const blockedValue = data.get('blocked');
-  // Campo ausente não pode virar "desbloquear": só 'yes' e 'no' são pedidos de verdade.
+  // Require an explicit decision before changing the account's block status.
   if (blockedValue !== 'yes' && blockedValue !== 'no')
     return { message: 'Atualize a página e tente de novo.', saved: false };
   const block = blockedValue === 'yes';
@@ -283,7 +327,7 @@ export async function setAccountBlocked(
   };
 }
 
-/** Desconecta a conta de todos os aparelhos; ela entra de novo com a senha. */
+/** Sign the account out on every device. */
 export async function endAccountSessions(
   _previous: AccountActionState,
   data: FormData,
@@ -294,7 +338,10 @@ export async function endAccountSessions(
   if (id === admin.user.id) {
     return { message: 'Para sair da sua conta, use "Sair" no menu da conta.', saved: false };
   }
-  const removed = await db.delete(session).where(eq(session.userId, id)).returning();
+  const removed = await db
+    .delete(session)
+    .where(eq(session.userId, id))
+    .returning({ id: session.id });
   refresh(id);
   return {
     message: removed.length
@@ -304,7 +351,7 @@ export async function endAccountSessions(
   };
 }
 
-/** Encerra o acesso anterior para que a aluna crie uma senha por email. */
+/** Revoke the current credential so the student can reset it by email. */
 export async function resetStudentPassword(
   _previous: AccountActionState,
   data: FormData,

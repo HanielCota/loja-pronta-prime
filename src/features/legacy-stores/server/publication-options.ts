@@ -5,6 +5,8 @@ import { readShopeeResource } from '@/features/shopee/server/resources';
 import type { PublicationContext } from '../publication';
 
 const id = z.number().int().positive().safe();
+const MAX_ATTRIBUTE_DEPTH = 8;
+const MAX_ATTRIBUTES = 1000;
 type Access = { shopId: number; accessToken: string };
 const label = (
   row: { display_name?: string | undefined; original_name?: string | undefined },
@@ -220,8 +222,15 @@ export async function recoveredCategoryOptions(
     dependencies: { attributeId: number; valueId: number }[] = [],
     depth = 0,
   ) => {
-    if (depth > 8 || flattened.length > 1000) throw new Error('Atributos indisponíveis.');
+    if (depth > MAX_ATTRIBUTE_DEPTH || nodes.length > MAX_ATTRIBUTES - flattened.length) {
+      throw new Error('Category attributes exceed the supported limits.');
+    }
+
     for (const node of nodes) {
+      if (flattened.length >= MAX_ATTRIBUTES) {
+        throw new Error('Category attributes exceed the supported limits.');
+      }
+
       const info = node.attribute_info;
       flattened.push({
         id: node.attribute_id,
@@ -239,12 +248,17 @@ export async function recoveredCategoryOptions(
           name: value.name,
         })),
       });
-      for (const value of node.attribute_value_list)
+      for (const value of node.attribute_value_list) {
+        if (value.child_attribute_list.length === 0) {
+          continue;
+        }
+
         flatten(
           value.child_attribute_list,
           [...dependencies, { attributeId: node.attribute_id, valueId: value.value_id }],
           depth + 1,
         );
+      }
     }
   };
   flatten(tree.attribute_tree);

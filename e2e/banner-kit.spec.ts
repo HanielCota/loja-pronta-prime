@@ -108,6 +108,7 @@ for (const mobile of [false, true])
           .getAttribute('href'))!,
       );
       expect(download.status()).toBe(200);
+      expect(download.headers()['cache-control']).toBe('private, no-store');
       expect(download.headers()['content-disposition']).toContain('attachment');
       expect((await download.body()).subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
       await page.screenshot({
@@ -126,6 +127,11 @@ for (const mobile of [false, true])
       await expect(page.getByText(/Sua marca mudou/)).toBeVisible();
       await expect(page.getByRole('img', { name: /Prévia do banner/ })).toHaveCount(0);
       expect((await page.request.get(`${src}&baixar=1`)).status()).toBe(409);
+      await database().query(
+        "delete from student_products where user_id = $1 and product = 'loja-pronta'",
+        [student.id],
+      );
+      expect(await page.evaluate(async (url) => (await fetch(url)).status, src)).toBe(404);
     });
   }
 

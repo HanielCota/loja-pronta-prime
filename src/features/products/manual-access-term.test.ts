@@ -42,6 +42,15 @@ test('leap-day purchases end on the February anniversary', () => {
   });
 });
 
+test('a purchase date becomes valid exactly at Brasília midnight', () => {
+  const data = new FormData();
+  data.set('termMode', 'purchase');
+  data.set('termDate', '2026-10-30');
+  expect(parseManualAccessTerm(data, '', new Date('2026-10-30T02:59:59.999Z')).ok).toBe(false);
+  expect(parseManualAccessTerm(data, '', new Date('2026-10-30T03:00:00.000Z')).ok).toBe(true);
+  expect(parseManualAccessTerm(data, '', new Date(NaN)).ok).toBe(false);
+});
+
 test('reviewing an old grant can record an already expired anniversary without renewing it', () => {
   const data = new FormData();
   data.set('termMode', 'purchase');

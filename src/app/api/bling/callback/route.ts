@@ -5,14 +5,20 @@ import { BLING_PATH, parseBlingCallback } from '@/features/bling/model';
 import { getBlingConfiguration, reportBlingFailure } from '@/features/bling/server/client';
 import { finishBlingAuthorization } from '@/features/bling/server/connection';
 
-// Resultado à parte pra cada saída retornar cedo; o redirecionamento abaixo é o mesmo pra todas.
+// All outcomes use the same fixed redirect destination.
 async function authorizationResult(
   account: { userId: string; sessionId: string },
   config: ReturnType<typeof getBlingConfiguration>,
   callback: ReturnType<typeof parseBlingCallback>,
 ) {
-  if (!config) return 'unavailable';
-  if (!callback) return 'expired';
+  if (!config) {
+    return 'unavailable';
+  }
+
+  if (!callback) {
+    return 'expired';
+  }
+
   try {
     return await finishBlingAuthorization({ ...account, ...callback }, config);
   } catch (error) {
@@ -30,7 +36,7 @@ export async function GET(request: Request) {
     config,
     callback,
   );
-  // O código sai imediatamente da barra do navegador, sem usar Host ou destino enviados pelo cliente.
+  // Remove the authorization code from the browser URL using the configured origin.
   const response = NextResponse.redirect(
     new URL(`${BLING_PATH}?resultado=${result}`, env.BETTER_AUTH_URL),
     303,

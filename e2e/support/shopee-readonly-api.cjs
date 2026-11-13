@@ -27,7 +27,12 @@ globalThis.fetch = async (input, init) => {
               condition: 'NEW',
               item_status: 'NORMAL',
               weight: 0.3,
-              price_info: [{ original_price: 20, currency: 'BRL' }],
+              price_info: [
+                { original_price: 20, currency: 'BRL' },
+                ...(process.env.E2E_SHOPEE_CONFLICTING_PRICE === 'true' && value === '102'
+                  ? [{ original_price: 21, currency: 'BRL' }]
+                  : []),
+              ],
               stock_info_v2: { summary_info: { total_available_stock: 5 } },
               image: { image_id_list: ['original-image'] },
               dimension: { package_length: 10, package_width: 10, package_height: 10 },

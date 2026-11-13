@@ -1,59 +1,94 @@
 import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { getSessionState, needsFirstPassword } from '@/features/auth/server/session';
-import { hasAdminRole } from '@/features/admin/access';
 import { db } from '@/server/db';
 import { learningContentBlocks, learningNodeDrafts } from '@/server/db/schema';
+import {
+  confirmLearningMedia,
+  mediaNotFound,
+  streamLearningMedia,
+} from '@/features/sll/server/media-response';
+import {
+  readMediaPermissions,
+  readMediaViewer,
+  type MediaViewer,
+} from '@/features/sll/server/media-access';
 import { storage } from '@/server/storage';
 
 type RouteContext = { params: Promise<{ blockId: string }> };
 
-/** A prévia da administradora pode ler arquivos salvos em rascunho sem expô-los às alunas. */
-export async function GET(_request: Request, context: RouteContext) {
-  const { blockId } = await context.params;
-  if (!z.uuid().safeParse(blockId).success) return new Response(null, { status: 404 });
-  const state = await getSessionState();
-  if (
-    state.status !== 'active' ||
-    needsFirstPassword(state.session.user) ||
-    !hasAdminRole(state.session.user.role)
-  )
-    return new Response(null, { status: 404 });
+async function readDraftMedia(viewer: MediaViewer, blockId: string) {
+  return db.transaction(
+    async (tx) => {
+      if (!(await readMediaPermissions(viewer, tx, true))?.admin) {
+        return null;
+      }
 
-  const draft = await db.query.learningNodeDrafts.findFirst({
-    columns: { data: true },
-    where: sql`${learningNodeDrafts.kind} = 'lesson' and ${learningNodeDrafts.data}->'blocks' @> ${JSON.stringify([{ id: blockId }])}::jsonb`,
-  });
-  const draftBlock = draft?.data.blocks?.find((block) => block.id === blockId);
-  const block =
-    draftBlock ??
-    (await db.query.learningContentBlocks.findFirst({
-      columns: { kind: true, data: true },
-      where: eq(learningContentBlocks.id, blockId),
-    }));
-  if (!block || (block.kind !== 'file' && block.kind !== 'image'))
-    return new Response(null, { status: 404 });
-  const data = block.data as Record<string, unknown>;
-  if (typeof data.storageKey !== 'string') return new Response(null, { status: 404 });
-  const stored = await storage().stream(data.storageKey);
-  if (!stored) return new Response(null, { status: 404 });
-  const contentType =
-    block.kind === 'image'
-      ? 'image/webp'
-      : typeof data.contentType === 'string'
-        ? data.contentType
-        : 'application/octet-stream';
-  const fileName = typeof data.fileName === 'string' ? data.fileName : 'material';
-  return new Response(stored.body, {
-    headers: {
-      'Content-Type': contentType,
-      ...(stored.length === undefined ? {} : { 'Content-Length': String(stored.length) }),
-      'Cache-Control': 'private, no-store',
-      'X-Content-Type-Options': 'nosniff',
-      'Content-Disposition':
-        block.kind === 'image'
-          ? 'inline'
-          : `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+      const draft = await tx.query.learningNodeDrafts.findFirst({
+        columns: { data: true },
+        where: sql`${learningNodeDrafts.kind} = 'lesson' and ${learningNodeDrafts.data}->'blocks' @> ${JSON.stringify([{ id: blockId }])}::jsonb`,
+      });
+      const draftBlock = draft?.data.blocks?.find((block) => block.id === blockId);
+      const block =
+        draftBlock ??
+        (await tx.query.learningContentBlocks.findFirst({
+          columns: { kind: true, data: true },
+          where: eq(learningContentBlocks.id, blockId),
+        }));
+      if (!block || (block.kind !== 'file' && block.kind !== 'image')) {
+        return null;
+      }
+
+      const data = block.data as Record<string, unknown> | null;
+      if (!data || typeof data.storageKey !== 'string') {
+        return null;
+      }
+
+      return {
+        kind: block.kind,
+        key: data.storageKey,
+        contentType: data.contentType,
+        fileName: data.fileName,
+      };
     },
-  });
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  );
+}
+
+/** Authorize administrators before opening and before returning draft media. */
+export async function GET(request: Request, context: RouteContext) {
+  const parsed = z.uuid().safeParse((await context.params).blockId);
+  if (!parsed.success) {
+    return mediaNotFound();
+  }
+
+  const viewer = await readMediaViewer();
+  const block = viewer ? await readDraftMedia(viewer, parsed.data.toLowerCase()) : null;
+  if (!viewer || !block) {
+    return mediaNotFound();
+  }
+
+  const stored = await storage().stream(block.key, undefined, request.signal);
+  if (
+    !stored ||
+    !(await confirmLearningMedia(stored, async () => {
+      const current = await readDraftMedia(viewer, parsed.data.toLowerCase());
+      return (
+        current?.key === block.key &&
+        current.kind === block.kind &&
+        current.contentType === block.contentType &&
+        current.fileName === block.fileName
+      );
+    }))
+  ) {
+    return mediaNotFound();
+  }
+
+  const downloadName =
+    block.kind === 'file'
+      ? typeof block.fileName === 'string' && block.fileName
+        ? block.fileName
+        : 'material'
+      : undefined;
+  const contentType = block.kind === 'image' ? 'image/webp' : block.contentType;
+  return streamLearningMedia(stored, contentType, downloadName);
 }

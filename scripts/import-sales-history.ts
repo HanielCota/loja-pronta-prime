@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Pool } from 'pg';
@@ -19,6 +19,11 @@ const purchaseSchema = z
     eligibility: z.enum(['eligible', 'expired']),
   })
   .strict();
+const manifestSchema = z.object({
+  sourceSha256: z.string().regex(/^[a-f0-9]{64}$/),
+  reportUtcOffset: z.literal('-03:00'),
+  preparedPurchases: z.number().int().positive(),
+});
 export type SalesHistoryInput = {
   sourceSha256: string;
   preparedSha256: string;
@@ -26,28 +31,35 @@ export type SalesHistoryInput = {
 };
 
 export async function readSalesHistory(directory: string): Promise<SalesHistoryInput> {
-  const manifest = JSON.parse(await readFile(path.join(directory, 'manifest.json'), 'utf8'));
-  const sourceSha256 = z
-    .string()
-    .regex(/^[a-f0-9]{64}$/)
-    .parse(manifest.sourceSha256);
-  if (manifest.reportUtcOffset !== '-03:00') throw new Error('Unexpected report UTC offset.');
+  const manifest = manifestSchema.parse(
+    JSON.parse(await readFile(path.join(directory, 'manifest.json'), 'utf8')),
+  );
   const content = await readFile(path.join(directory, 'purchases.json'), 'utf8');
   const purchases = z.array(purchaseSchema).min(1).parse(JSON.parse(content));
   const transactions = new Set<string>();
   for (const p of purchases) {
+    const purchasedAt = new Date(p.purchasedAt);
+    const confirmedAt = Date.parse(p.confirmedAt);
     if (
       transactions.has(p.transaction) ||
       p.email !== p.email.trim().toLowerCase() ||
-      purchaseExpiresAt(new Date(p.purchasedAt)).toISOString() !== p.expiresAt ||
-      p.confirmedAt < p.purchasedAt
-    )
+      !Number.isFinite(purchasedAt.getTime()) ||
+      !Number.isFinite(confirmedAt) ||
+      confirmedAt < purchasedAt.getTime() ||
+      purchaseExpiresAt(purchasedAt).toISOString() !== p.expiresAt
+    ) {
       throw new Error('Inconsistent prepared purchase.');
+    }
+
     transactions.add(p.transaction);
   }
-  if (purchases.length !== manifest.preparedPurchases) throw new Error('Prepared count mismatch.');
+
+  if (purchases.length !== manifest.preparedPurchases) {
+    throw new Error('Prepared count mismatch.');
+  }
+
   return {
-    sourceSha256,
+    sourceSha256: manifest.sourceSha256,
     preparedSha256: createHash('sha256').update(content).digest('hex'),
     purchases,
   };
@@ -105,17 +117,27 @@ export async function importSalesHistory(pool: Pool, input: SalesHistoryInput, a
         AND (u.id IS NULL OR (coalesce(u.role,'user')='user' AND NOT coalesce(u.banned,false)))
         AND NOT EXISTS (SELECT 1 FROM product_access_events e WHERE e.target_user_id=u.id
           AND e.product='sll' AND e.action='revoked' AND e.created_at >= r.purchased_at)`);
-    const { rows: accounts } = await client.query<{ email: string; name: string }>(
-      `SELECT DISTINCT ON (email) email,name FROM sales_import_candidates
-       WHERE user_id IS NULL AND purchased_at <= now() AND expires_at > now() ORDER BY email,purchased_at DESC`,
-    );
-    const { rows: counts } = await client.query(`SELECT
+    const {
+      rows: [counts],
+    } = await client.query<{
+      source_purchases: number;
+      candidate_purchases: number;
+      unexpired_purchases: number;
+      eligible_emails: number;
+      new_accounts: number;
+    }>(`SELECT
       (SELECT count(*)::int FROM sales_import_rows) AS source_purchases,
       count(*)::int AS candidate_purchases,
       count(*) FILTER (WHERE purchased_at <= now() AND expires_at > now())::int AS unexpired_purchases,
-      count(DISTINCT email) FILTER (WHERE purchased_at <= now() AND expires_at > now())::int AS eligible_emails
+      count(DISTINCT email) FILTER (WHERE purchased_at <= now() AND expires_at > now())::int AS eligible_emails,
+      count(DISTINCT email) FILTER (WHERE user_id IS NULL AND purchased_at <= now() AND expires_at > now())::int AS new_accounts
       FROM sales_import_candidates`);
-    const preview = { ...counts[0], newAccounts: accounts.length, storeGrants: 0 };
+    if (!counts) {
+      throw new Error('Could not summarize the sales import.');
+    }
+
+    const { new_accounts: newAccounts, ...summary } = counts;
+    const preview = { ...summary, newAccounts, storeGrants: 0 };
     if (!apply) {
       await client.query('ROLLBACK');
       return { applied: false, ...preview };
@@ -124,14 +146,15 @@ export async function importSalesHistory(pool: Pool, input: SalesHistoryInput, a
       'INSERT INTO sales_history_imports(source_sha256,prepared_sha256) VALUES($1,$2)',
       [input.sourceSha256, input.preparedSha256],
     );
-    for (const a of accounts) {
-      await client.query(
-        `INSERT INTO "user"
-          (id,email,name,role,email_verified,must_change_password,updated_at)
-          VALUES($1,$2,$3,'user',true,false,now()) ON CONFLICT(email) DO NOTHING`,
-        [randomUUID(), a.email, a.name],
-      );
-    }
+    const created = await client.query(`INSERT INTO "user"
+      (id,email,name,role,email_verified,must_change_password,updated_at)
+      SELECT gen_random_uuid()::text, email, name, 'user', true, false, now()
+      FROM (
+        SELECT DISTINCT ON (email) email,name FROM sales_import_candidates
+        WHERE user_id IS NULL AND purchased_at <= now() AND expires_at > statement_timestamp()
+        ORDER BY email,purchased_at DESC,transaction
+      ) eligible
+      ON CONFLICT(email) DO NOTHING`);
     // An account can be created only for a purchase that is still valid at the actual import time.
     await client.query(
       `INSERT INTO historical_sll_purchases
@@ -159,7 +182,12 @@ export async function importSalesHistory(pool: Pool, input: SalesHistoryInput, a
       [input.sourceSha256, `Historical SLL import ${input.sourceSha256}`],
     );
     await client.query('COMMIT');
-    return { applied: true, ...preview, newMemberships: granted.rowCount };
+    return {
+      applied: true,
+      ...preview,
+      newAccounts: created.rowCount ?? 0,
+      newMemberships: granted.rowCount,
+    };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;

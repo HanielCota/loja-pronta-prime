@@ -18,9 +18,20 @@ Support happens on WhatsApp, with one contact per topic. The in-platform ticket 
 
 - Profile (`/perfil#suporte`) and `/suporte/acesso` (public, linked from the login page): WhatsApp
   help by topic.
-- `/suporte/whatsapp/<topic>`: counts the click (no content) and redirects to `wa.me`.
+- `/suporte/whatsapp/<topic>`: redirects to `wa.me`. After responding, the server records eligible
+  browser navigations under per-process and trusted-IP budgets. Prefetches and staff visits
+  are excluded. Public navigation stays available when analytics is skipped.
+- The configured WhatsApp numbers are cached for up to one minute. Saving the settings expires
+  the cache immediately in the current deployment's cache store.
 - `/admin/suporte/configuracoes`: WhatsApp contacts. Retention has no editor: the worker uses the
-  stored settings or the defaults in `server/settings.ts`.
+  stored settings or the defaults in `server/settings.ts`. It clears an attachment's original
+  filename and key once the object is deleted. After the configured calendar-year period it
+  clears ticket content, free-text ratings, requester links, read receipts and remaining access
+  links. Ticket counts, numeric ratings and staff audit attribution remain available for history.
+  The worker also revisits rows marked by the earlier retention routine.
+  It deletes eligible attachments in batches, preserves files referenced by a ticket still
+  within retention, and retries provider failures after a short cooldown. A failed attachment
+  keeps its key available for a later retry and does not stop other batches.
 - Retired and redirecting: `/suporte`, `/suporte/novo`, `/suporte/<number>`,
   `/suporte/acesso/<token>`, `/admin/chamados`, `/admin/suporte`, `/admin/suporte/equipe`,
   `/admin/suporte/desempenho`. The ticket API routes answer 410.

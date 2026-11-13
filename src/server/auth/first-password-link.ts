@@ -4,9 +4,9 @@ import { FIRST_PASSWORD_LINK_TTL_HOURS } from '@/config/auth';
 import { env } from '@/config/env';
 import type { db } from '@/server/db';
 import { verification } from '@/server/db/schema';
+import { RESET_PASSWORD_PREFIX } from './credential-lifecycle';
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
-const resetIdentifierPrefix = 'reset-password:';
 const firstPasswordTtlMs = FIRST_PASSWORD_LINK_TTL_HOURS * 60 * 60_000;
 
 function firstPasswordVerificationId(userId: string) {
@@ -23,7 +23,7 @@ export async function getFirstPasswordLink(tx: Transaction, userId: string, firs
   if (firstAttempt) {
     token = randomBytes(24).toString('base64url');
     const values = {
-      identifier: `${resetIdentifierPrefix}${token}`,
+      identifier: `${RESET_PASSWORD_PREFIX}${token}`,
       expiresAt: new Date(now.getTime() + firstPasswordTtlMs),
       createdAt: now,
     };
@@ -48,15 +48,11 @@ export async function getFirstPasswordLink(tx: Transaction, userId: string, firs
     }
 
     // Preserve both the link and email body for Resend retries already in flight at deploy time.
-    token = saved.identifier.slice(resetIdentifierPrefix.length);
+    token = saved.identifier.slice(RESET_PASSWORD_PREFIX.length);
     legacyInvitation = saved.expiresAt.getTime() - saved.createdAt.getTime() < firstPasswordTtlMs;
   }
 
   const url = new URL(`/api/auth/reset-password/${token}`, env.BETTER_AUTH_URL);
   url.searchParams.set('callbackURL', '/redefinir-senha');
   return { url: url.href, legacyInvitation };
-}
-
-export async function revokeFirstPasswordLink(tx: Transaction, userId: string) {
-  await tx.delete(verification).where(eq(verification.id, firstPasswordVerificationId(userId)));
 }

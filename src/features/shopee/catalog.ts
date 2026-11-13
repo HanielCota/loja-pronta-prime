@@ -1,15 +1,17 @@
 import { z } from 'zod';
 
 const positiveInteger = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
-// O refine roda mesmo com z.url() recusando: sem a guarda, um endereço relativo estouraria
-// `new URL` e viraria erro 500 em vez de "imagem inválida".
+// The refinement can run after a URL validation failure, so guard the constructor.
 const httpsUrl = z.url().refine((value) => {
-  if (!URL.canParse(value)) return false;
+  if (!URL.canParse(value)) {
+    return false;
+  }
+
   const url = new URL(value);
   return url.protocol === 'https:' && !url.username && !url.password;
 }, 'Informe uma imagem com endereço HTTPS.');
 
-/** Formato de entrada do fornecedor; não representa um anúncio já aceito pela Shopee. */
+/** Supplier input used to prepare a listing for Shopee. */
 export const supplierProductSchema = z
   .object({
     supplierId: z.string().trim().min(1).max(100),
@@ -84,10 +86,12 @@ export const supplierProductSchema = z
 
 export type SupplierProduct = z.infer<typeof supplierProductSchema>;
 
-/** Verificações locais. Categoria, frete, atributos e imagens precisam de confirmação da API. */
+/** Check offer data locally before validating category, logistics, attributes and images in Shopee. */
 export function prepareSupplierProduct(input: unknown, now: Date, maxAgeMs = 15 * 60 * 1000) {
-  if (!Number.isFinite(now.getTime()) || !Number.isFinite(maxAgeMs) || maxAgeMs <= 0)
-    throw new Error('Prazo de atualização inválido.');
+  if (!Number.isFinite(now.getTime()) || !Number.isFinite(maxAgeMs) || maxAgeMs <= 0) {
+    throw new Error('Invalid supplier freshness window.');
+  }
+
   const parsed = supplierProductSchema.safeParse(input);
   if (!parsed.success)
     return {
@@ -100,7 +104,9 @@ export function prepareSupplierProduct(input: unknown, now: Date, maxAgeMs = 15 
   const product = parsed.data;
   const age = now.getTime() - Date.parse(product.updatedAt);
   const issues: string[] = [];
-  if (age < 0 || age > maxAgeMs) issues.push('Atualize o preço e o estoque com o fornecedor.');
+  if (!Number.isFinite(age) || age < 0 || age > maxAgeMs) {
+    issues.push('Atualize o preço e o estoque com o fornecedor.');
+  }
   const offers = product.variants.length ? product.variants : [product];
   if (!offers.some((offer) => offer.stock > 0)) issues.push('O produto está sem estoque.');
   if (offers.some((offer) => offer.priceCents <= offer.costCents))

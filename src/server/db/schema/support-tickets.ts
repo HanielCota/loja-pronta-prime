@@ -18,8 +18,8 @@ import {
 import { user } from './auth';
 
 /**
- * Chamados do suporte. Quem escreveu ou agiu fica com `set null`: se a conta some (inclusive pela
- * exclusão da LGPD), a conversa e o histórico continuam, com o nome copiado na mensagem.
+ * Historical support tickets. Account deletion nulls author and actor references.
+ * Message names remain until the retention worker redacts the ticket.
  */
 export const supportTickets = pgTable(
   'support_tickets',
@@ -57,13 +57,13 @@ export const supportTickets = pgTable(
       .notNull(),
     emailConfirmedAt: timestamp('email_confirmed_at'),
     assistantAnswerId: text('assistant_answer_id'),
-    /** O id do envio do formulário: o mesmo envio repetido (rede lenta, clique duplo) não abre dois chamados. */
+    /** Submission key used to prevent duplicate tickets on retry. */
     submissionId: text('submission_id'),
     emailReplies: boolean('email_replies').default(true).notNull(),
     rating: smallint('rating'),
     ratingComment: text('rating_comment'),
     ratedAt: timestamp('rated_at'),
-    /** Avisos de prazo perdido já mandados pra este atraso (o worker não repete). */
+    /** Timestamp of the last deadline notification for this delay. */
     lateNotifiedAt: timestamp('late_notified_at'),
     anonymizedAt: timestamp('anonymized_at'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -124,16 +124,20 @@ export const supportTicketAttachments = pgTable(
     mimeType: text('mime_type').notNull(),
     sizeBytes: integer('size_bytes').notNull(),
     purgedAt: timestamp('purged_at'),
+    purgeAttemptedAt: timestamp('purge_attempted_at'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => [
     index('support_ticket_attachments_message_idx').on(table.messageId),
     index('support_ticket_attachments_ticket_idx').on(table.ticketId),
+    index('support_ticket_attachments_unpurged_key_idx')
+      .on(table.storageKey)
+      .where(sql`${table.purgedAt} is null`),
     check('support_ticket_attachments_size_check', sql`${table.sizeBytes} >= 0`),
   ],
 );
 
-/** O histórico (e a auditoria) do chamado. `id` sequencial: eventos do mesmo instante mantêm a ordem. */
+/** Ticket audit history. The sequential ID orders events that share a timestamp. */
 export const supportTicketEvents = pgTable(
   'support_ticket_events',
   {
@@ -165,7 +169,7 @@ export const supportTicketEvents = pgTable(
   ],
 );
 
-/** Até onde cada pessoa leu cada chamado. É o único "lido/não lido". */
+/** Last read timestamp per account and ticket. */
 export const supportTicketReads = pgTable(
   'support_ticket_reads',
   {
@@ -180,7 +184,7 @@ export const supportTicketReads = pgTable(
   (table) => [primaryKey({ columns: [table.ticketId, table.userId] })],
 );
 
-/** Link mágico do chamado aberto sem login. Só o hash fica no banco. */
+/** Public ticket access link. Store only its digest. */
 export const supportAccessTokens = pgTable(
   'support_access_tokens',
   {
@@ -195,7 +199,7 @@ export const supportAccessTokens = pgTable(
   (table) => [index('support_access_tokens_ticket_idx').on(table.ticketId)],
 );
 
-/** Temas do chamado guiado. Os valores de fábrica moram no código (`catalog.ts`). */
+/** Guided ticket topics. Defaults live in catalog.ts. */
 export const supportTopics = pgTable('support_topics', {
   id: text('id').primaryKey(),
   label: text('label').notNull(),
@@ -234,11 +238,11 @@ export const supportSituations = pgTable(
 
 export type WeeklyHoursRow = ({ opens: number; closes: number } | null)[];
 
-/** Configurações do suporte: uma linha só (`id = 'main'`). */
+/** Support settings are stored in the row with ID main. */
 export const supportSettings = pgTable('support_settings', {
   id: text('id').primaryKey(),
   weeklyHours: jsonb('weekly_hours').$type<WeeklyHoursRow>().notNull(),
-  /** Prazo por prioridade, em minutos de atendimento. */
+  /** Response deadline by priority, measured in business minutes. */
   deadlineMinutes: jsonb('deadline_minutes')
     .$type<Record<'low' | 'normal' | 'high' | 'urgent', number>>()
     .notNull(),
@@ -249,7 +253,7 @@ export const supportSettings = pgTable('support_settings', {
   pauseMessage: text('pause_message'),
   attachmentRetentionDays: integer('attachment_retention_days').default(180).notNull(),
   ticketRetentionYears: integer('ticket_retention_years').default(5).notNull(),
-  /** Respostas prontas e FAQ de fábrica já gravados (apagar um não faz ele voltar). */
+  /** Mark when the default replies and FAQs were inserted to avoid reseeding deleted entries. */
   seededAt: timestamp('seeded_at'),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
@@ -321,7 +325,7 @@ export const supportStaffStatus = pgTable('support_staff_status', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
-/** Cliques nos links de WhatsApp das telas de suporte. Sem conteúdo de conversa. */
+/** Support WhatsApp link visits. The record excludes conversation content. */
 export const supportWhatsappClicks = pgTable(
   'support_whatsapp_clicks',
   {
@@ -335,10 +339,8 @@ export const supportWhatsappClicks = pgTable(
 );
 
 /**
- * O que alguém da equipe fez dentro da conta de uma aluna ("Entrar como aluna"): a entrada, cada
- * ação feita ou recusada e a saída. `action` é o nome da ação, nunca o conteúdo; `path` é só o
- * endereço. `session_id` junta os registros de uma mesma visita (a sessão some na saída, então
- * não é chave estrangeira).
+ * Staff visit audit log for entry, allowed and refused actions, and exit.
+ * Store the action name and path. The session ID groups events after the session is deleted.
  */
 export const supportImpersonationLog = pgTable(
   'support_impersonation_log',
@@ -358,7 +360,7 @@ export const supportImpersonationLog = pgTable(
   (table) => [
     index('support_impersonation_log_student_idx').on(table.studentId, table.createdAt),
     index('support_impersonation_log_session_idx').on(table.sessionId),
-    // Uma saída por visita: um clique duplo em "Voltar ao painel" não grava a saída duas vezes.
+    // Keep a single exit event per visit even when the request is repeated.
     uniqueIndex('support_impersonation_log_ended_idx')
       .on(table.sessionId)
       .where(sql`${table.kind} = 'ended'`),
@@ -366,15 +368,15 @@ export const supportImpersonationLog = pgTable(
 );
 
 /**
- * O que a equipe fez na equipe e nas configurações. Conta apagada: o registro fica, sem a pessoa
- * (`set null`). `detail` nunca leva e-mail nem texto escrito, só ids e valores (cargo, data).
+ * Audit staff and settings changes. Keep the event after account deletion and clear the actor.
+ * Detail contains identifiers and structured values such as roles and dates.
  */
 export const staffAuditLog = pgTable(
   'staff_audit_log',
   {
     id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
     actorId: text('actor_id').references(() => user.id, { onDelete: 'set null' }),
-    area: text('area', { enum: ['team', 'settings'] }).notNull(),
+    area: text('area', { enum: ['team', 'settings', 'delivery'] }).notNull(),
     action: text('action').notNull(),
     targetId: text('target_id'),
     detail: jsonb('detail').$type<Record<string, string | number | boolean | null>>(),

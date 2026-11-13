@@ -10,37 +10,45 @@ export async function downloadPublicFile(
 ) {
   const url = allowedRemoteUrl(value, hosts);
   const addresses = await lookup(url.hostname, { all: true });
-  if (!addresses.length || addresses.some((row) => !isPublicAddress(row.address)))
-    throw new Error('Destino remoto não permitido.');
-  const pinned = addresses[0]!;
+  const [pinned] = addresses;
+  if (!pinned || addresses.some((row) => !isPublicAddress(row.address))) {
+    throw new Error('Remote destination is not allowed.');
+  }
+
   return new Promise<{ bytes: Buffer; contentType: string }>((resolve, reject) => {
     const req = request(
       url,
       {
         method: 'GET',
         headers: { Accept: '*/*', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        // Use a fresh socket and keep Node in single-address lookup mode for the validated IP.
+        agent: false,
+        family: pinned.family,
         lookup: (_hostname, _options, callback) => callback(null, pinned.address, pinned.family),
       },
       (response) => {
+        response.once('error', () => reject(new Error('Remote file response was interrupted.')));
         if (
           response.statusCode !== 200 ||
           Number(response.headers['content-length'] ?? 0) > limit
         ) {
-          response.resume();
-          reject(new Error('Arquivo remoto indisponível.'));
+          response.destroy();
+          reject(new Error('Remote file is unavailable.'));
           return;
         }
+
         let size = 0;
         const chunks: Buffer[] = [];
         response.on('data', (chunk: Buffer) => {
           size += chunk.length;
           if (size > limit) {
-            req.destroy(new Error('Arquivo remoto grande demais.'));
+            reject(new Error('Remote file exceeds the size limit.'));
+            req.destroy();
             return;
           }
+
           chunks.push(chunk);
         });
-        response.once('error', reject);
         response.once('end', () =>
           resolve({
             bytes: Buffer.concat(chunks),
@@ -49,9 +57,12 @@ export async function downloadPublicFile(
         );
       },
     );
-    const timer = setTimeout(() => req.destroy(new Error('Tempo de download excedido.')), 20_000);
+    const timer = setTimeout(() => {
+      reject(new Error('Remote file download timed out.'));
+      req.destroy();
+    }, 20_000);
     req.once('close', () => clearTimeout(timer));
-    req.once('error', () => reject(new Error('Não foi possível baixar o arquivo.')));
+    req.once('error', () => reject(new Error('Remote file download failed.')));
     req.end();
   });
 }

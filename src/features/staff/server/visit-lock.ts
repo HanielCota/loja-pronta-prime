@@ -6,10 +6,8 @@ import { session } from '@/server/db/schema';
 import { recordVisitStep } from './visit-log';
 
 /**
- * Uma entrada por vez para cada pessoa da equipe. Sem isso, um clique duplo em "Entrar" abria duas
- * visitas e uma ficava esquecida (aberta e sem saída no registro). A trava é do Postgres, então
- * vale entre instâncias do servidor; uma conexão própria segura a trava sem ocupar o pool, que as
- * chamadas do Better Auth usam lá dentro.
+ * Serialize visit creation for each staff member across replicas. A dedicated connection holds
+ * the lock so Better Auth can still use the application pool.
  */
 export async function withStaffVisitLock<Result>(
   staffId: string,
@@ -18,32 +16,30 @@ export async function withStaffVisitLock<Result>(
   const client = new Client({
     connectionString: env.DATABASE_URL,
     connectionTimeoutMillis: 5_000,
-    // Uma trava presa não segura a pessoa pra sempre: em 10 s a entrada falha com erro.
+    // Give up after ten seconds if another visit still holds the lock.
     options: '-c lock_timeout=10000',
   });
-  // Sem ouvinte, uma conexão que cai (banco reiniciado) derrubaria o servidor inteiro.
+  // A dropped lock connection must not emit an unhandled error.
   client.on('error', (error) =>
-    console.error('[support] a conexão da trava da visita caiu.', { error: error.message }),
+    console.error('[support] Staff visit lock connection failed.', { errorKind: error.name }),
   );
-  await client.connect();
   try {
+    await client.connect();
     await client.query('select pg_advisory_lock(hashtext($1))', [`support-visit:${staffId}`]);
     return await run();
   } finally {
-    // Fechar a conexão solta a trava, mesmo se o desbloqueio explícito não acontecer.
+    // Closing the session releases its advisory lock.
     await client.end().catch((error: unknown) =>
-      console.error('[support] não foi possível fechar a trava da visita.', {
-        error: error instanceof Error ? error.message : 'desconhecido',
+      console.error('[support] Could not close the staff visit lock connection.', {
+        errorKind: error instanceof Error ? error.name : typeof error,
       }),
     );
   }
 }
 
 /**
- * Encerra as visitas ainda abertas desta pessoa antes de abrir outra: a de um clique duplo ou a de
- * uma aba fechada sem "Voltar ao painel". Cada uma vai pro registro como saída. As que já venceram
- * sozinhas (a sessão sumiu ou passou da validade) ganham a saída "expirou", pra nenhuma entrada
- * ficar sem fim no registro.
+ * Close this staff member's previous visits before opening a new one. Record abandoned or
+ * expired sessions so every recorded start has a corresponding exit.
  */
 export async function closeOpenVisits(staffId: string): Promise<void> {
   const open = await db

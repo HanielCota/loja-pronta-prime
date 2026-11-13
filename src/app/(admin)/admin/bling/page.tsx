@@ -5,11 +5,12 @@ import { requireAdmin } from '@/features/admin/server/access';
 import { adminCard } from '@/features/admin/components/admin-card';
 import { Button } from '@/components/ui/button';
 import { BLING_PATH, BLING_RESULT_MESSAGES } from '@/features/bling/model';
-import { BlingError } from '@/features/bling/server/client';
+import { BlingError, reportBlingFailure } from '@/features/bling/server/client';
 import { getBlingStatus, readBlingPreview } from '@/features/bling/server/connection';
 import { connectBling, disconnectBling, previewBling } from '@/features/bling/server/actions';
 import { consumeAttempt } from '@/server/auth/rate-limit';
 import { formatBRL } from '@/lib/format-money';
+import type { AdminSessionActor } from '@/features/admin/server/current-session';
 
 export const metadata: Metadata = { title: 'Conexão com o Bling' };
 
@@ -18,13 +19,15 @@ type BlingConsultation = {
   error?: string | undefined;
 };
 
-// Consulta à parte pra sair cedo quando as tentativas acabam, sem chamar o Bling.
-async function consultBling(userId: string): Promise<BlingConsultation> {
-  if (!(await consumeAttempt('blingPerUser', userId)))
+async function consultBling(actor: AdminSessionActor): Promise<BlingConsultation> {
+  if (!(await consumeAttempt('blingPerUser', actor.userId))) {
     return { error: BLING_RESULT_MESSAGES.limited };
+  }
+
   try {
-    return { preview: await readBlingPreview() };
+    return { preview: await readBlingPreview(actor) };
   } catch (caught) {
+    reportBlingFailure('preview', caught);
     return {
       error:
         caught instanceof BlingError
@@ -43,9 +46,12 @@ export default async function BlingPage({
   const [status, params] = await Promise.all([getBlingStatus(), searchParams]);
   const { preview, error }: BlingConsultation =
     params.consultar === '1' && status.status === 'connected'
-      ? await consultBling(session.user.id)
+      ? await consultBling({ userId: session.user.id, sessionId: session.session.id })
       : {};
-  const message = params.resultado ? BLING_RESULT_MESSAGES[params.resultado] : undefined;
+  const message =
+    params.resultado && Object.hasOwn(BLING_RESULT_MESSAGES, params.resultado)
+      ? BLING_RESULT_MESSAGES[params.resultado]
+      : undefined;
   return (
     <AdminPage
       title="Conexão com o Bling"

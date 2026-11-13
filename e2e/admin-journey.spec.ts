@@ -272,6 +272,7 @@ test('the administrator can read only the selected saved logo through an uncache
     const response = await page.request.get(`${path}/logo`);
     expect(response.status()).toBe(200);
     expect(response.headers()['cache-control']).toBe('private, no-store');
+    expect(response.headers()['cross-origin-resource-policy']).toBe('same-origin');
     expect(response.headers()['content-type']).toBe('image/png');
     expect(await response.body()).toEqual(png);
     expect((await page.request.get(`/admin/contas/${admin.id}/etapa/logo`)).status()).toBe(404);
@@ -285,6 +286,7 @@ test('the administrator can read only the selected saved logo through an uncache
     const savedImage = await page.request.get(`${path}/imagens/0`);
     expect(savedImage.status()).toBe(200);
     expect(savedImage.headers()['cache-control']).toBe('private, no-store');
+    expect(savedImage.headers()['cross-origin-resource-policy']).toBe('same-origin');
     expect(savedImage.headers()['content-type']).toBe('image/png');
     expect(await savedImage.body()).toEqual(png);
     for (const index of ['99', '-1', '00', 'image.png']) {

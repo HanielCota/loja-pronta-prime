@@ -59,14 +59,20 @@ async function linkTicket(
  */
 export async function startVisit(form: FormData): Promise<VisitStartResult> {
   const session = await readStaffSession('support.impersonate');
-  if (!session) return { ok: false, message: 'Você não tem acesso a isso.' };
+  if (!session) {
+    return { ok: false, message: 'Você não tem acesso a isso.' };
+  }
+
   const parsed = startVisitSchema.safeParse({
-    aluna: form.get('aluna'),
-    destino: form.get('destino') || undefined,
+    studentId: form.get('aluna'),
+    destination: form.get('destino') || undefined,
   });
-  if (!parsed.success) return { ok: false, message: 'Conta não encontrada.' };
-  const { aluna, destino } = parsed.data;
-  // Número de chamado inválido não impede a visita: ela só fica sem chamado ligado.
+  if (!parsed.success) {
+    return { ok: false, message: 'Conta não encontrada.' };
+  }
+
+  const { studentId, destination } = parsed.data;
+  // Allow the visit without a ticket when the supplied ticket number is invalid.
   const ticketNumber = ticketNumberOf(form.get('numero'));
 
   const [target] = await db
@@ -77,37 +83,41 @@ export async function startVisit(form: FormData): Promise<VisitStartResult> {
       mustChangePassword: user.mustChangePassword,
     })
     .from(user)
-    .where(eq(user.id, aluna))
+    .where(eq(user.id, studentId))
     .limit(1);
   const refusal = visitRefusalReason(target ?? null, session.user.id);
-  if (refusal) return { ok: false, message: refusal };
+  if (refusal) {
+    return { ok: false, message: refusal };
+  }
 
   let sessionId: string;
   try {
-    // Um clique duplo espera o primeiro terminar; a visita anterior aberta é encerrada.
+    // Serialize double submissions and close the earlier visit before opening another.
     sessionId = await withStaffVisitLock(session.user.id, async () => {
       await closeOpenVisits(session.user.id);
       const visit = await auth.api.impersonateUser({
-        body: { userId: aluna },
+        body: { userId: studentId },
         headers: await headers(),
       });
       return visit.session.id;
     });
   } catch (error) {
-    console.error('[staff] não foi possível entrar na conta.', {
-      error: error instanceof Error ? error.message : 'desconhecido',
+    console.error('[staff] Failed to start the staff visit.', {
+      errorKind: error instanceof Error ? error.name : typeof error,
     });
     return { ok: false, message: 'Não foi possível entrar na conta agora. Tente de novo.' };
   }
+
   if (ticketNumber !== null) {
-    const visit = { staffId: session.user.id, studentId: aluna, sessionId };
+    const visit = { staffId: session.user.id, studentId, sessionId };
     await linkTicket(ticketNumber, visit).catch((error: unknown) =>
-      console.error('[staff] não foi possível ligar o chamado à visita.', {
-        error: error instanceof Error ? error.message : 'desconhecido',
+      console.error('[staff] Failed to link the ticket to the staff visit.', {
+        errorKind: error instanceof Error ? error.name : typeof error,
       }),
     );
   }
-  return { ok: true, redirectTo: visitDestination(destino) };
+
+  return { ok: true, redirectTo: visitDestination(destination) };
 }
 
 /** Sem JavaScript, o formulário redireciona pelo servidor (a página carrega inteira de qualquer jeito). */

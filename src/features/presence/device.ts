@@ -1,31 +1,36 @@
 import { z } from 'zod';
 
+// PostgreSQL JSONB rejects null bytes and unpaired UTF-16 surrogates.
+const postgresText = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .refine((value) => !value.includes('\0') && !/\p{Surrogate}/u.test(value));
+
 /**
- * O que a página aberta conta sobre o aparelho, junto do aviso de presença. Tudo vem do próprio
- * navegador (sem IP nem localização) e tudo é opcional: navegadores diferentes contam coisas
- * diferentes. Os limites evitam que um aviso forjado encha o banco.
+ * Optional, browser-reported device details. Limits keep each stored heartbeat small.
  */
 export const deviceClientSchema = z.object({
-  /** Largura e altura da tela, em pixels de CSS. */
+  /** Screen dimensions in CSS pixels. */
   screenWidth: z.number().int().min(0).max(20_000).optional(),
   screenHeight: z.number().int().min(0).max(20_000).optional(),
-  /** Tamanho da janela (a parte da página que aparece). */
+  /** Dimensions of the visible page. */
   viewportWidth: z.number().int().min(0).max(20_000).optional(),
   viewportHeight: z.number().int().min(0).max(20_000).optional(),
   pixelRatio: z.number().min(0).max(10).optional(),
-  /** Pontos de toque: iPad com o Safari se apresenta como Mac; isso desfaz a confusão. */
+  /** Touch points distinguish iPad Safari from desktop Safari when both report a Mac. */
   maxTouchPoints: z.number().int().min(0).max(32).optional(),
-  language: z.string().max(35).optional(),
-  timeZone: z.string().max(64).optional(),
-  /** Aberto como app instalado (ícone na tela inicial). */
+  language: postgresText(35).optional(),
+  timeZone: postgresText(64).optional(),
+  /** Opened from an installed app shortcut. */
   standalone: z.boolean().optional(),
   theme: z.enum(['light', 'dark']).optional(),
-  /** Tipo de conexão que o navegador estima (4g, 3g...); só o Chrome conta. */
-  connection: z.string().max(16).optional(),
-  /** Dicas do Chrome e do Edge (mais exatas que o user agent). */
-  platform: z.string().max(32).optional(),
-  platformVersion: z.string().max(32).optional(),
-  model: z.string().max(64).optional(),
+  /** Estimated connection type when supported by the browser. */
+  connection: postgresText(16).optional(),
+  /** Browser client hints can be more precise than the user agent. */
+  platform: postgresText(32).optional(),
+  platformVersion: postgresText(32).optional(),
+  model: postgresText(64).optional(),
   mobile: z.boolean().optional(),
 });
 
@@ -35,15 +40,15 @@ export type DeviceKind = 'mobile' | 'tablet' | 'desktop';
 
 export type DeviceInfo = {
   kind: DeviceKind;
-  /** "Celular", "Tablet" ou "Computador". */
+  /** Localized device category. */
   kindLabel: string;
-  /** Sistema com versão, quando dá pra saber: "Android 14", "iOS 17.5", "Windows 11". */
+  /** Operating system and version when available. */
   os: string | null;
-  /** Modelo do aparelho: "iPhone", "iPad", "Samsung SM-A546E"... */
+  /** Device model when available. */
   model: string | null;
-  /** Navegador com a versão principal: "Chrome 129", "Safari 17". */
+  /** Browser name and version when available. */
   browser: string | null;
-  /** Dentro de outro app (o link aberto no Instagram, por exemplo). */
+  /** Host application for an embedded browser. */
   inApp: string | null;
 };
 
@@ -61,7 +66,7 @@ const IN_APP: [RegExp, string][] = [
   [/Line\//, 'LINE'],
 ];
 
-/** Versão com até duas partes, sem o zero final ("17.5.1" vira "17.5"; "14.0" vira "14"). */
+/** Limit the displayed version to the requested number of parts and trim trailing zeros. */
 function shortVersion(raw: string | undefined, parts = 2): string | null {
   if (!raw) return null;
   const pieces = raw.replace(/_/g, '.').split('.').slice(0, parts);
@@ -70,7 +75,7 @@ function shortVersion(raw: string | undefined, parts = 2): string | null {
 }
 
 function detectOs(ua: string, client: DeviceClient): string | null {
-  // As dicas do Chrome são mais exatas: o user agent congela o Windows em "10" e o Android em "10".
+  // Chrome freezes the Windows and Android versions in the user agent.
   if (client.platform === 'Windows' && client.platformVersion) {
     const major = Number.parseInt(client.platformVersion, 10);
     return major >= 13 ? 'Windows 11' : 'Windows 10';
@@ -92,7 +97,7 @@ function detectOs(ua: string, client: DeviceClient): string | null {
   if (/CrOS/.test(ua)) return 'ChromeOS';
   const mac = /Mac OS X (\d+[_.]\d+(?:[_.]\d+)?)/.exec(ua);
   if (mac) {
-    // iPad com o Safari em modo "computador" diz que é Mac; o toque denuncia.
+    // Desktop-mode Safari on iPad reports a Mac user agent.
     if ((client.maxTouchPoints ?? 0) > 1) return 'iPadOS';
     return 'macOS';
   }
@@ -126,7 +131,7 @@ function detectModel(ua: string, client: DeviceClient): string | null {
   if (/Macintosh/.test(ua) && (client.maxTouchPoints ?? 0) > 1) return 'iPad';
   const model = client.model?.trim();
   if (model) return /^SM-/i.test(model) ? `Samsung ${model}` : model;
-  // Android pelo user agent: "Android 14; SM-A546E Build/..." (o Chrome novo esconde com "K").
+  // Recent Chrome versions replace the Android model with K in the user agent.
   const android = /Android [\d.]+; ([^;)]+?)(?: Build|\))/.exec(ua);
   const fromUa = android?.[1]?.trim();
   if (fromUa && fromUa !== 'K' && !/^wv$/i.test(fromUa)) {
@@ -143,7 +148,7 @@ function detectKind(ua: string, client: DeviceClient): DeviceKind {
   return 'desktop';
 }
 
-/** Traduz o user agent e as dicas do navegador no aparelho, em palavras. */
+/** Format the user agent and client hints for display. */
 export function describeDevice(userAgent: string | null, client: DeviceClient = {}): DeviceInfo {
   const ua = userAgent ?? '';
   const kind = detectKind(ua, client);
@@ -157,7 +162,7 @@ export function describeDevice(userAgent: string | null, client: DeviceClient = 
   };
 }
 
-/** Uma linha curta pra listas: "Android 14 · Chrome 129" ou "iOS 17.5 · no Instagram". */
+/** Format the short device summary shown in lists. */
 export function deviceSummary(device: DeviceInfo): string {
   const browser = device.inApp ? `no ${device.inApp}` : device.browser;
   return [
@@ -169,7 +174,7 @@ export function deviceSummary(device: DeviceInfo): string {
     .join(' · ');
 }
 
-/** Os detalhes que a tela da conta mostra, já em palavras, na ordem de leitura. */
+/** Format the device details shown on the account page. */
 export function deviceDetails(device: DeviceInfo, client: DeviceClient): [string, string][] {
   const rows: [string, string | null][] = [
     ['Aparelho', device.model ? `${device.kindLabel} · ${device.model}` : device.kindLabel],

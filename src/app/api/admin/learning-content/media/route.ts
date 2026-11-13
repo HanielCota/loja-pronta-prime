@@ -2,8 +2,11 @@ import { and, asc, eq, isNull } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import sharp from 'sharp';
 import { z } from 'zod';
-import { getSessionState, needsFirstPassword } from '@/features/auth/server/session';
-import { hasAdminRole } from '@/features/admin/access';
+import {
+  AdminMediaAccessChangedError,
+  assertCurrentAdminMediaSession,
+  readAdminMediaSession,
+} from '@/features/admin/server/media-session';
 import { validateDownloadFile } from '@/features/admin/media-validation';
 import { db } from '@/server/db';
 import {
@@ -30,15 +33,6 @@ function jsonError(message: string, status: number) {
   return NextResponse.json({ message }, { status, headers: { 'Cache-Control': 'no-store' } });
 }
 
-async function hasAdminSession() {
-  const state = await getSessionState();
-  return (
-    state.status === 'active' &&
-    !needsFirstPassword(state.session.user) &&
-    hasAdminRole(state.session.user.role)
-  );
-}
-
 function safeFileName(value: string): string {
   return (
     (value.split(/[\\/]/).at(-1) ?? 'material')
@@ -55,7 +49,7 @@ function safeFileName(value: string): string {
 
 type PreparedMedia = { bytes: Uint8Array; contentType: string; extension: string };
 
-// Imagem vira WebP de até 2400px; documento só passa se o conteúdo bater com o tipo do arquivo.
+// Resize images to WebP and verify that documents match their declared extension.
 async function prepareMedia(
   kind: 'image' | 'file',
   originalName: string,
@@ -88,9 +82,12 @@ async function prepareMedia(
   }
 }
 
-/** Salva uma imagem ou documento e associa o arquivo à aula sem expor a chave do bucket. */
+/** Save media and associate it with a lesson without returning the storage key. */
 export async function POST(request: Request) {
-  if (!(await hasAdminSession())) return jsonError('Entre com uma conta administradora.', 401);
+  const actor = await readAdminMediaSession();
+  if (!actor) {
+    return jsonError('Entre com uma conta administradora.', 401);
+  }
   if (!hasTrustedOrigin(request)) return jsonError('Pedido inválido.', 403);
 
   let form: FormData;
@@ -145,7 +142,7 @@ export async function POST(request: Request) {
     attachedTo = target.id;
   }
 
-  let replacing: { id: string; data: Record<string, unknown>; position: number } | undefined;
+  let replacing: { id: string; storageKey: unknown } | undefined;
   if (typeof replaceId === 'string' && replaceId) {
     const replaceUuid = lessonIdSchema.safeParse(replaceId);
     if (!replaceUuid.success) return jsonError('Este material não está disponível.', 404);
@@ -161,8 +158,7 @@ export async function POST(request: Request) {
     if (!block || block.kind !== kind) return jsonError('Este material não está disponível.', 404);
     replacing = {
       id: block.id,
-      data: block.data as Record<string, unknown>,
-      position: block.position,
+      storageKey: (block.data as Record<string, unknown> | null)?.storageKey,
     };
   }
 
@@ -174,13 +170,11 @@ export async function POST(request: Request) {
 
   const fileName = kind === 'image' ? `${originalName.replace(/\.[^.]+$/, '')}.webp` : originalName;
   const key = `sll/learning-content/${lesson.id}/${crypto.randomUUID()}.${extension}`;
-  let saved = false;
   try {
     await storage().put(key, bytes, contentType);
-    saved = true;
 
     const result = await withNodeDraftLock('lesson', lesson.id, async (tx) => {
-      // O envio ao bucket demora: o estado de publicação e os materiais podem ter mudado.
+      await assertCurrentAdminMediaSession(tx, actor);
       const [currentLesson] = await tx
         .select({ status: learningLessons.status })
         .from(learningLessons)
@@ -196,8 +190,13 @@ export async function POST(request: Request) {
               orderBy: [asc(learningContentBlocks.position), asc(learningContentBlocks.id)],
             });
       const existing = replacing ? current.find((block) => block.id === replacing.id) : undefined;
-      if (replacing && existing?.kind !== kind) throw new LearningContentChangedError();
       const existingData = (existing?.data ?? {}) as Record<string, unknown>;
+      if (
+        replacing &&
+        (existing?.kind !== kind || existingData.storageKey !== replacing.storageKey)
+      ) {
+        throw new LearningContentChangedError();
+      }
       const keepAttachedTo =
         typeof existingData.attachedTo === 'string' ? existingData.attachedTo : attachedTo;
       if (
@@ -219,7 +218,13 @@ export async function POST(request: Request) {
               ...(keepAttachedTo ? { attachedTo: keepAttachedTo } : {}),
             };
       const blockId = existing?.id ?? crypto.randomUUID();
-      const position = Math.max(-1, ...current.map((block) => block.position)) + 1;
+      const position =
+        existing?.position ??
+        current.reduce((last, block) => Math.max(last, block.position), -1) + 1;
+      if (!Number.isSafeInteger(position) || position < 0 || position > 2_147_483_647) {
+        throw new LearningContentChangedError();
+      }
+
       const outcome = {
         blockId,
         previousKey:
@@ -249,7 +254,7 @@ export async function POST(request: Request) {
         .values({ id: blockId, lessonId: lesson.id, kind, data, position });
       return outcome;
     });
-    // O arquivo da versão publicada ou anterior continua disponível para restauração.
+    // Keep objects still used by a published or historical version.
     if (result.previousKey !== key)
       await removeStorageKeyIfUnused(result.previousKey, 'learning-media');
     return NextResponse.json(
@@ -257,10 +262,15 @@ export async function POST(request: Request) {
       { headers: { 'Cache-Control': 'no-store' } },
     );
   } catch (error) {
-    if (saved) await removeStorageKeyIfUnused(key, 'learning-media');
+    await removeStorageKeyIfUnused(key, 'learning-media');
+    if (error instanceof AdminMediaAccessChangedError) {
+      return jsonError('Entre com uma conta administradora.', 401);
+    }
     if (error instanceof LearningContentChangedError)
       return jsonError('Os materiais mudaram. Atualize a aula e tente de novo.', 409);
-    console.error(`[learning-media] envio falhou: ${error instanceof Error ? error.name : 'erro'}`);
+    console.error('[learning-media] Could not save the upload.', {
+      errorKind: error instanceof Error ? error.name : typeof error,
+    });
     return jsonError('Não consegui guardar o material agora. Tente de novo.', 500);
   }
 }

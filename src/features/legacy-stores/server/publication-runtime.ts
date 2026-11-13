@@ -14,7 +14,8 @@ export async function processRecoveredPublication() {
   await executeRecoveredPublication(db.$client, row, {
     enabled: recoveredPublicationEnabled,
     assertAccess: (userId) => assertAssistantAccess(userId, 'loja-pronta'),
-    readAccess: readShopeeAccess,
+    readAccess: (userId, config, authorizationId) =>
+      readShopeeAccess(userId, config, fetch, authorizationId),
     readImage: (key) => storage().get(key),
   });
   return true;

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { PublicationPayload } from '@/features/assistant/model';
 import type { ShopeeConfiguration } from '../authorization';
+import { reportedShopeePriceCents, shopeePriceCents, shopeeReportedPriceSchema } from '../price';
 import { readShopeeResource, writeShopeeResource } from './resources';
 
 export async function readProductModels(
@@ -19,13 +20,13 @@ export async function readProductModels(
           z.object({ name: z.string(), option_list: z.array(z.object({ option: z.string() })) }),
         )
         .default([]),
-      // Anúncio sem variações: a Shopee pode omitir `model` (como já omite `tier_variation`).
+      // Shopee may omit model and tier variation arrays for an item without variations.
       model: z
         .array(
           z.object({
             model_sku: z.string(),
-            tier_index: z.array(z.number().int().nonnegative()),
-            price_info: z.array(z.object({ original_price: z.number() })).optional(),
+            tier_index: z.array(z.number().int().nonnegative()).min(1).max(2),
+            price_info: z.array(shopeeReportedPriceSchema).optional(),
             stock_info_v2: z
               .object({
                 summary_info: z.object({ total_available_stock: z.number().int().nonnegative() }),
@@ -43,22 +44,36 @@ export function modelsMatchPublication(
   actual: Awaited<ReturnType<typeof readProductModels>>,
   expected: NonNullable<PublicationPayload['variations']>,
 ) {
-  return (
-    JSON.stringify(actual.tier_variation) === JSON.stringify(expected.tier_variation) &&
-    actual.model.length === expected.model.length &&
-    expected.model.every((model) =>
-      actual.model.some(
-        (row) =>
-          row.model_sku === model.model_sku &&
-          row.stock_info_v2?.summary_info.total_available_stock === model.normal_stock &&
-          JSON.stringify(row.tier_index) === JSON.stringify(model.tier_index) &&
-          row.price_info?.some(
-            (price) =>
-              Math.round(price.original_price * 100) === Math.round(model.original_price * 100),
-          ),
-      ),
-    )
-  );
+  if (
+    JSON.stringify(actual.tier_variation) !== JSON.stringify(expected.tier_variation) ||
+    actual.model.length !== expected.model.length
+  ) {
+    return false;
+  }
+
+  const byOptions = new Map(actual.model.map((row) => [row.tier_index.join(','), row]));
+  if (byOptions.size !== actual.model.length) {
+    return false;
+  }
+
+  return expected.model.every((model) => {
+    const key = model.tier_index.join(',');
+    const row = byOptions.get(key);
+    const expectedPrice = shopeePriceCents(model.original_price);
+    if (
+      !row ||
+      row.model_sku !== model.model_sku ||
+      row.stock_info_v2?.summary_info.total_available_stock !== model.normal_stock ||
+      expectedPrice === null ||
+      reportedShopeePriceCents(row.price_info) !== expectedPrice
+    ) {
+      return false;
+    }
+
+    // A returned model can confirm only one expected option combination.
+    byOptions.delete(key);
+    return true;
+  });
 }
 export async function publishProductVariations(
   config: ShopeeConfiguration,
@@ -69,8 +84,10 @@ export async function publishProductVariations(
 ) {
   const existing = await readProductModels(config, access, itemId, fetcher);
   if (!modelsMatchPublication(existing, expected)) {
-    if (existing.tier_variation.length)
+    if (existing.tier_variation.length || existing.model.length) {
       throw new Error('As variações existentes precisam de conferência.');
+    }
+
     await writeShopeeResource(
       config,
       access,

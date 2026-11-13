@@ -1,7 +1,6 @@
 'use server';
 
 import { runAsStudent } from '@/features/staff/server/impersonation';
-import { and, eq } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { env } from '@/config/env';
@@ -9,23 +8,19 @@ import { SHOPEE_CONNECT_PATH } from '@/config/shopee';
 import { shopeeEntry, shopeeConnectionPath, shopeeEntryProduct } from '../entry';
 import { getStorePhase } from '@/features/loja-pronta/server/store';
 import { requireProductAction } from '@/features/products/server/access';
-import { db } from '@/server/db';
-import { stores } from '@/server/db/schema';
 import { consumeAttempt } from '@/server/auth/rate-limit';
-import { getShopeeConfiguration } from './client';
+import { getShopeeConfiguration, reportShopeeFailure } from './client';
 import { canUseShopee, parseManualShopeeCallback } from '../authorization';
 import {
   beginShopeeAuthorization,
+  advanceToShopeeConnection,
+  advanceWithShopeeConnection,
   finishShopeeAuthorization,
   removeShopeeConnection,
-  readShopeeAccess,
 } from './connection';
 
 // As ações de conexão aceitam os dois cursos do SLL (expert nulo): quem comprou pelo Zé conecta a
 // loja pela mesma tela, aberta no menu do curso dele.
-
-/** A fase da conta na Shopee (ver src/config/store-phases.ts). */
-const ACCOUNT_PHASE = 3;
 
 /**
  * "A Shopee liberou a minha conta": a loja passa pra conexão (fase 4). Só quem está na fase da
@@ -33,12 +28,11 @@ const ACCOUNT_PHASE = 3;
  */
 export async function confirmShopeeAccount(): Promise<void> {
   return runAsStudent('confirmShopeeAccount', async () => {
-    const { userId } = await requireProductAction('loja-pronta');
-    if ((await getStorePhase(userId)) !== ACCOUNT_PHASE) redirect('/loja-pronta');
-    await db
-      .update(stores)
-      .set({ phase: ACCOUNT_PHASE + 1 })
-      .where(and(eq(stores.userId, userId), eq(stores.phase, ACCOUNT_PHASE)));
+    const { userId, session } = await requireProductAction('loja-pronta');
+    if (!(await advanceToShopeeConnection({ userId, sessionId: session.session.id }))) {
+      redirect('/loja-pronta');
+    }
+
     redirect(SHOPEE_CONNECT_PATH);
   });
 }
@@ -57,13 +51,24 @@ export async function connectShopee(formData: FormData): Promise<void> {
       redirect(`${shopeeConnectionPath(origin)}?resultado=unavailable`);
     if (!(await consumeAttempt('shopeePerUser', userId)))
       redirect(`${shopeeConnectionPath(origin)}?resultado=limited`);
-    const url = await beginShopeeAuthorization(
-      userId,
-      session.session.id,
-      config,
-      env.BETTER_AUTH_URL,
-      origin,
-    );
+    let url: string | null;
+    try {
+      url = await beginShopeeAuthorization(
+        userId,
+        session.session.id,
+        config,
+        env.BETTER_AUTH_URL,
+        origin,
+      );
+    } catch (error) {
+      reportShopeeFailure('start', error);
+      redirect(`${shopeeConnectionPath(origin)}?resultado=failed`);
+    }
+
+    if (!url) {
+      redirect(`${shopeeConnectionPath(origin)}?resultado=expired`);
+    }
+
     redirect(url);
   });
 }
@@ -89,16 +94,20 @@ export async function startManualShopeeAuthorization(
     if (!(await consumeAttempt('shopeePerUser', userId)))
       return { error: 'Aguarde um minuto antes de tentar novamente.' };
     try {
-      return {
-        authorizationUrl: await beginShopeeAuthorization(
-          userId,
-          session.session.id,
-          config,
-          env.BETTER_AUTH_URL,
-          origin,
-        ),
-      };
-    } catch {
+      const authorizationUrl = await beginShopeeAuthorization(
+        userId,
+        session.session.id,
+        config,
+        env.BETTER_AUTH_URL,
+        origin,
+      );
+      if (!authorizationUrl) {
+        return { error: 'Sua autorização venceu. Entre novamente para conectar a loja.' };
+      }
+
+      return { authorizationUrl };
+    } catch (error) {
+      reportShopeeFailure('start', error);
       return { error: 'Não foi possível preparar a conexão. Tente de novo.' };
     }
   });
@@ -121,17 +130,21 @@ export async function completeManualShopeeAuthorization(
       redirect(`${shopeeConnectionPath(origin)}?resultado=unavailable`);
     if (!(await consumeAttempt('shopeeManualReturnPerUser', userId)))
       return { error: 'Aguarde um minuto antes de tentar novamente.' };
-    const callback = parseManualShopeeCallback(String(formData.get('returnUrl') ?? ''), config);
-    if (!callback)
+    const returnUrl = formData.get('returnUrl');
+    const callback =
+      typeof returnUrl === 'string' ? parseManualShopeeCallback(returnUrl, config) : null;
+    if (!callback) {
       return { error: 'Copie o endereço completo que apareceu depois de autorizar na Shopee.' };
+    }
+
     let result = 'failed';
     try {
       result = await finishShopeeAuthorization(
         { ...callback, userId, sessionId: session.session.id },
         config,
       );
-    } catch {
-      // Nunca ecoar o endereço colado: ele contém um código de uso único.
+    } catch (error) {
+      reportShopeeFailure('callback', error);
     }
     redirect(`${shopeeConnectionPath(origin)}?resultado=${result}`);
   });
@@ -140,7 +153,8 @@ export async function completeManualShopeeAuthorization(
 export async function disconnectShopee(formData: FormData): Promise<void> {
   return runAsStudent('disconnectShopee', async () => {
     const origin = shopeeEntry(formData.get('origin'));
-    const { userId } = await requireProductAction(shopeeEntryProduct(origin), null);
+    const product = shopeeEntryProduct(origin);
+    const { userId, session } = await requireProductAction(product, null);
     const config = getShopeeConfiguration();
     const path = shopeeConnectionPath(origin);
     if (!config) {
@@ -152,7 +166,11 @@ export async function disconnectShopee(formData: FormData): Promise<void> {
       redirect(`${path}?resultado=connection-changed`);
     }
 
-    const removed = await removeShopeeConnection(userId, config, authorizationId.data);
+    // A conta e a sessão são conferidas de novo na transação que apaga a conexão.
+    const removed = await removeShopeeConnection(userId, config, {
+      authorizationId: authorizationId.data,
+      initiatingSession: { sessionId: session.session.id, product },
+    });
     redirect(`${path}?resultado=${removed ? 'disconnected' : 'connection-changed'}`);
   });
 }
@@ -166,17 +184,24 @@ export async function continueWithConnectedShopee(): Promise<void> {
       !config ||
       !canUseShopee(config, userId, session.user.role) ||
       config.SHOPEE_ENVIRONMENT !== 'live'
-    )
+    ) {
       redirect(`${SHOPEE_CONNECT_PATH}?resultado=unavailable`);
+    }
+
+    let advanced: boolean;
     try {
-      await readShopeeAccess(userId, config);
+      advanced = await advanceWithShopeeConnection(
+        { userId, sessionId: session.session.id },
+        config,
+      );
     } catch {
       redirect(`${SHOPEE_CONNECT_PATH}?resultado=failed`);
     }
-    await db
-      .update(stores)
-      .set({ phase: 5 })
-      .where(and(eq(stores.userId, userId), eq(stores.phase, 4)));
+
+    if (!advanced) {
+      redirect(`${SHOPEE_CONNECT_PATH}?resultado=failed`);
+    }
+
     redirect('/loja-pronta/produtos');
   });
 }

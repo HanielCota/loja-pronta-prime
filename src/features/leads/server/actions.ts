@@ -18,6 +18,8 @@ import {
 } from '../model';
 import { decodeLeadCsv, MAX_IMPORT_ROWS, readLeadCsv } from '../csv';
 
+const IMPORT_BATCH_SIZE = 100;
+
 export type LeadFormState = {
   attempt: number;
   values?: LeadValues;
@@ -59,8 +61,10 @@ function reportWriteError(error: unknown): string {
       return 'Esse email ou WhatsApp já está cadastrado, inclusive nos arquivados. Busque o contato antes de continuar.';
     current = 'cause' in current ? current.cause : undefined;
   }
-  // Não registra dados pessoais nem a consulta que falhou.
-  console.error('[leads] Não foi possível gravar o contato.');
+  // Keep personal data and SQL parameters out of logs.
+  console.error('[leads] Contact write failed.', {
+    errorKind: error instanceof Error ? error.name : typeof error,
+  });
   return 'Não foi possível salvar agora. Tente de novo.';
 }
 
@@ -110,10 +114,19 @@ export async function saveLead(state: LeadFormState, form: FormData): Promise<Le
       if (before.updatedAt.toISOString() !== form.get('version'))
         return 'Esse contato mudou em outra tela. Recarregue a página para conferir os dados antes de salvar.';
       const data = leadRecord(parsed.data);
-      const changes = LEAD_FIELDS.filter(
-        (field) => JSON.stringify(before[field]) !== JSON.stringify(data[field]),
-      );
-      if (!changes.length) return undefined;
+      const changes = LEAD_FIELDS.filter((field) => {
+        if (field === 'tags') {
+          return (
+            before.tags.length !== data.tags.length ||
+            before.tags.some((tag, index) => tag !== data.tags[index])
+          );
+        }
+
+        return before[field] !== data[field];
+      });
+      if (changes.length === 0) {
+        return undefined;
+      }
       const labels: Record<keyof LeadInput, string> = {
         name: 'nome',
         email: 'email',
@@ -244,24 +257,31 @@ export async function importLeads(_state: ImportState, form: FormData): Promise<
   }
   try {
     const imported = await db.transaction(async (tx) => {
-      // Cada conflito é ignorado pelos índices; um reenvio não duplica nem sobrescreve contatos.
+      // Keep input order and let the unique indexes ignore duplicates and repeated submissions.
       let created = 0;
-      for (const input of inputs) {
-        const [record] = await tx
+      for (let offset = 0; offset < inputs.length; offset += IMPORT_BATCH_SIZE) {
+        const batch = inputs.slice(offset, offset + IMPORT_BATCH_SIZE);
+        const inserted = await tx
           .insert(leads)
-          .values({ id: crypto.randomUUID(), ...leadRecord(input) })
+          .values(batch.map((input) => ({ id: crypto.randomUUID(), ...leadRecord(input) })))
           .onConflictDoNothing()
           .returning({ id: leads.id });
-        if (!record) continue;
-        await tx.insert(leadActivities).values({
-          id: crypto.randomUUID(),
-          leadId: record.id,
-          actorId: session.user.id,
-          kind: 'created',
-          body: 'Contato importado por planilha.',
-        });
-        created++;
+        if (inserted.length === 0) {
+          continue;
+        }
+
+        await tx.insert(leadActivities).values(
+          inserted.map(({ id }) => ({
+            id: crypto.randomUUID(),
+            leadId: id,
+            actorId: session.user.id,
+            kind: 'created' as const,
+            body: 'Contato importado por planilha.',
+          })),
+        );
+        created += inserted.length;
       }
+
       return created;
     });
     revalidatePath('/leads');

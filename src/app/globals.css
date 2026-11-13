@@ -420,6 +420,12 @@
       block-size: auto;
       opacity: 1;
     }
+    /* Reveal a keyboard-focused link immediately, even while its sidebar group is opening. */
+    :root:not([data-motion='reduce'])
+      [data-scroll-fade]
+      details[open]:has(> :not(summary) :focus-visible)::details-content {
+      transition: none;
+    }
   }
 }
 

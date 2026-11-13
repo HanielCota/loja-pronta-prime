@@ -36,6 +36,7 @@ export function parseMemberAccess(login: unknown, password: unknown) {
 }
 
 export type MemberAccess = NonNullable<ReturnType<typeof parseMemberAccess>>;
+export type DeliveryAccessState = MemberAccess | { error: string } | null;
 
 export function parseAssistedDeliveryPilot(accountId?: string, shopUrl?: string) {
   const userId = accountId?.trim();

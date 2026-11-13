@@ -1,44 +1,60 @@
 import { sql } from 'drizzle-orm';
 import { db } from '@/server/db';
-import { userPresence } from '@/server/db/schema';
+import { session, user, userPresence } from '@/server/db/schema';
 import { deviceClientSchema } from '../device';
 import { normalizePresencePath, PRESENCE_REFRESH_MS } from '../presence';
 
 /**
- * Guarda a página que a conta tem aberta agora e o aparelho (o user agent do pedido e o que o
- * navegador contou). Um caminho inválido não grava nada; um aparelho que não passa na validação
- * fica de fora, mas a presença continua valendo.
+ * Keep the latest page and device. Ignore invalid device details while keeping the heartbeat.
  */
 export async function recordPresence({
   userId,
+  sessionId,
   path,
   device,
   userAgent,
 }: {
   userId: string;
+  sessionId: string;
   path: unknown;
   device: unknown;
   userAgent: string | null;
-}): Promise<boolean> {
+}): Promise<'accepted' | 'invalid' | 'unauthorized'> {
   const safePath = normalizePresencePath(path);
-  if (!safePath) return false;
+  if (!safePath) {
+    return 'invalid';
+  }
+
   const parsedDevice = deviceClientSchema.safeParse(device);
-  const values = {
-    path: safePath,
-    lastSeenAt: new Date(),
-    userAgent: userAgent?.slice(0, 512) ?? null,
-    ...(parsedDevice.success ? { device: parsedDevice.data } : {}),
-  };
-  await db
-    .insert(userPresence)
-    .values({ userId, ...values })
-    .onConflictDoUpdate({
-      target: userPresence.userId,
-      set: values,
-      // Mesma página e gravação recente: nada muda pra quem olha a lista, então não regrava.
-      // O limite é calculado pelo próprio banco: uma data do app dentro do SQL cru iria com o fuso
-      // do servidor, e a coluna (sem fuso, em UTC) leria a hora errada.
-      setWhere: sql`${userPresence.path} <> excluded.path or ${userPresence.lastSeenAt} < now() - make_interval(secs => ${PRESENCE_REFRESH_MS / 1000})`,
-    });
-  return true;
+  const deviceJson = parsedDevice.success ? JSON.stringify(parsedDevice.data) : null;
+  const agent = userAgent?.slice(0, 512) ?? null;
+
+  // Check access after reading the body, in the same statement that writes the heartbeat.
+  const result = await db.execute<{ authorized: boolean }>(sql`
+    with active_session as (
+      select ${session.userId} as user_id, statement_timestamp() at time zone 'UTC' as seen_at
+      from ${session}
+      inner join ${user} on ${user.id} = ${session.userId}
+      where ${session.id} = ${sessionId}
+        and ${session.userId} = ${userId}
+        and ${session.impersonatedBy} is null
+        and ${session.expiresAt} > statement_timestamp() at time zone 'UTC'
+        and ${user.banned} is not true
+        and ${user.mustChangePassword} = false
+    ), changed as (
+      insert into ${userPresence} (user_id, path, last_seen_at, user_agent, device)
+      select user_id, ${safePath}, seen_at, ${agent}, ${deviceJson}::jsonb
+      from active_session
+      on conflict (user_id) do update set
+        path = excluded.path,
+        last_seen_at = excluded.last_seen_at,
+        user_agent = excluded.user_agent,
+        device = coalesce(excluded.device, ${userPresence.device})
+      where excluded.last_seen_at > ${userPresence.lastSeenAt}
+        and (${userPresence.path} <> excluded.path
+          or ${userPresence.lastSeenAt} <= excluded.last_seen_at - make_interval(secs => ${PRESENCE_REFRESH_MS / 1000}))
+    )
+    select exists (select 1 from active_session) as authorized
+  `);
+  return result.rows[0]?.authorized ? 'accepted' : 'unauthorized';
 }

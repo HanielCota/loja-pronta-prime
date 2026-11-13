@@ -20,12 +20,12 @@ export const assistedDeliveries = pgTable(
       .$type<(string | null)[]>()
       .notNull()
       .default(sql`'[null,null,null,null,null]'::jsonb`),
-    // Acesso de membro criado pela aluna na Plataforma de Subcontas da Shopee. A senha fica
-    // cifrada (member-secret.ts) e é apagada quando a entrega termina.
+    // Shopee member access. The encrypted password is removed when delivery completes.
     memberLogin: text('member_login'),
     memberPassword: text('member_password'),
     requestedAt: timestamp('requested_at', { withTimezone: true }).notNull().defaultNow(),
     operatorId: text('operator_id').references(() => user.id, { onDelete: 'set null' }),
+    assignmentId: uuid('assignment_id'),
     offerReviewId: uuid('offer_review_id'),
     startedAt: timestamp('started_at', { withTimezone: true }),
     completedAt: timestamp('completed_at', { withTimezone: true }),

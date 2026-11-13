@@ -15,7 +15,7 @@ import { publicationOfferFingerprint } from '../publication-selection';
 import { publicationPayloadSchema } from '../model';
 import { canPublishSupplierOffers } from './supplier-publication-policy';
 
-/** Só oferece produtos reais, recentes e preparados para esta conta e este aplicativo. */
+/** Offer current supplier products prepared for this account and application. */
 export async function availableSupplierProducts(userId: string, role: string | null | undefined) {
   const config = getShopeeConfiguration();
   if (!config || !canUseShopee(config, userId, role))
@@ -47,10 +47,7 @@ export async function availableSupplierProducts(userId: string, role: string | n
       ),
     );
   const used = await db
-    .select({
-      supplierId: assistantPublicationItems.supplierId,
-      sku: assistantPublicationItems.sku,
-    })
+    .select({ sku: assistantPublicationItems.sku })
     .from(assistantPublicationItems)
     .where(
       and(
@@ -59,17 +56,23 @@ export async function availableSupplierProducts(userId: string, role: string | n
         eq(assistantPublicationItems.applicationId, connection.applicationId),
       ),
     );
+  const usedSkus = new Set(used.map(({ sku }) => sku));
+  const now = new Date();
   const products = rows.flatMap(({ catalog, mapping }) => {
-    const ready = prepareSupplierProduct(catalog.product, new Date());
-    const payload = publicationPayloadSchema.safeParse(mapping.payload);
-    if (
-      ready.status !== 'prepared' ||
-      !('product' in ready) ||
-      !payload.success ||
-      used.some((item) => item.sku === catalog.sku)
-    )
+    if (usedSkus.has(catalog.sku)) {
       return [];
-    if (!matchesSupplierOffer(payload.data, ready.product)) return [];
+    }
+
+    const ready = prepareSupplierProduct(catalog.product, now);
+    const payload = publicationPayloadSchema.safeParse(mapping.payload);
+    if (ready.status !== 'prepared' || !('product' in ready) || !payload.success) {
+      return [];
+    }
+
+    if (!matchesSupplierOffer(payload.data, ready.product)) {
+      return [];
+    }
+
     return [
       {
         ...ready.product,
@@ -80,6 +83,7 @@ export async function availableSupplierProducts(userId: string, role: string | n
           userId,
           shopId: connection.shopId,
           applicationId: connection.applicationId,
+          authorizationId: connection.authorizationId,
         }),
       },
     ];

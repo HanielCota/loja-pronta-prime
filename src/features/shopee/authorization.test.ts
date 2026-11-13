@@ -34,7 +34,7 @@ test('connection notices agree with the saved authorization and its environment'
 
 describe('Shopee configuration with a broken redirect address', () => {
   test('an empty or malformed SHOPEE_REDIRECT_URI fails validation instead of throwing', () => {
-    for (const SHOPEE_REDIRECT_URI of ['', ' ', 'nope', '/api/shopee/callback'])
+    for (const SHOPEE_REDIRECT_URI of ['', ' ', 'nope', '/api/shopee/callback']) {
       expect(
         shopeeConfigurationSchema.safeParse({
           SHOPEE_PARTNER_ID: '123',
@@ -43,7 +43,43 @@ describe('Shopee configuration with a broken redirect address', () => {
           SHOPEE_REDIRECT_URI,
         }).success,
       ).toBe(false);
+    }
   });
+});
+
+test('partner identifiers accept only positive safe integers or their decimal spelling', () => {
+  for (const SHOPEE_PARTNER_ID of [
+    null,
+    true,
+    [123],
+    {},
+    '0x7b',
+    '1e3',
+    ' 123 ',
+    '0123',
+    '123.0',
+    NaN,
+    Infinity,
+    0,
+    -1,
+    1.5,
+    Number.MAX_SAFE_INTEGER + 1,
+    '9007199254740992',
+  ]) {
+    expect(shopeeConfigurationSchema.safeParse({ ...config, SHOPEE_PARTNER_ID }).success).toBe(
+      false,
+    );
+  }
+
+  for (const value of [1, 123, Number.MAX_SAFE_INTEGER]) {
+    expect(
+      shopeeConfigurationSchema.parse({ ...config, SHOPEE_PARTNER_ID: value }).SHOPEE_PARTNER_ID,
+    ).toBe(value);
+    expect(
+      shopeeConfigurationSchema.parse({ ...config, SHOPEE_PARTNER_ID: String(value) })
+        .SHOPEE_PARTNER_ID,
+    ).toBe(value);
+  }
 });
 
 describe('autorização Shopee de uma loja', () => {

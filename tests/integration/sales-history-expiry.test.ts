@@ -1,10 +1,17 @@
 import { afterAll, expect, mock, test } from 'bun:test';
 import { createHash, randomUUID } from 'node:crypto';
+import { mkdtemp, rm, rmdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Pool } from 'pg';
 import { eq } from 'drizzle-orm';
 import { db } from '@/server/db';
 import * as s from '@/server/db/schema';
-import { importSalesHistory, type SalesHistoryInput } from '../../scripts/import-sales-history';
+import {
+  importSalesHistory,
+  readSalesHistory,
+  type SalesHistoryInput,
+} from '../../scripts/import-sales-history';
 import { purchaseExpiresAt } from '@/features/products/access-term';
 import { getStudentProducts, requireProductAction } from '@/features/products/server/access';
 import { rejectionMessage } from '../support/rejection';
@@ -171,6 +178,84 @@ test('expired purchases create no accounts; roles, bans, revocations and existin
   expect(
     (await db.query.account.findFirst({ where: eq(s.account.userId, normal.id) }))!.password,
   ).toBe('unchanged-personal-hash');
+});
+
+test('historical account creation counts distinct emails and breaks purchase timestamp ties by transaction', async () => {
+  const email = `${randomUUID()}@example.invalid`;
+  const batch = input([email, email]);
+  const [first, second] = batch.purchases;
+  if (!first || !second) {
+    throw new Error('The sales fixture requires two transactions.');
+  }
+
+  second.purchasedAt = first.purchasedAt;
+  second.confirmedAt = first.confirmedAt;
+  second.expiresAt = first.expiresAt;
+  first.name = 'Preferred buyer name';
+  second.name = 'Other buyer name';
+  const suffix = randomUUID().replaceAll('-', '');
+  first.transaction = `HP${suffix}1`;
+  second.transaction = `HP${suffix}2`;
+  batch.purchases.reverse();
+
+  expect(await importSalesHistory(pool, batch)).toMatchObject({
+    newAccounts: 1,
+    candidate_purchases: 2,
+  });
+  expect(await importSalesHistory(pool, batch, true)).toMatchObject({
+    newAccounts: 1,
+    newMemberships: 1,
+  });
+  expect(await db.query.user.findFirst({ where: eq(s.user.email, email) })).toMatchObject({
+    name: first.name,
+  });
+});
+
+test('the prepared sales reader compares timestamp values across fractional-second formats', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'loja-pronta-sales-test-'));
+  try {
+    await writeFile(
+      join(directory, 'manifest.json'),
+      JSON.stringify({
+        sourceSha256: 'a'.repeat(64),
+        reportUtcOffset: '-03:00',
+        preparedPurchases: 1,
+      }),
+    );
+    const purchase: SalesHistoryInput['purchases'][number] = {
+      sourceRow: 2,
+      transaction: 'HPTestFraction',
+      email: 'buyer@example.invalid',
+      name: 'Test Buyer',
+      sourceProductId: '3454404',
+      product: 'sll',
+      purchasedAt: '2025-06-01T18:00:00Z',
+      confirmedAt: '2025-06-01T18:00:00.500Z',
+      expiresAt: '2026-06-01T18:00:00.000Z',
+      eligibility: 'expired',
+    };
+    const file = join(directory, 'purchases.json');
+    await writeFile(file, JSON.stringify([purchase]));
+    expect((await readSalesHistory(directory)).purchases).toEqual([purchase]);
+    await writeFile(
+      file,
+      JSON.stringify([
+        {
+          ...purchase,
+          purchasedAt: '2025-06-01T18:00:00.500Z',
+          confirmedAt: '2025-06-01T18:00:00Z',
+          expiresAt: '2026-06-01T18:00:00.500Z',
+        },
+      ]),
+    );
+    expect(await rejectionMessage(readSalesHistory(directory))).toBe(
+      'Inconsistent prepared purchase.',
+    );
+  } finally {
+    await rm(join(directory, 'manifest.json'), { force: true });
+    await rm(join(directory, 'purchases.json'), { force: true });
+    await rmdir(directory);
+  }
 });
 
 test('historical refunds revoke only SLL; later approvals and repeated imports cannot restore it', async () => {

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { PublicationPayload } from '@/features/assistant/model';
 import { buildProductVariations } from '@/features/assistant/supplier-offer';
+import { MAX_SHOPEE_PRICE_CENTS, shopeePriceInputSchema } from '@/features/shopee/price';
 import {
   prepareSupplierProduct,
   supplierProductSchema,
@@ -58,12 +59,6 @@ export type RecoveredPublicationIntent = {
   sourceHash: string;
   revision: number;
 };
-const money = z
-  .string()
-  .trim()
-  .regex(/^\d{1,7}(?:[,.]\d{1,2})?$/)
-  .transform((value) => Math.round(Number(value.replace(',', '.')) * 100))
-  .pipe(z.number().int().positive().max(100_000_000));
 const quantity = z
   .string()
   .regex(/^\d{1,7}$/)
@@ -94,8 +89,8 @@ export function recoveredPublicationOffer(
   const variants = product.variants.map((variant, index) => ({
     sku: variant.sku,
     options: variant.options,
-    costCents: money.parse(form.get(`cost-${index}`)),
-    priceCents: money.parse(form.get(`price-${index}`)),
+    costCents: shopeePriceInputSchema.parse(form.get(`cost-${index}`)),
+    priceCents: shopeePriceInputSchema.parse(form.get(`price-${index}`)),
     stock: quantity.parse(form.get(`stock-${index}`)),
   }));
   const attributes = activeRecoveredAttributes(context, (name) =>
@@ -134,7 +129,7 @@ export function recoveredPublicationOffer(
     images,
     costCents: variants.length
       ? Math.min(...variants.map((row) => row.costCents))
-      : money.parse(form.get('cost')),
+      : shopeePriceInputSchema.parse(form.get('cost')),
     priceCents: variants.length
       ? Math.min(...variants.map((row) => row.priceCents))
       : product.priceCents,
@@ -151,8 +146,10 @@ export function recoveredPublicationOffer(
     marketplace: { categoryId: context.categoryId, brandId: brand.id, attributes, logisticIds },
     variants,
   });
-  if (offer.stock > 1_000_000 || offer.priceCents > 100_000_000)
+  if (offer.stock > 1_000_000 || offer.priceCents > MAX_SHOPEE_PRICE_CENTS) {
     throw new Error('Revise o preço e a quantidade.');
+  }
+
   const prepared = prepareSupplierProduct(offer, now);
   if (prepared.status !== 'prepared')
     throw new Error('Confira o estoque e mantenha cada preço acima do custo atual.');

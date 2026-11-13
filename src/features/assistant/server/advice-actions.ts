@@ -12,8 +12,10 @@ export async function requestAssistantAdvice(): Promise<void> {
     let result = 'unavailable';
     try {
       result = await generateAssistantAdvice(userId);
-    } catch {
-      /* Não expõe erros da conta ou da API. */
+    } catch (error) {
+      console.warn('[assistant] Could not request advice.', {
+        errorKind: error instanceof Error ? error.name : typeof error,
+      });
     }
     revalidatePath('/sll/plano');
     redirect(`/sll/plano?resultado=advice-${result}`);

@@ -12,6 +12,7 @@ const pool = new Pool({
 });
 const database = drizzle(pool, { schema });
 const userId = randomUUID();
+const sessionId = randomUUID();
 const trackId = randomUUID();
 const key = `test.${randomUUID()}`;
 mock.module('@/server/db', () => ({ db: database }));
@@ -31,7 +32,7 @@ mock.module('next/navigation', () => ({
 mock.module('@/features/products/server/access', () => ({
   requireStudent: async () => ({ session: { user: { id: userId } }, products: ['sll'] }),
   requireProduct: async () => ({ session: { user: { id: userId } }, products: ['sll'] }),
-  requireProductAction: async () => ({ userId }),
+  requireProductAction: async () => ({ userId, session: { session: { id: sessionId } } }),
   getStudentProducts: async () => ({ products: ['sll'] }),
 }));
 mock.module('@/features/auth/server/session', () => ({
@@ -39,7 +40,7 @@ mock.module('@/features/auth/server/session', () => ({
   getVisit: async () => null,
   getSessionState: async () => ({
     status: 'active',
-    session: { user: { id: userId, role: 'user' } },
+    session: { user: { id: userId, role: 'user' }, session: { id: sessionId } },
   }),
   needsFirstPassword: () => false,
 }));
@@ -60,14 +61,16 @@ afterAll(async () => {
   await pool.end();
 });
 
-async function waitForLock(event: string) {
+async function waitForLock(event: string, count = 1) {
   const deadline = Date.now() + 5_000;
   do {
     const { rows } = await pool.query(
       'select 1 from pg_stat_activity where application_name = $1 and wait_event = $2',
       [applicationName, event],
     );
-    if (rows.length) return;
+    if (rows.length >= count) {
+      return;
+    }
     await Bun.sleep(20);
   } while (Date.now() < deadline);
   throw new Error(`A transação não aguardou o bloqueio ${event}.`);
@@ -115,9 +118,21 @@ test('as aulas da Biblioteca abrem com materiais e progresso sem concluir as eta
   const modules = [randomUUID(), randomUUID(), randomUUID()];
   const lessons = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];
   const blocks = [randomUUID(), randomUUID()];
-  await database
-    .insert(schema.user)
-    .values({ id: userId, name: 'Ana Teste', email: `${userId}@teste.com` });
+  await database.insert(schema.user).values({
+    id: userId,
+    name: 'Ana Teste',
+    email: `${userId}@teste.com`,
+    mustChangePassword: false,
+  });
+  await database.insert(schema.studentProducts).values({ userId, product: 'sll' });
+  await database.insert(schema.manualProductGrants).values({ userId, product: 'sll' });
+  await database.insert(schema.session).values({
+    id: sessionId,
+    userId,
+    token: randomUUID(),
+    expiresAt: new Date(Date.now() + 60_000),
+    updatedAt: new Date(),
+  });
   await database.insert(schema.learningTracks).values({
     id: trackId,
     kind: 'method',
@@ -232,6 +247,17 @@ test('as aulas da Biblioteca abrem com materiais e progresso sem concluir as eta
     );
     expect((await setSllLessonCompletion(trackId, lessonId, true)).saved).toBe(true);
   }
+  // Um ponto do vídeo que chega depois da conclusão não volta a posição da aula concluída.
+  expect(
+    (await saveSllLessonPosition(trackId, lessons[2]!, 45, videoId, Date.now() + 1)).saved,
+  ).toBe(true);
+  expect(
+    (
+      await database.query.learningLessonProgress.findFirst({
+        where: eq(schema.learningLessonProgress.lessonId, lessons[2]!),
+      })
+    )?.lastPositionSeconds,
+  ).toBe(0);
   expect((await material(blocks[0]!)).status).toBe(200);
   expect((await material(blocks[1]!)).status).toBe(200);
   const listed = await getLessonMaterials();
@@ -249,4 +275,54 @@ test('as aulas da Biblioteca abrem com materiais e progresso sem concluir as eta
     .where(eq(schema.learningLessonProgress.lessonId, lessons[0]!));
   expect((await getSllLessonViewer(lessons[3]!))?.blocks).toHaveLength(2);
   expect((await material(blocks[1]!)).status).toBe(200);
+
+  // Gravações de progresso da mesma trilha esperam a trava uma da outra, na ordem de chegada.
+  await database
+    .update(schema.learningLessonProgress)
+    .set({ completedAt: new Date() })
+    .where(eq(schema.learningLessonProgress.lessonId, lessons[0]!));
+  const blocker = await pool.connect();
+  let undo: ReturnType<typeof setSllLessonCompletion> | undefined;
+  let view: ReturnType<typeof recordSllLessonView> | undefined;
+  try {
+    await blocker.query('begin');
+    await blocker.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
+      `sll-progress:${userId}:${trackId}`,
+    ]);
+    undo = setSllLessonCompletion(trackId, lessons[0]!, false);
+    await waitForLock('advisory');
+    view = recordSllLessonView(trackId.toUpperCase(), lessons[4]!.toUpperCase());
+    await waitForLock('advisory', 2);
+    await blocker.query('commit');
+    expect(await undo).toMatchObject({ saved: true, completed: false });
+    expect(await view).toMatchObject({ saved: true });
+    expect(
+      await database.query.learningLessonProgress.findFirst({
+        where: eq(schema.learningLessonProgress.lessonId, lessons[4]!),
+      }),
+    ).toBeDefined();
+  } finally {
+    await blocker.query('rollback');
+    blocker.release();
+    await Promise.allSettled([undo, view]);
+  }
+
+  // A sessão encerrada enquanto a gravação esperava a trava não grava mais nada.
+  const revoke = await pool.connect();
+  let pending: ReturnType<typeof recordSllLessonView> | undefined;
+  try {
+    await revoke.query('begin');
+    await revoke.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
+      `sll-progress:${userId}:${trackId}`,
+    ]);
+    pending = recordSllLessonView(trackId, lessons[0]!);
+    await waitForLock('advisory');
+    await revoke.query('delete from session where id = $1', [sessionId]);
+    await revoke.query('commit');
+    expect((await pending).saved).toBe(false);
+  } finally {
+    await revoke.query('rollback');
+    revoke.release();
+    await pending;
+  }
 }, 15_000);

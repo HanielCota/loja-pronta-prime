@@ -1,7 +1,7 @@
-'use server';
-
+// Sem 'use server': as funções "Authorized" confiam no chamador e não podem virar ações públicas.
+// As ações que o navegador chama ficam em `./actions.ts`.
 import { runAsStudent } from '@/features/staff/server/impersonation';
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { refresh } from 'next/cache';
 import { redirect, unstable_rethrow } from 'next/navigation';
 import { requireProductAction } from '@/features/products/server/access';
@@ -10,6 +10,9 @@ import {
   learningContentBlocks,
   learningLessonProgress,
   learningLessons,
+  learningModules,
+  learningStages,
+  learningTracks,
   learningTrackProgress,
   learningVideoVariants,
 } from '@/server/db/schema';
@@ -20,50 +23,53 @@ import {
   parseProgressLocation,
   undoCompletionMessage,
 } from '../progress-rules';
-import { getLessonLockMessage, getTrackStageAccess } from './stage-lock';
+import { getLessonLockMessageForTrack, getTrackStageAccess } from './stage-lock';
+import { currentProgressAccount, type ProgressActor } from './progress-access';
 
 export type SllProgressActionResult = { saved: boolean; message: string; completed?: boolean };
 
-/** Confere a trilha publicada inteira antes de gravar qualquer progresso. */
-async function lessonIsAvailable(trackId: string, lessonId: string) {
-  const lesson = await db.query.learningLessons.findFirst({
-    columns: { id: true, status: true, archivedAt: true },
-    where: and(eq(learningLessons.id, lessonId), isNull(learningLessons.archivedAt)),
-    with: {
-      module: {
-        columns: { status: true, archivedAt: true },
-        with: {
-          stage: {
-            columns: { id: true, status: true, archivedAt: true },
-            with: {
-              track: {
-                columns: { id: true, kind: true, expert: true, status: true, archivedAt: true },
-              },
-            },
-          },
-        },
-      },
-    },
-  });
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type ProgressLocation = NonNullable<ReturnType<typeof parseProgressLocation>>;
+type PlaybackCheckpoint = NonNullable<ReturnType<typeof parsePlaybackCheckpoint>>;
+type ProgressChange =
+  | { kind: 'view' }
+  | { kind: 'position'; checkpoint: PlaybackCheckpoint }
+  | { kind: 'complete' }
+  | { kind: 'undo' };
+type ProgressOutcome = SllProgressActionResult & { nextStageId?: string };
 
-  const available = Boolean(
-    lesson &&
-    lesson.status === 'published' &&
-    lesson.module.archivedAt === null &&
-    lesson.module.status === 'published' &&
-    lesson.module.stage.archivedAt === null &&
-    lesson.module.stage.status === 'published' &&
-    lesson.module.stage.track.id === trackId &&
-    lesson.module.stage.track.expert === 'pri' &&
-    lesson.module.stage.track.archivedAt === null &&
-    lesson.module.stage.track.status === 'published',
-  );
-  if (!available || !lesson) return null;
-  return { stageId: lesson.module.stage.id, trackKind: lesson.module.stage.track.kind };
+const unavailable = 'Esta aula não está disponível.';
+const positionNotSaved = 'Não foi possível salvar o ponto da aula.';
+
+/** Confere a trilha publicada inteira antes de gravar qualquer progresso. */
+async function findPublishedLesson(tx: Transaction, location: ProgressLocation) {
+  const [lesson] = await tx
+    .select({ stageId: learningStages.id, trackKind: learningTracks.kind })
+    .from(learningLessons)
+    .innerJoin(learningModules, eq(learningLessons.moduleId, learningModules.id))
+    .innerJoin(learningStages, eq(learningModules.stageId, learningStages.id))
+    .innerJoin(learningTracks, eq(learningStages.trackId, learningTracks.id))
+    .where(
+      and(
+        eq(learningLessons.id, location.lessonId),
+        eq(learningTracks.id, location.trackId),
+        eq(learningTracks.expert, 'pri'),
+        eq(learningTracks.status, 'published'),
+        eq(learningStages.status, 'published'),
+        eq(learningModules.status, 'published'),
+        eq(learningLessons.status, 'published'),
+        isNull(learningTracks.archivedAt),
+        isNull(learningStages.archivedAt),
+        isNull(learningModules.archivedAt),
+        isNull(learningLessons.archivedAt),
+      ),
+    )
+    .for('share');
+  return lesson;
 }
 
-async function primaryPlaybackVideoId(lessonId: string) {
-  const [block] = await db
+async function primaryPlaybackVideoId(tx: Transaction, lessonId: string) {
+  const [block] = await tx
     .select({ data: learningContentBlocks.data, videoId: learningVideoVariants.publishedVideoId })
     .from(learningContentBlocks)
     .leftJoin(
@@ -84,6 +90,220 @@ async function primaryPlaybackVideoId(lessonId: string) {
     : null;
 }
 
+/** Guarda o ponto do vídeo para a aluna continuar de onde parou. */
+async function writePlaybackPosition(
+  tx: Transaction,
+  userId: string,
+  lessonId: string,
+  checkpoint: PlaybackCheckpoint,
+): Promise<ProgressOutcome> {
+  const videoId = await primaryPlaybackVideoId(tx, lessonId);
+  if (checkpoint.videoId !== videoId) {
+    return { saved: false, message: 'O vídeo desta aula mudou. Atualize a página.' };
+  }
+
+  const now = new Date();
+  const observedAt = new Date(Math.min(checkpoint.observedAt, now.getTime()));
+  const position = {
+    lastPositionSeconds: checkpoint.position,
+    positionVideoId: videoId,
+    positionObservedAt: observedAt,
+  };
+
+  // A pause or page exit can reach the server before an earlier background request.
+  // Compare the observation inside the upsert so delayed requests cannot move it backwards.
+  // Só abrir a aula muda a aula atual: o ponto do vídeo não mexe no "continue de onde parou".
+  await tx
+    .insert(learningLessonProgress)
+    .values({ userId, lessonId, ...position })
+    .onConflictDoUpdate({
+      target: [learningLessonProgress.userId, learningLessonProgress.lessonId],
+      set: { ...position, updatedAt: now },
+      setWhere: sql`${learningLessonProgress.completedAt} is null and (
+        ${learningLessonProgress.positionObservedAt} is null
+        or ${learningLessonProgress.positionObservedAt} < excluded.position_observed_at
+      )`,
+    });
+
+  return { saved: true, message: '' };
+}
+
+/** Registra a aula aberta ou concluída sem apagar a posição ou a conclusão já salvas. */
+async function writeLessonActivity(
+  tx: Transaction,
+  userId: string,
+  { trackId, lessonId }: ProgressLocation,
+  kind: 'view' | 'complete',
+  now: Date,
+) {
+  if (kind === 'complete') {
+    await tx
+      .insert(learningLessonProgress)
+      .values({
+        userId,
+        lessonId,
+        lastPositionSeconds: 0,
+        positionObservedAt: now,
+        completedAt: now,
+        lastViewedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: [learningLessonProgress.userId, learningLessonProgress.lessonId],
+        set: {
+          lastPositionSeconds: 0,
+          positionVideoId: null,
+          positionObservedAt: now,
+          completedAt: sql`coalesce(${learningLessonProgress.completedAt}, excluded.completed_at)`,
+          lastViewedAt: now,
+          updatedAt: now,
+        },
+      });
+  } else {
+    await tx
+      .insert(learningLessonProgress)
+      .values({ userId, lessonId, lastViewedAt: now })
+      .onConflictDoUpdate({
+        target: [learningLessonProgress.userId, learningLessonProgress.lessonId],
+        set: { lastViewedAt: now, updatedAt: now },
+      });
+  }
+
+  await tx
+    .insert(learningTrackProgress)
+    .values({ userId, trackId, currentLessonId: lessonId, lastAccessedAt: now })
+    .onConflictDoUpdate({
+      target: [learningTrackProgress.userId, learningTrackProgress.trackId],
+      set: { currentLessonId: lessonId, lastAccessedAt: now, updatedAt: now },
+    });
+}
+
+async function changeProgress(
+  actor: ProgressActor,
+  location: ProgressLocation,
+  change: ProgressChange,
+): Promise<ProgressOutcome> {
+  const { trackId, lessonId } = location;
+  const { userId } = actor;
+  return db.transaction(async (tx) => {
+    // Completing or undoing one lesson can change access to another lesson in the same track.
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`sll-progress:${userId}:${trackId}`}, 0))`,
+    );
+    // Confere conta, sessão e acesso ao curso de novo, já com a trava: o acesso pode ter caído.
+    if (!(await currentProgressAccount(tx, actor, 'pri'))) {
+      return {
+        saved: false,
+        message: change.kind === 'position' ? positionNotSaved : unavailable,
+      };
+    }
+
+    const lesson = await findPublishedLesson(tx, location);
+    if (!lesson) {
+      return {
+        saved: false,
+        message: change.kind === 'position' ? positionNotSaved : unavailable,
+      };
+    }
+
+    // Só o Método tranca etapas: nas outras trilhas, nada fecha.
+    const stageAccess =
+      lesson.trackKind === 'method' ? await getTrackStageAccess(userId, trackId, tx) : null;
+    if (lesson.trackKind === 'method') {
+      const lockMessage = await getLessonLockMessageForTrack(
+        userId,
+        stageAccess,
+        lesson.stageId,
+        lessonId,
+        tx,
+      );
+      if (lockMessage) {
+        return { saved: false, message: lockMessage };
+      }
+    }
+
+    if (change.kind === 'position') {
+      return writePlaybackPosition(tx, userId, lessonId, change.checkpoint);
+    }
+
+    const now = new Date();
+    const progressKey = and(
+      eq(learningLessonProgress.userId, userId),
+      eq(learningLessonProgress.lessonId, lessonId),
+    );
+    if (change.kind === 'undo') {
+      // Marca a observação: um ponto do vídeo enviado antes de desfazer não volta a valer.
+      const undone = await tx
+        .update(learningLessonProgress)
+        .set({ completedAt: null, positionObservedAt: now, updatedAt: now })
+        .where(and(progressKey, isNotNull(learningLessonProgress.completedAt)))
+        .returning({ lessonId: learningLessonProgress.lessonId });
+      const after =
+        stageAccess && undone.length ? await getTrackStageAccess(userId, trackId, tx) : null;
+      return {
+        saved: true,
+        message: undoCompletionMessage(stageAccess?.stages ?? [], after?.stages ?? []),
+        completed: false,
+      };
+    }
+
+    const previous =
+      stageAccess && change.kind === 'complete'
+        ? await tx.query.learningLessonProgress.findFirst({
+            columns: { completedAt: true },
+            where: progressKey,
+          })
+        : undefined;
+    await writeLessonActivity(tx, userId, location, change.kind, now);
+    if (change.kind !== 'complete') {
+      // O painel consulta o progresso ao abrir. Revalidar a renderização durante a troca de aula
+      // pode aplicar a resposta da aula anterior depois de uma navegação ou do botão Voltar.
+      return { saved: true, message: '' };
+    }
+
+    const completed = {
+      saved: true,
+      message: 'A aula foi marcada como concluída.',
+      completed: true,
+    };
+    if (!stageAccess || previous?.completedAt) {
+      return completed;
+    }
+
+    const access = await getTrackStageAccess(userId, trackId, tx);
+    const currentIndex =
+      access?.stages.findIndex((stage) => stage.stageId === lesson.stageId) ?? -1;
+    if (currentIndex < 0 || !access?.stages[currentIndex]?.isComplete) {
+      return completed;
+    }
+
+    const nextStage = access.stages[currentIndex + 1];
+    if (nextStage?.isUnlocked && nextStage.totalCount > 0) {
+      return { ...completed, nextStageId: nextStage.stageId };
+    }
+
+    return {
+      ...completed,
+      message: nextStage
+        ? 'A aula foi marcada como concluída. A etapa foi concluída. A próxima etapa ainda está em preparação.'
+        : 'A aula foi marcada como concluída. Você concluiu a última etapa do Método SLL.',
+    };
+  });
+}
+
+/** Persist a view for a student whose product access was checked by the caller. */
+export function recordAuthorizedSllLessonView(actor: ProgressActor, location: ProgressLocation) {
+  return changeProgress(actor, location, { kind: 'view' });
+}
+
+/** Persist a playback checkpoint for a student whose product access was checked by the caller. */
+export function saveAuthorizedSllLessonPosition(
+  actor: ProgressActor,
+  location: ProgressLocation,
+  checkpoint: PlaybackCheckpoint,
+) {
+  return changeProgress(actor, location, { kind: 'position', checkpoint });
+}
+
 /** Registra a aula aberta sem apagar a posição ou a conclusão já salvas. */
 export async function recordSllLessonView(
   trackId: string,
@@ -92,43 +312,13 @@ export async function recordSllLessonView(
   return runAsStudent(
     'recordSllLessonView',
     async () => {
-      const { userId } = await requireProductAction('sll');
+      const { userId, session } = await requireProductAction('sll');
       const location = parseProgressLocation(trackId, lessonId);
-      const lesson = location ? await lessonIsAvailable(location.trackId, location.lessonId) : null;
-      if (!location || !lesson) return { saved: false, message: 'Esta aula não está disponível.' };
-      const lockMessage = await getLessonLockMessage(
-        userId,
-        location.trackId,
-        lesson.stageId,
-        location.lessonId,
-      );
-      if (lockMessage) return { saved: false, message: lockMessage };
+      if (!location) {
+        return { saved: false, message: unavailable };
+      }
 
-      const now = new Date();
-      await db.transaction(async (tx) => {
-        await tx
-          .insert(learningLessonProgress)
-          .values({ userId, lessonId: location.lessonId, lastViewedAt: now })
-          .onConflictDoUpdate({
-            target: [learningLessonProgress.userId, learningLessonProgress.lessonId],
-            set: { lastViewedAt: now, updatedAt: now },
-          });
-        await tx
-          .insert(learningTrackProgress)
-          .values({
-            userId,
-            trackId: location.trackId,
-            currentLessonId: location.lessonId,
-            lastAccessedAt: now,
-          })
-          .onConflictDoUpdate({
-            target: [learningTrackProgress.userId, learningTrackProgress.trackId],
-            set: { currentLessonId: location.lessonId, lastAccessedAt: now, updatedAt: now },
-          });
-      });
-      // O painel consulta o progresso ao abrir. Revalidar a renderização durante a troca de aula
-      // pode aplicar a resposta da aula anterior depois de uma navegação ou do botão Voltar.
-      return { saved: true, message: '' };
+      return recordAuthorizedSllLessonView({ userId, sessionId: session.session.id }, location);
     },
     { saved: false, message: '' },
   );
@@ -145,49 +335,18 @@ export async function saveSllLessonPosition(
   return runAsStudent(
     'saveSllLessonPosition',
     async () => {
-      const { userId } = await requireProductAction('sll');
+      const { userId, session } = await requireProductAction('sll');
       const location = parseProgressLocation(trackId, lessonId);
       const checkpoint = parsePlaybackCheckpoint(rawPositionSeconds, rawVideoId, rawObservedAt);
-      const lesson = location ? await lessonIsAvailable(location.trackId, location.lessonId) : null;
-      if (!location || !checkpoint || !lesson) {
-        return { saved: false, message: 'Não foi possível salvar o ponto da aula.' };
+      if (!location || !checkpoint) {
+        return { saved: false, message: positionNotSaved };
       }
 
-      const [lockMessage, videoId] = await Promise.all([
-        getLessonLockMessage(userId, location.trackId, lesson.stageId, location.lessonId),
-        primaryPlaybackVideoId(location.lessonId),
-      ]);
-      if (lockMessage) {
-        return { saved: false, message: lockMessage };
-      }
-
-      if (checkpoint.videoId !== videoId) {
-        return { saved: false, message: 'O vídeo desta aula mudou. Atualize a página.' };
-      }
-
-      const now = new Date();
-      const observedAt = new Date(Math.min(checkpoint.observedAt, now.getTime()));
-      const position = {
-        lastPositionSeconds: checkpoint.position,
-        positionVideoId: videoId,
-        positionObservedAt: observedAt,
-      };
-
-      // A pause or page exit can reach the server before an earlier background request.
-      // Compare the observation inside the upsert so delayed requests cannot move it backwards.
-      await db
-        .insert(learningLessonProgress)
-        .values({ userId, lessonId: location.lessonId, ...position })
-        .onConflictDoUpdate({
-          target: [learningLessonProgress.userId, learningLessonProgress.lessonId],
-          set: { ...position, updatedAt: now },
-          setWhere: sql`${learningLessonProgress.completedAt} is null and (
-            ${learningLessonProgress.positionObservedAt} is null
-            or ${learningLessonProgress.positionObservedAt} < excluded.position_observed_at
-          )`,
-        });
-
-      return { saved: true, message: '' };
+      return saveAuthorizedSllLessonPosition(
+        { userId, sessionId: session.session.id },
+        location,
+        checkpoint,
+      );
     },
     { saved: false, message: '' },
   );
@@ -200,117 +359,35 @@ export async function setSllLessonCompletion(
   completed: boolean,
 ): Promise<SllProgressActionResult> {
   return runAsStudent('setSllLessonCompletion', async () => {
-    const { userId } = await requireProductAction('sll');
+    const { userId, session } = await requireProductAction('sll');
     // A ação pode ser chamada diretamente: tipos TypeScript não validam o pedido recebido.
-    if (typeof completed !== 'boolean')
+    if (typeof completed !== 'boolean') {
       return { saved: false, message: 'Não foi possível salvar a conclusão da aula.' };
+    }
+
     const location = parseProgressLocation(trackId, lessonId);
-    const lesson = location ? await lessonIsAvailable(location.trackId, location.lessonId) : null;
-    if (!location || !lesson) return { saved: false, message: 'Esta aula não está disponível.' };
-    const lockMessage = await getLessonLockMessage(
-      userId,
-      location.trackId,
-      lesson.stageId,
-      location.lessonId,
+    if (!location) {
+      return { saved: false, message: unavailable };
+    }
+
+    const { nextStageId, ...result } = await changeProgress(
+      { userId, sessionId: session.session.id },
+      location,
+      {
+        kind: completed ? 'complete' : 'undo',
+      },
     );
-    if (lockMessage) return { saved: false, message: lockMessage };
-
-    const now = new Date();
-    const existingProgress = await db.query.learningLessonProgress.findFirst({
-      columns: { completedAt: true },
-      where: and(
-        eq(learningLessonProgress.userId, userId),
-        eq(learningLessonProgress.lessonId, location.lessonId),
-      ),
-    });
-    const wasCompleted =
-      existingProgress?.completedAt !== null && existingProgress?.completedAt !== undefined;
-    if (!completed) {
-      // Só o Método tranca etapas: nas outras trilhas, desfazer nunca fecha nada.
-      const before =
-        lesson.trackKind === 'method' ? await getTrackStageAccess(userId, location.trackId) : null;
-      await db
-        .update(learningLessonProgress)
-        .set({
-          completedAt: null,
-          positionObservedAt: wasCompleted ? now : undefined,
-          updatedAt: now,
-        })
-        .where(
-          and(
-            eq(learningLessonProgress.userId, userId),
-            eq(learningLessonProgress.lessonId, location.lessonId),
-          ),
-        );
-      const after = before ? await getTrackStageAccess(userId, location.trackId) : null;
-      // refresh() atualiza só as telas de quem concluiu. revalidatePath('/sll') expirava, a cada
-      // aula concluída por qualquer aluna, o cache de conteúdo lido por todas nessas telas.
+    if (result.saved) {
+      // refresh() atualiza só as telas de quem concluiu, depois de gravar. revalidatePath('/sll')
+      // expirava, a cada aula concluída por qualquer aluna, o cache de conteúdo lido por todas.
       refresh();
-      return {
-        saved: true,
-        message: undoCompletionMessage(before?.stages ?? [], after?.stages ?? []),
-        completed: false,
-      };
     }
 
-    await db.transaction(async (tx) => {
-      await tx
-        .insert(learningLessonProgress)
-        .values({
-          userId,
-          lessonId: location.lessonId,
-          lastPositionSeconds: 0,
-          positionObservedAt: now,
-          completedAt: now,
-          lastViewedAt: now,
-        })
-        .onConflictDoUpdate({
-          target: [learningLessonProgress.userId, learningLessonProgress.lessonId],
-          set: {
-            lastPositionSeconds: 0,
-            positionVideoId: null,
-            positionObservedAt: now,
-            completedAt: sql`coalesce(${learningLessonProgress.completedAt}, ${now})`,
-            lastViewedAt: now,
-            updatedAt: now,
-          },
-        });
-      await tx
-        .insert(learningTrackProgress)
-        .values({
-          userId,
-          trackId: location.trackId,
-          currentLessonId: location.lessonId,
-          lastAccessedAt: now,
-        })
-        .onConflictDoUpdate({
-          target: [learningTrackProgress.userId, learningTrackProgress.trackId],
-          set: { currentLessonId: location.lessonId, lastAccessedAt: now, updatedAt: now },
-        });
-    });
-    refresh();
-
-    if (!wasCompleted && lesson.trackKind === 'method') {
-      const access = await getTrackStageAccess(userId, location.trackId);
-      const currentStageIndex =
-        access?.stages.findIndex((stage) => stage.stageId === lesson.stageId) ?? -1;
-      const currentStage = currentStageIndex >= 0 ? access?.stages[currentStageIndex] : undefined;
-      const nextStage = currentStageIndex >= 0 ? access?.stages[currentStageIndex + 1] : undefined;
-      if (currentStage?.isComplete) {
-        if (nextStage?.isUnlocked && nextStage.totalCount > 0) {
-          redirect(`/sll/metodo/etapa/${nextStage.stageId}`);
-        }
-        return {
-          saved: true,
-          message: nextStage
-            ? 'A aula foi marcada como concluída. A etapa foi concluída. A próxima etapa ainda está em preparação.'
-            : 'A aula foi marcada como concluída. Você concluiu a última etapa do Método SLL.',
-          completed: true,
-        };
-      }
+    if (nextStageId) {
+      redirect(`/sll/metodo/etapa/${nextStageId}`);
     }
 
-    return { saved: true, message: 'A aula foi marcada como concluída.', completed: true };
+    return result;
   });
 }
 
@@ -330,6 +407,7 @@ export async function setSllLessonCompletionForm(
     ) {
       return { saved: false, message: 'Não foi possível identificar esta aula.' };
     }
+
     try {
       const result = await setSllLessonCompletion(trackId, lessonId, completedValue === 'true');
       // Uma falha não deve apagar a conclusão que já estava visível antes do envio.
@@ -342,7 +420,10 @@ export async function setSllLessonCompletionForm(
     } catch (error) {
       // Redirecionamentos de acesso continuam valendo; só falhas operacionais viram mensagem.
       unstable_rethrow(error);
-      console.error('[sll] falha ao salvar conclusão');
+      console.error('[sll] Could not save lesson completion.', {
+        completed: completedValue === 'true',
+        errorKind: error instanceof Error ? error.name : typeof error,
+      });
       return {
         saved: false,
         message: 'Não foi possível salvar a conclusão. Tente novamente.',

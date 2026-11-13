@@ -1,36 +1,57 @@
 import { and, eq, isNull } from 'drizzle-orm';
-import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { requireProduct } from '@/features/products/server/access';
-import { storageKeyVersion, VERSIONED_PRIVATE_IMAGE_CACHE } from '@/lib/storage-version';
+import { matchesStorageVersion } from '@/lib/storage-version';
+import {
+  confirmLearningMedia,
+  mediaNotFound,
+  streamLearningMedia,
+} from '@/features/sll/server/media-response';
+import {
+  readMediaPermissions,
+  readMediaViewer,
+  type MediaViewer,
+} from '@/features/sll/server/media-access';
 import { db } from '@/server/db';
 import { learningBanners } from '@/server/db/schema';
 import { storage } from '@/server/storage';
 
-export async function GET(request: Request, { params }: { params: Promise<{ bannerId: string }> }) {
-  await requireProduct('sll');
-  const { bannerId } = await params;
-  const id = z.uuid().safeParse(bannerId);
-  if (!id.success) return new NextResponse(null, { status: 404 });
-  const banner = await db.query.learningBanners.findFirst({
-    columns: { imageStorageKey: true },
-    where: and(
-      eq(learningBanners.id, id.data),
-      eq(learningBanners.status, 'published'),
-      isNull(learningBanners.archivedAt),
-    ),
-  });
-  if (!banner?.imageStorageKey) return new NextResponse(null, { status: 404 });
-  const bytes = await storage().get(banner.imageStorageKey);
-  if (!bytes) return new NextResponse(null, { status: 404 });
-  // Com a versão do arquivo no endereço, outra imagem publicada muda a URL: pode guardar de vez.
-  // Sem ela (endereço antigo), mantém o cache curto de antes.
-  const versioned =
-    new URL(request.url).searchParams.get('v') === storageKeyVersion(banner.imageStorageKey);
-  return new Response(Buffer.from(bytes), {
-    headers: {
-      'Content-Type': 'image/webp',
-      'Cache-Control': versioned ? VERSIONED_PRIVATE_IMAGE_CACHE : 'private, max-age=300',
+async function readBannerKey(viewer: MediaViewer, id: string) {
+  return db.transaction(
+    async (tx) => {
+      if (!(await readMediaPermissions(viewer, tx))?.experts.includes('pri')) {
+        return null;
+      }
+
+      const banner = await tx.query.learningBanners.findFirst({
+        columns: { imageStorageKey: true },
+        where: and(
+          eq(learningBanners.id, id),
+          eq(learningBanners.status, 'published'),
+          isNull(learningBanners.archivedAt),
+        ),
+      });
+      return banner?.imageStorageKey;
     },
-  });
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  );
+}
+
+export async function GET(request: Request, { params }: { params: Promise<{ bannerId: string }> }) {
+  const id = z.uuid().safeParse((await params).bannerId);
+  const viewer = id.success ? await readMediaViewer() : null;
+  if (!id.success || !viewer) {
+    return mediaNotFound();
+  }
+
+  const key = await readBannerKey(viewer, id.data);
+  const version = new URL(request.url).searchParams.get('v');
+  if (!key || (version !== null && !matchesStorageVersion(version, key))) {
+    return mediaNotFound();
+  }
+
+  const stored = await storage().stream(key, undefined, request.signal);
+  return stored &&
+    (await confirmLearningMedia(stored, async () => (await readBannerKey(viewer, id.data)) === key))
+    ? streamLearningMedia(stored, 'image/webp')
+    : mediaNotFound();
 }

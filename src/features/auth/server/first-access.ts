@@ -5,6 +5,7 @@ import { parseWithZod } from '@conform-to/zod/v4';
 import { and, eq, gt, like, ne } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
 import { auth } from '@/server/auth/auth';
+import { revokePasswordResetLinks } from '@/server/auth/credential-lifecycle';
 import { randomUUID } from 'node:crypto';
 import { isRetiredStudentPassword } from '@/server/auth/student-password';
 import { consumeAttempt } from '@/server/auth/rate-limit';
@@ -57,7 +58,7 @@ export async function createFirstPassword(
     try {
       session = await getActiveSession();
     } catch (error) {
-      reportAuthError('leitura da sessão no primeiro acesso', error);
+      reportAuthError('first-access session lookup', error);
       return { submission: reject(submission, 'unknown') };
     }
     if (!session) return { submission: reject(submission, 'session_expired') };
@@ -85,7 +86,7 @@ export async function createFirstPassword(
           ? await context.password.verify({ hash: stored.password, password })
           : false;
       } catch (error) {
-        reportAuthError('primeiro acesso já concluído', error);
+        reportAuthError('completed first-access lookup', error);
         return { submission: reject(submission, 'unknown') };
       }
       // Fora do try: o redirect do Next funciona lançando uma exceção.
@@ -107,7 +108,9 @@ export async function createFirstPassword(
         .where(credential);
       // Sem senha guardada não há o que trocar: tirar a marca de "senha temporária" deixaria uma
       // conta sem senha que pula o primeiro acesso.
-      if (!stored?.password) throw new Error('Conta sem senha guardada no primeiro acesso');
+      if (!stored?.password) {
+        throw new Error('First sign-in account has no stored credential.');
+      }
       const typedStored = await context.password.verify({ hash: stored.password, password });
       const newHash = typedStored ? null : await context.password.hash(password);
 
@@ -178,10 +181,11 @@ export async function createFirstPassword(
         await tx
           .delete(sessions)
           .where(and(eq(sessions.userId, userId), ne(sessions.token, session.session.token)));
+        await revokePasswordResetLinks(tx, userId);
         return 'changed';
       });
     } catch (error) {
-      reportAuthError('criação da senha no primeiro acesso', error);
+      reportAuthError('first-access password creation', error);
       return { submission: reject(submission, 'unknown') };
     }
 

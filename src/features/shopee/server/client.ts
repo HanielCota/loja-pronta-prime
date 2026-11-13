@@ -23,11 +23,18 @@ export function getShopeeConfiguration() {
   return null;
 }
 
-/** Só etapa e motivo conhecido: mensagens externas podem conter códigos e tokens. */
-export function reportShopeeFailure(stage: 'authorize' | 'refresh', error: unknown) {
-  const reason = error instanceof ShopeeApiError ? error.reason : 'unexpected';
-  const kind = error instanceof Error ? error.name : typeof error;
-  console.error(`[shopee] ${stage} falhou: ${reason} (${kind})`);
+/** Só etapa, motivo conhecido e status HTTP: mensagens externas podem conter códigos e tokens. */
+export function reportShopeeFailure(
+  stage: 'start' | 'callback' | 'authorize' | 'refresh',
+  error: unknown,
+) {
+  const failure = error instanceof ShopeeApiError ? error : null;
+  console.error('[shopee] Authorization operation failed.', {
+    stage,
+    reason: failure?.reason ?? 'unexpected',
+    httpStatus: failure?.httpStatus,
+    kind: error instanceof Error ? error.name : typeof error,
+  });
 }
 
 const tokenResponse = z.object({
@@ -48,12 +55,15 @@ type ShopeeApiErrorDetails = {
   /** Falha passageira (limite, erro da Shopee, rede) que uma leitura pode repetir. */
   retryable?: boolean;
   retryAfterMs?: number | null;
+  /** Status HTTP da recusa, só para o log: ajuda a separar limite, erro da Shopee e recusa. */
+  httpStatus?: number;
 };
 
 export class ShopeeApiError extends Error {
   readonly authorization: boolean;
   readonly retryable: boolean;
   readonly retryAfterMs: number | null;
+  readonly httpStatus: number | undefined;
 
   constructor(
     public readonly reason: 'configuration' | 'unavailable' | 'rejected' | 'response',
@@ -71,6 +81,7 @@ export class ShopeeApiError extends Error {
     this.authorization = details.authorization ?? false;
     this.retryable = details.retryable ?? false;
     this.retryAfterMs = details.retryAfterMs ?? null;
+    this.httpStatus = details.httpStatus;
   }
 }
 
@@ -113,39 +124,48 @@ export function shopeeBodyError(code: string) {
 
 /**
  * Classifica uma resposta HTTP de erro. 429 e 5xx são passageiros; nos demais, lê o `error` do
- * corpo (com teto de bytes) só para saber se foi o token, sem nunca guardar a mensagem.
+ * corpo (com teto de bytes e o mesmo prazo da chamada) só para saber se foi o token, sem nunca
+ * guardar a mensagem.
  */
-export async function shopeeFailedResponse(response: Response) {
+export async function shopeeFailedResponse(response: Response, signal?: AbortSignal) {
   if (response.status >= 500 || response.status === 429) {
     await response.body?.cancel().catch(() => {});
     return new ShopeeApiError('unavailable', {
       retryable: true,
       retryAfterMs: parseRetryAfter(response.headers.get('Retry-After')),
+      httpStatus: response.status,
     });
   }
   let code: unknown;
   try {
-    const body = await readShopeeJson(response, 64_000);
+    const body = await readShopeeJson(response, 64_000, signal);
     if (typeof body === 'object' && body !== null && 'error' in body) code = body.error;
   } catch {
-    // Corpo vazio ou quebrado: continua sendo uma recusa, só não dá pra saber o motivo.
+    // Corpo vazio, quebrado ou lento demais: continua sendo uma recusa, só não dá pra saber o motivo.
   }
   return new ShopeeApiError('rejected', {
     authorization: response.status === 401 || isShopeeAuthorizationError(code),
+    httpStatus: response.status,
   });
 }
 
 /**
  * Lê o JSON da Shopee contando bytes enquanto chegam. `response.text()` e `response.json()`
  * guardavam a resposta inteira antes de qualquer conferência de tamanho: o tempo tinha teto, a
- * memória não. Qualquer falha (grande demais, texto quebrado) vira resposta inválida.
+ * memória não. O prazo da chamada também vale pro corpo: cabeçalhos rápidos seguidos de um corpo
+ * que nunca termina prendiam a leitura. Prazo estourado é indisponibilidade; o resto (grande
+ * demais, texto quebrado) vira resposta inválida.
  */
-export async function readShopeeJson(response: Response, maxBytes: number): Promise<unknown> {
+export async function readShopeeJson(
+  response: Response,
+  maxBytes: number,
+  signal?: AbortSignal,
+): Promise<unknown> {
   try {
-    const bytes = await readLimitedBody(response, maxBytes);
-    return JSON.parse(new TextDecoder().decode(bytes));
+    const bytes = await readLimitedBody(response, maxBytes, signal);
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   } catch {
-    throw new ShopeeApiError('response');
+    throw new ShopeeApiError(signal?.aborted ? 'unavailable' : 'response');
   }
 }
 
@@ -158,13 +178,18 @@ export async function requestShopeeTokens(
   configuration?: ShopeeConfiguration,
 ) {
   const config = configuration ?? getShopeeConfiguration();
-  if (!config) throw new ShopeeApiError('configuration');
+  if (!config) {
+    throw new ShopeeApiError('configuration');
+  }
+
   if (
     !Number.isSafeInteger(input.shopId) ||
     input.shopId <= 0 ||
     !(input.kind === 'authorize' ? input.code : input.refreshToken)
-  )
+  ) {
     throw new ShopeeApiError('rejected');
+  }
+
   const path =
     input.kind === 'authorize' ? '/api/v2/auth/token/get' : '/api/v2/auth/access_token/get';
   const timestamp = Math.floor(Date.now() / 1000);
@@ -175,6 +200,7 @@ export async function requestShopeeTokens(
     sign: signShopeeRequest(config.SHOPEE_PARTNER_ID, path, timestamp, config.SHOPEE_PARTNER_KEY),
   }).toString();
   let response: Response;
+  const signal = AbortSignal.timeout(10_000);
   try {
     response = await fetcher(url, {
       method: 'POST',
@@ -186,26 +212,30 @@ export async function requestShopeeTokens(
           ? { code: input.code }
           : { refresh_token: input.refreshToken }),
       }),
-      signal: AbortSignal.timeout(10000),
+      signal,
       cache: 'no-store',
       redirect: 'error',
     });
   } catch (error) {
     throw shopeeNetworkError(error);
   }
-  if (!response.ok) throw await shopeeFailedResponse(response);
+  if (!response.ok) throw await shopeeFailedResponse(response, signal);
   // Tokens cabem em poucos KB.
-  const body = await readShopeeJson(response, 64_000);
+  const body = await readShopeeJson(response, 64_000, signal);
   if (
     typeof body !== 'object' ||
     body === null ||
     !('error' in body) ||
     typeof body.error !== 'string'
-  )
+  ) {
     throw new ShopeeApiError('response');
+  }
   if (body.error) throw shopeeBodyError(body.error);
   const parsed = tokenResponse.safeParse(body);
-  if (!parsed.success) throw new ShopeeApiError('response');
+  if (!parsed.success) {
+    throw new ShopeeApiError('response');
+  }
+
   return {
     accessToken: parsed.data.access_token,
     refreshToken: parsed.data.refresh_token,

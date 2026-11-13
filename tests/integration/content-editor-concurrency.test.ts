@@ -1,5 +1,6 @@
 import { afterAll, expect, mock, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as schema from '@/server/db/schema';
@@ -24,23 +25,26 @@ mock.module('next/cache', () => ({
   revalidateTag: () => {},
   unstable_cache: (read: (...args: unknown[]) => unknown) => read,
 }));
-const { restoreLearningNode, saveLearningNode, saveLearningLesson } =
+const { restoreLearningNode, saveLearningNode, saveLearningLesson, restorePreviousNodeVersion } =
   await import('@/features/admin/server/actions');
-const { saveSllBanner } = await import('@/features/admin/server/banner-actions');
-const { saveSllResource } = await import('@/features/admin/server/resource-actions');
+const { saveSllBanner, restoreSllBannerVersion } =
+  await import('@/features/admin/server/banner-actions');
+const { saveSllResource, restoreSllResourceVersion } =
+  await import('@/features/admin/server/resource-actions');
 const tracks: string[] = [],
   nodes: string[] = [],
   banners: string[] = [],
   resources: string[] = [];
 afterAll(async () => {
   await pool.query('delete from learning_node_drafts where node_id=any($1::uuid[])', [nodes]);
+  await pool.query('delete from learning_node_history where node_id=any($1::uuid[])', [nodes]);
   await pool.query('delete from learning_tracks where id=any($1::uuid[])', [tracks]);
   await pool.query('delete from learning_banners where id=any($1::uuid[])', [banners]);
   await pool.query('delete from learning_resources where id=any($1::uuid[])', [resources]);
   await pool.end();
 });
 
-function restore(kind: LearningNodeKind, id: string) {
+function restoreArchived(kind: LearningNodeKind, id: string) {
   const form = new FormData();
   form.set('kind', kind);
   form.set('nodeId', id);
@@ -72,10 +76,10 @@ test('restoration needs an active learning hierarchy and applies once', async ()
     .insert(schema.learningLessons)
     .values({ id: lessonId, moduleId, slug: lessonId, title: 'Archived lesson', archivedAt });
 
-  const blocked = await restore('lesson', lessonId);
+  const blocked = await restoreArchived('lesson', lessonId);
   expect(blocked).toMatchObject({ saved: false, reason: 'archived-ancestor' });
   const archived = await database.query.learningLessons.findFirst({
-    where: (lessons, { eq }) => eq(lessons.id, lessonId),
+    where: eq(schema.learningLessons.id, lessonId),
   });
   expect(archived?.archivedAt).toEqual(archivedAt);
 
@@ -84,19 +88,22 @@ test('restoration needs an active learning hierarchy and applies once', async ()
     archivedAt,
     moduleId,
   ]);
-  expect(await restore('stage', stageId)).toMatchObject({
+  expect(await restoreArchived('stage', stageId)).toMatchObject({
     saved: false,
     reason: 'archived-ancestor',
   });
-  expect((await restore('track', trackId)).saved).toBe(true);
-  expect(await restore('module', moduleId)).toMatchObject({
+  expect((await restoreArchived('track', trackId)).saved).toBe(true);
+  expect(await restoreArchived('module', moduleId)).toMatchObject({
     saved: false,
     reason: 'archived-ancestor',
   });
-  expect((await restore('stage', stageId)).saved).toBe(true);
-  expect((await restore('module', moduleId)).saved).toBe(true);
+  expect((await restoreArchived('stage', stageId)).saved).toBe(true);
+  expect((await restoreArchived('module', moduleId)).saved).toBe(true);
 
-  const attempts = await Promise.all([restore('lesson', lessonId), restore('lesson', lessonId)]);
+  const attempts = await Promise.all([
+    restoreArchived('lesson', lessonId),
+    restoreArchived('lesson', lessonId),
+  ]);
   expect(attempts.filter(({ saved }) => saved)).toHaveLength(1);
 });
 
@@ -247,3 +254,85 @@ for (const kind of kinds)
       await pending?.catch(() => {});
     }
   }, 15_000);
+
+for (const [kind, table, restore] of [
+  ['track', schema.learningTracks, restorePreviousNodeVersion],
+  ['banner', schema.learningBanners, restoreSllBannerVersion],
+  ['resource', schema.learningResources, restoreSllResourceVersion],
+] as const) {
+  test(`${kind}: simultaneous restores each swap the committed current and previous versions`, async () => {
+    const id = randomUUID();
+    nodes.push(id);
+    const current = { id, slug: id, title: 'Current', status: 'published' as const };
+    if (kind === 'track') {
+      tracks.push(id);
+      await database.insert(schema.learningTracks).values({ ...current, kind: 'welcome' });
+    } else if (kind === 'banner') {
+      banners.push(id);
+      await database.insert(schema.learningBanners).values({
+        ...current,
+        description: 'Description',
+        buttonLabel: 'Open',
+        destination: '/sll',
+        imageAlt: 'Cover',
+        imageStorageKey: 'sll/banners/test.webp',
+      });
+    } else {
+      resources.push(id);
+      await database.insert(schema.learningResources).values({
+        ...current,
+        description: 'Description',
+        groupKey: 'test',
+        groupTitle: 'Test',
+      });
+    }
+
+    await database
+      .insert(schema.learningNodeHistory)
+      .values({ kind, nodeId: id, data: { title: 'Previous' } });
+    const form = new FormData();
+    form.set('kind', kind);
+    form.set('nodeId', id);
+    form.set('id', id);
+    const blocker = await pool.connect();
+    const pending: ReturnType<typeof restore>[] = [];
+    try {
+      await blocker.query('begin');
+      await blocker.query('select pg_advisory_xact_lock(hashtext($1))', [
+        `node-draft:${kind}:${id}`,
+      ]);
+      pending.push(restore(form), restore(form));
+      const deadline = Date.now() + 5_000;
+      let waiting = 0;
+      while (Date.now() < deadline) {
+        const result = await pool.query(
+          "select 1 from pg_stat_activity where application_name = $1 and wait_event = 'advisory'",
+          [applicationName],
+        );
+        waiting = result.rows.length;
+        if (waiting === 2) {
+          break;
+        }
+
+        await Bun.sleep(20);
+      }
+
+      expect(waiting).toBe(2);
+      await blocker.query('commit');
+      expect((await Promise.all(pending)).every(({ saved }) => saved)).toBe(true);
+      const live = await database
+        .select({ title: table.title })
+        .from(table)
+        .where(eq(table.id, id));
+      const previous = await database.query.learningNodeHistory.findFirst({
+        where: eq(schema.learningNodeHistory.nodeId, id),
+      });
+      expect(live[0]?.title).toBe('Current');
+      expect(previous?.data.title).toBe('Previous');
+    } finally {
+      await blocker.query('rollback');
+      blocker.release();
+      await Promise.allSettled(pending);
+    }
+  }, 15_000);
+}

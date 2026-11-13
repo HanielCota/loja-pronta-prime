@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import { check, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 import { user } from './auth';
 
-/** Piloto da própria empresa; não compartilha credenciais com as alunas. */
+/** Shared company pilot, separate from student marketplace credentials. */
 export const blingConnections = pgTable(
   'bling_connections',
   {

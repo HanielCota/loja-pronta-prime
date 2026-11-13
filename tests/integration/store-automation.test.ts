@@ -3,17 +3,20 @@ import { brandFingerprint } from '@/features/brand/server/fingerprint';
 import { queueAutomaticBrands, queueApprovedBrand } from '@/features/brand/server/publication';
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/server/db';
 import {
   user,
+  session,
   studentProducts,
+  studentExperiences,
   manualProductGrants,
   shopeeConnections,
   storeAutomationJobs,
   storeBrand,
   runtimeHeartbeats,
   supplierFeedSubscriptions,
+  supplierFeedWatermarks,
   supplierCatalog,
   supplierPublicationMappings,
   shopeeCollectionRuns,
@@ -22,17 +25,21 @@ import {
   assistantPlaybooks,
 } from '@/server/db/schema';
 import { shopeeConfigurationSchema, shopeeTokenOwner } from '@/features/shopee/authorization';
+import type { SupplierProduct } from '@/features/shopee/catalog';
 import { removeShopeeConnection } from '@/features/shopee/server/connection';
 import { encryptShopeeToken } from '@/lib/shopee-protocol';
 import {
   queueStoreChange,
+  queueListingChanges,
   processStoreChange,
   reconcileStoreChange,
+  retryStoreBrand,
+  retryStoreListing,
   finishClonedVariations,
 } from '@/features/assistant/server/store-changes';
 import { hasHealthyAssistantWorker } from '@/server/runtime-health';
 import { syncSupplierFeeds } from '@/features/assistant/server/supplier-sync';
-import { publicationPayloadSchema } from '@/features/assistant/model';
+import { publicationPayloadSchema, type PublicationPayload } from '@/features/assistant/model';
 import { readCloneOffer, newCloneTemplate } from '@/features/assistant/server/listing-clones';
 import { startReadyCloneExperiments } from '@/features/assistant/server/clone-observation';
 import { ensureInitialAssistantPlaybooks } from '@/features/assistant/server/initial-playbooks';
@@ -103,6 +110,156 @@ const transport = (handler: (url: URL, init: RequestInit) => Response | Promise<
   ((input: string | URL | Request, init?: RequestInit) =>
     Promise.resolve(handler(new URL(String(input)), init ?? {}))) as typeof fetch;
 const envelope = (response: unknown) => Response.json({ error: '', response });
+
+async function studentSession(userId: string) {
+  const id = randomUUID();
+  await db.insert(session).values({
+    id,
+    userId,
+    token: randomUUID(),
+    expiresAt: new Date(Date.now() + 60_000),
+  });
+  return id;
+}
+
+test('a listing batch validates all changes and concurrent submissions reuse the same jobs', async () => {
+  const userId = await account();
+  const actor = { userId, sessionId: await studentSession(userId) };
+  const [connection] = await db
+    .select()
+    .from(shopeeConnections)
+    .where(eq(shopeeConnections.userId, userId));
+  const destination = {
+    applicationId: connection!.applicationId,
+    shopId: connection!.shopId,
+    authorizationId: connection!.authorizationId,
+  };
+  const first = { item_id: 42, item_name: 'First' };
+  const second = { item_id: 43, item_name: 'Second' };
+  const loadJobs = () =>
+    db
+      .select()
+      .from(storeAutomationJobs)
+      .where(eq(storeAutomationJobs.userId, userId))
+      .orderBy(storeAutomationJobs.createdAt, storeAutomationJobs.id);
+  await rejection(queueListingChanges(actor, 'edit', [first, { item_id: 43 }], destination));
+  await rejection(queueListingChanges(actor, 'edit', [first, first], destination));
+  expect(await loadJobs()).toEqual([]);
+
+  try {
+    const results = await Promise.all([
+      queueListingChanges(actor, 'edit', [first, second], destination),
+      queueListingChanges(actor, 'edit', [first, second], destination),
+    ]);
+    expect(results[0]).toEqual(results[1]);
+    const queued = await loadJobs();
+    expect(queued.map((job) => job.id)).toEqual(results[0]);
+    expect(queued.map((job) => job.payload)).toEqual([first, second]);
+  } finally {
+    await db.delete(storeAutomationJobs).where(eq(storeAutomationJobs.userId, userId));
+  }
+});
+
+test('requeuing a blocked listing requires a live session and the original authorization', async () => {
+  const id = await account();
+  const sessionId = await studentSession(id);
+  const jobId = await queueStoreChange(id, 'edit', { item_id: 42, item_name: 'New title' });
+  await db
+    .update(storeAutomationJobs)
+    .set({ status: 'blocked' })
+    .where(eq(storeAutomationJobs.id, jobId));
+  await db.update(session).set({ impersonatedBy: id }).where(eq(session.id, sessionId));
+  expect(await retryStoreListing(id, jobId, sessionId)).toBe(false);
+  await db.update(session).set({ impersonatedBy: null }).where(eq(session.id, sessionId));
+  await db
+    .update(shopeeConnections)
+    .set({ authorizationId: randomUUID() })
+    .where(eq(shopeeConnections.userId, id));
+  expect(await retryStoreListing(id, jobId, sessionId)).toBe(false);
+  const [job] = await db
+    .select()
+    .from(storeAutomationJobs)
+    .where(eq(storeAutomationJobs.id, jobId));
+  expect(job?.status).toBe('blocked');
+  await db
+    .update(shopeeConnections)
+    .set({ authorizationId: job!.authorizationId! })
+    .where(eq(shopeeConnections.userId, id));
+  expect(await retryStoreListing(id, jobId, sessionId)).toBe(true);
+  const [retried] = await db
+    .delete(storeAutomationJobs)
+    .where(eq(storeAutomationJobs.id, jobId))
+    .returning({ status: storeAutomationJobs.status });
+  expect(retried?.status).toBe('pending');
+});
+
+test('a prepared listing cannot enter the queue after its initiating session ends', async () => {
+  const id = await account();
+  const sessionId = await studentSession(id);
+  const [connection] = await db
+    .select()
+    .from(shopeeConnections)
+    .where(eq(shopeeConnections.userId, id));
+  const destination = {
+    applicationId: connection!.applicationId,
+    shopId: connection!.shopId,
+    authorizationId: connection!.authorizationId,
+  };
+  await db.delete(session).where(eq(session.id, sessionId));
+  await rejection(
+    queueStoreChange(
+      id,
+      'edit',
+      { item_id: 42, item_name: 'New title' },
+      undefined,
+      destination,
+      sessionId,
+    ),
+  );
+  expect(
+    await db.select().from(storeAutomationJobs).where(eq(storeAutomationJobs.userId, id)),
+  ).toEqual([]);
+});
+
+test.each(['session revoked', 'reconnected', 'entitlement revoked'] as const)(
+  'listing reconciliation rechecks the actor and the connection after Shopee reads (%s)',
+  async (scenario) => {
+    const id = await account();
+    const sessionId = await studentSession(id);
+    const jobId = await queueStoreChange(id, 'edit', { item_id: 42, item_name: 'New title' });
+    await db
+      .update(storeAutomationJobs)
+      .set({ status: 'unknown' })
+      .where(eq(storeAutomationJobs.id, jobId));
+    let reads = 0;
+    const fetcher = transport(async () => {
+      reads++;
+      if (scenario === 'session revoked') {
+        await db.delete(session).where(eq(session.id, sessionId));
+      } else if (scenario === 'reconnected') {
+        await db
+          .update(shopeeConnections)
+          .set({ authorizationId: randomUUID() })
+          .where(eq(shopeeConnections.userId, id));
+      } else {
+        await db
+          .delete(manualProductGrants)
+          .where(and(eq(manualProductGrants.userId, id), eq(manualProductGrants.product, 'sll')));
+      }
+
+      return envelope({ item_list: [{ item_id: 42, item_name: 'New title' }] });
+    });
+    expect(await reconcileStoreChange(id, jobId, fetcher, sessionId, 'brand')).toBe(false);
+    expect(reads).toBe(0);
+    expect(await reconcileStoreChange(id, jobId, fetcher, sessionId, 'listing')).toBe(false);
+    expect(reads).toBe(1);
+    const [job] = await db
+      .select()
+      .from(storeAutomationJobs)
+      .where(eq(storeAutomationJobs.id, jobId));
+    expect(job?.status).toBe('unknown');
+  },
+);
 
 test('timeout de perfil não é reenviado e a conciliação consulta o valor efetivo', async () => {
   const id = await account();
@@ -204,7 +361,9 @@ test('duas execuções simultâneas não consomem a mesma alteração', async ()
       writes++;
       return envelope({});
     }
-    return envelope({ item_list: [{ item_id: 57, item_name: 'Antigo' }] });
+    return envelope({
+      item_list: [{ item_id: 57, item_name: writes === 0 ? 'Antigo' : 'Novo título' }],
+    });
   });
   await Promise.all([processStoreChange(fetcher), processStoreChange(fetcher)]);
   const [job] = await db
@@ -236,6 +395,315 @@ test('uma escrita interrompida permanece incerta após reinício', async () => {
   expect(job?.status).toBe('unknown');
   expect(requests).toBe(0);
 });
+
+test.each([
+  { lease: null, failure: null, status: 'blocked', reason: 'interrupted-before-send' },
+  { lease: new Date(0), failure: null, status: 'blocked', reason: 'interrupted-before-send' },
+  { lease: null, failure: 'dispatch-uncertain', status: 'unknown', reason: 'interrupted' },
+  {
+    lease: new Date(0),
+    failure: 'activation-uncertain',
+    status: 'unknown',
+    reason: 'activation-uncertain',
+  },
+])('store recovery classifies interrupted attempts from durable state ($reason)', async (state) => {
+  const id = await account();
+  const jobId = await queueStoreChange(id, 'edit', { item_id: 58, item_name: 'After' });
+  await db
+    .update(storeAutomationJobs)
+    .set({
+      status: 'running',
+      leaseId: randomUUID(),
+      leaseUntil: state.lease,
+      failure: state.failure,
+    })
+    .where(eq(storeAutomationJobs.id, jobId));
+
+  let requests = 0;
+  expect(
+    await processStoreChange(
+      transport(() => {
+        requests++;
+        throw new Error('Interrupted jobs must not contact Shopee.');
+      }),
+    ),
+  ).toBe(false);
+  const [job] = await db
+    .select()
+    .from(storeAutomationJobs)
+    .where(eq(storeAutomationJobs.id, jobId));
+  expect(job).toMatchObject({
+    status: state.status,
+    failure: state.reason,
+    leaseId: null,
+    leaseUntil: null,
+  });
+  expect(requests).toBe(0);
+});
+
+test('store recovery skips a locked expired job and runs an independent edit', async () => {
+  const id = await account();
+  const first = await queueStoreChange(id, 'edit', { item_id: 58, item_name: 'First' });
+  const other = await account();
+  const next = await queueStoreChange(other, 'edit', { item_id: 59, item_name: 'Next' });
+  await db
+    .update(storeAutomationJobs)
+    .set({ status: 'running', leaseId: randomUUID(), leaseUntil: new Date(0) })
+    .where(eq(storeAutomationJobs.id, first));
+  const blocker = await db.$client.connect();
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  let work: Promise<boolean> | undefined;
+  try {
+    await blocker.query('begin');
+    await blocker.query('select id from store_automation_jobs where id=$1 for update', [first]);
+    const fetcher = transport((_url, init) =>
+      init.method === 'POST'
+        ? envelope({})
+        : envelope({ item_list: [{ item_id: 59, item_name: 'Next' }] }),
+    );
+    work = processStoreChange(fetcher);
+    const deadline = new Promise<never>((_resolve, reject) => {
+      timeout = setTimeout(() => reject(new Error('Recovery waited for a locked job.')), 3000);
+    });
+    expect(await Promise.race([work, deadline])).toBe(true);
+    const [job] = await db
+      .select()
+      .from(storeAutomationJobs)
+      .where(eq(storeAutomationJobs.id, next));
+    expect(job?.status).toBe('completed');
+  } finally {
+    clearTimeout(timeout);
+    try {
+      await blocker.query('rollback');
+    } finally {
+      blocker.release();
+      await work;
+    }
+  }
+});
+
+test.each(['late confirmation', 'late rejection'] as const)(
+  'an expired store worker cannot overwrite recovery after dispatch (%s)',
+  async (outcome) => {
+    const id = await account();
+    const jobId = await queueStoreChange(id, 'edit', { item_id: 58, item_name: 'After' });
+    let writes = 0;
+    const fetcher = transport(async (_url, init) => {
+      if (init.method === 'POST') {
+        writes++;
+        const [reserved] = await db
+          .select()
+          .from(storeAutomationJobs)
+          .where(eq(storeAutomationJobs.id, jobId));
+        expect(reserved).toMatchObject({ status: 'running', failure: 'dispatch-uncertain' });
+        expect(reserved?.leaseId).toBeString();
+        await db
+          .update(storeAutomationJobs)
+          .set({ leaseUntil: new Date(0) })
+          .where(eq(storeAutomationJobs.id, jobId));
+        expect(await processStoreChange(fetcher)).toBe(false);
+        if (outcome === 'late rejection') {
+          return Response.json({ error: 'permission_denied' });
+        }
+
+        return envelope({});
+      }
+
+      return envelope({ item_list: [{ item_id: 58, item_name: writes ? 'After' : 'Before' }] });
+    });
+    expect(await processStoreChange(fetcher)).toBe(true);
+    const [job] = await db
+      .select()
+      .from(storeAutomationJobs)
+      .where(eq(storeAutomationJobs.id, jobId));
+    expect(job).toMatchObject({
+      status: 'unknown',
+      failure: 'interrupted',
+      leaseId: null,
+      leaseUntil: null,
+    });
+    expect(writes).toBe(1);
+  },
+);
+
+test('a previous worker cannot dispatch under a replacement attempt of the same job', async () => {
+  const id = await account();
+  const jobId = await queueStoreChange(id, 'edit', { item_id: 58, item_name: 'After' });
+  const replacement = randomUUID();
+  let writes = 0;
+  await processStoreChange(
+    transport(async (_url, init) => {
+      if (init.method === 'POST') {
+        writes++;
+        return envelope({});
+      }
+
+      await db
+        .update(storeAutomationJobs)
+        .set({ leaseId: replacement, leaseUntil: new Date(Date.now() + 60_000) })
+        .where(eq(storeAutomationJobs.id, jobId));
+      return envelope({ item_list: [{ item_id: 58, item_name: 'Before' }] });
+    }),
+  );
+  const [job] = await db
+    .select()
+    .from(storeAutomationJobs)
+    .where(eq(storeAutomationJobs.id, jobId));
+  expect(job).toMatchObject({ status: 'running', leaseId: replacement, baseline: null });
+  expect(writes).toBe(0);
+});
+
+test('a listing edit requires a single exact read-back before completion', async () => {
+  const id = await account();
+  const jobId = await queueStoreChange(id, 'edit', { item_id: 58, item_name: 'After' });
+  const before = { item_id: 58, item_name: 'Before' };
+  const after = { item_id: 58, item_name: 'After' };
+  let writes = 0;
+  await processStoreChange(
+    transport((_url, init) => {
+      if (init.method === 'POST') {
+        writes++;
+        return envelope({});
+      }
+
+      return envelope({ item_list: writes === 0 ? [before] : [after, before] });
+    }),
+  );
+  const [job] = await db
+    .select()
+    .from(storeAutomationJobs)
+    .where(eq(storeAutomationJobs.id, jobId));
+  expect(job?.status).toBe('unknown');
+  expect(writes).toBe(1);
+  expect(
+    await reconcileStoreChange(
+      id,
+      jobId,
+      transport(() => envelope({ item_list: [before] })),
+    ),
+  ).toBe(false);
+  expect(
+    await reconcileStoreChange(
+      id,
+      jobId,
+      transport(() => envelope({ item_list: [after] })),
+    ),
+  ).toBe(true);
+});
+
+test('listing edit confirmation tolerates the key order of stored attributes', async () => {
+  const id = await account();
+  const jobId = await queueStoreChange(id, 'edit', {
+    item_id: 58,
+    category_id: 20,
+    attribute_list: [
+      {
+        attribute_id: 1,
+        attribute_value_list: [{ value_id: 2, original_value_name: 'Cotton' }],
+      },
+    ],
+  });
+  let writes = 0;
+  await processStoreChange(
+    transport((url, init) => {
+      if (init.method === 'POST') {
+        writes++;
+        return envelope({});
+      }
+
+      if (url.pathname.endsWith('/get_category')) {
+        return envelope({ category_list: [{ category_id: 20, has_children: false }] });
+      }
+
+      if (url.pathname.endsWith('/get_attributes')) {
+        return envelope({ attribute_list: [{ attribute_id: 1, is_mandatory: true }] });
+      }
+
+      return envelope({
+        item_list: [
+          writes === 0
+            ? { item_id: 58, category_id: 10 }
+            : {
+                item_id: 58,
+                category_id: 20,
+                attribute_list: [
+                  {
+                    attribute_value_list: [{ original_value_name: 'Cotton', value_id: 2 }],
+                    attribute_id: 1,
+                  },
+                ],
+              },
+        ],
+      });
+    }),
+  );
+  const [job] = await db
+    .select()
+    .from(storeAutomationJobs)
+    .where(eq(storeAutomationJobs.id, jobId));
+  expect(job?.status).toBe('completed');
+  expect(writes).toBe(1);
+});
+
+test('workers process listing edits for one destination in order while other stores can run', async () => {
+  const firstStore = await account();
+  const otherStore = await account();
+  const first = await queueStoreChange(firstStore, 'edit', { item_id: 71, item_name: 'First' });
+  const next = await queueStoreChange(firstStore, 'edit', { item_id: 71, item_name: 'Next' });
+  const independent = await queueStoreChange(otherStore, 'edit', {
+    item_id: 72,
+    item_name: 'Independent',
+  });
+  const at = Date.now() - 10_000;
+  await db
+    .update(storeAutomationJobs)
+    .set({ createdAt: new Date(at) })
+    .where(eq(storeAutomationJobs.id, first));
+  await db
+    .update(storeAutomationJobs)
+    .set({ createdAt: new Date(at + 1) })
+    .where(eq(storeAutomationJobs.id, next));
+  await db
+    .update(storeAutomationJobs)
+    .set({ createdAt: new Date(at + 2) })
+    .where(eq(storeAutomationJobs.id, independent));
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const writes: string[] = [];
+  const remoteNames = new Map<number, string>();
+  const fetcher = transport(async (url, init) => {
+    if (init.method === 'POST') {
+      const { item_id, item_name } = JSON.parse(String(init.body));
+      writes.push(item_name);
+      remoteNames.set(item_id, item_name);
+      return envelope({});
+    }
+
+    const itemId = Number(url.searchParams.get('item_id_list'));
+    if (itemId === 71 && writes.length === 0) {
+      started.resolve();
+      await release.promise;
+    }
+
+    return envelope({
+      item_list: [{ item_id: itemId, item_name: remoteNames.get(itemId) ?? 'Before' }],
+    });
+  });
+  const firstWorker = processStoreChange(fetcher);
+  try {
+    await Promise.race([started.promise, firstWorker]);
+    expect(await processStoreChange(fetcher)).toBe(true);
+    expect(writes).toEqual(['Independent']);
+    expect(await processStoreChange(fetcher)).toBe(false);
+  } finally {
+    release.resolve();
+    await firstWorker;
+  }
+
+  expect(await processStoreChange(fetcher)).toBe(true);
+  expect(writes).toEqual(['Independent', 'First', 'Next']);
+});
+
 test('a saúde distingue uma rotina ativa de um registro antigo', async () => {
   const id = randomUUID();
   await db
@@ -345,6 +813,14 @@ test('CTR de relatório conserva origem e período, sem subtrair contadores de o
   expect(experiment?.result.leftCtr).toBe(0.01);
   expect(experiment?.result.rightCtr).toBe(0.02);
   expect(experiment?.result.start).toBe(start.toISOString());
+  await db
+    .update(shopeeCollectionRuns)
+    .set({
+      trafficReport: sql`jsonb_set(${shopeeCollectionRuns.trafficReport}, '{end}', to_jsonb(${new Date(end.getTime() + 1).toISOString()}::text))`,
+    })
+    .where(eq(shopeeCollectionRuns.id, latestId));
+  const [outsideWindow] = await readCategoryExperiments(id);
+  expect(outsideWindow?.result.source).toBeUndefined();
 });
 
 test('feed antigo não recupera preço anterior e catálogo completo remove estoque de item ausente', async () => {
@@ -390,15 +866,14 @@ test('feed antigo não recupera preço anterior e catálogo completo remove esto
     logistic_info: [{ logistic_id: 1, enabled: true, is_free: false }],
     brand: { brand_id: 0, original_brand_name: '' },
   });
-  let products = [product];
+  let products: SupplierProduct[] = [product];
+  let generatedAt = new Date().toISOString();
   try {
     let downloads = 0;
     const download = async () => {
       downloads += 1;
       return {
-        bytes: Buffer.from(
-          JSON.stringify({ generatedAt: new Date().toISOString(), complete: true, products }),
-        ),
+        bytes: Buffer.from(JSON.stringify({ generatedAt, complete: true, products })),
         contentType: 'application/json',
       };
     };
@@ -436,7 +911,84 @@ test('feed antigo não recupera preço anterior e catálogo completo remove esto
       .from(supplierCatalog)
       .where(and(eq(supplierCatalog.supplierId, supplierId), eq(supplierCatalog.sku, 'one')));
     expect(current?.product.priceCents).toBe(3000);
+    products = [{ ...product, sku: 'stale-new-sku' }];
+    generatedAt = new Date(Date.parse(generatedAt) - 1).toISOString();
+    await db
+      .update(supplierFeedSubscriptions)
+      .set({ updatedAt: null })
+      .where(eq(supplierFeedSubscriptions.userId, id));
+    await syncSupplierFeeds({ download, prepare: async () => prepared });
+    expect(
+      await db
+        .select()
+        .from(supplierCatalog)
+        .where(
+          and(eq(supplierCatalog.supplierId, supplierId), eq(supplierCatalog.sku, 'stale-new-sku')),
+        ),
+    ).toHaveLength(0);
+    const variant = {
+      sku: 'one-blue',
+      options: { Color: 'Blue' },
+      costCents: 1000,
+      priceCents: 3000,
+      stock: 4,
+    };
+    const varied = {
+      ...newer,
+      stock: 0,
+      variants: [variant],
+      updatedAt: new Date().toISOString(),
+    };
+    products = [varied];
+    generatedAt = varied.updatedAt;
+    await db
+      .update(supplierFeedSubscriptions)
+      .set({ updatedAt: null })
+      .where(eq(supplierFeedSubscriptions.userId, id));
+    let attempted = 0;
+    const newRefreshId = randomUUID();
+    await syncSupplierFeeds({
+      download,
+      prepare: async () => {
+        attempted++;
+        await db
+          .update(supplierFeedSubscriptions)
+          .set({ refreshId: newRefreshId, updatedAt: null, failure: null })
+          .where(eq(supplierFeedSubscriptions.userId, id));
+        return { ...prepared, item_name: 'Obsolete preparation' };
+      },
+    });
+    expect(attempted).toBe(1);
+    const [renewed] = await db
+      .select()
+      .from(supplierFeedSubscriptions)
+      .where(eq(supplierFeedSubscriptions.userId, id));
+    expect(renewed).toMatchObject({ refreshId: newRefreshId, updatedAt: null, failure: null });
+    const [unchanged] = await db
+      .select()
+      .from(supplierPublicationMappings)
+      .where(
+        and(eq(supplierPublicationMappings.userId, id), eq(supplierPublicationMappings.sku, 'one')),
+      );
+    expect(unchanged?.payload.item_name).toBe(prepared.item_name);
+    await syncSupplierFeeds({
+      download,
+      prepare: async () => {
+        const manual = { ...prepared, item_name: 'Manual correction' };
+        await db
+          .update(supplierPublicationMappings)
+          .set({ payload: manual })
+          .where(eq(supplierPublicationMappings.userId, id));
+        return { ...prepared, item_name: 'Concurrent feed preparation' };
+      },
+    });
+    const [corrected] = await db
+      .select()
+      .from(supplierPublicationMappings)
+      .where(eq(supplierPublicationMappings.userId, id));
+    expect(corrected?.payload.item_name).toBe('Manual correction');
     products = [];
+    generatedAt = new Date().toISOString();
     await db
       .update(supplierFeedSubscriptions)
       .set({ updatedAt: null })
@@ -447,12 +999,258 @@ test('feed antigo não recupera preço anterior e catálogo completo remove esto
       .from(supplierCatalog)
       .where(and(eq(supplierCatalog.supplierId, supplierId), eq(supplierCatalog.sku, 'one')));
     expect(removed?.product.stock).toBe(0);
+    expect(removed?.product.variants[0]?.stock).toBe(0);
+    expect(removed?.updatedAt.toISOString()).toBe(generatedAt);
   } finally {
     await db.delete(supplierCatalog).where(eq(supplierCatalog.supplierId, supplierId));
+    await db
+      .delete(supplierFeedWatermarks)
+      .where(eq(supplierFeedWatermarks.supplierId, supplierId));
     if (previousFeeds === undefined) delete process.env.SUPPLIER_FEEDS;
     else process.env.SUPPLIER_FEEDS = previousFeeds;
     if (previousAssistedSupplier === undefined) delete process.env.SHOPEE_ASSISTED_SUPPLIER_ID;
     else process.env.SHOPEE_ASSISTED_SUPPLIER_ID = previousAssistedSupplier;
+  }
+});
+
+const cloneSource = {
+  item_id: 101,
+  item_name: 'Anúncio original',
+  description: 'Descrição',
+  item_sku: 'original',
+  category_id: 10,
+  weight: 0.3,
+  condition: 'NEW',
+  item_status: 'NORMAL',
+  image: { image_id_list: ['original-image'] },
+  dimension: { package_length: 10, package_width: 10, package_height: 10 },
+  logistic_info: [{ logistic_id: 1, enabled: true, is_free: false }],
+  brand: { brand_id: 0, original_brand_name: '' },
+  attribute_list: [],
+  price_info: [{ currency: 'BRL', original_price: 20 }],
+  stock_info_v2: { summary_info: { total_available_stock: 5 } },
+};
+
+function cloneDestination(itemId: number, template: PublicationPayload, status = 'NORMAL') {
+  return {
+    item_id: itemId,
+    item_sku: template.item_sku,
+    item_name: template.item_name,
+    category_id: template.category_id,
+    item_status: status,
+    has_model: Boolean(template.variations),
+    price_info: [{ currency: 'BRL', original_price: template.original_price }],
+    stock_info_v2: { summary_info: { total_available_stock: template.normal_stock } },
+  };
+}
+
+test('clone offers select BRL prices for both the parent and every variation', async () => {
+  const source = {
+    ...cloneSource,
+    has_model: true,
+    price_info: [
+      { currency: 'USD', original_price: 5 },
+      { currency: 'BRL', original_price: 29.99 },
+    ],
+  };
+  const model = {
+    model_sku: 'blue',
+    tier_index: [0],
+    price_info: [
+      { currency: 'USD', original_price: 6 },
+      { currency: 'BRL', original_price: 31.29 },
+    ],
+    stock_info_v2: { summary_info: { total_available_stock: 0 } },
+  };
+  const offer = await readCloneOffer(
+    config,
+    { shopId: 1, accessToken: 'test' },
+    'owner',
+    source.item_id,
+    transport((url) =>
+      url.pathname.endsWith('get_item_base_info')
+        ? envelope({ item_list: [source] })
+        : envelope({
+            tier_variation: [{ name: 'Cor', option_list: [{ option: 'Azul' }] }],
+            model: [model],
+          }),
+    ),
+  );
+  expect(offer.payload.original_price).toBe(29.99);
+  expect(offer.payload.variations?.model).toEqual([
+    { model_sku: 'blue', tier_index: [0], original_price: 31.29, normal_stock: 0 },
+  ]);
+});
+
+test.each([
+  ['duplicate item', [cloneSource, cloneSource]],
+  ['unrelated item', [{ ...cloneSource, item_id: 102 }]],
+  ['foreign currency', [{ ...cloneSource, price_info: [{ currency: 'USD', original_price: 20 }] }]],
+  [
+    'conflicting prices',
+    [
+      {
+        ...cloneSource,
+        price_info: [...cloneSource.price_info, { currency: 'BRL', original_price: 21 }],
+      },
+    ],
+  ],
+  ['missing variations', [{ ...cloneSource, has_model: true }]],
+] as const)(
+  'an invalid clone source cannot produce an approval offer (%s)',
+  async (_label, rows) => {
+    await rejection(
+      readCloneOffer(
+        config,
+        { shopId: 1, accessToken: 'test' },
+        'owner',
+        cloneSource.item_id,
+        transport((url) =>
+          url.pathname.endsWith('get_item_base_info')
+            ? envelope({ item_list: rows })
+            : envelope({ tier_variation: [], model: [] }),
+        ),
+      ),
+    );
+  },
+);
+
+test('the clone worker stops when a confirmed variation price becomes ambiguous', async () => {
+  const id = await account();
+  const previousDuplication = process.env.SHOPEE_DUPLICATION_ENABLED;
+  process.env.SHOPEE_DUPLICATION_ENABLED = 'true';
+  try {
+    const [connection] = await db
+      .select()
+      .from(shopeeConnections)
+      .where(eq(shopeeConnections.userId, id));
+    let priceInfo = [{ currency: 'BRL', original_price: 20 }];
+    let writes = 0;
+    const fetchSource = transport((url, init) => {
+      if (init.method === 'POST') {
+        writes++;
+        return envelope({ item_id: 202 });
+      }
+
+      if (url.pathname.endsWith('get_item_base_info')) {
+        return envelope({ item_list: [{ ...cloneSource, has_model: true }] });
+      }
+
+      if (url.pathname.endsWith('get_model_list')) {
+        return envelope({
+          tier_variation: [{ name: 'Cor', option_list: [{ option: 'Azul' }] }],
+          model: [
+            {
+              model_sku: 'blue',
+              tier_index: [0],
+              price_info: priceInfo,
+              stock_info_v2: { summary_info: { total_available_stock: 5 } },
+            },
+          ],
+        });
+      }
+
+      throw new Error('Unexpected Shopee read');
+    });
+    const offer = await readCloneOffer(
+      config,
+      { shopId: connection!.shopId, accessToken: 'test-access' },
+      id,
+      cloneSource.item_id,
+      fetchSource,
+    );
+    const jobId = await queueStoreChange(id, 'clone', {
+      item_id: cloneSource.item_id,
+      sourceFingerprint: offer.fingerprint,
+      template: newCloneTemplate(offer, {}, randomUUID()),
+    });
+    priceInfo = [...priceInfo, { currency: 'BRL', original_price: 21 }];
+    expect(await processStoreChange(fetchSource)).toBe(true);
+    const [job] = await db
+      .select()
+      .from(storeAutomationJobs)
+      .where(eq(storeAutomationJobs.id, jobId));
+    expect(job?.status).toBe('blocked');
+    expect(writes).toBe(0);
+  } finally {
+    if (previousDuplication === undefined) {
+      delete process.env.SHOPEE_DUPLICATION_ENABLED;
+    } else {
+      process.env.SHOPEE_DUPLICATION_ENABLED = previousDuplication;
+    }
+  }
+});
+
+test('an acknowledged clone with mismatched stock keeps its item ID for reconciliation', async () => {
+  const id = await account();
+  const previousDuplication = process.env.SHOPEE_DUPLICATION_ENABLED;
+  process.env.SHOPEE_DUPLICATION_ENABLED = 'true';
+  try {
+    const [connection] = await db
+      .select()
+      .from(shopeeConnections)
+      .where(eq(shopeeConnections.userId, id));
+    const offer = await readCloneOffer(
+      config,
+      { shopId: connection!.shopId, accessToken: 'test-access' },
+      id,
+      cloneSource.item_id,
+      transport((url) =>
+        url.pathname.endsWith('get_item_base_info')
+          ? envelope({ item_list: [cloneSource] })
+          : envelope({}),
+      ),
+    );
+    const template = newCloneTemplate(offer, {}, randomUUID());
+    const jobId = await queueStoreChange(id, 'clone', {
+      item_id: cloneSource.item_id,
+      sourceFingerprint: offer.fingerprint,
+      template,
+    });
+    const destination = cloneDestination(202, template);
+    let writes = 0;
+    const fetcher = transport((url, init) => {
+      if (init.method === 'POST') {
+        writes++;
+        expect(url.pathname).toEndWith('/add_item');
+        return envelope({ item_id: 202 });
+      }
+
+      if (url.pathname.endsWith('get_model_list')) {
+        return envelope({});
+      }
+
+      const item =
+        url.searchParams.get('item_id_list') === '202'
+          ? { ...destination, stock_info_v2: { summary_info: { total_available_stock: 4 } } }
+          : cloneSource;
+      return envelope({ item_list: [item] });
+    });
+    expect(await processStoreChange(fetcher)).toBe(true);
+    const [job] = await db
+      .select()
+      .from(storeAutomationJobs)
+      .where(eq(storeAutomationJobs.id, jobId));
+    expect(job).toMatchObject({ status: 'unknown', result: { itemId: 202 } });
+    expect(await processStoreChange(fetcher)).toBe(false);
+    expect(
+      await reconcileStoreChange(
+        id,
+        jobId,
+        transport((url, init) => {
+          expect(url.searchParams.get('item_id_list')).toBe('202');
+          expect(init.method).toBe('GET');
+          return envelope({ item_list: [destination] });
+        }),
+      ),
+    ).toBe(true);
+    expect(writes).toBe(1);
+  } finally {
+    if (previousDuplication === undefined) {
+      delete process.env.SHOPEE_DUPLICATION_ENABLED;
+    } else {
+      process.env.SHOPEE_DUPLICATION_ENABLED = previousDuplication;
+    }
   }
 });
 
@@ -465,25 +1263,13 @@ test('experimento confirma o preço exibido, não reenvia após timeout e concil
     .from(shopeeConnections)
     .where(eq(shopeeConnections.userId, id));
   const access = { shopId: connection!.shopId, accessToken: 'test-access' };
-  const base = {
-    item_id: 101,
-    item_name: 'Anúncio original',
-    description: 'Descrição',
-    item_sku: 'original',
-    category_id: 10,
-    weight: 0.3,
-    condition: 'NEW',
-    item_status: 'NORMAL',
-    image: { image_id_list: ['original-image'] },
-    dimension: { package_length: 10, package_width: 10, package_height: 10 },
-    logistic_info: [{ logistic_id: 1, enabled: true, is_free: false }],
-    brand: { brand_id: 0, original_brand_name: '' },
-    attribute_list: [],
-    price_info: [{ currency: 'BRL', original_price: 20 }],
-    stock_info_v2: { summary_info: { total_available_stock: 5 } },
-  };
+  let sourceReads = 0;
   const fetchSource = transport((url) => {
-    if (url.pathname.endsWith('get_item_base_info')) return envelope({ item_list: [base] });
+    if (url.pathname.endsWith('get_item_base_info')) {
+      sourceReads++;
+      return envelope({ item_list: [cloneSource] });
+    }
+
     if (url.pathname.endsWith('get_model_list')) return envelope({ tier_variation: [], model: [] });
     if (url.pathname.endsWith('get_category'))
       return envelope({ category_list: [{ category_id: 20, has_children: false }] });
@@ -506,6 +1292,7 @@ test('experimento confirma o preço exibido, não reenvia após timeout e concil
     expect(newCloneTemplate(offer, {}, intent).item_sku).toBe(template.item_sku);
     const payload = { item_id: 101, sourceFingerprint: offer.fingerprint, template };
     const jobId = await queueStoreChange(id, 'clone', payload);
+    sourceReads = 0;
     let writes = 0;
     await processStoreChange(
       transport((url, init) => {
@@ -522,28 +1309,37 @@ test('experimento confirma o preço exibido, não reenvia após timeout e concil
       .from(storeAutomationJobs)
       .where(eq(storeAutomationJobs.id, jobId));
     expect(job?.status).toBe('unknown');
+    expect(sourceReads).toBe(1);
     expect(writes).toBe(1);
     expect(await queueStoreChange(id, 'clone', payload)).toBe(jobId);
     expect(await processStoreChange(fetchSource)).toBe(false);
-    const matched = await reconcileStoreChange(
-      id,
-      jobId,
-      transport((url) =>
-        url.pathname.endsWith('get_item_list')
-          ? envelope({ item: [{ item_id: 202 }], has_next_page: false })
-          : envelope({
-              item_list: [
-                {
-                  item_id: 202,
-                  item_sku: template.item_sku,
-                  item_name: template.item_name,
-                  item_status: 'NORMAL',
-                },
-              ],
-            }),
-      ),
-    );
-    expect(matched).toBe(true);
+    const destination = cloneDestination(202, template);
+    const verify = (item: typeof destination) =>
+      reconcileStoreChange(
+        id,
+        jobId,
+        transport((url, init) => {
+          expect(init.method).toBe('GET');
+          return url.pathname.endsWith('get_item_list')
+            ? envelope({ item: [{ item_id: item.item_id }], has_next_page: false })
+            : envelope({ item_list: [item] });
+        }),
+      );
+    expect(await verify({ ...destination, item_id: 101 })).toBe(false);
+    expect(await verify({ ...destination, category_id: 10 })).toBe(false);
+    expect(
+      await verify({
+        ...destination,
+        price_info: [{ currency: 'BRL', original_price: 20.01 }],
+      }),
+    ).toBe(false);
+    expect(
+      await verify({
+        ...destination,
+        stock_info_v2: { summary_info: { total_available_stock: 4 } },
+      }),
+    ).toBe(false);
+    expect(await verify(destination)).toBe(true);
     expect(writes).toBe(1);
     expect(await queueStoreChange(id, 'clone', payload)).toBe(jobId);
     const runId = randomUUID();
@@ -552,6 +1348,7 @@ test('experimento confirma o preço exibido, não reenvia após timeout e concil
       userId: id,
       shopId: access.shopId,
       applicationId: 'live:123',
+      authorizationId: connection!.authorizationId,
       status: 'completed',
       startedAt: new Date(Date.now() + 1000),
       completedAt: new Date(Date.now() + 1000),
@@ -560,6 +1357,11 @@ test('experimento confirma o preço exibido, não reenvia após timeout e concil
       { runId, itemId: 101, title: 'Original', categoryId: 10, views: 10 },
       { runId, itemId: 202, title: 'Novo', categoryId: 20, views: 0 },
     ]);
+    await db
+      .delete(manualProductGrants)
+      .where(
+        and(eq(manualProductGrants.userId, id), eq(manualProductGrants.product, 'loja-pronta')),
+      );
     await startReadyCloneExperiments(id, runId);
     await startReadyCloneExperiments(id, runId);
     const experiments = await db
@@ -568,14 +1370,70 @@ test('experimento confirma o preço exibido, não reenvia após timeout e concil
       .where(eq(assistantCategoryExperiments.userId, id));
     expect(experiments).toHaveLength(1);
     expect(experiments[0]?.baselineRunId).toBe(runId);
+
+    await db
+      .delete(assistantCategoryExperiments)
+      .where(eq(assistantCategoryExperiments.userId, id));
+    const newAuthorization = randomUUID();
+    await db
+      .update(shopeeConnections)
+      .set({ authorizationId: newAuthorization })
+      .where(eq(shopeeConnections.userId, id));
+    await startReadyCloneExperiments(id, runId);
+    await db
+      .update(shopeeCollectionRuns)
+      .set({ authorizationId: newAuthorization })
+      .where(eq(shopeeCollectionRuns.id, runId));
+    await startReadyCloneExperiments(id, runId);
+    expect(
+      await db
+        .select()
+        .from(assistantCategoryExperiments)
+        .where(eq(assistantCategoryExperiments.userId, id)),
+    ).toEqual([]);
+
+    await db
+      .update(storeAutomationJobs)
+      .set({ authorizationId: newAuthorization, result: { itemId: 101 } })
+      .where(eq(storeAutomationJobs.id, jobId));
+    await startReadyCloneExperiments(id, runId);
+    expect(
+      await db
+        .select()
+        .from(assistantCategoryExperiments)
+        .where(eq(assistantCategoryExperiments.userId, id)),
+    ).toEqual([]);
+
+    await db
+      .update(storeAutomationJobs)
+      .set({ result: { itemId: 202 } })
+      .where(eq(storeAutomationJobs.id, jobId));
+    await db
+      .delete(manualProductGrants)
+      .where(and(eq(manualProductGrants.userId, id), eq(manualProductGrants.product, 'sll')));
+    await startReadyCloneExperiments(id, runId);
+    expect(
+      await db
+        .select()
+        .from(assistantCategoryExperiments)
+        .where(eq(assistantCategoryExperiments.userId, id)),
+    ).toEqual([]);
   } finally {
     if (previousDuplication === undefined) delete process.env.SHOPEE_DUPLICATION_ENABLED;
     else process.env.SHOPEE_DUPLICATION_ENABLED = previousDuplication;
   }
 });
 
-test.each(['connected', 'disconnected'])(
-  'clone activation rechecks the saved authorization (%s)',
+test.each([
+  'connected',
+  'disconnected',
+  'lost response',
+  'rejected',
+  'model drift',
+  'already active',
+  'session revoked',
+] as const)(
+  'clone activation preserves authorization and avoids duplicate sends (%s)',
   async (link) => {
     const id = await account();
     const previousSetting = process.env.SHOPEE_DUPLICATION_ENABLED;
@@ -611,33 +1469,57 @@ test.each(['connected', 'disconnected'])(
         .set({ status: 'unknown', result: { itemId: 303 } })
         .where(eq(storeAutomationJobs.id, jobId));
       let writes = 0;
+      let active = link === 'already active';
+      const sessionId = link === 'session revoked' ? await studentSession(id) : undefined;
+      const readModels = Promise.withResolvers<void>();
+      let modelReads = 0;
       const fetcher = transport(async (url, init) => {
         if (init.method === 'POST') {
           writes++;
           expect(url.pathname).toBe('/api/v2/product/update_item');
           expect(JSON.parse(String(init.body))).toEqual({ item_id: 303, item_status: 'NORMAL' });
+          if (link === 'lost response') {
+            throw new Error('Activation response was lost');
+          }
+
+          if (link === 'rejected' && writes === 1) {
+            return Response.json({ error: 'permission_denied' });
+          }
+
+          active = true;
           return envelope({});
         }
-        if (url.pathname.endsWith('get_item_list'))
+        if (url.pathname.endsWith('get_item_base_info')) {
           return envelope({
-            item: url.searchParams.get('item_status') === 'UNLIST' ? [{ item_id: 303 }] : [],
-            has_next_page: false,
+            item_list: [cloneDestination(303, template, active ? 'NORMAL' : 'UNLIST')],
           });
-        if (url.pathname.endsWith('get_item_base_info'))
-          return envelope({
-            item_list: [
-              { item_id: 303, item_sku: template.item_sku, item_name: template.item_name },
-            ],
-          });
+        }
+
         if (url.pathname.endsWith('get_model_list')) {
-          if (link === 'disconnected') await removeShopeeConnection(id, config);
+          if (sessionId) {
+            await db.delete(session).where(eq(session.id, sessionId));
+          }
+
+          if (link === 'disconnected') {
+            await removeShopeeConnection(id, config);
+          }
+
+          if (link === 'connected') {
+            modelReads++;
+            if (modelReads === 2) {
+              readModels.resolve();
+            }
+
+            await readModels.promise;
+          }
+
           return envelope({
             tier_variation: variations.tier_variation,
             model: [
               {
                 model_sku: 'new-blue',
                 tier_index: [0],
-                price_info: [{ original_price: 20 }],
+                price_info: [{ original_price: active && link === 'model drift' ? 20.01 : 20 }],
                 stock_info_v2: { summary_info: { total_available_stock: 5 } },
               },
             ],
@@ -646,11 +1528,63 @@ test.each(['connected', 'disconnected'])(
         throw new Error('Consulta inesperada');
       });
       if (link === 'connected') {
-        expect(await finishClonedVariations(id, jobId, fetcher)).toBe(true);
+        const settled = await Promise.allSettled([
+          finishClonedVariations(id, jobId, fetcher),
+          finishClonedVariations(id, jobId, fetcher),
+        ]);
+        expect(settled.filter((outcome) => outcome.status === 'fulfilled')).toEqual([
+          { status: 'fulfilled', value: true },
+        ]);
         expect(await finishClonedVariations(id, jobId, fetcher)).toBe(false);
         expect(writes).toBe(1);
-      } else {
+      } else if (link === 'lost response') {
         await rejection(finishClonedVariations(id, jobId, fetcher));
+        expect(await finishClonedVariations(id, jobId, fetcher)).toBe(false);
+        expect(writes).toBe(1);
+        const [job] = await db
+          .select()
+          .from(storeAutomationJobs)
+          .where(eq(storeAutomationJobs.id, jobId));
+        expect(job).toMatchObject({ status: 'unknown', failure: 'activation-uncertain' });
+        expect(
+          await reconcileStoreChange(
+            id,
+            jobId,
+            transport((url, init) => {
+              expect(init.method).toBe('GET');
+              if (url.pathname.endsWith('get_item_list')) {
+                return envelope({ item: [{ item_id: 303 }], has_next_page: false });
+              }
+
+              if (url.pathname.endsWith('get_item_base_info')) {
+                return envelope({
+                  item_list: [cloneDestination(303, template)],
+                });
+              }
+
+              return fetcher(url, init);
+            }),
+          ),
+        ).toBe(true);
+      } else if (link === 'rejected') {
+        await rejection(finishClonedVariations(id, jobId, fetcher));
+        expect(await finishClonedVariations(id, jobId, fetcher)).toBe(true);
+        expect(writes).toBe(2);
+      } else if (link === 'model drift') {
+        expect(await finishClonedVariations(id, jobId, fetcher)).toBe(false);
+        expect(await finishClonedVariations(id, jobId, fetcher)).toBe(false);
+        expect(writes).toBe(1);
+        const [job] = await db
+          .select()
+          .from(storeAutomationJobs)
+          .where(eq(storeAutomationJobs.id, jobId));
+        expect(job).toMatchObject({ status: 'unknown', failure: 'activation-uncertain' });
+      } else if (link === 'already active') {
+        expect(await finishClonedVariations(id, jobId, fetcher)).toBe(false);
+        expect(await reconcileStoreChange(id, jobId, fetcher)).toBe(true);
+        expect(writes).toBe(0);
+      } else {
+        await rejection(finishClonedVariations(id, jobId, fetcher, sessionId));
         expect(writes).toBe(0);
       }
     } finally {
@@ -722,6 +1656,178 @@ test('automatic brand publication is independent of product publication and conf
   } finally {
     process.env.SHOPEE_PUBLICATION_ENABLED = 'true';
   }
+});
+
+test('a brand prepared under an earlier authorization cannot upload or queue after reconnection', async () => {
+  const id = await account();
+  const brand = {
+    name: 'Race store',
+    description: 'Approved description',
+    logoImage: `logos/${id}/race.png`,
+  };
+  const fingerprint = brandFingerprint(brand);
+  await db
+    .insert(storeBrand)
+    .values({ userId: id, ...brand, completedAt: new Date(), publicationFingerprint: fingerprint });
+  const png = await sharp({ create: { width: 24, height: 24, channels: 3, background: '#ffffff' } })
+    .png()
+    .toBuffer();
+  const reconnect = () =>
+    db
+      .update(shopeeConnections)
+      .set({ authorizationId: randomUUID() })
+      .where(eq(shopeeConnections.userId, id));
+  let uploads = 0;
+  const fetcher = transport(async (url) => {
+    expect(url.pathname).toEndWith('upload_image');
+    uploads++;
+    // Change the authorization before preparation tries to persist the job.
+    await reconnect();
+    return envelope({
+      image_info: {
+        image_id: 'logo',
+        image_url_list: [{ image_url: 'https://images.example.com/logo.jpg' }],
+      },
+    });
+  });
+  await rejection(
+    queueApprovedBrand(id, fetcher, async () => {
+      await reconnect();
+      return png;
+    }),
+  );
+  expect(uploads).toBe(0);
+  await rejection(queueApprovedBrand(id, fetcher, async () => png));
+  expect(uploads).toBe(1);
+  expect(
+    await db.select().from(storeAutomationJobs).where(eq(storeAutomationJobs.userId, id)),
+  ).toHaveLength(0);
+  await db.delete(storeBrand).where(eq(storeBrand.userId, id));
+});
+
+test.each(['replaced authorization', 'missing authorization'] as const)(
+  'an approved brand can be prepared again after a job is blocked for %s',
+  async (reason) => {
+    const id = await account();
+    const brand = {
+      name: 'Reconnect store',
+      description: 'Approved description',
+      logoImage: `logos/${id}/retry.png`,
+    };
+    const fingerprint = brandFingerprint(brand);
+    await db.insert(storeBrand).values({
+      userId: id,
+      ...brand,
+      completedAt: new Date(),
+      publicationFingerprint: fingerprint,
+    });
+    const payload = {
+      shop_name: brand.name,
+      description: brand.description,
+      shop_logo: 'https://images.example.com/logo.jpg',
+    };
+    const oldId = await queueStoreChange(id, 'brand', payload, fingerprint);
+    const authorizationId = randomUUID();
+    if (reason === 'replaced authorization') {
+      await db
+        .update(shopeeConnections)
+        .set({ authorizationId })
+        .where(eq(shopeeConnections.userId, id));
+    } else {
+      await db
+        .update(storeAutomationJobs)
+        .set({ authorizationId: null })
+        .where(eq(storeAutomationJobs.id, oldId));
+    }
+    let calls = 0;
+    const fetcher = transport(() => {
+      calls++;
+      return envelope({});
+    });
+    await processStoreChange(fetcher);
+    expect(calls).toBe(0);
+    const [blocked] = await db
+      .select()
+      .from(storeAutomationJobs)
+      .where(eq(storeAutomationJobs.id, oldId));
+    expect(blocked?.status).toBe('blocked');
+    expect(await retryStoreBrand(id, oldId)).toBe(false);
+    const freshId = await queueStoreChange(id, 'brand', payload, fingerprint);
+    expect(freshId).not.toBe(oldId);
+    const [fresh] = await db
+      .select()
+      .from(storeAutomationJobs)
+      .where(eq(storeAutomationJobs.id, freshId));
+    expect(fresh).toMatchObject({ status: 'pending' });
+    expect(fresh?.authorizationId).toBeString();
+    if (reason === 'replaced authorization') {
+      expect(fresh?.authorizationId).toBe(authorizationId);
+    }
+    await processStoreChange(
+      transport((url, init) => {
+        if (init.method === 'POST') {
+          calls++;
+        }
+
+        return envelope(url.pathname.endsWith('get_profile') ? payload : {});
+      }),
+    );
+    expect(calls).toBe(1);
+    const [completed] = await db
+      .select({ status: storeAutomationJobs.status })
+      .from(storeAutomationJobs)
+      .where(eq(storeAutomationJobs.id, freshId));
+    expect(completed?.status).toBe('completed');
+  },
+);
+
+test('listing writes stop when access is revoked during the baseline read', async () => {
+  const id = await account();
+  const jobId = await queueStoreChange(id, 'edit', { item_id: 61, item_name: 'New title' });
+  let writes = 0;
+  await processStoreChange(
+    transport(async (url, init) => {
+      if (init.method === 'POST') {
+        writes++;
+        return envelope({});
+      }
+
+      expect(url.pathname).toEndWith('get_item_base_info');
+      await db
+        .delete(manualProductGrants)
+        .where(and(eq(manualProductGrants.userId, id), eq(manualProductGrants.product, 'sll')));
+      return envelope({ item_list: [{ item_id: 61, item_name: 'Old title' }] });
+    }),
+  );
+  const [job] = await db
+    .select({ status: storeAutomationJobs.status })
+    .from(storeAutomationJobs)
+    .where(eq(storeAutomationJobs.id, jobId));
+  expect(job?.status).toBe('blocked');
+  expect(writes).toBe(0);
+});
+
+test('a queued listing change stops if the account loses access to the Pri experience', async () => {
+  const id = await account();
+  const jobId = await queueStoreChange(id, 'edit', { item_id: 61, item_name: 'After' });
+  let writes = 0;
+  await processStoreChange(
+    transport(async (_url, init) => {
+      if (init.method === 'POST') {
+        writes++;
+        return envelope({});
+      }
+
+      await db.insert(studentExperiences).values({ userId: id, expert: 'ze', manualExpert: 'ze' });
+      return envelope({ item_list: [{ item_id: 61, item_name: 'Before' }] });
+    }),
+  );
+  const [job] = await db
+    .select()
+    .from(storeAutomationJobs)
+    .where(eq(storeAutomationJobs.id, jobId));
+  expect(job?.status).toBe('blocked');
+  expect(writes).toBe(0);
 });
 
 test('an obsolete approved snapshot never reaches Shopee and a successful write still needs read-back', async () => {

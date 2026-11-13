@@ -72,7 +72,7 @@ export default async function PublishRecoveredProductPage({
   const product = imported.product;
   const offer = row?.intent?.offer;
   const authorizationChanged =
-    row?.status === 'review' &&
+    (row?.status === 'review' || (row?.status === 'editing' && row.authorization_id !== null)) &&
     (!connection ||
       row.authorization_id !== connection.authorizationId ||
       row.shop_id !== connection.shopId ||
@@ -82,7 +82,8 @@ export default async function PublishRecoveredProductPage({
     !row?.expires_at ||
     row.review_expired ||
     row.intent?.revision !== imported.revision;
-  const context = row?.context;
+  const needsPreparation = row?.status === 'editing' && authorizationChanged;
+  const context = needsPreparation ? undefined : row?.context;
   const valueFor = (name: string) => context?.values?.[name]?.[0] ?? '';
   const reviewAttributes = context
     ? activeRecoveredAttributes(context, (attributeId) => valueFor(`attribute-${attributeId}`))
@@ -105,7 +106,8 @@ export default async function PublishRecoveredProductPage({
           {row?.status === 'review' ? 'Revise o resumo do envio' : 'Situação da publicação'}
         </h2>
         <p className="text-body">
-          {row?.status === 'blocked' && row.failure === 'authorization-changed'
+          {needsPreparation ||
+          (row?.status === 'blocked' && row.failure === 'authorization-changed')
             ? reauthorizationMessage
             : row
               ? recoveredPublicationMessages[row.status]
@@ -142,7 +144,7 @@ export default async function PublishRecoveredProductPage({
             <Link href="/loja-pronta/produtos/recovered/connect">Gerenciar conexão da Shopee</Link>
           </Button>
         ) : null}
-        {enabled && connected && (!row || row.status === 'blocked') ? (
+        {enabled && connected && (!row || row.status === 'blocked' || needsPreparation) ? (
           <form action={startRecoveredPublication}>
             <input type="hidden" name="productId" value={id} />
             <p className="mb-4 text-body text-muted-foreground">

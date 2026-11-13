@@ -23,9 +23,16 @@ test('accepts decimal currency without trusting separators, exponents or negativ
     price: '49,90',
   };
   expect(catalogReviewSchema.parse(input).price).toBe(4990);
-  for (const price of ['0', '-1', '1e5', '1.200,90', 'Infinity', '12,345'])
+  expect(catalogReviewSchema.parse({ ...input, price: '1000000,00' }).price).toBe(100_000_000);
+  for (const price of ['0', '-1', '1e5', '1.200,90', 'Infinity', '12,345', '1000000,01']) {
     expect(catalogReviewSchema.safeParse({ ...input, price }).success).toBe(false);
+  }
+
   expect(catalogReviewSchema.safeParse({ ...input, title: ' ' }).success).toBe(false);
+  expect(catalogReviewSchema.parse({ ...input, revision: '2147483647' }).revision).toBe(2147483647);
+  for (const revision of [null, true, [1], '01', '1e0', '0x1', '2147483648', 1.5, NaN]) {
+    expect(catalogReviewSchema.safeParse({ ...input, revision }).success).toBe(false);
+  }
 });
 test('private media keys must match the complete verified content digest', () => {
   const sha256 = 'a'.repeat(64),

@@ -20,3 +20,26 @@ test('não cria uma escrita vazia ou permite mudar preço por um campo não prev
   expect(listingChangeSchema.safeParse({ item_id: 1 }).success).toBe(false);
   expect(listingChangeSchema.safeParse({ item_id: 1, price: 999 }).success).toBe(false);
 });
+
+test('listing confirmation compares attribute fields independently of JSON key order', () => {
+  const expected = {
+    item_id: 12,
+    category_id: 10,
+    attribute_list: [
+      { attribute_value_list: [{ original_value_name: 'Cotton', value_id: 1 }], attribute_id: 2 },
+    ],
+  };
+  const actual = {
+    category_id: 10,
+    attribute_list: [
+      {
+        attribute_id: 2,
+        attribute_value_list: [
+          { value_id: 1, original_value_name: 'Cotton', display_name: 'Cotton' },
+        ],
+      },
+    ],
+  };
+  expect(changeMatches(actual, expected)).toBe(true);
+  expect(changeMatches({ ...actual, attribute_list: null }, expected)).toBe(false);
+});

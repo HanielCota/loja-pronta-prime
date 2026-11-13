@@ -1,20 +1,35 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, gt, gte, inArray, lt, lte, ne, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  gt,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  ne,
+  notExists,
+  or,
+  sql,
+} from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { db } from '@/server/db';
 import {
   assistantJobs,
   assistedDeliveries,
   assistantPublicationBatches,
   assistantPublicationItems,
-  shopeeCollectionRuns,
-  shopeeMetricSnapshots,
   shopeeConnections,
   supplierCatalog,
   supplierPublicationMappings,
   stores,
 } from '@/server/db/schema';
-import { shopeeApplicationId, type ShopeeConfiguration } from '@/features/shopee/authorization';
-import { shopeeItemListPageSchema } from '@/features/shopee/item-list';
+import { canUseShopee, shopeeApplicationId } from '@/features/shopee/authorization';
+import { findListingsBySku } from '@/features/shopee/server/listing-search';
 import {
   guardShopeeWrites,
   readShopeeAccess,
@@ -34,11 +49,13 @@ import {
   readProductModels,
   modelsMatchPublication,
 } from '@/features/shopee/server/variations';
-import { assertAssistantAccess, collectStoreMetrics } from './metrics';
+import { assistantAccount, assertAssistantAccess, collectStoreMetrics } from './metrics';
 import {
   batchObservationState,
   DAY_MS,
-  observationSeries,
+  counterDifference,
+  INITIAL_PRODUCTS,
+  OBSERVATION_DAYS,
   publicationPayloadSchema,
   validateInitialSelection,
   type BatchAnalysis,
@@ -46,54 +63,81 @@ import {
 
 import { publicationOfferFingerprint, type PublicationSelection } from '../publication-selection';
 import { startReadyCloneExperiments } from './clone-observation';
-import { publicationObservationStart } from '../publication-observation';
 import { canPublishSupplierOffers } from './supplier-publication-policy';
+import { readPublicationObservation } from './publication-observation';
+import { assistantFailureDetails } from './job-failure';
+import {
+  activeAssistantJobLease,
+  AssistantJobLeaseLostError,
+  renewAssistantJobLease,
+  requireAssistantJobLease,
+  type AssistantJob as Job,
+} from './job-lease';
 
-type Job = typeof assistantJobs.$inferSelect;
-const COLLECTION_INTERVAL_MS = 6 * 60 * 60 * 1000;
-const activeLease = (job: Job) =>
-  and(
-    eq(assistantJobs.id, job.id),
-    eq(assistantJobs.userId, job.userId),
-    eq(assistantJobs.status, 'running'),
-    eq(assistantJobs.attempts, job.attempts),
-    gt(assistantJobs.leaseUntil, new Date()),
-  );
-async function renewLease(job: Job) {
-  const [current] = await db
-    .update(assistantJobs)
-    .set({ leaseUntil: new Date(Date.now() + 5 * 60_000) })
-    .where(activeLease(job))
-    .returning({ id: assistantJobs.id });
-  return Boolean(current);
-}
+const ACTIVATION_UNCERTAIN = 'activation-uncertain';
+const runningCollection = alias(assistantJobs, 'running_collection');
+const publicationItemIdSchema = z.uuid();
+
 async function scheduleNextCollection(
-  job: Job,
-  executor: Pick<typeof db, 'insert' | 'select'> = db,
+  job: Pick<Job, 'id' | 'userId' | 'collectionAuthorizationId'>,
+  tx: Pick<typeof db, 'insert' | 'select'>,
 ) {
-  const next = new Date(Date.now() + COLLECTION_INTERVAL_MS);
-  const key = `collect:${job.userId}:${Math.floor(next.getTime() / COLLECTION_INTERVAL_MS)}:scheduled`;
-  const values = { userId: job.userId, kind: 'collect' as const, runAt: next };
-  const [scheduled] = await executor
-    .insert(assistantJobs)
-    .values({ ...values, deduplicationKey: key })
-    .onConflictDoNothing()
-    .returning({ id: assistantJobs.id });
-  if (scheduled) return;
-  const [existing] = await executor
-    .select()
+  const authorizationId = job.collectionAuthorizationId;
+  if (authorizationId) {
+    const [active] = await tx
+      .select({ id: shopeeConnections.authorizationId })
+      .from(shopeeConnections)
+      .where(
+        and(
+          eq(shopeeConnections.userId, job.userId),
+          eq(shopeeConnections.authorizationId, authorizationId),
+          isNull(shopeeConnections.revokedAt),
+        ),
+      );
+    if (!active) {
+      return;
+    }
+  }
+
+  // An early refresh should keep the next periodic run on its existing schedule.
+  const [pending] = await tx
+    .select({ id: assistantJobs.id })
     .from(assistantJobs)
-    .where(eq(assistantJobs.deduplicationKey, key));
-  // Retomar antes do horário não pode usar a própria tarefa como sua próxima execução.
-  if (existing && (existing.id === job.id || !['pending', 'running'].includes(existing.status)))
-    await executor
-      .insert(assistantJobs)
-      .values({ ...values, deduplicationKey: `${key}:after:${job.id}` })
-      .onConflictDoNothing();
+    .where(
+      and(
+        eq(assistantJobs.userId, job.userId),
+        eq(assistantJobs.kind, 'collect'),
+        eq(assistantJobs.status, 'pending'),
+        authorizationId
+          ? eq(assistantJobs.collectionAuthorizationId, authorizationId)
+          : isNull(assistantJobs.collectionAuthorizationId),
+        gt(assistantJobs.runAt, sql`statement_timestamp()`),
+      ),
+    )
+    .limit(1);
+  if (pending) {
+    return;
+  }
+
+  await tx
+    .insert(assistantJobs)
+    .values({
+      userId: job.userId,
+      kind: 'collect',
+      runAt: sql`statement_timestamp() + interval '6 hours'`,
+      collectionAuthorizationId: authorizationId,
+      recurringCollection: true,
+      deduplicationKey: `collect:scheduled:${job.id}`,
+    })
+    .onConflictDoNothing();
 }
+
 class OperationBlocked extends Error {
-  constructor(public readonly reason: string) {
-    super(reason);
+  constructor(
+    public readonly reason: string,
+    options?: ErrorOptions,
+  ) {
+    super(reason, options);
   }
 }
 const connectionMatches = (
@@ -152,7 +196,24 @@ export async function createPublicationBatch(
     if (kind === 'initial' && initial) return initial.id;
     if (kind === 'expansion' && initial?.status !== 'evaluated')
       throw new OperationBlocked('observation');
+    const [connection] = await tx
+      .select({ authorizationId: shopeeConnections.authorizationId })
+      .from(shopeeConnections)
+      .where(
+        and(
+          shopeeConnectionFor(userId, appId),
+          eq(shopeeConnections.shopId, shop.shopId),
+          eq(shopeeConnections.authorizationId, shop.authorizationId),
+          isNull(shopeeConnections.revokedAt),
+        ),
+      )
+      .for('share');
+    if (!connection) {
+      throw new OperationBlocked('connection-changed');
+    }
+
     const prepared = [];
+    const checkedAt = new Date();
     for (const [supplierId, sku, expectedOffer] of keys.toSorted((a, b) =>
       JSON.stringify(a.slice(0, 2)).localeCompare(JSON.stringify(b.slice(0, 2))),
     )) {
@@ -175,7 +236,7 @@ export async function createPublicationBatch(
         )
         .for('share');
       if (!catalog || !mapping) throw new OperationBlocked('catalog-mapping');
-      const product = prepareSupplierProduct(catalog.product, new Date());
+      const product = prepareSupplierProduct(catalog.product, checkedAt);
       if (product.status !== 'prepared' || !('product' in product))
         throw new OperationBlocked('catalog-stale');
       const payload = publicationPayloadSchema.parse(mapping.payload);
@@ -184,6 +245,7 @@ export async function createPublicationBatch(
           userId,
           shopId: shop.shopId,
           applicationId: appId,
+          authorizationId: connection.authorizationId,
         }) !== expectedOffer
       )
         throw new OperationBlocked('offer-changed');
@@ -207,120 +269,189 @@ export async function createPublicationBatch(
       .values({ userId, shopId: shop.shopId, applicationId: appId, strategy, kind })
       .returning();
     if (!batch) throw new Error('Lote não criado.');
-    for (const item of prepared) {
-      const id = randomUUID();
-      await tx.insert(assistantPublicationItems).values({
-        id,
-        batchId: batch.id,
+    const items = prepared.map((item) => ({
+      id: randomUUID(),
+      batchId: batch.id,
+      userId,
+      shopId: shop.shopId,
+      applicationId: appId,
+      authorizationId: connection.authorizationId,
+      ...item,
+    }));
+    await tx.insert(assistantPublicationItems).values(items);
+    await tx.insert(assistantJobs).values(
+      items.map(({ id }) => ({
         userId,
-        shopId: shop.shopId,
-        applicationId: appId,
-        ...item,
-      });
-      await tx.insert(assistantJobs).values({
-        userId,
-        kind: 'publish',
+        kind: 'publish' as const,
         deduplicationKey: `publish:${id}`,
         payload: { itemId: id },
-      });
-    }
+      })),
+    );
     return batch.id;
   });
 }
 
-/**
- * Quantas vezes uma leitura interrompida (o worker caiu no meio) volta pra fila. Sem teto, uma
- * coleta que derruba o worker voltava na hora pra sempre, e as tarefas das outras alunas esperavam.
- */
+/** Cap retries so one repeatedly interrupted read cannot monopolize the worker. */
 export const MAX_INTERRUPTED_ATTEMPTS = 3;
 
-/** Nenhum timeout de escrita volta automaticamente à fila de publicação. */
-export async function claimAssistantJob(now = new Date()) {
-  return db.transaction(async (tx) => {
-    const interrupted = await tx
-      .select()
-      .from(assistantJobs)
-      .where(
-        and(
-          eq(assistantJobs.status, 'running'),
-          eq(assistantJobs.kind, 'publish'),
-          lte(assistantJobs.leaseUntil, now),
-        ),
-      )
-      .for('update', { skipLocked: true });
-    for (const job of interrupted) {
-      const [item] = job.payload.itemId
-        ? await tx
-            .select()
-            .from(assistantPublicationItems)
-            .where(
-              and(
-                eq(assistantPublicationItems.id, job.payload.itemId),
-                eq(assistantPublicationItems.userId, job.userId),
-              ),
-            )
-            .for('update')
-        : [];
-      // Antes de sending não houve escrita externa: só esse caso pode voltar à fila.
-      const status =
-        item?.status === 'published'
-          ? 'completed'
-          : item && ['pending', 'failed'].includes(item.status)
-            ? 'pending'
-            : 'unknown';
-      if (item?.status === 'sending')
+/** Recover expired work without replaying an external write that may have been sent. */
+export async function claimAssistantJob(reference?: Date) {
+  if (reference && !Number.isFinite(reference.getTime())) {
+    throw new RangeError('Invalid assistant job reference time.');
+  }
+
+  return db.transaction(
+    async (tx) => {
+      const now = reference ?? sql`statement_timestamp()`;
+      const expiredLease = or(isNull(assistantJobs.leaseUntil), lte(assistantJobs.leaseUntil, now));
+      const interrupted = await tx
+        .select()
+        .from(assistantJobs)
+        .where(
+          and(eq(assistantJobs.status, 'running'), eq(assistantJobs.kind, 'publish'), expiredLease),
+        )
+        .for('update', { skipLocked: true });
+      for (const job of interrupted) {
+        const itemId = publicationItemIdSchema.safeParse(job.payload.itemId);
+        const [item] = itemId.success
+          ? await tx
+              .select()
+              .from(assistantPublicationItems)
+              .where(
+                and(
+                  eq(assistantPublicationItems.id, itemId.data),
+                  eq(assistantPublicationItems.userId, job.userId),
+                ),
+              )
+              .for('update')
+          : [];
+        // Only an item that never reached sending can safely return to the queue.
+        const status =
+          item?.status === 'published'
+            ? 'completed'
+            : item && ['pending', 'failed'].includes(item.status)
+              ? 'pending'
+              : 'unknown';
+        if (item?.status === 'sending') {
+          await tx
+            .update(assistantPublicationItems)
+            .set({
+              status: 'unknown',
+              failure: sql`case when ${assistantPublicationItems.failure} = ${ACTIVATION_UNCERTAIN}
+              then ${assistantPublicationItems.failure} else 'interrupted' end`,
+            })
+            .where(eq(assistantPublicationItems.id, item.id));
+        }
+
         await tx
-          .update(assistantPublicationItems)
-          .set({ status: 'unknown', failure: 'interrupted' })
-          .where(eq(assistantPublicationItems.id, item.id));
+          .update(assistantJobs)
+          .set({
+            status,
+            leaseUntil: null,
+            failure: status === 'completed' ? null : 'interrupted',
+            ...(status === 'pending' ? { runAt: now } : {}),
+          })
+          .where(eq(assistantJobs.id, job.id));
+      }
+      const expiredRead = and(
+        eq(assistantJobs.status, 'running'),
+        ne(assistantJobs.kind, 'publish'),
+        expiredLease,
+      );
+      const exhausted = await tx
+        .update(assistantJobs)
+        .set({ status: 'blocked', leaseUntil: null, failure: 'interrupted' })
+        .where(and(expiredRead, gte(assistantJobs.attempts, MAX_INTERRUPTED_ATTEMPTS)))
+        .returning();
+      // A retry is due immediately and may coexist with a periodic successor.
       await tx
         .update(assistantJobs)
+        .set({ status: 'pending', leaseUntil: null, recurringCollection: false })
+        .where(and(expiredRead, lt(assistantJobs.attempts, MAX_INTERRUPTED_ATTEMPTS)));
+
+      // An exhausted collection still needs a scheduled successor.
+      for (const job of exhausted) {
+        if (job.kind === 'collect') {
+          await scheduleNextCollection(job, tx);
+        }
+      }
+
+      const [job] = await tx
+        .select()
+        .from(assistantJobs)
+        .where(
+          and(
+            eq(assistantJobs.status, 'pending'),
+            lte(assistantJobs.runAt, now),
+            or(
+              ne(assistantJobs.kind, 'collect'),
+              notExists(
+                tx
+                  .select({ id: runningCollection.id })
+                  .from(runningCollection)
+                  .where(
+                    and(
+                      eq(runningCollection.userId, assistantJobs.userId),
+                      eq(runningCollection.kind, 'collect'),
+                      eq(runningCollection.status, 'running'),
+                    ),
+                  ),
+              ),
+            ),
+          ),
+        )
+        .orderBy(asc(assistantJobs.runAt), asc(assistantJobs.id))
+        .limit(1)
+        .for('update', { skipLocked: true });
+      if (!job) {
+        return null;
+      }
+
+      if (job.kind === 'collect') {
+        // Separate claim transactions can select different rows for the same account.
+        const {
+          rows: [lock],
+        } = await tx.execute<{ acquired: boolean }>(sql`
+        select pg_try_advisory_xact_lock(hashtextextended(${`assistant-collection-claim:${job.userId}`}, 0)) as acquired
+      `);
+        if (!lock?.acquired) {
+          return null;
+        }
+
+        const [active] = await tx
+          .select({ id: assistantJobs.id })
+          .from(assistantJobs)
+          .where(
+            and(
+              eq(assistantJobs.userId, job.userId),
+              eq(assistantJobs.kind, 'collect'),
+              eq(assistantJobs.status, 'running'),
+            ),
+          )
+          .limit(1);
+        if (active) {
+          return null;
+        }
+      }
+
+      const [claimed] = await tx
+        .update(assistantJobs)
         .set({
-          status,
-          leaseUntil: null,
-          failure: status === 'completed' ? null : 'interrupted',
-          ...(status === 'pending' ? { runAt: now } : {}),
+          status: 'running',
+          leaseUntil: reference
+            ? new Date(reference.getTime() + 5 * 60_000)
+            : sql`statement_timestamp() + interval '5 minutes'`,
+          attempts: job.attempts + 1,
         })
-        .where(eq(assistantJobs.id, job.id));
-    }
-    const expiredRead = and(
-      eq(assistantJobs.status, 'running'),
-      ne(assistantJobs.kind, 'publish'),
-      lte(assistantJobs.leaseUntil, now),
-    );
-    const exhausted = await tx
-      .update(assistantJobs)
-      .set({ status: 'blocked', leaseUntil: null, failure: 'interrupted' })
-      .where(and(expiredRead, gte(assistantJobs.attempts, MAX_INTERRUPTED_ATTEMPTS)))
-      .returning();
-    // A coleta parada não pode encerrar as próximas: a da vez seguinte continua agendada.
-    for (const job of exhausted) if (job.kind === 'collect') await scheduleNextCollection(job, tx);
-    await tx
-      .update(assistantJobs)
-      .set({ status: 'pending', leaseUntil: null })
-      .where(and(expiredRead, lt(assistantJobs.attempts, MAX_INTERRUPTED_ATTEMPTS)));
-    const [job] = await tx
-      .select()
-      .from(assistantJobs)
-      .where(and(eq(assistantJobs.status, 'pending'), lte(assistantJobs.runAt, now)))
-      .orderBy(asc(assistantJobs.runAt))
-      .limit(1)
-      .for('update', { skipLocked: true });
-    if (!job) return null;
-    const [claimed] = await tx
-      .update(assistantJobs)
-      .set({
-        status: 'running',
-        leaseUntil: new Date(now.getTime() + 5 * 60_000),
-        attempts: job.attempts + 1,
-      })
-      .where(eq(assistantJobs.id, job.id))
-      .returning();
-    return claimed ?? null;
-  });
+        .where(eq(assistantJobs.id, job.id))
+        .returning();
+      return claimed ?? null;
+    },
+    { isolationLevel: 'read committed' },
+  );
 }
 
-/** A confirmação do último anúncio inicia um único relógio, inclusive após conciliação. */
+/** Confirming the last listing starts the observation window once, including after reconciliation. */
 async function confirmPublishedItem(
   item: typeof assistantPublicationItems.$inferSelect,
   itemId: number,
@@ -336,7 +467,9 @@ async function confirmPublishedItem(
       .from(assistantPublicationBatches)
       .where(eq(assistantPublicationBatches.id, item.batchId))
       .for('update');
-    if (!batch) throw new Error('Lote ausente.');
+    if (!batch) {
+      throw new OperationBlocked('batch');
+    }
     const [current] = await tx
       .select()
       .from(assistantPublicationItems)
@@ -344,8 +477,10 @@ async function confirmPublishedItem(
       .for('update');
     if (!current || !['sending', 'unknown', 'published'].includes(current.status))
       throw new OperationBlocked('reconciliation');
-    if (current.status === 'published' && current.itemId !== itemId)
+    if (current.itemId !== null && current.itemId !== itemId) {
       throw new OperationBlocked('reconciliation');
+    }
+
     const now = new Date();
     if (current.status !== 'published')
       await tx
@@ -356,11 +491,17 @@ async function confirmPublishedItem(
       .update(assistantJobs)
       .set({ status: 'completed', failure: null, leaseUntil: null })
       .where(eq(assistantJobs.deduplicationKey, `publish:${item.id}`));
-    const items = await tx
-      .select()
+    const [unpublished] = await tx
+      .select({ id: assistantPublicationItems.id })
       .from(assistantPublicationItems)
-      .where(eq(assistantPublicationItems.batchId, batch.id));
-    if (items.every((row) => row.status === 'published') && !batch.publishedAt) {
+      .where(
+        and(
+          eq(assistantPublicationItems.batchId, batch.id),
+          ne(assistantPublicationItems.status, 'published'),
+        ),
+      )
+      .limit(1);
+    if (!unpublished && !batch.publishedAt) {
       await tx
         .update(assistantPublicationBatches)
         .set({ status: batch.kind === 'initial' ? 'observing' : 'published', publishedAt: now })
@@ -381,6 +522,7 @@ async function confirmPublishedItem(
         .values({
           userId: item.userId,
           kind: 'collect',
+          collectionAuthorizationId: current.authorizationId,
           deduplicationKey: `collect:batch:${batch.id}`,
         })
         .onConflictDoNothing();
@@ -392,65 +534,19 @@ async function confirmPublishedItem(
   });
 }
 
-export async function findSku(
-  config: ShopeeConfiguration,
-  access: { shopId: number; accessToken: string },
-  sku: string,
-  fetcher: typeof fetch,
-) {
-  const matches = new Map<number, { item_id: number; item_sku: string; item_name: string }>();
-  for (const status of ['NORMAL', 'UNLIST', 'BANNED'])
-    for (let offset = 0, page = 0; ; page++) {
-      if (page >= 100) throw new OperationBlocked('catalog-limit');
-      const list = await readShopeeResource(
-        config,
-        access,
-        '/api/v2/product/get_item_list',
-        shopeeItemListPageSchema,
-        { offset: String(offset), page_size: '100', item_status: status },
-        fetcher,
-      );
-      for (let start = 0; start < list.item.length; start += 50) {
-        const ids = list.item.slice(start, start + 50).map((row) => row.item_id);
-        const base = await readShopeeResource(
-          config,
-          access,
-          '/api/v2/product/get_item_base_info',
-          z.object({
-            item_list: z.array(
-              z.object({
-                item_id: z.number().int().positive().safe(),
-                item_sku: z.string(),
-                item_name: z.string(),
-              }),
-            ),
-          }),
-          { item_id_list: ids.join(',') },
-          fetcher,
-        );
-        if (ids.some((id) => !base.item_list.some((row) => row.item_id === id)))
-          throw new OperationBlocked('response');
-        for (const row of base.item_list) if (row.item_sku === sku) matches.set(row.item_id, row);
-      }
-      if (!list.has_next_page) break;
-      if (list.next_offset === undefined || list.next_offset <= offset)
-        throw new OperationBlocked('catalog-limit');
-      offset = list.next_offset;
-    }
-  return [...matches.values()];
-}
-
 async function publishItem(job: Job, fetcher: typeof fetch) {
   const config = await assertAssistantAccess(job.userId, 'loja-pronta');
-  // Sem item, '' comparado a uma coluna uuid viraria erro do Postgres (22P02) em vez de bloqueio.
-  const publicationItemId = job.payload.itemId;
-  if (!publicationItemId) throw new OperationBlocked('item');
+  const publicationItemId = publicationItemIdSchema.safeParse(job.payload.itemId);
+  if (!publicationItemId.success) {
+    throw new OperationBlocked('item');
+  }
+
   const [item] = await db
     .select()
     .from(assistantPublicationItems)
     .where(
       and(
-        eq(assistantPublicationItems.id, publicationItemId),
+        eq(assistantPublicationItems.id, publicationItemId.data),
         eq(assistantPublicationItems.userId, job.userId),
       ),
     );
@@ -463,7 +559,9 @@ async function publishItem(job: Job, fetcher: typeof fetch) {
   if (item.status !== 'pending' && item.status !== 'failed')
     throw new OperationBlocked('reconciliation');
   const access = await readShopeeAccess(job.userId, config, fetcher);
-  if (!connectionMatches(access, config, item)) throw new OperationBlocked('connection-changed');
+  if (!connectionMatches(access, config, item) || access.authorizationId !== item.authorizationId) {
+    throw new OperationBlocked('connection-changed');
+  }
   const [catalog] = await db
     .select()
     .from(supplierCatalog)
@@ -477,23 +575,25 @@ async function publishItem(job: Job, fetcher: typeof fetch) {
     !matchesSupplierOffer(payload, fresh.product)
   )
     throw new OperationBlocked('catalog-stale');
-  if (!item.itemId && (await findSku(config, access, payload.item_sku, fetcher)).length)
+  if (!item.itemId && (await findListingsBySku(config, access, payload.item_sku, fetcher)).length)
     throw new OperationBlocked('sku-exists');
   await assertAssistantAccess(job.userId, 'loja-pronta');
   const sending = await db.transaction(async (tx) => {
-    const [owned] = await tx
-      .select({ id: assistantJobs.id })
-      .from(assistantJobs)
-      .where(activeLease(job))
-      .for('update');
-    if (!owned) throw new OperationBlocked('lease-lost');
+    await requireAssistantJobLease(tx, job);
     const [connection] = await tx
       .select()
       .from(shopeeConnections)
       .where(shopeeConnectionFor(job.userId, shopeeApplicationId(config)))
       .for('share');
-    if (!connection || connection.revokedAt || !connectionMatches(access, config, connection))
+    if (
+      !connection ||
+      connection.revokedAt ||
+      !connectionMatches(access, config, connection) ||
+      connection.authorizationId !== item.authorizationId
+    ) {
       throw new OperationBlocked('connection-changed');
+    }
+
     if (!canPublishSupplierOffers(job.userId, connection.shopId)) {
       throw new OperationBlocked('publication-disabled');
     }
@@ -526,7 +626,50 @@ async function publishItem(job: Job, fetcher: typeof fetch) {
     return changed;
   });
   if (!sending) throw new OperationBlocked('reconciliation');
-  const writeFetcher = guardShopeeWrites(job.userId, config, access, fetcher);
+  let activationReserved = false;
+  const writeFetcher = guardShopeeWrites(
+    job.userId,
+    config,
+    access,
+    fetcher,
+    async (connection, input) => {
+      const [account] = await assistantAccount(connection, job.userId, 'loja-pronta');
+      if (
+        !account ||
+        !canUseShopee(config, job.userId, account.role) ||
+        !canPublishSupplierOffers(job.userId, access.shopId)
+      ) {
+        return false;
+      }
+
+      const currentAttempt = and(
+        eq(assistantPublicationItems.id, item.id),
+        eq(assistantPublicationItems.status, 'sending'),
+        eq(assistantPublicationItems.authorizationId, access.authorizationId),
+        exists(
+          connection
+            .select({ id: assistantJobs.id })
+            .from(assistantJobs)
+            .where(activeAssistantJobLease(job)),
+        ),
+      );
+      if (input instanceof URL && input.pathname === '/api/v2/product/update_item') {
+        const [reserved] = await connection
+          .update(assistantPublicationItems)
+          .set({ failure: ACTIVATION_UNCERTAIN })
+          .where(currentAttempt)
+          .returning({ id: assistantPublicationItems.id });
+        activationReserved = Boolean(reserved);
+        return activationReserved;
+      }
+
+      const [active] = await connection
+        .select({ id: assistantPublicationItems.id })
+        .from(assistantPublicationItems)
+        .where(currentAttempt);
+      return Boolean(active);
+    },
+  );
   let itemId = item.itemId;
   try {
     const { variations, sourceImages: _sourceImages, ...basePayload } = payload;
@@ -541,44 +684,62 @@ async function publishItem(job: Job, fetcher: typeof fetch) {
         )
       ).item_id;
     if (variations) {
-      // O ID da criação é salvo antes da segunda escrita: uma retomada nunca cria outro pai.
+      // Preserve the parent listing ID before creating variations.
       await db
         .update(assistantPublicationItems)
         .set({ itemId })
         .where(eq(assistantPublicationItems.id, item.id));
       await assertAssistantAccess(job.userId, 'loja-pronta');
-      if (!(await renewLease(job))) throw new OperationBlocked('lease-lost');
+      if (!(await renewAssistantJobLease(job))) throw new AssistantJobLeaseLostError();
       await publishProductVariations(config, access, itemId, variations, writeFetcher);
     }
   } catch (error) {
-    const uncertain =
-      itemId !== null || !(error instanceof ShopeeApiError && error.reason === 'rejected');
+    const rejected = error instanceof ShopeeApiError && error.reason === 'rejected';
+    const uncertain = itemId !== null || !rejected;
     await db
       .update(assistantPublicationItems)
       .set({
         status: uncertain ? 'unknown' : 'failed',
-        failure: error instanceof ShopeeApiError ? error.reason : 'response',
+        failure:
+          activationReserved && !rejected
+            ? ACTIVATION_UNCERTAIN
+            : error instanceof ShopeeApiError
+              ? error.reason
+              : 'response',
       })
-      .where(eq(assistantPublicationItems.id, item.id));
-    throw new OperationBlocked(uncertain ? 'uncertain' : 'rejected');
+      .where(
+        and(
+          eq(assistantPublicationItems.id, item.id),
+          inArray(assistantPublicationItems.status, ['sending', 'unknown']),
+        ),
+      );
+    throw new OperationBlocked(uncertain ? 'uncertain' : 'rejected', { cause: error });
   }
   try {
     await confirmPublishedItem(item, itemId);
-  } catch {
+  } catch (error) {
     await db
       .update(assistantPublicationItems)
-      .set({ status: 'unknown', failure: 'persistence' })
+      .set({
+        status: 'unknown',
+        failure: activationReserved ? ACTIVATION_UNCERTAIN : 'persistence',
+      })
       .where(
         and(
           eq(assistantPublicationItems.id, item.id),
           eq(assistantPublicationItems.status, 'sending'),
         ),
       );
-    throw new OperationBlocked('uncertain');
+    throw new OperationBlocked('uncertain', { cause: error });
   }
 }
 
-export async function evaluatePublicationBatch(userId: string, batchId: string, now = new Date()) {
+export async function evaluatePublicationBatch(
+  userId: string,
+  batchId: string,
+  now = new Date(),
+  job?: Job,
+) {
   const [batch] = await db
     .select()
     .from(assistantPublicationBatches)
@@ -590,7 +751,7 @@ export async function evaluatePublicationBatch(userId: string, batchId: string, 
     );
   if (!batch || batch.kind !== 'initial') throw new OperationBlocked('batch');
   if (batch.status === 'evaluated') return batch.analysis;
-  if (batchObservationState(batch.publishedAt, now).status !== 'ready')
+  if (!batch.publishedAt || batchObservationState(batch.publishedAt, now).status !== 'ready')
     throw new OperationBlocked('observation');
   const [connection] = await db
     .select()
@@ -604,53 +765,26 @@ export async function evaluatePublicationBatch(userId: string, batchId: string, 
   )
     throw new OperationBlocked('connection-changed');
   const items = await db
-    .select()
+    .select({ itemId: assistantPublicationItems.itemId, status: assistantPublicationItems.status })
     .from(assistantPublicationItems)
     .where(eq(assistantPublicationItems.batchId, batch.id));
-  if (items.length !== 5 || items.some((item) => item.status !== 'published' || !item.itemId))
-    throw new OperationBlocked('observation');
-  const runs = await db
-    .select()
-    .from(shopeeCollectionRuns)
-    .where(
-      and(
-        eq(shopeeCollectionRuns.userId, userId),
-        eq(shopeeCollectionRuns.shopId, batch.shopId),
-        eq(shopeeCollectionRuns.applicationId, batch.applicationId),
-        eq(shopeeCollectionRuns.status, 'completed'),
-        sql`${shopeeCollectionRuns.startedAt} >= ${batch.publishedAt!.toISOString()}::timestamptz`,
-      ),
-    )
-    .orderBy(asc(shopeeCollectionRuns.startedAt));
-  // Só os cinco anúncios do lote: a loja inteira em cada coleta vira centenas de milhares de
-  // linhas na memória depois de algumas semanas.
-  const snapshots = runs.length
-    ? await db
-        .select()
-        .from(shopeeMetricSnapshots)
-        .where(
-          and(
-            inArray(
-              shopeeMetricSnapshots.runId,
-              runs.map((run) => run.id),
-            ),
-            inArray(
-              shopeeMetricSnapshots.itemId,
-              items.flatMap((item) => (item.itemId ? [item.itemId] : [])),
-            ),
-          ),
-        )
-    : [];
-  const byRunAndItem = new Map(snapshots.map((row) => [`${row.runId}:${row.itemId}`, row]));
-  const samples = runs.map((run) =>
-    items.map((item) => {
-      const snapshot = byRunAndItem.get(`${run.id}:${item.itemId}`);
-      return snapshot ? { ...snapshot, collectedAt: run.startedAt.toISOString() } : undefined;
-    }),
+  const itemIds = items.flatMap(({ itemId, status }) =>
+    status === 'published' && itemId !== null && Number.isSafeInteger(itemId) && itemId > 0
+      ? [itemId]
+      : [],
   );
-  const start = publicationObservationStart(samples);
-  const first = runs[start];
-  const last = runs.at(-1);
+  if (items.length !== INITIAL_PRODUCTS || new Set(itemIds).size !== INITIAL_PRODUCTS) {
+    throw new OperationBlocked('observation');
+  }
+
+  const { rows: endpoints } = await readPublicationObservation(
+    userId,
+    connection,
+    batch.publishedAt,
+    itemIds,
+    now,
+  );
+  const first = endpoints[0];
   let analysis: BatchAnalysis = {
     status: 'insufficient',
     message: 'Ainda não há duas coletas completas cobrindo cinco dias para os cinco produtos.',
@@ -658,23 +792,24 @@ export async function evaluatePublicationBatch(userId: string, batchId: string, 
     preferredCategoryId: null,
     runIds: [],
   };
-  if (first && last && last.startedAt.getTime() - first.startedAt.getTime() >= 5 * DAY_MS) {
-    const windows = items.map((_, index) =>
-      observationSeries(samples.slice(start).map((sample) => sample[index])),
-    );
-    if (windows.every((window) => window && window.views !== null && window.categoryId !== null)) {
-      const observed = windows.map((window) => ({
-        itemId: window!.itemId,
-        views: window!.views,
-        categoryId: window!.categoryId,
-      }));
+  if (
+    first &&
+    endpoints.length === INITIAL_PRODUCTS &&
+    first.elapsed_ms >= OBSERVATION_DAYS * DAY_MS
+  ) {
+    const observed = endpoints.map((row) => ({
+      itemId: row.item_id,
+      views: counterDifference(row.first_views, row.last_views),
+      categoryId: row.category_id,
+    }));
+    if (observed.every((row) => row.views !== null && row.categoryId !== null)) {
       const best = observed.toSorted((a, b) => (b.views ?? 0) - (a.views ?? 0));
       const top = best[0]!;
       const tied = best[1]?.views === top.views;
       analysis = {
         status: 'ready',
         items: observed,
-        runIds: [first.id, last.id],
+        runIds: [first.first_run_id, first.last_run_id],
         preferredCategoryId: !tied && top.views! > 0 ? top.categoryId : null,
         message:
           top.views === 0
@@ -685,19 +820,41 @@ export async function evaluatePublicationBatch(userId: string, batchId: string, 
       };
     }
   }
-  const [saved] = await db
-    .update(assistantPublicationBatches)
-    .set({
-      analysis,
-      ...(analysis.status === 'ready' ? { status: 'evaluated' as const, evaluatedAt: now } : {}),
-    })
-    .where(
-      and(
-        eq(assistantPublicationBatches.id, batch.id),
-        ne(assistantPublicationBatches.status, 'evaluated'),
-      ),
-    )
-    .returning({ analysis: assistantPublicationBatches.analysis });
+  const [saved] = await db.transaction(async (tx) => {
+    if (job) {
+      await requireAssistantJobLease(tx, job);
+    }
+
+    const [currentConnection] = await tx
+      .select({ authorizationId: shopeeConnections.authorizationId })
+      .from(shopeeConnections)
+      .where(
+        and(
+          shopeeConnectionFor(userId, batch.applicationId),
+          eq(shopeeConnections.shopId, batch.shopId),
+          eq(shopeeConnections.authorizationId, connection.authorizationId),
+          isNull(shopeeConnections.revokedAt),
+        ),
+      )
+      .for('share');
+    if (!currentConnection) {
+      throw new OperationBlocked('connection-changed');
+    }
+
+    return tx
+      .update(assistantPublicationBatches)
+      .set({
+        analysis,
+        ...(analysis.status === 'ready' ? { status: 'evaluated' as const, evaluatedAt: now } : {}),
+      })
+      .where(
+        and(
+          eq(assistantPublicationBatches.id, batch.id),
+          ne(assistantPublicationBatches.status, 'evaluated'),
+        ),
+      )
+      .returning({ analysis: assistantPublicationBatches.analysis });
+  });
   if (saved) return saved.analysis;
   const [current] = await db
     .select({ analysis: assistantPublicationBatches.analysis })
@@ -706,124 +863,228 @@ export async function evaluatePublicationBatch(userId: string, batchId: string, 
   return current?.analysis ?? analysis;
 }
 
-// O trabalho de cada tipo de tarefa; 'stale' avisa que outra execução assumiu a tarefa no meio.
 async function runJobWork(
   job: Job,
   config: Awaited<ReturnType<typeof assertAssistantAccess>>,
   fetcher: typeof fetch,
-): Promise<'stale' | 'done'> {
+): Promise<void> {
   if (job.kind === 'collect') {
-    const runId = await collectStoreMetrics(job.userId, config, fetcher);
-    await startReadyCloneExperiments(job.userId, runId);
-    if (!(await renewLease(job))) return 'stale';
-    const due = await db
-      .select()
-      .from(assistantPublicationBatches)
-      .where(
-        and(
-          eq(assistantPublicationBatches.userId, job.userId),
-          eq(assistantPublicationBatches.status, 'observing'),
-          eq(assistantPublicationBatches.kind, 'initial'),
-          lte(assistantPublicationBatches.publishedAt, new Date(Date.now() - 5 * DAY_MS)),
-        ),
-      );
-    for (const batch of due)
-      await db
-        .insert(assistantJobs)
-        .values({
-          userId: job.userId,
-          kind: 'evaluate',
-          deduplicationKey: `evaluate:${batch.id}:${runId}`,
-          payload: { batchId: batch.id },
-        })
-        .onConflictDoNothing();
-    await scheduleNextCollection(job);
-    return 'done';
+    const runId = await collectStoreMetrics(
+      job.userId,
+      config,
+      fetcher,
+      job,
+      job.collectionAuthorizationId ?? undefined,
+    );
+    await startReadyCloneExperiments(job.userId, runId, job);
+    await db.transaction(async (tx) => {
+      await requireAssistantJobLease(tx, job);
+      const due = await tx
+        .select({ id: assistantPublicationBatches.id })
+        .from(assistantPublicationBatches)
+        .where(
+          and(
+            eq(assistantPublicationBatches.userId, job.userId),
+            eq(assistantPublicationBatches.status, 'observing'),
+            eq(assistantPublicationBatches.kind, 'initial'),
+            lte(
+              assistantPublicationBatches.publishedAt,
+              sql`statement_timestamp() - interval '5 days'`,
+            ),
+          ),
+        );
+      if (due.length > 0) {
+        await tx
+          .insert(assistantJobs)
+          .values(
+            due.map((batch) => ({
+              userId: job.userId,
+              kind: 'evaluate' as const,
+              deduplicationKey: `evaluate:${batch.id}:${runId}`,
+              payload: { batchId: batch.id },
+            })),
+          )
+          .onConflictDoNothing();
+      }
+    });
+    return;
   }
   if (job.kind === 'publish') {
     await publishItem(job, fetcher);
-    return 'done';
+    return;
   }
-  if (!job.payload.batchId) throw new OperationBlocked('batch');
-  await evaluatePublicationBatch(job.userId, job.payload.batchId);
-  return 'done';
+
+  if (!job.payload.batchId) {
+    throw new OperationBlocked('batch');
+  }
+
+  await evaluatePublicationBatch(job.userId, job.payload.batchId, new Date(), job);
 }
 
 export async function processAssistantJob(job: Job, fetcher: typeof fetch = fetch) {
-  const owns = () =>
-    and(
-      eq(assistantJobs.id, job.id),
-      eq(assistantJobs.status, 'running'),
-      eq(assistantJobs.attempts, job.attempts),
-    );
+  let renewal: Promise<void> | undefined;
+  let lostLease = false;
   const heartbeat = setInterval(() => {
-    void renewLease(job).catch(() => {});
+    if (renewal || lostLease) {
+      return;
+    }
+
+    renewal = renewAssistantJobLease(job)
+      .then((owned) => {
+        lostLease = !owned;
+      })
+      .catch((error: unknown) => {
+        console.warn('[assistant] Could not renew job lease.', {
+          jobId: job.id,
+          jobKind: job.kind,
+          attempt: job.attempts,
+          ...assistantFailureDetails(error),
+        });
+      })
+      .finally(() => {
+        renewal = undefined;
+      });
   }, 30_000);
   try {
-    if (!(await renewLease(job))) return 'stale' as const;
+    if (!(await renewAssistantJobLease(job))) {
+      return 'stale' as const;
+    }
+
     const config = await assertAssistantAccess(
       job.userId,
       job.kind === 'collect' ? undefined : 'loja-pronta',
     );
-    if ((await runJobWork(job, config, fetcher)) === 'stale') return 'stale' as const;
-    await db
-      .update(assistantJobs)
-      .set({ status: 'completed', failure: null, leaseUntil: null })
-      .where(owns());
-    return 'completed' as const;
+    await runJobWork(job, config, fetcher);
+
+    const completed = await db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(assistantJobs)
+        .set({ status: 'completed', failure: null, leaseUntil: null })
+        .where(activeAssistantJobLease(job))
+        .returning({
+          id: assistantJobs.id,
+          kind: assistantJobs.kind,
+          userId: assistantJobs.userId,
+          collectionAuthorizationId: assistantJobs.collectionAuthorizationId,
+        });
+      if (updated?.kind === 'collect') {
+        await scheduleNextCollection(updated, tx);
+      }
+
+      return updated;
+    });
+    if (completed) {
+      return 'completed' as const;
+    }
+
+    if (job.kind === 'publish') {
+      // Recording an acknowledged provider write can already have completed the job.
+      const [published] = await db
+        .select({ id: assistantJobs.id })
+        .from(assistantJobs)
+        .where(
+          and(
+            eq(assistantJobs.id, job.id),
+            eq(assistantJobs.userId, job.userId),
+            eq(assistantJobs.attempts, job.attempts),
+            eq(assistantJobs.status, 'completed'),
+          ),
+        );
+      if (published) {
+        return 'completed' as const;
+      }
+    }
+
+    return 'stale' as const;
   } catch (error) {
-    const reason =
-      error instanceof OperationBlocked
-        ? error.reason
-        : error instanceof ShopeeApiError
-          ? error.reason
-          : 'unavailable';
-    if (reason === 'lease-lost') return 'stale' as const;
-    return db.transaction(async (tx) => {
+    if (error instanceof AssistantJobLeaseLostError) {
+      return 'stale' as const;
+    }
+
+    const blocked = error instanceof OperationBlocked ? error : null;
+    const details = assistantFailureDetails(blocked ? blocked.cause : error);
+    const reason = blocked?.reason ?? details.reason;
+    const outcome = await db.transaction(async (tx) => {
       const [current] = await tx
         .select()
         .from(assistantJobs)
         .where(
           and(
             eq(assistantJobs.id, job.id),
+            eq(assistantJobs.userId, job.userId),
             eq(assistantJobs.attempts, job.attempts),
-            inArray(
-              assistantJobs.status,
-              job.kind === 'publish' ? ['running', 'unknown'] : ['running'],
-            ),
+            job.kind === 'publish'
+              ? inArray(assistantJobs.status, ['running', 'unknown'])
+              : activeAssistantJobLease(job),
           ),
         )
         .for('update');
-      if (!current) return 'stale' as const;
+      if (!current) {
+        return 'stale' as const;
+      }
+
       let status = reason === 'uncertain' ? ('unknown' as const) : ('blocked' as const);
-      if (job.kind === 'publish' && job.payload.itemId) {
+      const itemId =
+        current.kind === 'publish'
+          ? publicationItemIdSchema.safeParse(current.payload.itemId)
+          : null;
+      if (itemId?.success) {
         const [item] = await tx
           .select()
           .from(assistantPublicationItems)
           .where(
             and(
-              eq(assistantPublicationItems.id, job.payload.itemId),
+              eq(assistantPublicationItems.id, itemId.data),
               eq(assistantPublicationItems.userId, job.userId),
             ),
           )
           .for('update');
-        if (item?.status === 'sending')
+        if (item?.status === 'sending') {
           await tx
             .update(assistantPublicationItems)
-            .set({ status: 'unknown', failure: 'interrupted' })
+            .set({
+              status: 'unknown',
+              failure: sql`case when ${assistantPublicationItems.failure} = ${ACTIVATION_UNCERTAIN}
+                then ${assistantPublicationItems.failure} else 'interrupted' end`,
+            })
             .where(eq(assistantPublicationItems.id, item.id));
-        if (item && ['sending', 'unknown'].includes(item.status)) status = 'unknown';
+        }
+
+        if (item && ['sending', 'unknown'].includes(item.status)) {
+          status = 'unknown';
+        }
       }
+
       await tx
         .update(assistantJobs)
         .set({ status, failure: reason, leaseUntil: null })
         .where(eq(assistantJobs.id, job.id));
-      if (job.kind === 'collect' && ['unavailable', 'response'].includes(reason))
-        await scheduleNextCollection(job, tx);
+      if (current.kind === 'collect' && ['internal', 'unavailable', 'response'].includes(reason)) {
+        await scheduleNextCollection(current, tx);
+      }
+
       return status;
     });
+    if (outcome !== 'stale') {
+      const context = {
+        jobId: job.id,
+        jobKind: job.kind,
+        attempt: job.attempts,
+        status: outcome,
+        ...details,
+        reason,
+      };
+      if (details.reason === 'internal' && (!blocked || blocked.cause !== undefined)) {
+        console.error('[assistant] Job ended with an internal failure.', context);
+      } else {
+        console.warn('[assistant] Job ended with a failure.', context);
+      }
+    }
+
+    return outcome;
   } finally {
     clearInterval(heartbeat);
+    await renewal;
   }
 }
 
@@ -843,11 +1104,17 @@ export async function reconcilePublicationItem(
     );
   if (!item || item.status !== 'unknown' || !connectionMatches(access, config, item))
     throw new OperationBlocked('reconciliation');
-  const matches = await findSku(config, access, item.payload.item_sku, fetcher);
-  if (matches.length !== 1 || matches[0]?.item_name !== item.payload.item_name)
+  const matches = await findListingsBySku(config, access, item.payload.item_sku, fetcher);
+  const match = matches[0];
+  if (!match || matches.length !== 1 || match.item_name !== item.payload.item_name) {
     return { status: matches.length ? ('ambiguous' as const) : ('not-found' as const) };
+  }
+
+  if (item.itemId !== null && match.item_id !== item.itemId) {
+    return { status: 'ambiguous' as const };
+  }
   if (item.payload.variations) {
-    const models = await readProductModels(config, access, matches[0]!.item_id, fetcher);
+    const models = await readProductModels(config, access, match.item_id, fetcher);
     if (!modelsMatchPublication(models, item.payload.variations))
       return { status: 'ambiguous' as const };
   }
@@ -857,24 +1124,16 @@ export async function reconcilePublicationItem(
     access,
     '/api/v2/product/get_item_base_info',
     z.object({ item_list: z.array(z.object({ item_id: z.number(), item_status: z.string() })) }),
-    { item_id_list: String(matches[0]!.item_id) },
+    { item_id_list: String(match.item_id) },
     fetcher,
   );
-  if (
-    !base.item_list.some(
-      (row) => row.item_id === matches[0]!.item_id && row.item_status === 'NORMAL',
-    )
-  )
+  if (!base.item_list.some((row) => row.item_id === match.item_id && row.item_status === 'NORMAL'))
     return { status: 'ambiguous' as const };
-  await confirmPublishedItem(item, matches[0]!.item_id);
-  await db
-    .update(assistantJobs)
-    .set({ status: 'completed', failure: null, leaseUntil: null })
-    .where(eq(assistantJobs.deduplicationKey, `publish:${item.id}`));
-  return { status: 'matched' as const, itemId: matches[0]!.item_id };
+  await confirmPublishedItem(item, match.item_id);
+  return { status: 'matched' as const, itemId: match.item_id };
 }
 
-/** Ativar é idempotente, mas só depois de conferir pai e todas as variações já criadas. */
+/** Resume an activation only after confirming the saved listing and its variations. */
 export async function finishVariationPublication(
   userId: string,
   itemRecordId: string,
@@ -902,12 +1161,14 @@ export async function finishVariationPublication(
   if (
     !item ||
     item.status !== 'unknown' ||
+    item.failure === ACTIVATION_UNCERTAIN ||
+    item.authorizationId !== access.authorizationId ||
     !item.itemId ||
     !item.payload.variations ||
     !connectionMatches(access, config, item)
   )
     return false;
-  const matches = await findSku(config, access, item.payload.item_sku, fetcher);
+  const matches = await findListingsBySku(config, access, item.payload.item_sku, fetcher);
   if (
     matches.length !== 1 ||
     matches[0]?.item_id !== item.itemId ||
@@ -916,15 +1177,57 @@ export async function finishVariationPublication(
     return false;
   const models = await readProductModels(config, access, item.itemId, fetcher);
   if (!modelsMatchPublication(models, item.payload.variations)) return false;
-  await assertAssistantAccess(userId, 'loja-pronta');
-  await writeShopeeResource(
-    config,
-    access,
-    '/api/v2/product/update_item',
-    { item_id: item.itemId, item_status: 'NORMAL' },
-    z.object({}),
-    guardShopeeWrites(userId, config, access, fetcher),
-  );
+  let reserved = false;
+  try {
+    await writeShopeeResource(
+      config,
+      access,
+      '/api/v2/product/update_item',
+      { item_id: item.itemId, item_status: 'NORMAL' },
+      z.object({}),
+      guardShopeeWrites(userId, config, access, fetcher, async (connection) => {
+        const [account] = await assistantAccount(connection, userId, 'loja-pronta');
+        if (
+          !account ||
+          !canUseShopee(config, userId, account.role) ||
+          !canPublishSupplierOffers(userId, access.shopId)
+        ) {
+          return false;
+        }
+
+        const [claimed] = await connection
+          .update(assistantPublicationItems)
+          .set({ failure: ACTIVATION_UNCERTAIN })
+          .where(
+            and(
+              eq(assistantPublicationItems.id, item.id),
+              eq(assistantPublicationItems.authorizationId, access.authorizationId),
+              eq(assistantPublicationItems.status, 'unknown'),
+              sql`${assistantPublicationItems.failure} is distinct from ${ACTIVATION_UNCERTAIN}`,
+            ),
+          )
+          .returning({ id: assistantPublicationItems.id });
+        reserved = Boolean(claimed);
+        return reserved;
+      }),
+    );
+  } catch (error) {
+    if (reserved && error instanceof ShopeeApiError && error.reason === 'rejected') {
+      await db
+        .update(assistantPublicationItems)
+        .set({ failure: 'rejected' })
+        .where(
+          and(
+            eq(assistantPublicationItems.id, item.id),
+            eq(assistantPublicationItems.status, 'unknown'),
+            eq(assistantPublicationItems.failure, ACTIVATION_UNCERTAIN),
+          ),
+        );
+    }
+
+    throw error;
+  }
+
   await confirmPublishedItem(item, item.itemId);
   return true;
 }

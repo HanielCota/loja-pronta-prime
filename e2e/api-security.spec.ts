@@ -28,12 +28,12 @@ test('login, cadastro e senha pela API ficam desligados (só as telas fazem isso
   }
 });
 
-test('criar conta pela API exige sessão de administrador', async ({ request }) => {
+test('account creation is unavailable through the public auth API', async ({ request }) => {
   const response = await request.post('/api/auth/admin/create-user', {
     headers,
     data: { email: studentEmail('invasora'), password: '12345678', name: 'x' },
   });
-  expect(response.status()).toBe(401);
+  expect(response.status()).toBe(404);
 });
 
 test('o aviso de presença só vale para quem está logada e vem do próprio site', async ({

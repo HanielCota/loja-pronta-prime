@@ -1,3 +1,5 @@
+export const AUTH_COOKIE_PREFIX = 'lojaprontaprime';
+
 /**
  * Regras de acesso num lugar só: usadas pela validação, pelo Better Auth, pelo limite de
  * tentativas e pelos textos das telas (que nunca repetem esses números à mão).
@@ -40,6 +42,7 @@ export const RATE_LIMITS_PER_MINUTE = {
   recoverPerEmail: 3,
   recoverPerIp: 10,
   resetPerIp: 10,
+  verifyEmailPerIp: 30,
   /** Criar a senha no primeiro acesso (já logada): por conta. */
   firstPasswordPerUser: 5,
   /** Trocar a senha no perfil (pede a atual): por conta, pra ninguém adivinhar a atual. */
@@ -48,6 +51,7 @@ export const RATE_LIMITS_PER_MINUTE = {
   profileNamePerUser: 10,
   /** Enviar ou remover a foto: limita o processamento de imagens e o uso do bucket. */
   profilePhotoPerUser: 6,
+  deliveryAccessPerUser: 10,
   /** Cada gravação usa a API de transcrição: evita chamadas em sequência sem fim. */
   speechPerUser: 6,
   representativePerUser: 5,

@@ -43,7 +43,11 @@ export default async function AdminBannersPage({
       orderBy: [asc(learningBanners.position), asc(learningBanners.id)],
     }),
     db.query.learningNodeDrafts.findMany({ where: eq(learningNodeDrafts.kind, 'banner') }),
-    db.query.learningNodeHistory.findMany({ where: eq(learningNodeHistory.kind, 'banner') }),
+    // Só o id: o histórico guarda cópias inteiras dos banners e aqui basta saber se existe.
+    db.query.learningNodeHistory.findMany({
+      columns: { nodeId: true },
+      where: eq(learningNodeHistory.kind, 'banner'),
+    }),
     searchParams,
   ]);
   const draftsById = new Map(drafts.map((draft) => [draft.nodeId, draft.data]));

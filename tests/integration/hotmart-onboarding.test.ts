@@ -4,6 +4,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { FIRST_PASSWORD_LINK_TTL_HOURS } from '@/config/auth';
 import { auth } from '@/server/auth/auth';
 import { DEFAULT_STUDENT_PASSWORD } from '@/server/auth/student-password';
+import { completePasswordRecovery } from '@/server/auth/password-recovery';
 import * as emailDelivery from '@/server/auth/emails';
 import { db } from '@/server/db';
 import {
@@ -114,8 +115,8 @@ test('parallel approvals create one temporary credential and one alternative fir
   const token = url.searchParams.get('token')!;
   expect(token).toBeTruthy();
   const password = 'My-new-personal-password!';
-  await auth.api.resetPassword({ body: { token, newPassword: password } });
-  await rejection(auth.api.resetPassword({ body: { token, newPassword: password } }));
+  expect(await completePasswordRecovery(token, password)).toBe(true);
+  expect(await completePasswordRecovery(token, password)).toBe(false);
   expect((await auth.api.signInEmail({ body: { email, password } })).user.id).toBe(student.id);
   expect(await buyer(email)).toMatchObject({
     mustChangePassword: false,
@@ -201,7 +202,7 @@ test('a Zé Mauro purchase invites an existing buyer whose password was retired'
   const token = url.searchParams.get('token')!;
   expect(token).toBeTruthy();
   const password = 'My-new-personal-password!';
-  await auth.api.resetPassword({ body: { token, newPassword: password } });
+  expect(await completePasswordRecovery(token, password)).toBe(true);
   expect((await auth.api.signInEmail({ body: { email, password } })).user.id).toBe(id);
   expect(await getStudentExperience(id)).toEqual({ expert: 'ze', allowed: ['ze'] });
 });
@@ -287,4 +288,76 @@ test('a purchase event without a product ID preserves the known product identity
       where: eq(hotmartPurchases.transaction, approved.data.purchase.transaction),
     }),
   ).toMatchObject({ productId: 101, active: true });
+});
+
+test('a stale membership row cannot trigger a first-access invitation after the purchase expires', async () => {
+  await mapCourse();
+  const approved = purchase();
+  await processHotmartEvent(approved);
+  const student = (await buyer(approved.data.buyer.email))!;
+  await db
+    .update(hotmartPurchases)
+    .set({ expiresAt: new Date(Date.now() - 100) })
+    .where(eq(hotmartPurchases.transaction, approved.data.purchase.transaction));
+
+  expect(
+    await db.query.studentProducts.findMany({ where: eq(studentProducts.userId, student.id) }),
+  ).toHaveLength(1);
+  await processHotmartFirstAccessEmail();
+  expect(send).not.toHaveBeenCalled();
+  expect(
+    await db.query.hotmartFirstAccessEmails.findFirst({
+      where: eq(hotmartFirstAccessEmails.userId, student.id),
+    }),
+  ).toBeUndefined();
+});
+
+test('an earlier sender cannot delete a later attempt while that attempt is in flight', async () => {
+  await mapCourse();
+  const approved = purchase();
+  await processHotmartEvent(approved);
+  const student = (await buyer(approved.data.buyer.email))!;
+  const firstStarted = Promise.withResolvers<void>();
+  const secondStarted = Promise.withResolvers<void>();
+  const firstFinished = Promise.withResolvers<void>();
+  const secondFinished = Promise.withResolvers<void>();
+  send.mockImplementationOnce(() => {
+    firstStarted.resolve();
+    return firstFinished.promise;
+  });
+  send.mockImplementationOnce(() => {
+    secondStarted.resolve();
+    return secondFinished.promise;
+  });
+
+  const first = processHotmartFirstAccessEmail();
+  let second: Promise<void> | undefined;
+  try {
+    await Promise.race([firstStarted.promise, first]);
+    await db
+      .update(hotmartFirstAccessEmails)
+      .set({ nextAttemptAt: new Date(0) })
+      .where(eq(hotmartFirstAccessEmails.userId, student.id));
+
+    second = processHotmartFirstAccessEmail();
+    await Promise.race([secondStarted.promise, second]);
+    expect(send).toHaveBeenCalledTimes(2);
+    firstFinished.resolve();
+    await first;
+    expect(
+      await db.query.hotmartFirstAccessEmails.findFirst({
+        where: eq(hotmartFirstAccessEmails.userId, student.id),
+      }),
+    ).toMatchObject({ attempts: 2 });
+  } finally {
+    firstFinished.resolve();
+    secondFinished.resolve();
+    await Promise.all([first, second]);
+  }
+
+  expect(
+    await db.query.hotmartFirstAccessEmails.findFirst({
+      where: eq(hotmartFirstAccessEmails.userId, student.id),
+    }),
+  ).toBeUndefined();
 });

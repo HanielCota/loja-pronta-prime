@@ -1,20 +1,20 @@
 import { VIDEOS, type VideoSlot } from '@/config/videos';
+import { storageKeyVersion, versionedSrc } from '@/lib/storage-version';
 import { getVideo } from './videos';
 
-/**
- * O vídeo de um passo a passo, quando já foi enviado pro espaço dele (sem vídeo, nada aparece).
- * Não trava nada: ela assiste junto do passo a passo escrito, ao contrário do VideoGate.
- */
+/** Render the optional guide video next to the written instructions. */
 export async function GuideVideo({ slot }: { slot: VideoSlot }) {
   const video = await getVideo(slot);
-  if (!video) return null;
-  // O endereço muda quando o vídeo é trocado: o navegador não mostra o antigo.
-  const src = `/loja-pronta/videos/${slot}?v=${video.updatedAt.getTime()}`;
+  if (!video) {
+    return null;
+  }
+
+  const path = `/loja-pronta/videos/${slot}`;
   return (
-    // A legenda vem junto quando foi enviada (o <track> abaixo); a regra não enxerga o "se".
+    // The rule cannot detect the optional track below.
     // eslint-disable-next-line jsx-a11y/media-has-caption
     <video
-      src={src}
+      src={versionedSrc(path, storageKeyVersion(video.key))}
       title={VIDEOS[slot].title}
       controls
       playsInline
@@ -22,7 +22,13 @@ export async function GuideVideo({ slot }: { slot: VideoSlot }) {
       className="aspect-video w-full rounded-3xl shadow-card"
     >
       {video.captionsKey ? (
-        <track kind="captions" src={`${src}&legenda=1`} srcLang="pt-BR" label="Português" default />
+        <track
+          kind="captions"
+          src={`${versionedSrc(path, storageKeyVersion(video.captionsKey))}&legenda=1`}
+          srcLang="pt-BR"
+          label="Português"
+          default
+        />
       ) : null}
     </video>
   );

@@ -95,14 +95,16 @@ export const EMPTY_LEAD: LeadValues = {
 };
 export const LEAD_FIELDS = Object.keys(EMPTY_LEAD) as (keyof LeadInput)[];
 
-/** A data do retorno segue o dia da operação no Brasil, inclusive perto da meia-noite UTC. */
+const brazilianDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Sao_Paulo',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/** Follow the Brazilian business day even when UTC has already advanced to tomorrow. */
 export function todayInBrazil(now = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Sao_Paulo',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now);
+  return brazilianDate.format(now);
 }
 
 export function leadTags(value: string): string[] {

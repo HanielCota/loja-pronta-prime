@@ -3,7 +3,7 @@ import { hasAdminRole } from '@/features/admin/access';
 import { getActiveSession, needsFirstPassword } from '@/features/auth/server/session';
 import { communityPhotoKey } from '@/features/community/photo';
 import { rowParam } from '@/features/community/model';
-import { VERSIONED_PRIVATE_IMAGE_CACHE } from '@/lib/storage-version';
+import { PRIVATE_MEDIA_CACHE } from '@/lib/storage-version';
 import { db } from '@/server/db';
 import { communityPosts } from '@/server/db/schema';
 import { storage } from '@/server/storage';
@@ -43,7 +43,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ post
     headers: {
       'Content-Type': 'image/webp',
       // Cada foto tem o próprio id no endereço: a imagem guardada nunca vira outra.
-      'Cache-Control': VERSIONED_PRIVATE_IMAGE_CACHE,
+      'Cache-Control': PRIVATE_MEDIA_CACHE,
       'X-Content-Type-Options': 'nosniff',
     },
   });

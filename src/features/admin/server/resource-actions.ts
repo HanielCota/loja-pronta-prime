@@ -20,7 +20,16 @@ import { learningSlugFromTitle, swapWithNeighbor } from '../structure-rules';
 import { requireAdmin } from './access';
 import { isSafeContentDestination } from '@/lib/urls';
 import {
+  availableLearningSlug,
+  lockLearningCollection,
+  matchesLearningCollection,
+  parseLearningOrder,
+  readLearningCollection,
+  writeLearningOrder,
+} from './structure-order';
+import {
   getNodeDraftForUpdate,
+  readPreviousNodeVersion,
   saveNodeDraft,
   withNodeDraftLock,
   type DbTransaction,
@@ -47,14 +56,16 @@ export async function saveSllResource(
 ): Promise<ResourceActionState> {
   await requireAdmin();
   const rawId = field(form, 'id');
-  const lessonIds = form.getAll('relatedLessonId');
-  if (
-    lessonIds.length > 100 ||
-    lessonIds.some((value) => typeof value !== 'string' || !z.uuid().safeParse(value).success) ||
-    new Set(lessonIds).size !== lessonIds.length
-  )
+  const lessonIds = z.array(z.uuid()).max(100).safeParse(form.getAll('relatedLessonId'));
+  if (!lessonIds.success) {
     return { message: 'Confira as aulas relacionadas.', saved: false };
-  const relatedLessonIds = lessonIds as string[];
+  }
+
+  const relatedLessonIds = lessonIds.data.map((id) => id.toLowerCase());
+  if (new Set(relatedLessonIds).size !== relatedLessonIds.length) {
+    return { message: 'Confira as aulas relacionadas.', saved: false };
+  }
+
   if (relatedLessonIds.length) {
     const lessons = await db.query.learningLessons.findMany({
       columns: { id: true },
@@ -103,15 +114,7 @@ export async function saveSllResource(
       saved: false,
     };
   }
-  const sameGroup = await db.query.learningResources.findFirst({
-    columns: { groupKey: true },
-    where: and(
-      eq(learningResources.groupTitle, parsed.data.groupTitle),
-      isNull(learningResources.archivedAt),
-    ),
-  });
-  // O grupo (chave) e a posição mudam só pela lista, que grava direto no recurso. Eles entram
-  // apenas na criação; no rascunho, seriam valores velhos que a publicação ignoraria.
+  // Group membership and position are set at creation.
   const values = {
     groupTitle: parsed.data.groupTitle,
     title: parsed.data.title,
@@ -119,59 +122,74 @@ export async function saveSllResource(
     buttonLabel: parsed.data.buttonLabel || null,
     destination: parsed.data.destination || null,
   };
-  // Recurso novo: acha um endereço livre a partir do título e entra como rascunho.
-  const createDraftResource = async () => {
-    let slug = learningSlugFromTitle(parsed.data.title);
-    for (
-      let suffix = 2;
-      await db.query.learningResources.findFirst({ where: eq(learningResources.slug, slug) });
-      suffix++
-    ) {
-      slug = `${learningSlugFromTitle(parsed.data.title)}-${suffix}`;
-    }
-    const [created] = await db
-      .insert(learningResources)
-      .values({
-        ...values,
-        groupKey: sameGroup?.groupKey ?? parsed.data.groupKey,
-        position: parsed.data.position,
-        slug,
-        status: 'draft',
-      })
-      .returning({ id: learningResources.id });
-    return created?.id;
-  };
   try {
-    const savedId = parsed.data.id;
+    const savedId = parsed.data.id?.toLowerCase();
     if (savedId) {
-      const available = await withNodeDraftLock('resource', savedId, async (tx) => {
-        const resource = await tx.query.learningResources.findFirst({
-          columns: { id: true, status: true },
-          where: and(eq(learningResources.id, savedId), isNull(learningResources.archivedAt)),
-        });
-        if (!resource) return false;
-        if (resource.status === 'published') {
-          await saveNodeDraft('resource', savedId, { ...values, relatedLessonIds }, tx);
+      const available = await withNodeDraftLock(
+        'resource',
+        savedId,
+        async (tx) => {
+          const resource = await tx.query.learningResources.findFirst({
+            columns: { id: true, status: true },
+            where: and(eq(learningResources.id, savedId), isNull(learningResources.archivedAt)),
+          });
+          if (!resource) return false;
+          if (resource.status === 'published') {
+            await saveNodeDraft('resource', savedId, { ...values, relatedLessonIds }, tx);
+            return true;
+          }
+          await tx.update(learningResources).set(values).where(eq(learningResources.id, savedId));
+          await saveNodeDraft('resource', savedId, { relatedLessonIds }, tx);
           return true;
-        }
-        await tx.update(learningResources).set(values).where(eq(learningResources.id, savedId));
-        await saveNodeDraft('resource', savedId, { relatedLessonIds }, tx);
-        return true;
-      });
+        },
+        (tx) => lockLearningCollection(tx, 'resource', null),
+      );
       if (!available) return { message: 'Este recurso não está disponível.', saved: false };
     }
-    const resourceId = savedId || (await createDraftResource());
+    const resourceId =
+      savedId ??
+      (await db.transaction(async (tx) => {
+        await lockLearningCollection(tx, 'resource', null);
+        const sameGroup = await tx.query.learningResources.findFirst({
+          columns: { groupKey: true },
+          where: and(
+            eq(learningResources.groupTitle, parsed.data.groupTitle),
+            isNull(learningResources.archivedAt),
+          ),
+          orderBy: [asc(learningResources.groupKey), asc(learningResources.id)],
+        });
+        const slug = await availableLearningSlug(tx, 'resource', null, parsed.data.title);
+        const [created] = await tx
+          .insert(learningResources)
+          .values({
+            ...values,
+            groupKey: sameGroup?.groupKey ?? parsed.data.groupKey,
+            position: parsed.data.position,
+            slug,
+            status: 'draft',
+          })
+          .returning({ id: learningResources.id });
+        if (!created) {
+          throw new Error('Resource insert did not return an ID.');
+        }
+
+        await saveNodeDraft('resource', created.id, { relatedLessonIds }, tx);
+        return created.id;
+      }));
     if (!resourceId) return { message: 'Não consegui guardar este recurso.', saved: false };
-    if (!parsed.data.id) await saveNodeDraft('resource', resourceId, { relatedLessonIds });
     revalidatePath('/admin/recursos');
     revalidatePath('/sll/recursos');
     return { message: 'Rascunho salvo. Publique quando estiver pronto.', saved: true, resourceId };
-  } catch {
+  } catch (error) {
+    console.error('[learning-content] Could not save resource.', {
+      editing: Boolean(parsed.data.id),
+      errorKind: error instanceof Error ? error.name : typeof error,
+    });
     return { message: 'Não consegui guardar. Atualize a página e tente de novo.', saved: false };
   }
 }
 
-/** Passa o rascunho do recurso para a versão principal (textos e aulas ligadas) e o apaga. */
+/** Apply the draft fields and lesson links before clearing the draft. */
 async function applyResourceDraft(
   tx: DbTransaction,
   resource: typeof learningResources.$inferSelect,
@@ -191,7 +209,7 @@ async function applyResourceDraft(
       ...extra,
     })
     .where(eq(learningResources.id, resource.id));
-  // Só a publicação renomeia o grupo inteiro; arquivar não mexe nos outros recursos.
+  // Only publication propagates the group name to other active resources.
   if (
     extra.status === 'published' &&
     data?.groupTitle !== undefined &&
@@ -210,8 +228,11 @@ async function applyResourceDraft(
     await tx
       .delete(learningResourceLessons)
       .where(eq(learningResourceLessons.resourceId, resource.id));
-    for (const lessonId of data.relatedLessonIds)
-      await tx.insert(learningResourceLessons).values({ resourceId: resource.id, lessonId });
+    if (data.relatedLessonIds.length) {
+      await tx
+        .insert(learningResourceLessons)
+        .values(data.relatedLessonIds.map((lessonId) => ({ resourceId: resource.id, lessonId })));
+    }
   }
   await tx
     .delete(learningNodeDrafts)
@@ -227,61 +248,70 @@ const unavailable = {
 
 function formResourceId(form: FormData) {
   const id = z.string().uuid().safeParse(form.get('id'));
-  return id.success ? id.data : null;
+  return id.success ? id.data.toLowerCase() : null;
 }
 
 /**
- * Publica o rascunho (ou, em `replacement`, a versão anterior) numa transação com o rascunho
- * travado e relido lá dentro. A versão atual continua visível até a troca completa, e se a
- * conferência falhar nada é gravado, nem um rascunho com a versão anterior.
+ * Validate and swap the resource version inside the transaction that reads the source.
  */
 async function publishResource(
   id: string,
-  replacement?: LearningNodeDraftData,
+  source: 'draft' | 'history' = 'draft',
 ): Promise<StructureActionState> {
-  return withNodeDraftLock('resource', id, async (tx) => {
-    const resource = await tx.query.learningResources.findFirst({
-      where: and(eq(learningResources.id, id), isNull(learningResources.archivedAt)),
-    });
-    if (!resource) return unavailable;
-    const draft = await getNodeDraftForUpdate(tx, 'resource', id);
-    if (replacement && draft)
-      return {
-        saved: false,
-        message: 'Descarte ou publique o rascunho antes de voltar à versão anterior.',
-      };
-    const data = replacement ?? draft?.data;
-    const destination = data?.destination === undefined ? resource.destination : data.destination;
-    const buttonLabel = data?.buttonLabel === undefined ? resource.buttonLabel : data.buttonLabel;
-    if (destination && !buttonLabel?.trim())
-      return {
-        saved: false,
-        message: 'Dê um nome à ação do botão antes de publicar o destino.',
-      };
-    if (destination && !safeDestination(destination))
-      return { saved: false, message: 'Confira o destino do recurso e salve antes de publicar.' };
-    const currentLinks = await tx.query.learningResourceLessons.findMany({
-      columns: { lessonId: true },
-      where: eq(learningResourceLessons.resourceId, id),
-    });
-    const previous = {
-      groupTitle: resource.groupTitle,
-      title: resource.title,
-      description: resource.description,
-      buttonLabel: resource.buttonLabel,
-      destination: resource.destination,
-      relatedLessonIds: currentLinks.map((link) => link.lessonId),
-    };
-    await tx
-      .insert(learningNodeHistory)
-      .values({ kind: 'resource', nodeId: id, data: previous })
-      .onConflictDoUpdate({
-        target: [learningNodeHistory.kind, learningNodeHistory.nodeId],
-        set: { data: previous },
+  return withNodeDraftLock(
+    'resource',
+    id,
+    async (tx) => {
+      const replacement =
+        source === 'history' ? await readPreviousNodeVersion(tx, 'resource', id) : undefined;
+      if (source === 'history' && !replacement) {
+        return { saved: false, message: 'Não há versão anterior deste recurso.' };
+      }
+
+      const resource = await tx.query.learningResources.findFirst({
+        where: and(eq(learningResources.id, id), isNull(learningResources.archivedAt)),
       });
-    await applyResourceDraft(tx, resource, data, { status: 'published' });
-    return { saved: true, message: '' };
-  });
+      if (!resource) return unavailable;
+      const draft = await getNodeDraftForUpdate(tx, 'resource', id);
+      if (replacement && draft)
+        return {
+          saved: false,
+          message: 'Descarte ou publique o rascunho antes de voltar à versão anterior.',
+        };
+      const data = replacement ?? draft?.data;
+      const destination = data?.destination === undefined ? resource.destination : data.destination;
+      const buttonLabel = data?.buttonLabel === undefined ? resource.buttonLabel : data.buttonLabel;
+      if (destination && !buttonLabel?.trim())
+        return {
+          saved: false,
+          message: 'Dê um nome à ação do botão antes de publicar o destino.',
+        };
+      if (destination && !safeDestination(destination))
+        return { saved: false, message: 'Confira o destino do recurso e salve antes de publicar.' };
+      const currentLinks = await tx.query.learningResourceLessons.findMany({
+        columns: { lessonId: true },
+        where: eq(learningResourceLessons.resourceId, id),
+      });
+      const previous = {
+        groupTitle: resource.groupTitle,
+        title: resource.title,
+        description: resource.description,
+        buttonLabel: resource.buttonLabel,
+        destination: resource.destination,
+        relatedLessonIds: currentLinks.map((link) => link.lessonId),
+      };
+      await tx
+        .insert(learningNodeHistory)
+        .values({ kind: 'resource', nodeId: id, data: previous })
+        .onConflictDoUpdate({
+          target: [learningNodeHistory.kind, learningNodeHistory.nodeId],
+          set: { data: previous },
+        });
+      await applyResourceDraft(tx, resource, data, { status: 'published' });
+      return { saved: true, message: '' };
+    },
+    (tx) => lockLearningCollection(tx, 'resource', null),
+  );
 }
 
 export async function publishSllResource(form: FormData): Promise<StructureActionState> {
@@ -312,12 +342,11 @@ export async function discardSllResourceDraft(form: FormData): Promise<Structure
 export async function restoreSllResourceVersion(form: FormData): Promise<StructureActionState> {
   await requireAdmin();
   const id = formResourceId(form);
-  if (!id) return unavailable;
-  const previous = await db.query.learningNodeHistory.findFirst({
-    where: and(eq(learningNodeHistory.kind, 'resource'), eq(learningNodeHistory.nodeId, id)),
-  });
-  if (!previous) return { saved: false, message: 'Não há versão anterior deste recurso.' };
-  const result = await publishResource(id, previous.data);
+  if (!id) {
+    return unavailable;
+  }
+
+  const result = await publishResource(id, 'history');
   if (!result.saved) return result;
   revalidateSllContent();
   revalidatePath('/admin/recursos');
@@ -329,20 +358,24 @@ export async function archiveSllResource(form: FormData): Promise<StructureActio
   await requireAdmin();
   const id = formResourceId(form);
   if (!id) return unavailable;
-  const archived = await withNodeDraftLock('resource', id, async (tx) => {
-    const resource = await tx.query.learningResources.findFirst({
-      where: and(eq(learningResources.id, id), isNull(learningResources.archivedAt)),
-    });
-    if (!resource) return false;
-    // O recurso volta como rascunho: as edições pendentes passam para ele, senão um rascunho
-    // antigo continuaria na tela e voltaria a valer na próxima publicação.
-    const draft = await getNodeDraftForUpdate(tx, 'resource', id);
-    await applyResourceDraft(tx, resource, draft?.data, {
-      status: 'draft',
-      archivedAt: new Date(),
-    });
-    return true;
-  });
+  const archived = await withNodeDraftLock(
+    'resource',
+    id,
+    async (tx) => {
+      const resource = await tx.query.learningResources.findFirst({
+        where: and(eq(learningResources.id, id), isNull(learningResources.archivedAt)),
+      });
+      if (!resource) return false;
+      // Fold pending edits into the archived resource before it can be restored.
+      const draft = await getNodeDraftForUpdate(tx, 'resource', id);
+      await applyResourceDraft(tx, resource, draft?.data, {
+        status: 'draft',
+        archivedAt: new Date(),
+      });
+      return true;
+    },
+    (tx) => lockLearningCollection(tx, 'resource', null),
+  );
   if (!archived) return unavailable;
   revalidateSllContent();
   revalidatePath('/admin/recursos');
@@ -351,16 +384,19 @@ export async function archiveSllResource(form: FormData): Promise<StructureActio
   return { saved: true, message: 'Recurso arquivado. Ele fica em Itens arquivados.' };
 }
 
-/** Só um recurso arquivado volta: em um ativo, isto o tiraria das alunas sem aviso. */
+/** Restore an archived resource as a draft. */
 export async function restoreSllResource(form: FormData): Promise<StructureActionState> {
   await requireAdmin();
   const id = formResourceId(form);
   if (!id) return unavailable;
-  const restored = await db
-    .update(learningResources)
-    .set({ archivedAt: null, status: 'draft' })
-    .where(and(eq(learningResources.id, id), isNotNull(learningResources.archivedAt)))
-    .returning({ id: learningResources.id });
+  const restored = await db.transaction(async (tx) => {
+    await lockLearningCollection(tx, 'resource', null);
+    return tx
+      .update(learningResources)
+      .set({ archivedAt: null, status: 'draft' })
+      .where(and(eq(learningResources.id, id), isNotNull(learningResources.archivedAt)))
+      .returning({ id: learningResources.id });
+  });
   if (!restored.length) return { saved: false, message: 'Este recurso não está arquivado.' };
   revalidateSllContent();
   revalidatePath('/admin/arquivados');
@@ -374,54 +410,58 @@ export async function moveSllResource(
 ): Promise<StructureActionState> {
   await requireAdmin();
   const id = formResourceId(form);
-  if (!id) return unavailable;
-  const resource = await db.query.learningResources.findFirst({
-    columns: { id: true, groupKey: true },
-    where: and(eq(learningResources.id, id), isNull(learningResources.archivedAt)),
-  });
-  if (!resource) return unavailable;
-  const ordered = await db.query.learningResources.findMany({
-    columns: { id: true, position: true },
-    where: and(
-      eq(learningResources.groupKey, resource.groupKey),
-      isNull(learningResources.archivedAt),
-    ),
-    orderBy: [asc(learningResources.position), asc(learningResources.id)],
-  });
-  const reordered = swapWithNeighbor(
-    ordered.map((item) => item.id),
-    id,
-    direction,
-  );
-  if (!reordered)
-    return {
-      saved: false,
-      message:
-        direction === 'up'
-          ? 'Este recurso já é o primeiro do grupo.'
-          : 'Este recurso já é o último do grupo.',
-    };
-  await db.transaction(async (tx) => {
-    for (const item of reordered) {
-      await tx
-        .update(learningResources)
-        .set({ position: item.position })
-        .where(eq(learningResources.id, item.id));
+  if (!id || (direction !== 'up' && direction !== 'down')) {
+    return unavailable;
+  }
+
+  const result = await db.transaction(async (tx) => {
+    await lockLearningCollection(tx, 'resource', null);
+    const resource = await tx.query.learningResources.findFirst({
+      columns: { groupKey: true },
+      where: and(eq(learningResources.id, id), isNull(learningResources.archivedAt)),
+    });
+    if (!resource) {
+      return unavailable;
     }
+
+    const rows = await readLearningCollection(tx, 'resource', resource.groupKey);
+    const ordered = swapWithNeighbor(
+      rows.map((item) => item.id),
+      id,
+      direction,
+    );
+    if (!ordered) {
+      return {
+        saved: false,
+        message:
+          direction === 'up'
+            ? 'Este recurso já é o primeiro do grupo.'
+            : 'Este recurso já é o último do grupo.',
+      };
+    }
+
+    await writeLearningOrder(
+      tx,
+      'resource',
+      ordered.map((item) => item.id),
+    );
+    return {
+      saved: true,
+      message: direction === 'up' ? 'Recurso movido para cima.' : 'Recurso movido para baixo.',
+    };
   });
+  if (!result.saved) {
+    return result;
+  }
+
   revalidateSllContent();
   revalidatePath('/admin/recursos');
   revalidatePath('/sll/recursos');
-  return {
-    saved: true,
-    message: direction === 'up' ? 'Recurso movido para cima.' : 'Recurso movido para baixo.',
-  };
+  return result;
 }
 
 /**
- * Os botões abaixo do editor mandam a ação em `intent`. Um só formulário com estado deixa a
- * resposta (deu certo ou o que falta) aparecer na tela e no leitor de tela, também sem
- * JavaScript.
+ * Dispatch the editor form intent and return feedback for the live region.
  */
 export async function runSllResourceAction(
   _previous: EditorActionState,
@@ -442,8 +482,11 @@ export async function runSllResourceAction(
               : await moveSllResource(form, intent);
     return { ...result, intent };
   } catch (error) {
-    // Sessão vencida: o requireAdmin redireciona para a entrada, e isso não é uma falha.
     unstable_rethrow(error);
+    console.error('[learning-content] Resource editor action failed.', {
+      intent,
+      errorKind: error instanceof Error ? error.name : typeof error,
+    });
     return { saved: false, message: 'Não consegui concluir. Atualize a página e tente de novo.' };
   }
 }
@@ -453,33 +496,25 @@ export async function reorderSllResources(
 ): Promise<{ saved: boolean; message: string }> {
   await requireAdmin();
   const groupKey = field(form, 'groupKey');
-  const ids = form.getAll('id');
-  if (
-    !/^[a-z0-9-]{1,60}$/.test(groupKey) ||
-    ids.some((id) => typeof id !== 'string' || !z.uuid().safeParse(id).success)
-  ) {
+  const order = parseLearningOrder(form);
+  if (!order || !/^[a-z0-9-]{1,60}$/.test(groupKey)) {
     return { saved: false, message: 'Atualize a página e tente de novo.' };
   }
-  const resources = await db.query.learningResources.findMany({
-    columns: { id: true },
-    where: and(eq(learningResources.groupKey, groupKey), isNull(learningResources.archivedAt)),
+
+  const reordered = await db.transaction(async (tx) => {
+    await lockLearningCollection(tx, 'resource', null);
+    const rows = await readLearningCollection(tx, 'resource', groupKey);
+    if (!matchesLearningCollection(rows, order)) {
+      return false;
+    }
+
+    await writeLearningOrder(tx, 'resource', [...order]);
+    return true;
   });
-  const expected = new Set(resources.map((resource) => resource.id));
-  if (
-    ids.length !== expected.size ||
-    new Set(ids).size !== ids.length ||
-    ids.some((id) => !expected.has(id as string))
-  ) {
+  if (!reordered) {
     return { saved: false, message: 'Os recursos mudaram. Atualize a página e tente de novo.' };
   }
-  await db.transaction(async (tx) => {
-    for (const [position, id] of ids.entries()) {
-      await tx
-        .update(learningResources)
-        .set({ position })
-        .where(eq(learningResources.id, id as string));
-    }
-  });
+
   revalidateSllContent();
   revalidatePath('/admin/recursos');
   revalidatePath('/sll/recursos');

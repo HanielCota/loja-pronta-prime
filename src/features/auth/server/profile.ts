@@ -2,7 +2,7 @@
 
 import { runAsStudent } from '@/features/staff/server/impersonation';
 import { parseWithZod } from '@conform-to/zod/v4';
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, gt, ne } from 'drizzle-orm';
 import { refresh } from 'next/cache';
 import { PROFILE_PHOTO_MAX_BYTES } from '@/config/profile-photo';
 import { consumeAttempt } from '@/server/auth/rate-limit';
@@ -20,29 +20,26 @@ import { HIDDEN_FIELDS, reject, type FormResult } from './submission';
 export type ProfileResult = { submission?: FormResult; saved?: boolean } | undefined;
 export type ProfilePhotoResult = { error?: string; saved?: boolean; removed?: boolean } | undefined;
 
-/**
- * Sessão de quem pode mexer no perfil. Uma Server Action pode ser chamada direto (não só pela
- * página), então a regra da página vale aqui também: quem ainda está com a senha temporária cria
- * a própria senha antes, no primeiro acesso.
- */
+/** Profile changes require an active personal session and a permanent password. */
 async function profileSession() {
   const session = await getActiveSession();
-  if (!session || needsFirstPassword(session.user)) return null;
-  // Visitando a conta da aluna, a equipe não muda foto, nome nem senha dela.
-  if (session.session.impersonatedBy) return null;
+  if (!session || session.session.impersonatedBy || needsFirstPassword(session.user)) {
+    return null;
+  }
+
   return session;
 }
 
-/** Falhar ao limpar o bucket não pode transformar uma foto já salva em erro na tela. */
+/** Cleanup failure must not turn a committed change into a failed update. */
 async function removePhotoFile(userId: string, id: string) {
   try {
     await storage().remove(profilePhotoKey(userId, id));
   } catch (error) {
-    reportAuthError('remoção do arquivo da foto de perfil', error);
+    reportAuthError('profile photo removal from storage', error);
   }
 }
 
-/** Envia, troca ou remove só a foto de quem está logada; nenhum id de conta vem do formulário. */
+/** Upload, replace, or remove the photo of the authenticated account. */
 export async function updateProfilePhoto(
   _state: ProfilePhotoResult,
   formData: FormData,
@@ -51,10 +48,14 @@ export async function updateProfilePhoto(
     let newId: string | null = null;
     let userId: string | undefined;
     let oldImage: string | null;
+    let mayHaveCommitted = false;
     const removed = formData.get('intent') === 'remove';
     try {
       const session = await profileSession();
-      if (!session) return { error: 'Entre na sua conta de novo pra mudar a foto.' };
+      if (!session) {
+        return { error: 'Entre na sua conta de novo pra mudar a foto.' };
+      }
+
       userId = session.user.id;
       if (!(await consumeAttempt('profilePhotoPerUser', userId))) {
         return { error: 'Você tentou várias vezes. Espere um minuto e tente de novo.' };
@@ -62,36 +63,83 @@ export async function updateProfilePhoto(
 
       if (!removed) {
         const file = formData.get('photo');
-        if (!(file instanceof File) || !file.size) return { error: 'Escolha uma foto pra enviar.' };
-        if (file.size > PROFILE_PHOTO_MAX_BYTES) return { error: 'Escolha uma foto de até 5 MB.' };
+        if (!(file instanceof File) || !file.size) {
+          return { error: 'Escolha uma foto pra enviar.' };
+        }
+
+        if (file.size > PROFILE_PHOTO_MAX_BYTES) {
+          return { error: 'Escolha uma foto de até 5 MB.' };
+        }
+
         const photo = await normalizeProfilePhoto(new Uint8Array(await file.arrayBuffer()));
-        if (!photo)
+        if (!photo) {
           return { error: 'Não deu pra abrir essa foto. Escolha uma imagem JPG, PNG ou WebP.' };
+        }
+
         newId = crypto.randomUUID();
         await storage().put(profilePhotoKey(userId, newId), photo, 'image/webp');
       }
 
       const image = newId ? profilePhotoUrl(newId) : null;
       const ownerId = userId;
-      // Duas abas podem trocar a foto juntas: a trava garante que cada uma apague só a anterior.
-      oldImage = await db.transaction(async (tx) => {
+      // The account lock identifies the actual predecessor even when multiple requests upload.
+      const previous = await db.transaction(async (tx) => {
         const [account] = await tx
-          .select({ image: user.image })
+          .select({
+            image: user.image,
+            banned: user.banned,
+            mustChangePassword: user.mustChangePassword,
+          })
           .from(user)
           .where(eq(user.id, ownerId))
           .for('update');
-        if (!account) throw new Error('Conta não encontrada');
+        if (!account || account.banned || needsFirstPassword(account)) {
+          return undefined;
+        }
+
+        const [active] = await tx
+          .select({ id: sessionTable.id })
+          .from(sessionTable)
+          .where(
+            and(
+              eq(sessionTable.id, session.session.id),
+              eq(sessionTable.userId, ownerId),
+              gt(sessionTable.expiresAt, new Date()),
+            ),
+          )
+          .for('update');
+        if (!active) {
+          return undefined;
+        }
+
         await tx.update(user).set({ image, updatedAt: new Date() }).where(eq(user.id, ownerId));
+        // The database may commit even when the client loses the acknowledgement.
+        mayHaveCommitted = true;
         return account.image;
       });
+      if (previous === undefined) {
+        if (newId) {
+          await removePhotoFile(ownerId, newId);
+        }
+
+        return { error: 'Entre na sua conta de novo pra mudar a foto.' };
+      }
+
+      oldImage = previous;
     } catch (error) {
-      if (userId && newId) await removePhotoFile(userId, newId);
-      reportAuthError('troca da foto de perfil', error);
+      if (userId && newId && !mayHaveCommitted) {
+        await removePhotoFile(userId, newId);
+      }
+
+      reportAuthError('profile photo update', error);
       return { error: 'Não deu pra salvar a foto agora. Tente de novo.' };
     }
 
     const oldId = profilePhotoId(oldImage);
-    if (oldId) await removePhotoFile(userId, oldId);
+    if (oldId) {
+      await removePhotoFile(userId, oldId);
+    }
+
     // A foto aparece no menu de todas as telas. refresh() atualiza só a tela de quem trocou:
     // revalidatePath('/', 'layout') expirava o cache de conteúdo de todas as alunas.
     await invalidateSessionRead();
@@ -115,7 +163,7 @@ export async function updateName(
     try {
       session = await profileSession();
     } catch (error) {
-      reportAuthError('leitura da sessão no perfil', error);
+      reportAuthError('profile session lookup', error);
       return { submission: reject(submission, 'unknown') };
     }
     if (!session) return { submission: reject(submission, 'session_expired') };
@@ -131,7 +179,7 @@ export async function updateName(
         .set({ preferredName: submission.value.name, updatedAt: new Date() })
         .where(eq(user.id, userId));
     } catch (error) {
-      reportAuthError('troca do nome no perfil', error);
+      reportAuthError('profile name update', error);
       return { submission: reject(submission, 'unknown') };
     }
 
@@ -160,7 +208,7 @@ export async function changePassword(
     try {
       session = await profileSession();
     } catch (error) {
-      reportAuthError('leitura da sessão no perfil', error);
+      reportAuthError('profile session lookup', error);
       return { submission: reject(submission, 'unknown') };
     }
     if (!session) return { submission: reject(submission, 'session_expired') };
@@ -182,7 +230,7 @@ export async function changePassword(
       );
       if (failure) return { submission: reject(submission, failure) };
     } catch (error) {
-      reportAuthError('troca de senha no perfil', error);
+      reportAuthError('profile password change', error);
       return { submission: reject(submission, 'unknown') };
     }
 
@@ -202,7 +250,7 @@ export async function signOutOtherDevices(): Promise<void> {
     try {
       current = await profileSession();
     } catch (error) {
-      reportAuthError('leitura da sessão no perfil', error);
+      reportAuthError('profile session lookup', error);
       return;
     }
     if (!current) return;
@@ -214,7 +262,7 @@ export async function signOutOtherDevices(): Promise<void> {
           and(eq(sessionTable.userId, current.user.id), ne(sessionTable.id, current.session.id)),
         );
     } catch (error) {
-      reportAuthError('saída dos outros aparelhos no perfil', error);
+      reportAuthError('sign-out from other devices', error);
       return;
     }
     // A lista de aparelhos é só dela: refresh(), pelo mesmo motivo da foto.

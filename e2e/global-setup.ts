@@ -157,6 +157,15 @@ const STUDENTS: Student[] = [
     brandDone: true,
   },
   {
+    kind: 'brand-private-images',
+    emailVerified: true,
+    banned: false,
+    products: ['loja-pronta'],
+    storePhase: 3,
+    conversationSent: true,
+    brandDone: true,
+  },
+  {
     kind: 'revisatravada',
     emailVerified: true,
     banned: false,

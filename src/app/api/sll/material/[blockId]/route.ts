@@ -1,128 +1,149 @@
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { getSessionState, needsFirstPassword } from '@/features/auth/server/session';
-import { hasAdminRole } from '@/features/admin/access';
-import { getStudentProducts } from '@/features/products/server/access';
-import { getLessonLockMessage } from '@/features/sll/server/stage-lock';
+import {
+  getLessonLockMessageForTrack,
+  getTrackStageAccess,
+} from '@/features/sll/server/stage-lock';
 import { db } from '@/server/db';
 import { learningContentBlocks } from '@/server/db/schema';
 import { storage } from '@/server/storage';
-import { storageKeyVersion, VERSIONED_PRIVATE_IMAGE_CACHE } from '@/lib/storage-version';
-import { getStudentExperience } from '@/features/sll/server/experience';
+import { matchesStorageVersion } from '@/lib/storage-version';
+import {
+  confirmLearningMedia,
+  mediaNotFound,
+  streamLearningMedia,
+} from '@/features/sll/server/media-response';
+import {
+  readMediaPermissions,
+  readMediaViewer,
+  type MediaViewer,
+} from '@/features/sll/server/media-access';
 
 type RouteContext = { params: Promise<{ blockId: string }> };
 
-/** Só administrações e alunas do SLL podem ler materiais publicados da trilha. */
-export async function GET(request: Request, context: RouteContext) {
-  const { blockId } = await context.params;
-  if (!z.uuid().safeParse(blockId).success) {
-    return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
-  }
-  const state = await getSessionState();
-  if (state.status !== 'active' || needsFirstPassword(state.session.user)) {
-    return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
-  }
-  const admin = hasAdminRole(state.session.user.role);
-  const products = admin ? null : await getStudentProducts(state.session.user.id);
-  if (!admin && !products?.products.includes('sll')) {
-    return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
-  }
+async function readMaterial(viewer: MediaViewer, blockId: string) {
+  return db.transaction(
+    async (tx) => {
+      const permission = await readMediaPermissions(viewer, tx, true);
+      if (!permission || (!permission.admin && !permission.experts.length)) {
+        return null;
+      }
 
-  const block = await db.query.learningContentBlocks.findFirst({
-    columns: { kind: true, data: true },
-    where: eq(learningContentBlocks.id, blockId),
-    with: {
-      lesson: {
-        columns: { id: true, status: true, archivedAt: true },
+      const block = await tx.query.learningContentBlocks.findFirst({
+        columns: { kind: true, data: true },
+        where: eq(learningContentBlocks.id, blockId),
         with: {
-          module: {
-            columns: { status: true, archivedAt: true },
+          lesson: {
+            columns: { id: true, status: true, archivedAt: true },
             with: {
-              stage: {
-                columns: { id: true, status: true, archivedAt: true },
+              module: {
+                columns: { status: true, archivedAt: true },
                 with: {
-                  track: { columns: { id: true, expert: true, status: true, archivedAt: true } },
+                  stage: {
+                    columns: { id: true, status: true, archivedAt: true },
+                    with: {
+                      track: {
+                        columns: { id: true, expert: true, status: true, archivedAt: true },
+                      },
+                    },
+                  },
                 },
               },
             },
           },
         },
-      },
+      });
+      if (!block || (block.kind !== 'image' && block.kind !== 'file')) {
+        return null;
+      }
+
+      const { lesson } = block;
+      const { module } = lesson;
+      const { stage } = module;
+      const { track } = stage;
+      const hierarchy = [lesson, module, stage, track];
+      if (
+        hierarchy.some(
+          (node) => node.archivedAt !== null || (!permission.admin && node.status !== 'published'),
+        )
+      ) {
+        return null;
+      }
+
+      if (!permission.admin && !permission.experts.includes(track.expert)) {
+        return null;
+      }
+
+      if (!permission.admin && track.expert === 'pri') {
+        const access = await getTrackStageAccess(viewer.userId, track.id, tx);
+        if (await getLessonLockMessageForTrack(viewer.userId, access, stage.id, lesson.id, tx)) {
+          return null;
+        }
+      }
+
+      const data = block.data as Record<string, unknown> | null;
+      if (!data || typeof data.storageKey !== 'string') {
+        return null;
+      }
+
+      return {
+        kind: block.kind,
+        key: data.storageKey,
+        contentType: data.contentType,
+        fileName: data.fileName,
+      };
     },
-  });
-  if (!block || (block.kind !== 'image' && block.kind !== 'file'))
-    return new Response(null, { status: 404 });
-  if (
-    !admin &&
-    !(await getStudentExperience(state.session.user.id)).allowed.includes(
-      block.lesson.module.stage.track.expert,
-    )
-  )
-    return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  );
+}
 
-  const published =
-    block.lesson.archivedAt === null &&
-    block.lesson.module.archivedAt === null &&
-    block.lesson.module.stage.archivedAt === null &&
-    block.lesson.module.stage.track.archivedAt === null &&
-    block.lesson.status === 'published' &&
-    block.lesson.module.status === 'published' &&
-    block.lesson.module.stage.status === 'published' &&
-    block.lesson.module.stage.track.status === 'published';
-  const archived =
-    block.lesson.archivedAt !== null ||
-    block.lesson.module.archivedAt !== null ||
-    block.lesson.module.stage.archivedAt !== null ||
-    block.lesson.module.stage.track.archivedAt !== null;
-  if (archived)
-    return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
-  if (!admin && !published)
-    return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
-  // Etapa do método ainda fechada: o material só abre junto com a aula.
-  if (
-    !admin &&
-    block.lesson.module.stage.track.expert === 'pri' &&
-    (await getLessonLockMessage(
-      state.session.user.id,
-      block.lesson.module.stage.track.id,
-      block.lesson.module.stage.id,
-      block.lesson.id,
-    ))
-  )
-    return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
-
-  const data = block.data as Record<string, unknown>;
-  if (typeof data.storageKey !== 'string') return new Response(null, { status: 404 });
-  // O arquivo segue do bucket para o navegador sem acumular cada download na memória.
-  const stored = await storage().stream(data.storageKey);
-  if (!stored) return new Response(null, { status: 404 });
-
-  if (block.kind === 'image') {
-    // Com a versão certa no endereço, a imagem não muda: o navegador guarda e não pede de novo.
-    const version = new URL(request.url).searchParams.get('v');
-    const cacheable = published && version === storageKeyVersion(data.storageKey);
-    return new Response(stored.body, {
-      headers: {
-        'Content-Type':
-          data.contentType === 'image/webp' ? 'image/webp' : 'application/octet-stream',
-        ...(stored.length === undefined ? {} : { 'Content-Length': String(stored.length) }),
-        'Cache-Control': cacheable ? VERSIONED_PRIVATE_IMAGE_CACHE : 'private, no-store',
-        'X-Content-Type-Options': 'nosniff',
-        'Content-Disposition': 'inline',
-      },
-    });
+/** Check live lesson access on both sides of the storage open. */
+export async function GET(request: Request, context: RouteContext) {
+  const { blockId } = await context.params;
+  if (!z.uuid().safeParse(blockId).success) {
+    return mediaNotFound();
   }
 
-  const fileName = typeof data.fileName === 'string' ? data.fileName : 'material';
-  const contentType =
-    typeof data.contentType === 'string' ? data.contentType : 'application/octet-stream';
-  return new Response(stored.body, {
-    headers: {
-      'Content-Type': contentType,
-      ...(stored.length === undefined ? {} : { 'Content-Length': String(stored.length) }),
-      'Cache-Control': 'private, no-store',
-      'X-Content-Type-Options': 'nosniff',
-      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
-    },
-  });
+  const viewer = await readMediaViewer();
+  if (!viewer) {
+    return mediaNotFound();
+  }
+
+  const material = await readMaterial(viewer, blockId);
+  if (!material) {
+    return mediaNotFound();
+  }
+
+  const version = new URL(request.url).searchParams.get('v');
+  if (
+    material.kind === 'image' &&
+    version !== null &&
+    !matchesStorageVersion(version, material.key)
+  ) {
+    return mediaNotFound();
+  }
+
+  const stored = await storage().stream(material.key, undefined, request.signal);
+  if (
+    !stored ||
+    !(await confirmLearningMedia(stored, async () => {
+      const current = await readMaterial(viewer, blockId);
+      return (
+        current?.key === material.key &&
+        current.kind === material.kind &&
+        current.contentType === material.contentType &&
+        current.fileName === material.fileName
+      );
+    }))
+  ) {
+    return mediaNotFound();
+  }
+
+  const downloadName =
+    material.kind === 'file'
+      ? typeof material.fileName === 'string' && material.fileName
+        ? material.fileName
+        : 'material'
+      : undefined;
+  return streamLearningMedia(stored, material.contentType, downloadName);
 }

@@ -47,7 +47,7 @@ export function authEmailMessage(kind: AuthEmailKind, url: string, legacyInvitat
         ? 'Abra o link abaixo para criar sua primeira senha ou trocar a senha atual.'
         : 'Abra o link abaixo para confirmar seu email e acessar sua conta.',
       `${action}:\n${url}`,
-      `Este link vale por ${hours} ${hours === 1 ? 'hora' : 'horas'}.${reset ? ' Só pode ser usado uma vez.' : ''}`,
+      `Este link vale por ${hours} ${hours === 1 ? 'hora' : 'horas'}. Só pode ser usado uma vez.`,
       'Se você não pediu este email, pode ignorar. Sua senha continua igual.',
     ].join('\n\n'),
   };

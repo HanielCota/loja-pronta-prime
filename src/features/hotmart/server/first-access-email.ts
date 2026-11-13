@@ -1,4 +1,5 @@
 import { and, eq, exists, isNotNull, lte, notExists, or } from 'drizzle-orm';
+import { effectiveProductAccess } from '@/features/products/server/eligibility';
 import { mentorshipPurchaseExists } from './mentorship-purchase';
 import { EmailDeliveryError, sendFirstPasswordEmail } from '@/server/auth/emails';
 import { getFirstPasswordLink } from '@/server/auth/first-password-link';
@@ -43,7 +44,7 @@ async function claimFirstAccessEmail() {
               tx
                 .select({ id: studentProducts.userId })
                 .from(studentProducts)
-                .where(eq(studentProducts.userId, userId)),
+                .where(and(eq(studentProducts.userId, userId), effectiveProductAccess())),
             ),
             mentorshipPurchaseExists(userId),
           ),
@@ -92,7 +93,11 @@ export async function processHotmartFirstAccessEmail(): Promise<void> {
   }
 
   const { userId, email, invitation, attempt } = claimed;
-  const target = eq(hotmartFirstAccessEmails.userId, userId);
+  // Um envio anterior pode terminar depois que outra tentativa já reservou a linha.
+  const target = and(
+    eq(hotmartFirstAccessEmails.userId, userId),
+    eq(hotmartFirstAccessEmails.attempts, attempt),
+  );
   try {
     await sendFirstPasswordEmail({ to: email, ...invitation });
   } catch (error) {

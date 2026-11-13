@@ -19,7 +19,7 @@ export default async function DeliveryQueuePage() {
   return (
     <AdminPage
       title="Entregas de lojas"
-      intro="Confira o acesso, aplique a marca aprovada e publique os anúncios na Shopee."
+      intro="Assuma uma entrega para conferir o acesso, aplicar a marca e publicar os anúncios na Shopee."
     >
       {!newAssistedDeliveryPilot() ? (
         <p className={`${adminCard} text-body text-muted-foreground`}>
@@ -35,7 +35,7 @@ export default async function DeliveryQueuePage() {
         <ul className="grid gap-4 sm:grid-cols-2">
           {deliveries.map((delivery) => (
             <li key={delivery.id} className={`${adminCard} gap-3`}>
-              <h2 className="text-title font-semibold wrap-anywhere">{delivery.brand.name}</h2>
+              <h2 className="text-title font-semibold wrap-anywhere">{delivery.brandName}</h2>
               <p className="text-body text-muted-foreground">
                 {delivery.completedAt
                   ? 'Entregue'
@@ -43,7 +43,7 @@ export default async function DeliveryQueuePage() {
                     ? 'Em andamento com você'
                     : delivery.operatorId
                       ? 'Em andamento com outro atendente'
-                      : 'Aguardando conferência do acesso'}
+                      : 'Aguardando atendente'}
               </p>
               <Button asChild variant="soft" className="mt-auto">
                 <Link href={`${DELIVERY_QUEUE_PATH}/${delivery.id}`}>Ver entrega</Link>

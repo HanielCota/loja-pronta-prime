@@ -46,9 +46,9 @@ describe('emails de acesso', () => {
     expect(email.text).toContain('Se você não pediu');
   });
 
-  test('confirmação preserva o link completo e o prazo do Better Auth', () => {
+  test('verification preserves the complete link and its stated lifetime', () => {
     const verificationUrl =
-      'https://app.example.invalid/api/auth/verify-email?token=abc&callbackURL=%2Finicio';
+      'https://app.example.invalid/api/auth/verify-email?token=abc&next=%2Finicio';
     const email = authEmailMessage('verification', verificationUrl);
     expect(email.subject).toContain('Confirme seu email');
     expect(email.text).toContain(verificationUrl);

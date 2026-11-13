@@ -1,7 +1,7 @@
 'use server';
 
 import { wholeNumberField } from '@/lib/form-number';
-import { and, asc, eq, isNotNull, isNull } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { revalidateSllContent } from '@/features/sll/server/content-cache';
 import { unstable_rethrow } from 'next/navigation';
@@ -14,10 +14,23 @@ import {
   type LearningNodeDraftData,
 } from '@/server/db/schema';
 import { parseEditorIntent } from '../editor-intent';
-import { learningSlugFromTitle, swapWithNeighbor } from '../structure-rules';
+import { swapWithNeighbor } from '../structure-rules';
 import { requireAdmin } from './access';
-import { getNodeDraftForUpdate, saveNodeDraft, withNodeDraftLock } from './node-drafts';
+import {
+  getNodeDraftForUpdate,
+  readPreviousNodeVersion,
+  saveNodeDraft,
+  withNodeDraftLock,
+} from './node-drafts';
 import { isSafeContentDestination } from '@/lib/urls';
+import {
+  availableLearningSlug,
+  lockLearningCollection,
+  matchesLearningCollection,
+  parseLearningOrder,
+  readLearningCollection,
+  writeLearningOrder,
+} from './structure-order';
 
 import type {
   BannerActionState,
@@ -71,16 +84,8 @@ export async function saveSllBanner(
     };
   }
 
-  const existing = parsed.data.id
-    ? await db.query.learningBanners.findFirst({
-        columns: { id: true, slug: true, imageStorageKey: true, archivedAt: true },
-        where: and(eq(learningBanners.id, parsed.data.id), isNull(learningBanners.archivedAt)),
-      })
-    : null;
-  if (parsed.data.id && !existing)
-    return { message: 'Este banner não está disponível.', saved: false };
-  // A posição muda só pela lista (arrastar, subir, descer), que grava direto no banner. Ela
-  // entra apenas na criação; no rascunho, seria um valor velho que a publicação ignoraria.
+  const existingId = parsed.data.id?.toLowerCase();
+  // Position is set at creation and then changed only through the list.
   const values = {
     label: parsed.data.label || null,
     title: parsed.data.title,
@@ -89,51 +94,49 @@ export async function saveSllBanner(
     destination: parsed.data.destination,
     ...(formData.has('imageAlt') ? { imageAlt: parsed.data.imageAlt || null } : {}),
   };
-  // Banner novo: acha um endereço livre a partir do título e entra como rascunho.
-  const createDraftBanner = async () => {
-    let slug = learningSlugFromTitle(parsed.data.title);
-    for (
-      let suffix = 2;
-      await db.query.learningBanners.findFirst({ where: eq(learningBanners.slug, slug) });
-      suffix++
-    ) {
-      slug = `${learningSlugFromTitle(parsed.data.title)}-${suffix}`;
-    }
-    const [created] = await db
-      .insert(learningBanners)
-      .values({ ...values, position: parsed.data.position, slug, status: 'draft' })
-      .returning({ id: learningBanners.id });
-    return created?.id;
-  };
   try {
-    if (existing) {
-      const available = await withNodeDraftLock('banner', existing.id, async (tx) => {
+    if (existingId) {
+      const available = await withNodeDraftLock('banner', existingId, async (tx) => {
         const current = await tx.query.learningBanners.findFirst({
           columns: { status: true },
-          where: and(eq(learningBanners.id, existing.id), isNull(learningBanners.archivedAt)),
+          where: and(eq(learningBanners.id, existingId), isNull(learningBanners.archivedAt)),
         });
         if (!current) return false;
         if (current.status === 'published') {
-          await saveNodeDraft('banner', existing.id, values, tx);
+          await saveNodeDraft('banner', existingId, values, tx);
           return true;
         }
-        await tx.update(learningBanners).set(values).where(eq(learningBanners.id, existing.id));
+        await tx.update(learningBanners).set(values).where(eq(learningBanners.id, existingId));
         return true;
       });
       if (!available) return { message: 'Este banner não está disponível.', saved: false };
     }
-    const bannerId = existing ? existing.id : await createDraftBanner();
+    const bannerId =
+      existingId ??
+      (await db.transaction(async (tx) => {
+        await lockLearningCollection(tx, 'banner', null);
+        const slug = await availableLearningSlug(tx, 'banner', null, parsed.data.title);
+        const [created] = await tx
+          .insert(learningBanners)
+          .values({ ...values, position: parsed.data.position, slug, status: 'draft' })
+          .returning({ id: learningBanners.id });
+        return created?.id;
+      }));
     if (!bannerId) return { message: 'Não consegui guardar este banner.', saved: false };
     revalidatePath('/admin/banners');
     revalidatePath('/sll');
     revalidatePath('/');
     return { message: 'Rascunho salvo. Publique quando estiver pronto.', saved: true, bannerId };
-  } catch {
+  } catch (error) {
+    console.error('[learning-content] Could not save banner.', {
+      editing: Boolean(existingId),
+      errorKind: error instanceof Error ? error.name : typeof error,
+    });
     return { message: 'Não consegui guardar. Atualize a página e tente de novo.', saved: false };
   }
 }
 
-/** Campos do rascunho que substituem os do banner; o que o rascunho não mexeu fica igual. */
+/** Apply only fields present in the draft. */
 function bannerDraftValues(
   banner: { description: string; buttonLabel: string; destination: string },
   data: LearningNodeDraftData | undefined,
@@ -161,15 +164,19 @@ const unavailable = {
 };
 
 /**
- * Publica o rascunho (ou, em `replacement`, a versão anterior) numa transação com o rascunho
- * travado e relido lá dentro: um salvamento que chegue no meio espera em vez de se perder.
- * Se a conferência falhar, nada é gravado, nem um rascunho com a versão anterior.
+ * Publish a draft or restore history while holding the same node lock as concurrent edits.
  */
 async function publishBanner(
   id: string,
-  replacement?: LearningNodeDraftData,
+  source: 'draft' | 'history' = 'draft',
 ): Promise<StructureActionState> {
   return withNodeDraftLock('banner', id, async (tx) => {
+    const replacement =
+      source === 'history' ? await readPreviousNodeVersion(tx, 'banner', id) : undefined;
+    if (source === 'history' && !replacement) {
+      return { saved: false, message: 'Não há versão anterior deste banner.' };
+    }
+
     const banner = await tx.query.learningBanners.findFirst({
       where: and(eq(learningBanners.id, id), isNull(learningBanners.archivedAt)),
     });
@@ -181,8 +188,7 @@ async function publishBanner(
         message: 'Descarte ou publique o rascunho antes de voltar à versão anterior.',
       };
     const data = replacement ?? draft?.data;
-    // Confere exatamente o que vai ser gravado: no rascunho, `null` quer dizer "apagado" e não
-    // pode cair no valor publicado, ou o banner sairia sem imagem ou sem descrição.
+    // An explicit null removes the draft image or description and must fail publication.
     const imageStorageKey =
       data?.imageStorageKey !== undefined ? data.imageStorageKey : banner.imageStorageKey;
     const imageAlt = data?.imageAlt !== undefined ? data.imageAlt : banner.imageAlt;
@@ -226,7 +232,7 @@ async function publishBanner(
 
 function formBannerId(form: FormData) {
   const id = z.string().uuid().safeParse(form.get('id'));
-  return id.success ? id.data : null;
+  return id.success ? id.data.toLowerCase() : null;
 }
 
 export async function publishSllBanner(form: FormData): Promise<StructureActionState> {
@@ -257,12 +263,11 @@ export async function discardSllBannerDraft(form: FormData): Promise<StructureAc
 export async function restoreSllBannerVersion(form: FormData): Promise<StructureActionState> {
   await requireAdmin();
   const id = formBannerId(form);
-  if (!id) return unavailable;
-  const previous = await db.query.learningNodeHistory.findFirst({
-    where: and(eq(learningNodeHistory.kind, 'banner'), eq(learningNodeHistory.nodeId, id)),
-  });
-  if (!previous) return { saved: false, message: 'Não há versão anterior deste banner.' };
-  const result = await publishBanner(id, previous.data);
+  if (!id) {
+    return unavailable;
+  }
+
+  const result = await publishBanner(id, 'history');
   if (!result.saved) return result;
   revalidateSllContent();
   revalidatePath('/admin/banners');
@@ -274,23 +279,27 @@ export async function archiveSllBanner(form: FormData): Promise<StructureActionS
   await requireAdmin();
   const id = formBannerId(form);
   if (!id) return unavailable;
-  const archived = await withNodeDraftLock('banner', id, async (tx) => {
-    const banner = await tx.query.learningBanners.findFirst({
-      where: and(eq(learningBanners.id, id), isNull(learningBanners.archivedAt)),
-    });
-    if (!banner) return false;
-    // O banner volta como rascunho: as edições pendentes passam para ele, senão um rascunho
-    // antigo continuaria na tela e voltaria a valer na próxima publicação.
-    const draft = await getNodeDraftForUpdate(tx, 'banner', id);
-    await tx
-      .update(learningBanners)
-      .set({ ...bannerDraftValues(banner, draft?.data), archivedAt: new Date(), status: 'draft' })
-      .where(eq(learningBanners.id, id));
-    await tx
-      .delete(learningNodeDrafts)
-      .where(and(eq(learningNodeDrafts.kind, 'banner'), eq(learningNodeDrafts.nodeId, id)));
-    return true;
-  });
+  const archived = await withNodeDraftLock(
+    'banner',
+    id,
+    async (tx) => {
+      const banner = await tx.query.learningBanners.findFirst({
+        where: and(eq(learningBanners.id, id), isNull(learningBanners.archivedAt)),
+      });
+      if (!banner) return false;
+      // Fold pending edits into the archived banner so it returns as one draft on restore.
+      const draft = await getNodeDraftForUpdate(tx, 'banner', id);
+      await tx
+        .update(learningBanners)
+        .set({ ...bannerDraftValues(banner, draft?.data), archivedAt: new Date(), status: 'draft' })
+        .where(eq(learningBanners.id, id));
+      await tx
+        .delete(learningNodeDrafts)
+        .where(and(eq(learningNodeDrafts.kind, 'banner'), eq(learningNodeDrafts.nodeId, id)));
+      return true;
+    },
+    (tx) => lockLearningCollection(tx, 'banner', null),
+  );
   if (!archived) return unavailable;
   revalidateSllContent();
   revalidatePath('/admin/banners');
@@ -299,16 +308,19 @@ export async function archiveSllBanner(form: FormData): Promise<StructureActionS
   return { saved: true, message: 'Banner arquivado. Ele fica em Itens arquivados.' };
 }
 
-/** Só um banner arquivado volta: em um ativo, isto o tiraria das alunas sem aviso. */
+/** Restore an archived banner as a draft. */
 export async function restoreSllBanner(form: FormData): Promise<StructureActionState> {
   await requireAdmin();
   const id = formBannerId(form);
   if (!id) return unavailable;
-  const restored = await db
-    .update(learningBanners)
-    .set({ archivedAt: null, status: 'draft' })
-    .where(and(eq(learningBanners.id, id), isNotNull(learningBanners.archivedAt)))
-    .returning({ id: learningBanners.id });
+  const restored = await db.transaction(async (tx) => {
+    await lockLearningCollection(tx, 'banner', null);
+    return tx
+      .update(learningBanners)
+      .set({ archivedAt: null, status: 'draft' })
+      .where(and(eq(learningBanners.id, id), isNotNull(learningBanners.archivedAt)))
+      .returning({ id: learningBanners.id });
+  });
   if (!restored.length) return { saved: false, message: 'Este banner não está arquivado.' };
   revalidateSllContent();
   revalidatePath('/admin/arquivados');
@@ -321,44 +333,52 @@ export async function moveSllBanner(
   direction: 'up' | 'down',
 ): Promise<StructureActionState> {
   await requireAdmin();
-  const parsed = z.object({ id: z.string().uuid() }).safeParse({ id: formData.get('id') });
-  if (!parsed.success) return unavailable;
-  const banners = await db.query.learningBanners.findMany({
-    columns: { id: true, position: true },
-    where: isNull(learningBanners.archivedAt),
-    orderBy: [asc(learningBanners.position), asc(learningBanners.id)],
-  });
-  const reordered = swapWithNeighbor(
-    banners.map((item) => item.id),
-    parsed.data.id,
-    direction,
-  );
-  if (!reordered)
-    return {
-      saved: false,
-      message: direction === 'up' ? 'Este banner já é o primeiro.' : 'Este banner já é o último.',
-    };
-  await db.transaction(async (tx) => {
-    for (const item of reordered) {
-      await tx
-        .update(learningBanners)
-        .set({ position: item.position })
-        .where(eq(learningBanners.id, item.id));
+  const id = formBannerId(formData);
+  if (!id || (direction !== 'up' && direction !== 'down')) {
+    return unavailable;
+  }
+
+  const result = await db.transaction(async (tx) => {
+    await lockLearningCollection(tx, 'banner', null);
+    const rows = await readLearningCollection(tx, 'banner', null);
+    if (!rows.some((item) => item.id === id)) {
+      return unavailable;
     }
+
+    const ordered = swapWithNeighbor(
+      rows.map((item) => item.id),
+      id,
+      direction,
+    );
+    if (!ordered) {
+      return {
+        saved: false,
+        message: direction === 'up' ? 'Este banner já é o primeiro.' : 'Este banner já é o último.',
+      };
+    }
+
+    await writeLearningOrder(
+      tx,
+      'banner',
+      ordered.map((item) => item.id),
+    );
+    return {
+      saved: true,
+      message: direction === 'up' ? 'Banner movido para cima.' : 'Banner movido para baixo.',
+    };
   });
+  if (!result.saved) {
+    return result;
+  }
+
   revalidateSllContent();
   revalidatePath('/admin/banners');
   revalidatePath('/sll');
-  return {
-    saved: true,
-    message: direction === 'up' ? 'Banner movido para cima.' : 'Banner movido para baixo.',
-  };
+  return result;
 }
 
 /**
- * Os botões abaixo do editor mandam a ação em `intent`. Um só formulário com estado deixa a
- * resposta (deu certo ou o que falta) aparecer na tela e no leitor de tela, também sem
- * JavaScript.
+ * Dispatch the editor form intent and return feedback for the live region.
  */
 export async function runSllBannerAction(
   _previous: EditorActionState,
@@ -379,42 +399,39 @@ export async function runSllBannerAction(
               : await moveSllBanner(form, intent);
     return { ...result, intent };
   } catch (error) {
-    // Sessão vencida: o requireAdmin redireciona para a entrada, e isso não é uma falha.
     unstable_rethrow(error);
+    console.error('[learning-content] Banner editor action failed.', {
+      intent,
+      errorKind: error instanceof Error ? error.name : typeof error,
+    });
     return { saved: false, message: 'Não consegui concluir. Atualize a página e tente de novo.' };
   }
 }
 
-/** Salva a ordem completa para impedir que um arrasto misture banners de outra lista. */
+/** Apply the submitted order only if every current banner is represented. */
 export async function reorderSllBanners(
   formData: FormData,
 ): Promise<{ saved: boolean; message: string }> {
   await requireAdmin();
-  const ids = formData.getAll('id');
-  if (ids.some((id) => typeof id !== 'string' || !z.uuid().safeParse(id).success)) {
+  const order = parseLearningOrder(formData);
+  if (!order) {
     return { saved: false, message: 'Atualize a página e tente de novo.' };
   }
-  const banners = await db.query.learningBanners.findMany({
-    columns: { id: true },
-    where: isNull(learningBanners.archivedAt),
-    orderBy: [asc(learningBanners.position), asc(learningBanners.id)],
+
+  const reordered = await db.transaction(async (tx) => {
+    await lockLearningCollection(tx, 'banner', null);
+    const rows = await readLearningCollection(tx, 'banner', null);
+    if (!matchesLearningCollection(rows, order)) {
+      return false;
+    }
+
+    await writeLearningOrder(tx, 'banner', [...order]);
+    return true;
   });
-  const expected = banners.map((banner) => banner.id);
-  if (
-    ids.length !== expected.length ||
-    new Set(ids).size !== ids.length ||
-    ids.some((id) => !expected.includes(id as string))
-  ) {
+  if (!reordered) {
     return { saved: false, message: 'Os banners mudaram. Atualize a página e tente de novo.' };
   }
-  await db.transaction(async (tx) => {
-    for (const [index, id] of ids.entries()) {
-      await tx
-        .update(learningBanners)
-        .set({ position: index })
-        .where(eq(learningBanners.id, id as string));
-    }
-  });
+
   revalidateSllContent();
   revalidatePath('/admin/banners');
   revalidatePath('/sll');

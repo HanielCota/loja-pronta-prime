@@ -32,6 +32,9 @@ export async function importZeCourse(
     await client.query('BEGIN');
     await client.query("SET LOCAL lock_timeout = '30s'");
     await client.query('SELECT pg_advisory_xact_lock(748310072::bigint)');
+    await client.query(
+      "select pg_advisory_xact_lock(hashtextextended('learning-collection:track:root', 0))",
+    );
     const db = drizzle(client);
     const [created] = await db
       .insert(learningTracks)

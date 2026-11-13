@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page, type APIRequestContext } from '@playwright/test';
 import { auth } from '@/server/auth/auth';
+import { completePasswordRecovery, sendRecoveryLink } from '@/server/auth/password-recovery';
 import { RETIRED_STUDENT_PASSWORD } from '@/server/auth/student-password';
 import { db } from '@/server/db';
 import { encryptHottok } from '@/features/hotmart/server/secret';
@@ -253,7 +254,7 @@ for (const javaScriptEnabled of [true, false]) {
     });
     expect(response.status()).toBe(200);
     // Um link pedido antes não pode redefinir a senha depois do primeiro acesso.
-    await auth.api.requestPasswordReset({ body: { email } });
+    expect(await sendRecoveryLink(email, '/redefinir-senha')).toBe(true);
     const { rows: invitations } = await db.$client.query<{ identifier: string }>(
       'select identifier from verification join "user" on "user".id=verification.value where email=$1 and identifier like \'reset-password:%\'',
       [email],
@@ -281,9 +282,7 @@ for (const javaScriptEnabled of [true, false]) {
           )
         ).rows,
       ).toEqual([{ must_change_password: false, uses_default_student_password: false }]);
-      await expect(
-        auth.api.resetPassword({ body: { token: invitationToken, newPassword: password } }),
-      ).rejects.toThrow();
+      expect(await completePasswordRecovery(invitationToken, password)).toBe(false);
       await context.clearCookies();
       await signIn(page, email, RETIRED_STUDENT_PASSWORD, '/sll');
       await expect(page.locator('[data-error-code="invalid_credentials"]')).toBeVisible();
@@ -294,6 +293,26 @@ for (const javaScriptEnabled of [true, false]) {
     }
   });
 }
+
+test('the webhook rejects absent and oversized tokens before parsing the request body', async ({
+  request,
+}) => {
+  for (const headers of [{}, { 'x-hotmart-hottok': 'x'.repeat(501) }]) {
+    const response = await request.post('/api/hotmart/webhook', { headers, data: 'invalid-json' });
+    expect(response.status()).toBe(401);
+  }
+
+  const malformed = await request.post('/api/hotmart/webhook', {
+    headers: { 'x-hotmart-hottok': token },
+    data: 'invalid-json',
+  });
+  expect(malformed.status()).toBe(400);
+  const oversized = await request.post('/api/hotmart/webhook', {
+    headers: { 'x-hotmart-hottok': token },
+    data: 'x'.repeat(64_001),
+  });
+  expect(oversized.status()).toBe(413);
+});
 
 test('Hotmart first access accepts the temporary password and admin promotion requires email recovery', async ({
   page,
@@ -366,9 +385,8 @@ test('Hotmart first access accepts the temporary password and admin promotion re
   await expect(page.getByText(/Função de admin salva/)).toBeVisible();
   await studentPage.goto('/admin/contas');
   await expect(studentPage).toHaveURL(/\/entrar\?/);
-  await expect(
-    auth.api.resetPassword({ body: { newPassword: password, token: oldToken } }),
-  ).rejects.toThrow();
+  await studentPage.goto(`/api/auth/reset-password/${oldToken}?callbackURL=%2Fredefinir-senha`);
+  await expect(studentPage).toHaveURL(/error=INVALID_TOKEN/);
   await signIn(studentPage, email, password, '/admin/contas');
   await expect(studentPage.locator('[data-error-code="invalid_credentials"]')).toBeVisible();
 

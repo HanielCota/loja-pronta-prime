@@ -44,6 +44,11 @@ bancos e volumes existentes.
 | Health Check                                              | Ativado, `GET`, HTTP, porta `3000`, caminho `/api/health`, esperado `200` |
 | Health Check: interval / timeout / retries / start period | `10s` / `5s` / `6` / `10s`                                                |
 
+The readiness endpoint checks for a continuous assistant worker heartbeat within the last 90
+seconds, using PostgreSQL time. It returns 503 if the check fails or takes longer than four
+seconds. The separate `/api/health/storage` probe checks bucket access with a five-second
+deadline and caches its result for 30 seconds per process. Use the storage probe for monitoring.
+
 Em **Advanced**, mantenha **Use Docker build cache** ativado. Não preencha o Install Command:
 um comando personalizado faz o Railpack copiar todas as fontes antes da instalação, invalidando
 o cache quando só o código muda. O comando automático continua usando o lockfile congelado.

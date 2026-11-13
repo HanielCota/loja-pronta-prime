@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { learningLessons, user, userPresence } from '@/server/db/schema';
 import { describeDevice } from '@/features/presence/device';
@@ -8,7 +8,7 @@ import type { PresenceRow } from '../components/presence-table';
 import { requireAdmin } from './access';
 import { visiblePresenceCondition } from './presence-visibility';
 
-/** Põe o título da aula nas linhas que estão numa aula (uma consulta só pra todas). */
+/** Resolve the lesson titles for every presence row in a single query. */
 async function withLessonTitles(
   rows: {
     userId: string;
@@ -28,16 +28,17 @@ async function withLessonTitles(
         .from(learningLessons)
         .where(inArray(learningLessons.id, lessonIds))
     : [];
+  const titles = new Map(lessons.map(({ id, title }) => [id, title]));
   return places.map(({ row, place }) => ({
     ...place,
     userId: row.userId,
     name: row.name,
     email: row.email,
     lastSeenAt: row.lastSeenAt,
-    // Avisos antigos (de antes do aparelho existir) não têm nada: melhor "sem informação".
+    // Rows recorded before device collection can be missing both fields.
     device: row.userAgent || row.device ? describeDevice(row.userAgent, row.device ?? {}) : null,
     deviceClient: row.device ?? {},
-    lessonTitle: lessons.find((lesson) => lesson.id === place.lessonId)?.title ?? null,
+    lessonTitle: place.lessonId ? (titles.get(place.lessonId) ?? null) : null,
   }));
 }
 
@@ -51,31 +52,32 @@ const presenceColumns = {
   device: userPresence.device,
 };
 
-/** A lista mostra no máximo estas pessoas; o total vem de uma contagem à parte. */
+/** The list is capped independently of the total. */
 export const ONLINE_LIST_LIMIT = 500;
 
-/** Quem avisou dentro da janela de online e pode aparecer pra equipe (lista e contagem usam o mesmo). */
 function onlineCondition(now: Date) {
   return and(
     gte(userPresence.lastSeenAt, new Date(now.getTime() - ONLINE_WINDOW_MS)),
+    lte(userPresence.lastSeenAt, now),
     visiblePresenceCondition(),
   );
 }
 
-/** Quantas pessoas estão online, sem o teto da lista (o número do menu e dos títulos). */
-export async function countOnlineStudents(now: Date): Promise<number> {
-  const [row] = await db
-    .select({ total: sql<number>`count(*)::int` })
+function onlineCountQuery(condition: ReturnType<typeof onlineCondition>) {
+  return db
+    .select({ total: sql<number>`count(*)::int`.as('total') })
     .from(userPresence)
-    .innerJoin(user, eq(userPresence.userId, user.id))
-    .where(onlineCondition(now));
+    .where(condition);
+}
+
+export async function countOnlineStudents(now: Date): Promise<number> {
+  const [row] = await onlineCountQuery(onlineCondition(now));
   return row?.total ?? 0;
 }
 
 /**
- * Quem avisou nos últimos 90 segundos, do aviso mais novo ao mais velho (até ONLINE_LIST_LIMIT),
- * e o total de verdade: acima do teto, a tela dizia "500 pessoas online" enquanto o menu contava
- * todas. Devolve também a hora da leitura, que as telas usam pra dizer "há quanto tempo".
+ * Return the most recent accounts within the online window and the uncapped total.
+ * The same reference time is used for the list, count and relative timestamps.
  */
 export async function getOnlineStudents(): Promise<{
   now: Date;
@@ -84,21 +86,22 @@ export async function getOnlineStudents(): Promise<{
 }> {
   await requireAdmin('/admin/online');
   const now = new Date();
-  const [rows, total] = await Promise.all([
-    db
-      .select(presenceColumns)
-      .from(userPresence)
-      .innerJoin(user, eq(userPresence.userId, user.id))
-      .where(onlineCondition(now))
-      .orderBy(desc(userPresence.lastSeenAt))
-      .limit(ONLINE_LIST_LIMIT),
-    countOnlineStudents(now),
-  ]);
-  // A contagem roda separada; quem entrou entre as duas leituras não deixa o total menor que a lista.
-  return { now, rows: await withLessonTitles(rows), total: Math.max(total, rows.length) };
+  const condition = onlineCondition(now);
+  const count = onlineCountQuery(condition).as('online_count');
+
+  // Read both from one snapshot while letting the capped list use the last-seen index.
+  const rows = await db
+    .select({ ...presenceColumns, total: count.total })
+    .from(userPresence)
+    .innerJoin(user, eq(userPresence.userId, user.id))
+    .crossJoin(count)
+    .where(condition)
+    .orderBy(desc(userPresence.lastSeenAt), userPresence.userId)
+    .limit(ONLINE_LIST_LIMIT);
+  return { now, rows: await withLessonTitles(rows), total: rows[0]?.total ?? 0 };
 }
 
-/** O último lugar em que uma conta esteve (null se nunca abriu as áreas), e a hora da leitura. */
+/** Return the last visible activity and the time of the read. */
 export async function getLastPresence(
   userId: string,
 ): Promise<{ now: Date; presence: PresenceRow | null }> {

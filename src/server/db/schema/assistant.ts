@@ -137,6 +137,9 @@ export const shopeeCollectionRuns = pgTable(
       .references(() => user.id, { onDelete: 'cascade' }),
     shopId: bigint('shop_id', { mode: 'number' }).notNull(),
     applicationId: text('application_id').notNull(),
+    jobId: uuid('job_id').references(() => assistantJobs.id, { onDelete: 'set null' }),
+    jobAttempt: integer('job_attempt'),
+    authorizationId: uuid('authorization_id'),
     status: text('status', { enum: ['running', 'completed', 'failed'] })
       .notNull()
       .default('running'),
@@ -147,7 +150,15 @@ export const shopeeCollectionRuns = pgTable(
     startedAt: timestamp('started_at', { withTimezone: true }).defaultNow().notNull(),
     completedAt: timestamp('completed_at', { withTimezone: true }),
   },
-  (table) => [index('shopee_collection_runs_user_idx').on(table.userId, table.startedAt)],
+  (table) => [
+    index('shopee_collection_runs_user_idx').on(table.userId, table.startedAt),
+    index('shopee_collection_runs_job_idx')
+      .on(table.jobId)
+      .where(sql`${table.jobId} is not null`),
+    index('shopee_collection_runs_running_idx')
+      .on(table.startedAt, table.id)
+      .where(sql`${table.status} = 'running'`),
+  ],
 );
 
 export const shopeeMetricSnapshots = pgTable(
@@ -262,6 +273,7 @@ export const assistantPublicationItems = pgTable(
       .references(() => user.id, { onDelete: 'cascade' }),
     shopId: bigint('shop_id', { mode: 'number' }).notNull(),
     applicationId: text('application_id').notNull(),
+    authorizationId: uuid('authorization_id'),
     supplierId: text('supplier_id').notNull(),
     sku: text('sku').notNull(),
     payload: jsonb('payload').$type<PublicationPayload>().notNull(),
@@ -299,6 +311,8 @@ export const assistantJobs = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     kind: text('kind', { enum: ['collect', 'publish', 'evaluate'] }).notNull(),
+    collectionAuthorizationId: uuid('collection_authorization_id'),
+    recurringCollection: boolean('recurring_collection').notNull().default(false),
     deduplicationKey: text('deduplication_key').notNull().unique(),
     payload: jsonb('payload').$type<{ itemId?: string; batchId?: string }>().notNull().default({}),
     status: text('status', { enum: ['pending', 'running', 'completed', 'blocked', 'unknown'] })
@@ -310,7 +324,17 @@ export const assistantJobs = pgTable(
     failure: text('failure'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [index('assistant_jobs_due_idx').on(table.status, table.runAt)],
+  (table) => [
+    index('assistant_jobs_due_idx').on(table.status, table.runAt),
+    index('assistant_jobs_collection_account_idx')
+      .on(table.userId, table.status)
+      .where(sql`${table.kind} = 'collect'`),
+    uniqueIndex('assistant_jobs_pending_recurring_collection_unique')
+      .on(table.userId, sql`coalesce(${table.collectionAuthorizationId}::text, 'legacy')`)
+      .where(
+        sql`${table.kind} = 'collect' and ${table.recurringCollection} and ${table.status} = 'pending'`,
+      ),
+  ],
 );
 
 export const assistantAdvice = pgTable(
@@ -333,5 +357,8 @@ export const assistantAdvice = pgTable(
       .default([]),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [uniqueIndex('assistant_advice_run_unique').on(table.userId, table.runId)],
+  (table) => [
+    uniqueIndex('assistant_advice_run_unique').on(table.userId, table.runId),
+    index('assistant_advice_user_created_idx').on(table.userId, table.createdAt),
+  ],
 );

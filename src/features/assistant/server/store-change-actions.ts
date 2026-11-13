@@ -4,30 +4,43 @@ import { runAsStudent } from '@/features/staff/server/impersonation';
 import { z } from 'zod';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { eq, and, sql } from 'drizzle-orm';
+import { eq, and, isNotNull } from 'drizzle-orm';
 import sharp from 'sharp';
 import { db } from '@/server/db';
-import { storeAutomationJobs, storeBrand } from '@/server/db/schema';
+import { storeBrand } from '@/server/db/schema';
 import { brandPublicationEnabled } from '@/features/brand/server/publication-settings';
 import { brandFingerprint } from '@/features/brand/server/fingerprint';
 import { queueApprovedBrand } from '@/features/brand/server/publication';
 import { requireProductAction } from '@/features/products/server/access';
-import { readShopeeAccess } from '@/features/shopee/server/connection';
+import { canUseShopee, shopeeApplicationId } from '@/features/shopee/authorization';
+import {
+  currentShopeeMember,
+  guardShopeeWrites,
+  readShopeeAccess,
+} from '@/features/shopee/server/connection';
 import { uploadShopeeImage } from '@/features/shopee/server/resources';
 import { assertAssistantAccess } from './metrics';
-import { listingChangeOptions } from './change-options';
-import { queueStoreChange, reconcileStoreChange, finishClonedVariations } from './store-changes';
+import { readListingAttributes } from './change-options';
+import {
+  queueListingChanges,
+  reconcileStoreChange,
+  finishClonedVariations,
+  retryStoreBrand,
+  retryStoreListing,
+} from './store-changes';
 import { readCloneOffer, newCloneTemplate } from './listing-clones';
 
 export async function sendStoreBrand(): Promise<void> {
   return runAsStudent('sendStoreBrand', async () => {
-    const { userId } = await requireProductAction('loja-pronta');
+    const { userId, session } = await requireProductAction('loja-pronta');
     let saved = false;
     try {
-      await queueApprovedBrand(userId);
+      await queueApprovedBrand(userId, undefined, undefined, session.session.id);
       saved = true;
-    } catch {
-      /* Only a confirmed current brand may be queued. */
+    } catch (error) {
+      console.error('[brand] Could not prepare publication.', {
+        errorKind: error instanceof Error ? error.name : typeof error,
+      });
     }
     revalidatePath('/loja-pronta/produtos');
     redirect(`/loja-pronta/produtos?resultado=${saved ? 'brand-queued' : 'brand-unavailable'}`);
@@ -36,7 +49,8 @@ export async function sendStoreBrand(): Promise<void> {
 
 export async function submitListingChanges(form: FormData): Promise<void> {
   return runAsStudent('submitListingChanges', async () => {
-    const { userId } = await requireProductAction('sll');
+    const { userId, session } = await requireProductAction('sll');
+    const actor = { userId, sessionId: session.session.id };
     const selected = z
       .array(z.coerce.number().int().positive().safe())
       .min(1)
@@ -91,7 +105,7 @@ export async function submitListingChanges(form: FormData): Promise<void> {
         ? z.coerce.number().int().positive().safe().parse(category)
         : undefined;
       const attributes = categoryId
-        ? (await listingChangeOptions(userId, categoryId)).attributes.flatMap((attribute) => {
+        ? (await readListingAttributes(config, access, categoryId)).flatMap((attribute) => {
             const value = String(form.get(`attribute-${attribute.attribute_id}`) ?? '').trim();
             if (!value) {
               if (attribute.is_mandatory) throw new Error('Atributo obrigatório.');
@@ -129,7 +143,22 @@ export async function submitListingChanges(form: FormData): Promise<void> {
           .flatten({ background: '#ffffff' })
           .jpeg({ quality: 88 })
           .toBuffer();
-        imageId = await uploadShopeeImage(config, access, bytes);
+        imageId = await uploadShopeeImage(
+          config,
+          access,
+          bytes,
+          guardShopeeWrites(userId, config, access, fetch, (connection) =>
+            connection.transaction(async (tx) => {
+              const account = await currentShopeeMember(tx, actor, 'sll');
+              return Boolean(
+                account &&
+                canUseShopee(config, userId, account.role) &&
+                process.env.SHOPEE_PUBLICATION_ENABLED === 'true' &&
+                (!cloneMode || process.env.SHOPEE_DUPLICATION_ENABLED === 'true'),
+              );
+            }),
+          ),
+        );
       }
       if (cloneMode && (!title || !categoryId || !imageId))
         throw new Error('O experimento exige novo título, categoria e imagem.');
@@ -143,22 +172,25 @@ export async function submitListingChanges(form: FormData): Promise<void> {
         const offer = offers.get(itemId);
         if (cloneMode && offer?.payload.category_id === categoryId)
           throw new Error('Escolha outra categoria para o experimento.');
-        return {
-          itemId,
-          payload: cloneMode
-            ? {
-                item_id: itemId,
-                sourceFingerprint: offer!.fingerprint,
-                template: newCloneTemplate(offer!, changes, intentId),
-              }
-            : { item_id: itemId, ...changes },
-        };
+        return cloneMode
+          ? {
+              item_id: itemId,
+              sourceFingerprint: offer!.fingerprint,
+              template: newCloneTemplate(offer!, changes, intentId),
+            }
+          : { item_id: itemId, ...changes };
       });
-      for (const request of requests)
-        await queueStoreChange(userId, cloneMode ? 'clone' : 'edit', request.payload);
+      const destination = {
+        applicationId: shopeeApplicationId(config),
+        shopId: access.shopId,
+        authorizationId: access.authorizationId,
+      };
+      await queueListingChanges(actor, cloneMode ? 'clone' : 'edit', requests, destination);
       saved = true;
-    } catch {
-      /* Mensagem de falha controlada. */
+    } catch (error) {
+      console.error('[assistant] Could not prepare listing changes.', {
+        errorKind: error instanceof Error ? error.name : typeof error,
+      });
     }
     revalidatePath('/sll/anuncios');
     redirect(`/sll/anuncios?resultado=${saved ? 'queued' : 'unavailable'}`);
@@ -167,110 +199,99 @@ export async function submitListingChanges(form: FormData): Promise<void> {
 
 export async function checkStoreChange(form: FormData): Promise<void> {
   return runAsStudent('checkStoreChange', async () => {
-    const { userId } = await requireProductAction('sll');
+    const { userId, session } = await requireProductAction('sll');
     const parsed = z.uuid().safeParse(form.get('jobId'));
-    if (parsed.success)
+    if (parsed.success) {
       try {
-        await reconcileStoreChange(userId, parsed.data);
-      } catch {
-        /* Mantém o resultado incerto. */
+        await reconcileStoreChange(userId, parsed.data, undefined, session.session.id, 'listing');
+      } catch (error) {
+        logStoreActionFailure('check-listing', parsed.data, error);
       }
+    }
+
     revalidatePath('/sll/anuncios');
   });
 }
 
 export async function checkBrandChange(form: FormData): Promise<void> {
   return runAsStudent('checkBrandChange', async () => {
-    const { userId } = await requireProductAction('loja-pronta');
+    const { userId, session } = await requireProductAction('loja-pronta');
     const parsed = z.uuid().safeParse(form.get('jobId'));
-    if (parsed.success)
+    if (parsed.success) {
       try {
-        await reconcileStoreChange(userId, parsed.data);
-      } catch {
-        /* Mantém o resultado incerto. */
+        await reconcileStoreChange(userId, parsed.data, undefined, session.session.id, 'brand');
+      } catch (error) {
+        logStoreActionFailure('check-brand', parsed.data, error);
       }
+    }
+
     revalidatePath('/loja-pronta/produtos');
   });
 }
 
 export async function retryStoreChange(form: FormData): Promise<void> {
   return runAsStudent('retryStoreChange', async () => {
-    const { userId } = await requireProductAction('sll');
+    const { userId, session } = await requireProductAction('sll');
     const parsed = z.uuid().safeParse(form.get('jobId'));
-    if (!parsed.success) return;
-    await db
-      .update(storeAutomationJobs)
-      .set({ status: 'pending', failure: null, leaseUntil: null })
-      .where(
-        and(
-          eq(storeAutomationJobs.id, parsed.data),
-          eq(storeAutomationJobs.userId, userId),
-          sql`${storeAutomationJobs.kind} in ('edit','clone')`,
-          eq(storeAutomationJobs.status, 'blocked'),
-        ),
-      );
+    if (!parsed.success) {
+      return;
+    }
+
+    const retried = await retryStoreListing(userId, parsed.data, session.session.id);
     revalidatePath('/sll/anuncios');
+    if (!retried) {
+      redirect('/sll/anuncios?resultado=unavailable');
+    }
   });
 }
 
 export async function finishStoreExperiment(form: FormData): Promise<void> {
   return runAsStudent('finishStoreExperiment', async () => {
-    const { userId } = await requireProductAction('sll');
+    const { userId, session } = await requireProductAction('sll');
     const parsed = z.uuid().safeParse(form.get('jobId'));
-    if (parsed.success)
+    if (parsed.success) {
       try {
-        await finishClonedVariations(userId, parsed.data);
-      } catch {
-        /* Mantém o resultado pendente para conferência. */
+        await finishClonedVariations(userId, parsed.data, undefined, session.session.id);
+      } catch (error) {
+        logStoreActionFailure('activate-clone', parsed.data, error);
       }
+    }
+
     revalidatePath('/sll/anuncios');
   });
 }
 
 export async function retryBrandPublication(form: FormData): Promise<void> {
   return runAsStudent('retryBrandPublication', async () => {
-    const { userId } = await requireProductAction('loja-pronta');
+    const { userId, session } = await requireProductAction('loja-pronta');
     const parsed = z.uuid().safeParse(form.get('jobId'));
     if (!parsed.success || !brandPublicationEnabled()) return;
-    const config = await assertAssistantAccess(userId, 'loja-pronta');
-    const access = await readShopeeAccess(userId, config);
-    await db.transaction(async (tx) => {
-      const [brand] = await tx
-        .select()
-        .from(storeBrand)
-        .where(eq(storeBrand.userId, userId))
-        .for('share');
-      if (
-        !brand?.publicationFingerprint ||
-        brand.publicationFingerprint !== brandFingerprint(brand)
-      )
-        return;
-      await tx
-        .update(storeAutomationJobs)
-        .set({ status: 'pending', failure: null, leaseUntil: null })
-        .where(
-          and(
-            eq(storeAutomationJobs.id, parsed.data),
-            eq(storeAutomationJobs.userId, userId),
-            eq(storeAutomationJobs.kind, 'brand'),
-            eq(storeAutomationJobs.status, 'blocked'),
-            eq(storeAutomationJobs.sourceFingerprint, brand.publicationFingerprint),
-            eq(storeAutomationJobs.shopId, String(access.shopId)),
-            eq(
-              storeAutomationJobs.applicationId,
-              `${config.SHOPEE_ENVIRONMENT}:${config.SHOPEE_PARTNER_ID}`,
-            ),
-          ),
-        );
-    });
+    if (!(await retryStoreBrand(userId, parsed.data, session.session.id))) {
+      await queueApprovedBrand(userId, undefined, undefined, session.session.id).catch(
+        (error: unknown) => {
+          console.error('[brand] Could not prepare a new publication.', {
+            errorKind: error instanceof Error ? error.name : typeof error,
+          });
+        },
+      );
+    }
+
     revalidatePath('/loja-pronta/produtos');
+  });
+}
+
+function logStoreActionFailure(operation: string, jobId: string, error: unknown) {
+  console.error('[store-change] Could not check the store change.', {
+    operation,
+    jobId,
+    errorKind: error instanceof Error ? error.name : typeof error,
   });
 }
 
 /** Existing completed journeys may authorize publication without reopening locked editing steps. */
 export async function confirmSavedBrand(form: FormData): Promise<void> {
   return runAsStudent('confirmSavedBrand', async () => {
-    const { userId } = await requireProductAction('loja-pronta');
+    const { userId, session } = await requireProductAction('loja-pronta');
     const [brand] = await db.select().from(storeBrand).where(eq(storeBrand.userId, userId));
     const path = '/loja-pronta/marca/publication';
     if (
@@ -282,19 +303,33 @@ export async function confirmSavedBrand(form: FormData): Promise<void> {
       form.get('fingerprint') !== brandFingerprint(brand)
     )
       redirect(`${path}?resultado=changed`);
-    const [approved] = await db
-      .update(storeBrand)
-      .set({ publicationFingerprint: brandFingerprint(brand) })
-      .where(
-        and(
-          eq(storeBrand.userId, userId),
-          eq(storeBrand.name, brand.name),
-          eq(storeBrand.logoImage, brand.logoImage),
-          eq(storeBrand.description, brand.description),
-        ),
-      )
-      .returning({ userId: storeBrand.userId });
-    if (!approved) redirect(`${path}?resultado=changed`);
+    const { name, logoImage, description } = brand;
+    const approved = await db.transaction(async (tx) => {
+      if (
+        !(await currentShopeeMember(tx, { userId, sessionId: session.session.id }, 'loja-pronta'))
+      ) {
+        return false;
+      }
+
+      const [updated] = await tx
+        .update(storeBrand)
+        .set({ publicationFingerprint: brandFingerprint(brand) })
+        .where(
+          and(
+            eq(storeBrand.userId, userId),
+            eq(storeBrand.name, name),
+            eq(storeBrand.logoImage, logoImage),
+            eq(storeBrand.description, description),
+            isNotNull(storeBrand.completedAt),
+          ),
+        )
+        .returning({ userId: storeBrand.userId });
+      return Boolean(updated);
+    });
+    if (!approved) {
+      redirect(`${path}?resultado=changed`);
+    }
+
     revalidatePath('/loja-pronta/produtos');
     redirect('/loja-pronta/produtos?resultado=brand-approved');
   });

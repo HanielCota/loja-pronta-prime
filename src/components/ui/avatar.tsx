@@ -2,6 +2,7 @@
 
 import { UserIcon } from 'lucide-react';
 import { useState } from 'react';
+import { profilePhotoSrc } from '@/features/auth/profile-photo';
 import { cn } from '@/lib/utils';
 
 /** "Ana Souza Lima" → "AL"; "Ana" → "A"; sem nome, vazio (o círculo fica com o ícone de pessoa). */
@@ -44,7 +45,7 @@ export function Avatar({ name, image, className }: AvatarProps) {
         // Já redimensionada no envio: o navegador lê a rota privada com o cookie, mesmo sem JS.
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={image}
+          src={profilePhotoSrc(image)}
           alt=""
           width={512}
           height={512}

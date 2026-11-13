@@ -13,6 +13,7 @@ import type { TicketPriority } from '../ticket-rules';
 
 const SETTINGS_ID = 'main';
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type SettingsDatabase = Pick<typeof db, 'select' | 'transaction'>;
 
 /** Prazos de fábrica, em minutos de atendimento. */
 export const DEFAULT_DEADLINE_MINUTES: Record<TicketPriority, number> = {
@@ -52,14 +53,20 @@ export type SupportSettings = typeof supportSettings.$inferSelect;
  * As configurações, criadas com os valores de fábrica na primeira leitura. Respostas prontas, FAQ
  * e feriados de fábrica entram junto, uma vez só: apagar um depois não faz ele voltar.
  */
-export async function loadSupportSettings(tx?: Transaction): Promise<SupportSettings> {
-  const [existing] = await (tx ?? db)
+export async function loadSupportSettings(
+  tx?: Transaction,
+  database: SettingsDatabase = db,
+): Promise<SupportSettings> {
+  const [existing] = await (tx ?? database)
     .select()
     .from(supportSettings)
     .where(eq(supportSettings.id, SETTINGS_ID))
     .limit(1);
-  if (existing?.seededAt) return existing;
-  return tx ? seedSupportSettings(tx) : db.transaction(seedSupportSettings);
+  if (existing?.seededAt) {
+    return existing;
+  }
+
+  return tx ? seedSupportSettings(tx) : database.transaction(seedSupportSettings);
 }
 
 async function seedSupportSettings(tx: Transaction): Promise<SupportSettings> {

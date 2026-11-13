@@ -1,5 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
+import {
+  hasCurrentAdminSession,
+  type AdminSessionActor,
+} from '@/features/admin/server/current-session';
 import { db } from '@/server/db';
 import { blingAuthorizationStates, blingConnections } from '@/server/db/schema/bling';
 import { decryptShopeeToken, encryptShopeeToken } from '@/lib/shopee-protocol';
@@ -22,7 +26,7 @@ const stateHash = (state: string) => createHash('sha256').update(state).digest('
 const owner = (userId: string, clientId: string, companyId: string) =>
   `bling:main:${userId}:${clientId}:${companyId}`;
 
-/** A mesma trava cobre autorização, renovação e desconexão, inclusive entre processos. */
+/** Serialize changes to the shared connection across processes. */
 async function locked<T>(
   work: (tx: Parameters<Parameters<typeof db.transaction>[0]>[0]) => Promise<T>,
 ) {
@@ -33,17 +37,20 @@ async function locked<T>(
 }
 
 export async function beginBlingAuthorization(
-  userId: string,
-  sessionId: string,
+  actor: AdminSessionActor,
   config: BlingConfiguration,
 ) {
   const state = randomBytes(32).toString('hex');
   await locked(async (tx) => {
-    await tx.delete(blingAuthorizationStates).where(eq(blingAuthorizationStates.userId, userId));
+    if (!(await hasCurrentAdminSession(tx, actor))) {
+      throw new BlingError('authorization');
+    }
+
+    // The shared pilot has one current authorization attempt across administrators.
+    await tx.delete(blingAuthorizationStates);
     await tx.insert(blingAuthorizationStates).values({
+      ...actor,
       stateHash: stateHash(state),
-      userId,
-      sessionId,
       clientId: config.BLING_CLIENT_ID,
       expiresAt: new Date(Date.now() + 5 * 60 * 1000),
     });
@@ -51,73 +58,106 @@ export async function beginBlingAuthorization(
   return buildBlingAuthorizationUrl(config.BLING_CLIENT_ID, state);
 }
 
-/** O callback só é chamado depois da guarda de admin e consome a intenção antes de usar o código. */
+/** Commit the single-use claim before calling the provider, then revalidate before saving. */
 export async function finishBlingAuthorization(
-  input: { userId: string; sessionId: string; state: string; denied: boolean; code?: string },
+  input: AdminSessionActor & { state: string; denied: boolean; code?: string },
   config: BlingConfiguration,
   fetcher: typeof fetch = fetch,
 ) {
-  return locked(async (tx) => {
+  const matchingIntent = and(
+    eq(blingAuthorizationStates.stateHash, stateHash(input.state)),
+    eq(blingAuthorizationStates.userId, input.userId),
+    eq(blingAuthorizationStates.sessionId, input.sessionId),
+    eq(blingAuthorizationStates.clientId, config.BLING_CLIENT_ID),
+    gt(blingAuthorizationStates.expiresAt, sql`statement_timestamp()`),
+  );
+  const claimed = await locked(async (tx) => {
+    if (!(await hasCurrentAdminSession(tx, input))) {
+      return false;
+    }
+
     const [intent] = await tx
       .update(blingAuthorizationStates)
-      .set({ consumedAt: new Date() })
-      .where(
-        and(
-          eq(blingAuthorizationStates.stateHash, stateHash(input.state)),
-          eq(blingAuthorizationStates.userId, input.userId),
-          eq(blingAuthorizationStates.sessionId, input.sessionId),
-          eq(blingAuthorizationStates.clientId, config.BLING_CLIENT_ID),
-          isNull(blingAuthorizationStates.consumedAt),
-          gt(blingAuthorizationStates.expiresAt, new Date()),
-        ),
-      )
-      .returning({ userId: blingAuthorizationStates.userId });
-    if (!intent) return 'expired';
-    if (input.denied) return 'denied';
-    if (!input.code) return 'failed';
-    let stage: 'tokens' | 'company' | 'save' = 'tokens';
-    try {
-      const tokens = await requestBlingTokens(config, { code: input.code }, fetcher);
-      stage = 'company';
-      const parsed = blingCompanySchema.safeParse(
-        await readBlingResource(tokens.accessToken, 'company', fetcher),
-      );
-      if (!parsed.success) throw new BlingError('response');
-      const company = parsed.data.data;
-      if (company.cnpj !== config.BLING_EXPECTED_CNPJ) return 'company';
-      stage = 'save';
-      const tokenOwner = owner(input.userId, config.BLING_CLIENT_ID, company.id);
-      const values = {
-        userId: input.userId,
-        clientId: config.BLING_CLIENT_ID,
-        companyId: company.id,
-        companyCnpj: company.cnpj,
-        companyName: company.nome,
-        accessTokenEncrypted: encryptShopeeToken(
-          tokens.accessToken,
-          config.BLING_TOKEN_ENCRYPTION_KEY,
-          tokenOwner,
-        ),
-        refreshTokenEncrypted: encryptShopeeToken(
-          tokens.refreshToken,
-          config.BLING_TOKEN_ENCRYPTION_KEY,
-          tokenOwner,
-        ),
-        expiresAt: tokens.expiresAt,
-        revokedAt: null,
-        updatedAt: new Date(),
-      };
+      .set({ consumedAt: sql`statement_timestamp()` })
+      .where(and(matchingIntent, isNull(blingAuthorizationStates.consumedAt)))
+      .returning({ stateHash: blingAuthorizationStates.stateHash });
+    return Boolean(intent);
+  });
+  if (!claimed) {
+    return 'expired';
+  }
+
+  if (input.denied) {
+    return 'denied';
+  }
+
+  if (!input.code) {
+    return 'failed';
+  }
+
+  let stage: 'tokens' | 'company' | 'save' = 'tokens';
+  try {
+    const tokens = await requestBlingTokens(config, { code: input.code }, fetcher);
+    stage = 'company';
+    const parsed = blingCompanySchema.safeParse(
+      await readBlingResource(tokens.accessToken, 'company', fetcher),
+    );
+    if (!parsed.success) {
+      throw new BlingError('response');
+    }
+
+    const company = parsed.data.data;
+    if (company.cnpj !== config.BLING_EXPECTED_CNPJ) {
+      return 'company';
+    }
+
+    stage = 'save';
+    const tokenOwner = owner(input.userId, config.BLING_CLIENT_ID, company.id);
+    const values = {
+      userId: input.userId,
+      clientId: config.BLING_CLIENT_ID,
+      companyId: company.id,
+      companyCnpj: company.cnpj,
+      companyName: company.nome,
+      accessTokenEncrypted: encryptShopeeToken(
+        tokens.accessToken,
+        config.BLING_TOKEN_ENCRYPTION_KEY,
+        tokenOwner,
+      ),
+      refreshTokenEncrypted: encryptShopeeToken(
+        tokens.refreshToken,
+        config.BLING_TOKEN_ENCRYPTION_KEY,
+        tokenOwner,
+      ),
+      expiresAt: tokens.expiresAt,
+      revokedAt: null,
+      updatedAt: new Date(),
+    };
+    return await locked(async (tx) => {
+      if (!(await hasCurrentAdminSession(tx, input))) {
+        return 'expired';
+      }
+
+      const [intent] = await tx
+        .select({ stateHash: blingAuthorizationStates.stateHash })
+        .from(blingAuthorizationStates)
+        .where(and(matchingIntent, isNotNull(blingAuthorizationStates.consumedAt)));
+      if (!intent) {
+        return 'expired';
+      }
+
       await tx
         .insert(blingConnections)
         .values({ id: 'main', ...values })
         .onConflictDoUpdate({ target: blingConnections.id, set: values });
+      // Connecting the shared pilot supersedes other pending authorizations.
+      await tx.delete(blingAuthorizationStates);
       return 'connected';
-    } catch (error) {
-      // Consumo confirmado mesmo na falha: um código de uso único não pode ser repetido.
-      reportBlingFailure(stage, error);
-      return 'failed';
-    }
-  });
+    });
+  } catch (error) {
+    reportBlingFailure(stage, error);
+    return 'failed';
+  }
 }
 
 export async function getBlingStatus() {
@@ -142,10 +182,17 @@ export async function getBlingStatus() {
   return { status: 'connected' as const, companyName: connection.companyName };
 }
 
-export async function readBlingPreview(fetcher: typeof fetch = fetch) {
+export async function readBlingPreview(actor: AdminSessionActor, fetcher: typeof fetch = fetch) {
   const config = getBlingConfiguration();
-  if (!config) throw new BlingError('unavailable');
-  const result = await locked(async (tx) => {
+  if (!config) {
+    throw new BlingError('unavailable');
+  }
+
+  const credentials = await locked(async (tx) => {
+    if (!(await hasCurrentAdminSession(tx, actor))) {
+      return null;
+    }
+
     const [connection] = await tx
       .select()
       .from(blingConnections)
@@ -155,89 +202,126 @@ export async function readBlingPreview(fetcher: typeof fetch = fetch) {
       connection.revokedAt ||
       connection.clientId !== config.BLING_CLIENT_ID ||
       connection.companyCnpj !== config.BLING_EXPECTED_CNPJ
-    )
-      return { error: new BlingError('authorization') };
+    ) {
+      return null;
+    }
+
     const tokenOwner = owner(connection.userId, connection.clientId, connection.companyId);
-    let token: string;
+    if (connection.expiresAt.getTime() > Date.now() + 60_000) {
+      try {
+        return {
+          token: decryptShopeeToken(
+            connection.accessTokenEncrypted,
+            config.BLING_TOKEN_ENCRYPTION_KEY,
+            tokenOwner,
+          ),
+          version: connection.accessTokenEncrypted,
+        };
+      } catch {
+        return null;
+      }
+    }
+
     try {
-      token = decryptShopeeToken(
-        connection.accessTokenEncrypted,
+      const tokens = await requestBlingTokens(
+        config,
+        {
+          refreshToken: decryptShopeeToken(
+            connection.refreshTokenEncrypted,
+            config.BLING_TOKEN_ENCRYPTION_KEY,
+            tokenOwner,
+          ),
+        },
+        fetcher,
+      );
+      const version = encryptShopeeToken(
+        tokens.accessToken,
         config.BLING_TOKEN_ENCRYPTION_KEY,
         tokenOwner,
       );
-    } catch {
-      return { error: new BlingError('authorization') };
-    }
-    if (connection.expiresAt.getTime() <= Date.now() + 60000) {
-      try {
-        const tokens = await requestBlingTokens(
-          config,
-          {
-            refreshToken: decryptShopeeToken(
-              connection.refreshTokenEncrypted,
-              config.BLING_TOKEN_ENCRYPTION_KEY,
-              tokenOwner,
-            ),
-          },
-          fetcher,
-        );
-        token = tokens.accessToken;
-        await tx
-          .update(blingConnections)
-          .set({
-            accessTokenEncrypted: encryptShopeeToken(
-              tokens.accessToken,
-              config.BLING_TOKEN_ENCRYPTION_KEY,
-              tokenOwner,
-            ),
-            refreshTokenEncrypted: encryptShopeeToken(
-              tokens.refreshToken,
-              config.BLING_TOKEN_ENCRYPTION_KEY,
-              tokenOwner,
-            ),
-            expiresAt: tokens.expiresAt,
-          })
-          .where(eq(blingConnections.id, 'main'));
-      } catch {
-        // Na dúvida sobre uma renovação remota, pede uma autorização nova em vez de usar token antigo.
-        await tx
-          .update(blingConnections)
-          .set({ revokedAt: new Date() })
-          .where(eq(blingConnections.id, 'main'));
-        return { error: new BlingError('authorization') };
-      }
-    }
-    try {
-      // Sequencial para respeitar o limite de chamadas da conta Bling.
-      const channels = blingChannelsSchema.safeParse(
-        await readBlingResource(token, 'channels', fetcher),
-      );
-      const products = blingProductsSchema.safeParse(
-        await readBlingResource(token, 'products', fetcher),
-      );
-      if (!channels.success || !products.success) return { error: new BlingError('response') };
-      return {
-        channels: channels.data.data.filter(
-          (channel) => channel.tipo === 'Shopee' && channel.situacao === 1,
-        ),
-        products: products.data.data,
-      };
+      await tx
+        .update(blingConnections)
+        .set({
+          accessTokenEncrypted: version,
+          refreshTokenEncrypted: encryptShopeeToken(
+            tokens.refreshToken,
+            config.BLING_TOKEN_ENCRYPTION_KEY,
+            tokenOwner,
+          ),
+          expiresAt: tokens.expiresAt,
+        })
+        .where(eq(blingConnections.id, 'main'));
+      return { token: tokens.accessToken, version };
     } catch (error) {
-      if (error instanceof BlingError && error.reason === 'authorization')
-        await tx
-          .update(blingConnections)
-          .set({ revokedAt: new Date() })
-          .where(eq(blingConnections.id, 'main'));
-      return { error: error instanceof BlingError ? error : new BlingError('response') };
+      // An uncertain rotation requires a new authorization instead of replaying the refresh token.
+      reportBlingFailure('refresh', error);
+      await tx
+        .update(blingConnections)
+        .set({ revokedAt: new Date() })
+        .where(eq(blingConnections.id, 'main'));
+      return null;
     }
   });
-  if ('error' in result) throw result.error;
-  return result;
+  if (!credentials) {
+    throw new BlingError('authorization');
+  }
+
+  const currentConnection = and(
+    eq(blingConnections.id, 'main'),
+    isNull(blingConnections.revokedAt),
+    eq(blingConnections.accessTokenEncrypted, credentials.version),
+  );
+  let channels: ReturnType<typeof blingChannelsSchema.parse>;
+  let products: ReturnType<typeof blingProductsSchema.parse>;
+  try {
+    // Keep the requests sequential within one preview to respect the provider's account quota.
+    channels = blingChannelsSchema.parse(
+      await readBlingResource(credentials.token, 'channels', fetcher),
+    );
+    products = blingProductsSchema.parse(
+      await readBlingResource(credentials.token, 'products', fetcher),
+    );
+  } catch (error) {
+    if (error instanceof BlingError && error.reason === 'authorization') {
+      // The remote authorization failure may refer to a connection already replaced locally.
+      await locked(async (tx) => {
+        await tx.update(blingConnections).set({ revokedAt: new Date() }).where(currentConnection);
+      });
+    }
+
+    throw error instanceof BlingError ? error : new BlingError('response');
+  }
+
+  const allowed = await locked(async (tx) => {
+    if (!(await hasCurrentAdminSession(tx, actor))) {
+      return false;
+    }
+
+    const [active] = await tx
+      .select({ id: blingConnections.id })
+      .from(blingConnections)
+      .where(currentConnection);
+    return Boolean(active);
+  });
+  if (!allowed) {
+    throw new BlingError('authorization');
+  }
+
+  return {
+    channels: channels.data.filter(
+      (channel) => channel.tipo === 'Shopee' && channel.situacao === 1,
+    ),
+    products: products.data,
+  };
 }
 
-/** Remove o acesso local. O aplicativo também pode ser revogado na Central de Extensões do Bling. */
-export async function removeBlingConnection() {
+/** Remove the local connection and invalidate pending authorization attempts. */
+export async function removeBlingConnection(actor: AdminSessionActor) {
   await locked(async (tx) => {
+    if (!(await hasCurrentAdminSession(tx, actor))) {
+      throw new BlingError('authorization');
+    }
+
     await tx.delete(blingConnections).where(eq(blingConnections.id, 'main'));
     await tx.delete(blingAuthorizationStates);
   });

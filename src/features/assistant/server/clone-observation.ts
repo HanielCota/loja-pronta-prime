@@ -1,24 +1,46 @@
-import { and, eq, lte, sql } from 'drizzle-orm';
+import { and, eq, isNull, lte, sql } from 'drizzle-orm';
 import { db } from '@/server/db';
 import {
   assistantCategoryExperiments,
   shopeeCollectionRuns,
+  shopeeConnections,
   shopeeMetricSnapshots,
   storeAutomationJobs,
 } from '@/server/db/schema';
-import { listingCloneSchema } from '../store-changes';
+import { canUseShopee, shopeeApplicationId } from '@/features/shopee/authorization';
+import { getShopeeConfiguration } from '@/features/shopee/server/client';
+import { shopeeConnectionFor } from '@/features/shopee/server/connection';
+import { shopeeIdSchema } from '../model';
+import { assistantAccount } from './metrics';
+import { requireAssistantJobLease, type AssistantJobAttempt } from './job-lease';
 
-/** O primeiro retrato completo com os dois anúncios vira a base do experimento. */
-export async function startReadyCloneExperiments(userId: string, runId: string) {
+/** Use the first complete snapshot of both listings as the experiment baseline. */
+export async function startReadyCloneExperiments(
+  userId: string,
+  runId: string,
+  attempt?: AssistantJobAttempt,
+) {
+  const config = getShopeeConfiguration();
+  if (!config) {
+    return;
+  }
+
+  const applicationId = shopeeApplicationId(config);
   await db.transaction(async (tx) => {
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtext(${`assistant-experiment:${userId}`}))`,
     );
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`);
+    if (attempt) {
+      await requireAssistantJobLease(tx, attempt);
+    }
+
     const [run] = await tx
       .select({
         id: shopeeCollectionRuns.id,
         shopId: shopeeCollectionRuns.shopId,
         applicationId: shopeeCollectionRuns.applicationId,
+        authorizationId: shopeeCollectionRuns.authorizationId,
         startedAt: shopeeCollectionRuns.startedAt,
       })
       .from(shopeeCollectionRuns)
@@ -26,25 +48,38 @@ export async function startReadyCloneExperiments(userId: string, runId: string) 
         and(
           eq(shopeeCollectionRuns.id, runId),
           eq(shopeeCollectionRuns.userId, userId),
+          eq(shopeeCollectionRuns.applicationId, applicationId),
           eq(shopeeCollectionRuns.status, 'completed'),
         ),
       );
-    if (!run) return;
-    // Uma leitura de cada tabela e buscas por mapa: antes era uma consulta por clone e um
-    // `find` nos retratos da loja inteira (clones × anúncios) dentro do bloqueio da aluna.
-    const snapshots = await tx
-      .select({
-        itemId: shopeeMetricSnapshots.itemId,
-        categoryId: shopeeMetricSnapshots.categoryId,
-      })
-      .from(shopeeMetricSnapshots)
-      .where(eq(shopeeMetricSnapshots.runId, run.id));
+    if (!run?.authorizationId) {
+      return;
+    }
+
+    const [connection] = await tx
+      .select({ id: shopeeConnections.authorizationId })
+      .from(shopeeConnections)
+      .where(
+        and(
+          shopeeConnectionFor(userId, applicationId),
+          eq(shopeeConnections.shopId, run.shopId),
+          eq(shopeeConnections.authorizationId, run.authorizationId),
+          isNull(shopeeConnections.revokedAt),
+        ),
+      )
+      .for('share');
+    const [account] = await assistantAccount(tx, userId, 'sll', sql`statement_timestamp()`).for(
+      'share',
+    );
+    if (!connection || !account || !canUseShopee(config, userId, account.role)) {
+      return;
+    }
+
     const clones = await tx
       .select({
         id: storeAutomationJobs.id,
-        // Só o anúncio de origem: o modelo inteiro do clone não é usado aqui.
         sourceItemId: sql<unknown>`${storeAutomationJobs.payload} -> 'item_id'`,
-        result: storeAutomationJobs.result,
+        createdItemId: sql<unknown>`${storeAutomationJobs.result} -> 'itemId'`,
       })
       .from(storeAutomationJobs)
       .where(
@@ -54,43 +89,66 @@ export async function startReadyCloneExperiments(userId: string, runId: string) 
           eq(storeAutomationJobs.status, 'completed'),
           eq(storeAutomationJobs.shopId, String(run.shopId)),
           eq(storeAutomationJobs.applicationId, run.applicationId),
+          eq(storeAutomationJobs.authorizationId, connection.id),
           lte(storeAutomationJobs.completedAt, run.startedAt),
+          sql`not exists (
+            select 1 from ${assistantCategoryExperiments}
+            where ${assistantCategoryExperiments.userId} = ${userId}
+              and ${assistantCategoryExperiments.shopId} = ${run.shopId}
+              and ${assistantCategoryExperiments.applicationId} = ${run.applicationId}
+              and to_jsonb(${assistantCategoryExperiments.leftItemId}) = ${storeAutomationJobs.payload} -> 'item_id'
+              and to_jsonb(${assistantCategoryExperiments.rightItemId}) = ${storeAutomationJobs.result} -> 'itemId'
+          )`,
         ),
       );
-    const experiments = await tx
+    const listingIds = new Set<number>();
+    const pairs = new Map<string, { sourceId: number; createdId: number }>();
+    for (const clone of clones) {
+      const source = shopeeIdSchema.safeParse(clone.sourceItemId);
+      const created = shopeeIdSchema.safeParse(clone.createdItemId);
+      if (!source.success || !created.success || source.data === created.data) {
+        console.warn('[assistant] Clone has invalid listing IDs.', { jobId: clone.id });
+        continue;
+      }
+
+      listingIds.add(source.data);
+      listingIds.add(created.data);
+      pairs.set(`${source.data}:${created.data}`, {
+        sourceId: source.data,
+        createdId: created.data,
+      });
+    }
+
+    if (!pairs.size) {
+      return;
+    }
+
+    const itemIdArray = `{${[...listingIds].join(',')}}`;
+    const snapshots = await tx
       .select({
-        leftItemId: assistantCategoryExperiments.leftItemId,
-        rightItemId: assistantCategoryExperiments.rightItemId,
+        itemId: shopeeMetricSnapshots.itemId,
+        categoryId: shopeeMetricSnapshots.categoryId,
       })
-      .from(assistantCategoryExperiments)
+      .from(shopeeMetricSnapshots)
       .where(
         and(
-          eq(assistantCategoryExperiments.userId, userId),
-          eq(assistantCategoryExperiments.shopId, run.shopId),
-          eq(assistantCategoryExperiments.applicationId, run.applicationId),
+          eq(shopeeMetricSnapshots.runId, run.id),
+          sql`${shopeeMetricSnapshots.itemId} = any(${itemIdArray}::bigint[])`,
         ),
       );
     const categoryByItem = new Map(snapshots.map((row) => [row.itemId, row.categoryId]));
-    const existing = new Set(
-      experiments.map((experiment) => `${experiment.leftItemId}:${experiment.rightItemId}`),
-    );
     const created = [];
-    for (const clone of clones) {
-      if (!clone.result) continue;
-      // Um pedido antigo sem anúncio de origem válido não pode travar a coleta inteira.
-      const parsedSource = listingCloneSchema.shape.item_id.safeParse(clone.sourceItemId);
-      if (!parsedSource.success) {
-        console.error(`[assistant] Pedido de cópia ${clone.id} sem anúncio de origem válido.`);
-        continue;
-      }
-      const sourceId = parsedSource.data;
-      const createdId = clone.result.itemId;
+    for (const { sourceId, createdId } of pairs.values()) {
       const sourceCategory = categoryByItem.get(sourceId);
       const createdCategory = categoryByItem.get(createdId);
-      if (!sourceCategory || !createdCategory || sourceCategory === createdCategory) continue;
-      const pair = `${sourceId}:${createdId}`;
-      if (existing.has(pair)) continue;
-      existing.add(pair);
+      if (
+        !shopeeIdSchema.safeParse(sourceCategory).success ||
+        !shopeeIdSchema.safeParse(createdCategory).success ||
+        sourceCategory === createdCategory
+      ) {
+        continue;
+      }
+
       created.push({
         userId,
         shopId: run.shopId,
@@ -101,6 +159,8 @@ export async function startReadyCloneExperiments(userId: string, runId: string) 
         minViews: 100,
       });
     }
-    if (created.length) await tx.insert(assistantCategoryExperiments).values(created);
+    if (created.length) {
+      await tx.insert(assistantCategoryExperiments).values(created);
+    }
   });
 }

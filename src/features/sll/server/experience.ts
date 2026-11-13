@@ -1,5 +1,5 @@
 import { cache } from 'react';
-import { and, asc, eq, gt, inArray, isNull, lte } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { db } from '@/server/db';
 import {
   hotmartProductMappings,
@@ -13,10 +13,24 @@ import { isExpertId, type ExpertId } from '@/config/experts';
 import { expertContentData } from '../experience';
 import type { ContentPreviewKind } from '@/features/admin/content-preview';
 
-export const getStudentExperience = cache(async (userId: string) => {
-  const [settings, purchases, historical] = await Promise.all([
-    db.select().from(studentExperiences).where(eq(studentExperiences.userId, userId)).limit(1),
-    db
+export const getStudentExperience = cache(readStudentExperience);
+
+/**
+ * Quais cursos do SLL (Pri ou Zé) a aluna pode ver. Com `executor`, a conferência de uma gravação
+ * lê pela transação de quem chamou, no mesmo instante do banco.
+ */
+export async function readStudentExperience(
+  userId: string,
+  executor: Pick<typeof db, 'select'> = db,
+) {
+  const now = sql`statement_timestamp()`;
+  const [settingsQuery, purchasesQuery, historicalQuery] = [
+    executor
+      .select()
+      .from(studentExperiences)
+      .where(eq(studentExperiences.userId, userId))
+      .limit(1),
+    executor
       .select({ expert: hotmartPurchases.expert })
       .from(hotmartPurchases)
       .innerJoin(
@@ -35,13 +49,13 @@ export const getStudentExperience = cache(async (userId: string) => {
           isNull(hotmartPurchaseAccessRevocations.transaction),
           eq(hotmartPurchases.userId, userId),
           eq(hotmartPurchases.active, true),
-          gt(hotmartPurchases.expiresAt, new Date()),
-          lte(hotmartPurchases.purchasedAt, new Date()),
+          gt(hotmartPurchases.expiresAt, now),
+          lte(hotmartPurchases.purchasedAt, now),
           eq(hotmartProductMappings.access, 'sll'),
         ),
       )
-      .orderBy(asc(hotmartPurchases.lastEventAt)),
-    db
+      .orderBy(asc(hotmartPurchases.lastEventAt), asc(hotmartPurchases.transaction)),
+    executor
       .select({ transaction: historicalSllPurchases.transaction })
       .from(historicalSllPurchases)
       .where(
@@ -49,12 +63,17 @@ export const getStudentExperience = cache(async (userId: string) => {
           eq(historicalSllPurchases.userId, userId),
           eq(historicalSllPurchases.active, true),
           isNull(historicalSllPurchases.revokedAt),
-          lte(historicalSllPurchases.purchasedAt, new Date()),
-          gt(historicalSllPurchases.expiresAt, new Date()),
+          lte(historicalSllPurchases.purchasedAt, now),
+          gt(historicalSllPurchases.expiresAt, now),
         ),
       )
       .limit(1),
-  ]);
+  ] as const;
+  // Uma transação usa uma conexão só do PostgreSQL, que roda uma consulta por vez.
+  const [settings, purchases, historical] =
+    executor === db
+      ? await Promise.all([settingsQuery, purchasesQuery, historicalQuery])
+      : [await settingsQuery, await purchasesQuery, await historicalQuery];
   const allowed: ExpertId[] = [...new Set(purchases.map((row) => row.expert).filter(isExpertId))];
   const profile = settings[0];
   if (historical.length && !allowed.includes('pri')) {
@@ -72,7 +91,7 @@ export const getStudentExperience = cache(async (userId: string) => {
 
   const expert = profile && allowed.includes(profile.expert) ? profile.expert : allowed[0]!;
   return { expert, allowed };
-});
+}
 
 export async function studentContentBlocks<
   T extends { id: string; kind: ContentPreviewKind; data: unknown },

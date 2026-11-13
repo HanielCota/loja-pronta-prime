@@ -1,5 +1,8 @@
-import { and, asc, eq, gt, gte, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, gt, gte, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { createHash, randomUUID } from 'node:crypto';
+import { getTableColumns } from 'drizzle-orm';
+import type { SelectedFields } from 'drizzle-orm/pg-core';
+import { hasAdminRole } from '@/features/admin/access';
 import { db } from '@/server/db';
 import {
   assistedDeliveries,
@@ -7,11 +10,14 @@ import {
   shopeeConnections,
   storeBrand,
   stores,
+  staffAuditLog,
   studentProducts,
   supplierCatalog,
   user,
 } from '@/server/db/schema';
-import { storage } from '@/server/storage';
+import { readStorageObject } from '@/server/storage/read-object';
+import { isStoreLogoKey } from '@/features/brand/logo-key';
+import { STORED_LOGO_MAX_BYTES } from '@/features/brand/logo-studio/server/logo-images';
 import { brandFingerprint } from '@/features/brand/server/fingerprint';
 import { effectiveProductAccess } from '@/features/products/server/eligibility';
 import {
@@ -25,22 +31,40 @@ import {
 import {
   fillDeliveryWorkbook,
   fitsDeliveryWorkbook,
+  MAX_TEMPLATE_BYTES,
   parseDeliveryWorkbookLayout,
+  type DeliveryWorkbookLayout,
 } from '../delivery-workbook';
 import { decryptMemberPassword, encryptMemberPassword } from './member-secret';
 import type { DeliveryStatus } from '../next-step';
+import { currentDeliveryStaff, type DeliveryStaff } from './delivery-staff';
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Reader = Pick<typeof db, 'select'>;
-type Delivery = typeof assistedDeliveries.$inferSelect;
+type Delivery = Omit<typeof assistedDeliveries.$inferSelect, 'memberLogin' | 'memberPassword'>;
+const deliveryColumns = (() => {
+  const {
+    memberLogin: _login,
+    memberPassword: _password,
+    ...columns
+  } = getTableColumns(assistedDeliveries);
+  return columns;
+})();
 
 export function deliveryReconciliationFingerprint(delivery: Delivery) {
   return createHash('sha256')
     .update(
       JSON.stringify([
         delivery.id,
+        delivery.shopId,
+        delivery.brand.fingerprint,
         delivery.operatorId,
-        delivery.selection.map(({ fingerprint }) => fingerprint),
+        delivery.assignmentId,
+        delivery.selection.map(({ supplierId, sku, fingerprint }) => [
+          supplierId,
+          sku,
+          fingerprint,
+        ]),
         delivery.itemIds,
         delivery.offerReviewId,
       ]),
@@ -79,7 +103,15 @@ export function newAssistedDeliveryPilot() {
 }
 
 function approvedBrand(brand: typeof storeBrand.$inferSelect | undefined) {
-  if (!brand?.completedAt || !brand.name || !brand.description || !brand.logoImage) return null;
+  if (
+    !brand?.completedAt ||
+    !brand.name ||
+    !brand.description ||
+    !isStoreLogoKey(brand.userId, brand.logoImage)
+  ) {
+    return null;
+  }
+
   const fingerprint = brandFingerprint(brand);
   if (fingerprint !== brand.publicationFingerprint) return null;
   return {
@@ -97,7 +129,7 @@ async function currentBrand(userId: string, executor: Reader = db) {
 
 export async function ownAssistedDelivery(userId: string, executor: Reader = db) {
   const [delivery] = await executor
-    .select()
+    .select(deliveryColumns)
     .from(assistedDeliveries)
     .where(eq(assistedDeliveries.userId, userId));
   return delivery ?? null;
@@ -135,45 +167,62 @@ function remainingSelection(delivery: Delivery) {
   return delivery.selection.filter((_, index) => !delivery.itemIds[index]);
 }
 
-async function deliverySuggestions(executor: Reader = db, delivery?: Delivery) {
+async function deliverySuggestions(delivery?: Delivery) {
   const config = deliveryConfiguration();
   if (!config) return [];
   const now = new Date();
   const count = delivery ? remainingSelection(delivery).length : INITIAL_DELIVERY_SIZE;
   if (!count) return [];
   const published = new Set(
-    delivery?.selection.filter((_, index) => delivery.itemIds[index]).map(({ sku }) => sku),
+    delivery?.selection.flatMap(({ supplierId, sku }, index) =>
+      delivery.itemIds[index] && supplierId === config.supplierId ? [sku] : [],
+    ),
   );
+  const cutoff = new Date(now.getTime() - 15 * 60_000);
   const offers = [];
   let cursor: string | undefined;
   do {
-    const rows = await executor
-      .select()
+    const rows = await db
+      .select({ sku: supplierCatalog.sku, product: supplierCatalog.product })
       .from(supplierCatalog)
       .where(
         and(
           eq(supplierCatalog.supplierId, config.supplierId),
-          gte(supplierCatalog.updatedAt, new Date(now.getTime() - 15 * 60_000)),
+          gte(supplierCatalog.updatedAt, cutoff),
           cursor ? gt(supplierCatalog.sku, cursor) : undefined,
         ),
       )
       .orderBy(asc(supplierCatalog.sku))
       .limit(100);
     for (const row of rows) {
+      if (published.has(row.sku)) {
+        continue;
+      }
+
       const offer = prepareDeliveryOffer(row.product, now);
-      if (offer && !published.has(offer.sku) && fitsDeliveryWorkbook(offer, config.layout))
+      if (
+        offer &&
+        offer.sku === row.sku &&
+        offer.supplierId === config.supplierId &&
+        fitsDeliveryWorkbook(offer, config.layout)
+      ) {
         offers.push(offer);
-      if (offers.length === count) return offers;
+      }
+
+      if (offers.length === count) {
+        return offers;
+      }
     }
     cursor = rows.length === 100 ? rows.at(-1)?.sku : undefined;
   } while (cursor);
+
   return offers;
 }
 
 export async function assistedDeliveryReview(userId: string, delivery?: Delivery) {
   const [brand, offers] = await Promise.all([
     delivery ? delivery.brand : currentBrand(userId),
-    deliverySuggestions(db, delivery),
+    deliverySuggestions(delivery),
   ]);
   return {
     brand,
@@ -189,6 +238,20 @@ async function lockDeliveryUser(tx: Transaction, userId: string) {
   );
 }
 
+function entitledDeliveryAccount(
+  userId: string | typeof assistedDeliveries.userId,
+  executor: Reader,
+) {
+  return executor
+    .select({ id: user.id })
+    .from(user)
+    .innerJoin(
+      studentProducts,
+      and(eq(studentProducts.userId, user.id), eq(studentProducts.product, 'loja-pronta')),
+    )
+    .where(and(eq(user.id, userId), eligibleCustomer));
+}
+
 export async function requestAssistedDelivery(
   userId: string,
   shopId: string,
@@ -199,13 +262,35 @@ export async function requestAssistedDelivery(
   const initial = pilot?.userId === userId && pilot.shopId === shopId;
   const pending = await ownAssistedDelivery(userId);
   const config = initial ? pilot : deliveryConfiguration();
-  if (!config || (!initial && !(pending?.offerReviewId && pending.shopId === shopId))) return false;
-  const template = await storage().get(config.templateKey);
-  if (!template) return false;
+  const review = pending?.offerReviewId && pending.shopId === shopId ? pending : undefined;
+  if (!config || (!review && (!initial || !access || pending?.startedAt))) {
+    return false;
+  }
+
+  const preview = await assistedDeliveryReview(userId, review);
+  if (
+    !preview.brand ||
+    !preview.count ||
+    preview.offers.length !== preview.count ||
+    deliveryApprovalFingerprint(
+      preview.brand.fingerprint,
+      preview.offers,
+      review?.offerReviewId ?? undefined,
+    ) !== expected
+  ) {
+    return false;
+  }
+
+  const template = await readStorageObject(config.templateKey, MAX_TEMPLATE_BYTES);
+  if (!template) {
+    return false;
+  }
+
+  await fillDeliveryWorkbook(template, config.layout, preview.offers);
   return db.transaction(async (tx) => {
     await lockDeliveryUser(tx, userId);
     const [existing] = await tx
-      .select()
+      .select(deliveryColumns)
       .from(assistedDeliveries)
       .where(eq(assistedDeliveries.userId, userId))
       .for('update');
@@ -217,15 +302,21 @@ export async function requestAssistedDelivery(
         !(await eligibleDelivery(existing.id, tx))
       )
         return false;
-      const offers = await deliverySuggestions(tx, existing);
       if (
-        !offers.length ||
+        !review ||
+        deliveryReconciliationFingerprint(existing) !== deliveryReconciliationFingerprint(review)
+      ) {
+        return false;
+      }
+
+      const offers = await currentOffers(preview.offers, config.layout, tx);
+      if (
+        !offers ||
         offers.length !== remainingSelection(existing).length ||
         deliveryApprovalFingerprint(existing.brand.fingerprint, offers, existing.offerReviewId) !==
           expected
       )
         return false;
-      await fillDeliveryWorkbook(template, config.layout, offers);
       const selection = offers.map(({ supplierId, sku, fingerprint }) => ({
         supplierId,
         sku,
@@ -243,10 +334,23 @@ export async function requestAssistedDelivery(
         .where(eq(assistedDeliveries.id, existing.id));
       return true;
     }
-    if (!initial || !access) return false;
-    if (existing?.startedAt) return false;
-    const [phase] = await tx.select().from(stores).where(eq(stores.userId, userId)).for('share');
-    if (phase?.phase !== 4) return false;
+    if (!initial || !access || existing?.startedAt) {
+      return false;
+    }
+
+    const [eligible] = await entitledDeliveryAccount(userId, tx);
+    if (!eligible) {
+      return false;
+    }
+
+    const [phase] = await tx
+      .select({ phase: stores.phase })
+      .from(stores)
+      .where(eq(stores.userId, userId))
+      .for('share');
+    if (phase?.phase !== 4) {
+      return false;
+    }
     const [connectedShop] = await tx
       .select({ userId: shopeeConnections.userId })
       .from(shopeeConnections)
@@ -266,14 +370,14 @@ export async function requestAssistedDelivery(
       .limit(1);
     if (batch) return false;
     const brand = await currentBrand(userId, tx);
-    const offers = await deliverySuggestions(tx);
+    const offers = await currentOffers(preview.offers, config.layout, tx);
     if (
       !brand ||
+      !offers ||
       offers.length !== INITIAL_DELIVERY_SIZE ||
       deliveryApprovalFingerprint(brand.fingerprint, offers) !== expected
     )
       return false;
-    await fillDeliveryWorkbook(template, config.layout, offers);
     const selection: DeliverySelection[] = offers.map(({ supplierId, sku, fingerprint }) => ({
       supplierId,
       sku,
@@ -316,16 +420,15 @@ export async function cancelAssistedDelivery(userId: string, deliveryId: string)
   });
 }
 
-function eligibleDeliveries(executor: Reader = db) {
+function eligibleDeliveries<T extends SelectedFields>(
+  fields: T,
+  executor: Reader = db,
+  predicate?: SQL,
+) {
   return executor
-    .select({ delivery: assistedDeliveries })
+    .select(fields)
     .from(assistedDeliveries)
-    .innerJoin(user, eq(user.id, assistedDeliveries.userId))
-    .innerJoin(
-      studentProducts,
-      and(eq(studentProducts.userId, user.id), eq(studentProducts.product, 'loja-pronta')),
-    )
-    .$dynamic();
+    .where(and(exists(entitledDeliveryAccount(assistedDeliveries.userId, executor)), predicate));
 }
 
 const eligibleCustomer = and(
@@ -334,50 +437,86 @@ const eligibleCustomer = and(
 );
 
 export async function listAssistedDeliveries() {
-  const rows = await eligibleDeliveries()
-    .where(eligibleCustomer)
+  return eligibleDeliveries({
+    id: assistedDeliveries.id,
+    brandName: sql<string>`${assistedDeliveries.brand}->>'name'`,
+    completedAt: assistedDeliveries.completedAt,
+    operatorId: assistedDeliveries.operatorId,
+  })
     .orderBy(
       sql`${assistedDeliveries.completedAt} asc nulls first`,
       asc(assistedDeliveries.requestedAt),
     )
     .limit(100);
-  return rows.map(({ delivery }) => delivery);
 }
 
 export async function eligibleDelivery(id: string, executor: Reader = db) {
-  const [row] = await eligibleDeliveries(executor).where(
-    and(eligibleCustomer, eq(assistedDeliveries.id, id)),
-  );
-  return row?.delivery ?? null;
+  const [row] = await eligibleDeliveries(deliveryColumns, executor, eq(assistedDeliveries.id, id));
+  return row ?? null;
 }
 
-async function approvedOffers(delivery: Delivery, executor: Reader = db) {
-  const config = deliveryConfiguration();
-  if (!config) return null;
-  if (delivery.offerReviewId) return null;
-  const remaining = remainingSelection(delivery);
-  if (!remaining.length) return null;
+export function deliveryDownloadStillAllowed(delivery: Delivery, actor: DeliveryStaff) {
+  return db.transaction(async (tx) => {
+    if (!(await currentDeliveryStaff(tx, actor))) {
+      return false;
+    }
+
+    const current = await eligibleDelivery(delivery.id, tx);
+    return Boolean(
+      current &&
+      !current.completedAt &&
+      current.operatorId === actor.userId &&
+      deliveryReconciliationFingerprint(current) === deliveryReconciliationFingerprint(delivery),
+    );
+  });
+}
+
+async function currentOffers(
+  selection: readonly DeliverySelection[],
+  layout: DeliveryWorkbookLayout,
+  executor: Reader,
+) {
+  if (!selection.length) {
+    return null;
+  }
+
   const rows = await executor
-    .select()
+    .select({
+      supplierId: supplierCatalog.supplierId,
+      sku: supplierCatalog.sku,
+      product: supplierCatalog.product,
+    })
     .from(supplierCatalog)
     .where(
       or(
-        ...remaining.map(({ supplierId, sku }) =>
+        ...selection.map(({ supplierId, sku }) =>
           and(eq(supplierCatalog.supplierId, supplierId), eq(supplierCatalog.sku, sku)),
         ),
       ),
     );
   const now = new Date();
-  const offers = remaining.flatMap((item) => {
+  const offers = selection.flatMap((item) => {
     const row = rows.find(
       ({ supplierId, sku }) => supplierId === item.supplierId && sku === item.sku,
     );
     const offer = row && prepareDeliveryOffer(row.product, now);
-    return offer?.fingerprint === item.fingerprint && fitsDeliveryWorkbook(offer, config.layout)
+    return offer?.fingerprint === item.fingerprint &&
+      offer.sku === item.sku &&
+      offer.supplierId === item.supplierId &&
+      fitsDeliveryWorkbook(offer, layout)
       ? [offer]
       : [];
   });
-  return offers.length === remaining.length ? offers : null;
+  return offers.length === selection.length ? offers : null;
+}
+
+async function approvedOffers(delivery: Delivery, executor: Reader = db) {
+  const config = deliveryConfiguration();
+  if (!config || delivery.offerReviewId) {
+    return null;
+  }
+
+  return currentOffers(remainingSelection(delivery), config.layout, executor);
 }
 
 export async function deliveryReadiness(delivery: Delivery, executor: Reader = db) {
@@ -392,25 +531,37 @@ export async function deliveryReadiness(delivery: Delivery, executor: Reader = d
   return (await approvedOffers(delivery, executor)) ? 'ready' : 'offers';
 }
 
-export async function deliveryWorkbook(delivery: Delivery) {
+export async function deliveryWorkbook(delivery: Delivery, signal?: AbortSignal) {
   const config = deliveryConfiguration();
   const offers = await approvedOffers(delivery);
   if (!config || !offers) return null;
-  const template = await storage().get(config.templateKey);
+  const template = await readStorageObject(config.templateKey, MAX_TEMPLATE_BYTES, signal);
   return template ? fillDeliveryWorkbook(template, config.layout, offers) : null;
 }
 
-export async function claimAssistedDelivery(id: string, operatorId: string) {
+export async function claimAssistedDelivery(id: string, actor: DeliveryStaff) {
   const delivery = await eligibleDelivery(id);
-  if (!delivery || delivery.completedAt || delivery.operatorId || delivery.offerReviewId)
+  if (
+    !delivery ||
+    delivery.completedAt ||
+    delivery.operatorId ||
+    delivery.offerReviewId ||
+    !isStoreLogoKey(delivery.userId, delivery.brand.logoImage)
+  ) {
     return false;
+  }
+
   const needsWorkbook = remainingSelection(delivery).length > 0;
   const [workbook, logo] = await Promise.all([
     needsWorkbook ? deliveryWorkbook(delivery) : true,
-    storage().get(delivery.brand.logoImage),
+    readStorageObject(delivery.brand.logoImage, STORED_LOGO_MAX_BYTES),
   ]);
   if (!workbook || !logo) return false;
   return db.transaction(async (tx) => {
+    if (!(await currentDeliveryStaff(tx, actor))) {
+      return false;
+    }
+
     await lockDeliveryUser(tx, delivery.userId);
     const current = await eligibleDelivery(id, tx);
     if (
@@ -419,14 +570,19 @@ export async function claimAssistedDelivery(id: string, operatorId: string) {
       current.completedAt ||
       current.offerReviewId ||
       current.shopId !== delivery.shopId ||
-      deliveryApprovalFingerprint(current.brand.fingerprint, current.selection) !==
-        deliveryApprovalFingerprint(delivery.brand.fingerprint, delivery.selection) ||
+      current.brand.fingerprint !== delivery.brand.fingerprint ||
+      current.brand.logoImage !== delivery.brand.logoImage ||
+      deliveryReconciliationFingerprint(current) !== deliveryReconciliationFingerprint(delivery) ||
       (await deliveryReadiness(current, tx)) !== 'ready'
     )
       return false;
     const [saved] = await tx
       .update(assistedDeliveries)
-      .set({ operatorId, startedAt: current.startedAt ?? new Date() })
+      .set({
+        operatorId: actor.userId,
+        assignmentId: randomUUID(),
+        startedAt: current.startedAt ?? new Date(),
+      })
       .where(
         and(
           eq(assistedDeliveries.id, id),
@@ -440,10 +596,20 @@ export async function claimAssistedDelivery(id: string, operatorId: string) {
 }
 
 /** Release a claimed delivery after the administrator reconciles any upload in the Seller Centre. */
-export async function releaseAssistedDelivery(id: string, expected: string, review: boolean) {
+export async function releaseAssistedDelivery(
+  id: string,
+  actor: DeliveryStaff,
+  expected: string,
+  review: boolean,
+) {
   return db.transaction(async (tx) => {
+    const staff = await currentDeliveryStaff(tx, actor);
+    if (!staff || !hasAdminRole(staff.role)) {
+      return false;
+    }
+
     const [delivery] = await tx
-      .select()
+      .select(deliveryColumns)
       .from(assistedDeliveries)
       .where(eq(assistedDeliveries.id, id))
       .for('update');
@@ -465,6 +631,7 @@ export async function releaseAssistedDelivery(id: string, expected: string, revi
       .update(assistedDeliveries)
       .set({
         operatorId: null,
+        assignmentId: null,
         offerReviewId: review ? randomUUID() : null,
       })
       .where(eq(assistedDeliveries.id, id));
@@ -474,21 +641,25 @@ export async function releaseAssistedDelivery(id: string, expected: string, revi
 
 export async function confirmAssistedItems(
   id: string,
-  operatorId: string,
+  actor: DeliveryStaff,
   expected: string,
   entered: (string | null)[],
   brandApplied: boolean,
-  administrator = false,
 ) {
   return db.transaction(async (tx) => {
+    const staff = await currentDeliveryStaff(tx, actor);
+    if (!staff) {
+      return false;
+    }
+
     const [locked] = await tx
-      .select()
+      .select(deliveryColumns)
       .from(assistedDeliveries)
       .where(eq(assistedDeliveries.id, id))
       .for('update');
     if (
       !locked?.startedAt ||
-      (!administrator && locked.operatorId !== operatorId) ||
+      (!hasAdminRole(staff.role) && locked.operatorId !== actor.userId) ||
       deliveryReconciliationFingerprint(locked) !== expected ||
       locked.completedAt ||
       locked.offerReviewId
@@ -504,7 +675,7 @@ export async function confirmAssistedItems(
       .set({
         itemIds,
         completedAt: completed ? new Date() : null,
-        // Entrega concluída: a senha do membro não serve mais pra nada aqui.
+        // Remove the member password as soon as delivery completes.
         ...(completed ? { memberPassword: null } : {}),
       })
       .where(eq(assistedDeliveries.id, id));
@@ -512,16 +683,57 @@ export async function confirmAssistedItems(
   });
 }
 
-/** O acesso de membro pra quem publica a entrega. Senha ilegível vira "sem acesso", sem erro. */
-export function deliveryMemberAccess(delivery: Delivery) {
-  if (!delivery.memberLogin) return null;
-  let password: string | null = null;
-  if (delivery.memberPassword) {
+/** Reveal credentials only to the current assignee and record the disclosure. */
+export async function revealDeliveryAccess(id: string, actor: DeliveryStaff, expected: string) {
+  return db.transaction(async (tx) => {
+    if (!(await currentDeliveryStaff(tx, actor))) {
+      return null;
+    }
+
+    const [delivery] = await tx
+      .select({
+        ...deliveryColumns,
+        memberLogin: assistedDeliveries.memberLogin,
+        memberPassword: assistedDeliveries.memberPassword,
+      })
+      .from(assistedDeliveries)
+      .where(
+        and(
+          eq(assistedDeliveries.id, id),
+          eq(assistedDeliveries.operatorId, actor.userId),
+          isNull(assistedDeliveries.completedAt),
+        ),
+      )
+      .for('share');
+    if (
+      !delivery?.startedAt ||
+      delivery.offerReviewId ||
+      !delivery.memberLogin ||
+      !delivery.memberPassword ||
+      deliveryReconciliationFingerprint(delivery) !== expected ||
+      !(await eligibleDelivery(id, tx))
+    ) {
+      return null;
+    }
+
+    let password: string;
     try {
       password = decryptMemberPassword(delivery.memberPassword, delivery.userId, delivery.shopId);
-    } catch {
-      password = null;
+    } catch (error) {
+      console.error('[assisted-delivery] Could not read the member password.', {
+        deliveryId: delivery.id,
+        errorKind: error instanceof Error ? error.name : typeof error,
+      });
+      return null;
     }
-  }
-  return { login: delivery.memberLogin, password };
+
+    await tx.insert(staffAuditLog).values({
+      area: 'delivery',
+      action: 'member-access-revealed',
+      actorId: actor.userId,
+      targetId: delivery.id,
+      detail: { assignmentId: delivery.assignmentId },
+    });
+    return { login: delivery.memberLogin, password };
+  });
 }

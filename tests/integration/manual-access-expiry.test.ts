@@ -5,7 +5,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/server/db';
 import * as s from '@/server/db/schema';
 import { reconcileManualAccess } from '../../scripts/reconcile-manual-access';
-import { reconcileProductAccess } from '@/features/hotmart/server/product-access';
+import { reconcileProductAccess } from '@/features/products/server/reconcile-access';
 import { getAccessValidity } from '@/features/products/server/access-validity';
 import { getStudentProducts, requireProductAction } from '@/features/products/server/access';
 import { rejectionMessage } from '../support/rejection';
@@ -68,7 +68,11 @@ async function purchase(
     expiresAt,
     lastEventAt: new Date(),
   });
-  if (revoked) await db.insert(s.hotmartPurchaseAccessRevocations).values({ transaction, product });
+  if (revoked) {
+    await db.insert(s.hotmartPurchaseAccessRevocations).values({ transaction, product });
+  }
+
+  return transaction;
 }
 function form(email: string, date: string) {
   const result = new FormData();
@@ -244,3 +248,108 @@ test('legacy review is read-only by default, preserves exact evidence and never 
     .where(and(eq(s.productAccessEvents.targetUserId, backed.id), sql`expires_at is not null`));
   expect(audit?.expiresAt).toEqual(expired);
 });
+
+test('administrative revocation reaches the source even when membership is missing', async () => {
+  const target = await account();
+  const expiresAt = new Date(Date.now() + DAY);
+  const paid = await purchase(target.id, 'sll', expiresAt);
+  const other = await purchase(target.id, 'loja-pronta', expiresAt);
+  const source = randomUUID().replaceAll('-', '').padEnd(64, 'a');
+  const historical = randomUUID();
+  sources.push(source);
+  await db.insert(s.salesHistoryImports).values({ sourceSha256: source, preparedSha256: source });
+  await db.insert(s.historicalSllPurchases).values({
+    transaction: historical,
+    sourceSha256: source,
+    sourceProductId: '3454404',
+    buyerEmail: target.email,
+    userId: target.id,
+    purchasedAt: new Date(Date.now() - DAY),
+    expiresAt,
+  });
+  await db.insert(s.manualProductGrants).values({ userId: target.id, product: 'sll', expiresAt });
+  await db.insert(s.studentProducts).values({ userId: target.id, product: 'loja-pronta' });
+
+  const data = form(target.email, '');
+  data.set('action', 'revoked');
+  const initial = { message: '', saved: false };
+  expect(await changeStudentProductAccess(initial, data)).toMatchObject({
+    saved: true,
+    currentAccess: ['loja-pronta'],
+  });
+  expect(await changeStudentProductAccess(initial, data)).toMatchObject({ saved: false });
+  await db.transaction((tx) => reconcileProductAccess(tx, target.id, 'sll'));
+
+  expect((await getStudentProducts(target.id)).products).toEqual(['loja-pronta']);
+  expect(
+    await db.query.hotmartPurchaseAccessRevocations.findMany({
+      where: eq(s.hotmartPurchaseAccessRevocations.product, 'sll'),
+    }),
+  ).toContainEqual({ transaction: paid, product: 'sll' });
+  expect(
+    await db.query.hotmartPurchases.findFirst({
+      where: eq(s.hotmartPurchases.transaction, other),
+    }),
+  ).toMatchObject({ active: true });
+  expect(
+    await db.query.historicalSllPurchases.findFirst({
+      where: eq(s.historicalSllPurchases.transaction, historical),
+    }),
+  ).toMatchObject({ revokedAt: expect.any(Date) });
+  expect(
+    await db.query.manualProductGrants.findFirst({
+      where: eq(s.manualProductGrants.userId, target.id),
+    }),
+  ).toBeUndefined();
+  expect(
+    await db.query.productAccessEvents.findMany({
+      where: eq(s.productAccessEvents.targetUserId, target.id),
+    }),
+  ).toHaveLength(1);
+});
+
+test('a manual grant waiting for a lock rechecks the account email', async () => {
+  const target = await account();
+  const replacementEmail = `${randomUUID()}@example.invalid`;
+  const data = form(target.email, '2090-01-01');
+  const blocker = await pool.connect();
+  let pending: ReturnType<typeof changeStudentProductAccess> | undefined;
+  try {
+    await blocker.query('begin');
+    await blocker.query('select pg_advisory_xact_lock(hashtext($1))', [target.id]);
+    pending = changeStudentProductAccess({ message: '', saved: false }, data);
+    const deadline = Date.now() + 5000;
+    let waiting = false;
+    while (Date.now() < deadline) {
+      const result = await pool.query(
+        "select 1 from pg_stat_activity where datname = current_database() and wait_event = 'advisory' and query like 'select pg_advisory_xact_lock(hashtext(%'",
+      );
+      if (result.rowCount) {
+        waiting = true;
+        break;
+      }
+
+      await Bun.sleep(20);
+    }
+
+    expect(waiting).toBe(true);
+    await blocker.query('update "user" set email = $1 where id = $2', [
+      replacementEmail,
+      target.id,
+    ]);
+    await blocker.query('commit');
+    expect(await pending).toEqual({
+      message: 'O email da conta mudou. Confira o endereço e tente de novo.',
+      saved: false,
+    });
+    expect(
+      await db.query.manualProductGrants.findFirst({
+        where: eq(s.manualProductGrants.userId, target.id),
+      }),
+    ).toBeUndefined();
+  } finally {
+    await blocker.query('rollback');
+    blocker.release();
+    await pending?.catch(() => {});
+  }
+}, 15_000);

@@ -5,7 +5,7 @@ export type PublicationBlock = {
   data: Record<string, unknown>;
 };
 
-/** Diz à administradora o que falta antes de tornar uma aula visível para as alunas. */
+/** Return the first publication problem for the lesson editor. */
 export function lessonPublicationIssue(
   title: string,
   description: string | null,
@@ -18,24 +18,33 @@ export function lessonPublicationIssue(
   for (const [index, block] of blocks.entries()) {
     const number = index + 1;
     const data = block.data;
-    if (block.kind === 'text' && !nonEmpty(data.text))
+    if (block.kind === 'text' && !nonEmpty(data.text)) {
       return `Preencha o texto ${number} antes de publicar.`;
+    }
+
     if (block.kind === 'video') {
-      // O vídeo vazio é um espaço reservado explícito até a hospedagem ser escolhida.
-      if (data.videoId !== '' && (data.provider !== 'pandavideo' || !isUuid(data.videoId)))
+      // An empty video ID is an explicit placeholder.
+      if (data.videoId !== '' && (data.provider !== 'pandavideo' || !isUuid(data.videoId))) {
         return `Confira o vídeo ${number} antes de publicar.`;
+      }
     }
+
     if (block.kind === 'link') {
-      if (!nonEmpty(data.label) || !isSafeWebUrl(data.url))
+      if (!nonEmpty(data.label) || !isSafeWebUrl(data.url)) {
         return `Confira o nome e o endereço do link ${number} antes de publicar.`;
+      }
     }
+
     if (block.kind === 'file') {
-      if (!nonEmpty(data.fileName) || !isStoredMaterial(data))
+      if (!nonEmpty(data.fileName) || !isStoredMaterial(data)) {
         return `Envie um arquivo válido no material ${number} antes de publicar.`;
+      }
     }
+
     if (block.kind === 'image') {
-      if (!nonEmpty(data.alt) || !isStoredMaterial(data))
+      if (!nonEmpty(data.alt) || !isStoredMaterial(data)) {
         return `Envie a imagem e escreva sua descrição no material ${number} antes de publicar.`;
+      }
     }
   }
 
@@ -61,8 +70,9 @@ function isStoredMaterial(data: Record<string, unknown>): boolean {
   return (
     typeof data.storageKey === 'string' &&
     data.storageKey.startsWith('sll/learning-content/') &&
-    typeof data.contentType === 'string' &&
+    nonEmpty(data.contentType) &&
     typeof data.size === 'number' &&
+    Number.isSafeInteger(data.size) &&
     data.size > 0
   );
 }

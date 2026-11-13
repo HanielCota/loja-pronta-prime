@@ -8,9 +8,18 @@ export const HOTMART_RETRYABLE_RESULTS = [
 ] as const;
 
 export const pendingRefundResult = HOTMART_RETRYABLE_RESULTS[3];
+export const staleHotmartEventResult = 'Aviso antigo; acesso mantido.';
+export const HOTMART_REVOCATION_EVENTS = ['PURCHASE_REFUNDED', 'PURCHASE_CHARGEBACK'] as const;
 
 export function isRetryableHotmartResult(result: string) {
   return HOTMART_RETRYABLE_RESULTS.some((item) => item === result);
+}
+
+export function canRetryStoredHotmartEvent(result: string, event: string): boolean {
+  return (
+    isRetryableHotmartResult(result) ||
+    (result === staleHotmartEventResult && purchaseEffect(event) === 'revoke')
+  );
 }
 
 type ReplayRecord = {

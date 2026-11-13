@@ -1,8 +1,8 @@
 import { DATABASE_CACHE_SCOPE } from '@/server/cache-context';
 import { unstable_cache } from 'next/cache';
 import { ADMIN_OVERVIEW_TAG } from './overview-cache';
-import { desc, eq, inArray, sql } from 'drizzle-orm';
-import { HOTMART_RETRYABLE_RESULTS } from '@/features/hotmart/recovery';
+import { desc, eq, sql } from 'drizzle-orm';
+import { pendingHotmartCondition } from '@/features/hotmart/server/replay-events';
 import { db } from '@/server/db';
 import {
   hotmartEvents,
@@ -74,7 +74,7 @@ const readAdminOverview = unstable_cache(
       db
         .select({ total: sql<number>`count(*)::int` })
         .from(hotmartEvents)
-        .where(inArray(hotmartEvents.result, [...HOTMART_RETRYABLE_RESULTS])),
+        .where(pendingHotmartCondition()),
     ]);
 
     const byProduct = (id: 'sll' | 'loja-pronta') =>

@@ -1,4 +1,5 @@
 import type { SupplierProduct } from '@/features/shopee/catalog';
+import { shopeePriceCents } from '@/features/shopee/price';
 import type { PublicationPayload } from './model';
 
 export function buildProductVariations(product: SupplierProduct): PublicationPayload['variations'] {
@@ -36,11 +37,11 @@ export function buildProductVariations(product: SupplierProduct): PublicationPay
   return { tier_variation: tiers, model };
 }
 
-/** A autorização inclui todos os SKUs, preços e quantidades das variações. */
+/** Match the authorized SKUs, prices and quantities against the current supplier offer. */
 export function matchesSupplierOffer(payload: PublicationPayload, product: SupplierProduct) {
   if (
     payload.item_sku !== product.sku ||
-    Math.round(payload.original_price * 100) !== product.priceCents ||
+    shopeePriceCents(payload.original_price) !== product.priceCents ||
     payload.normal_stock > product.stock ||
     (payload.variations &&
       payload.normal_stock !==

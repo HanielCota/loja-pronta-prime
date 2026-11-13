@@ -59,6 +59,12 @@ export async function renderBanner(
   logo: Uint8Array,
   variant: BannerVariant,
 ): Promise<Buffer> {
+  const image = sharp(logo, { limitInputPixels: 40_000_000, failOn: 'warning' });
+  const metadata = await image.metadata();
+  if (metadata.format !== 'png' || (metadata.pages ?? 1) !== 1) {
+    throw new Error('Invalid banner logo format');
+  }
+
   const color = palettes[draft.palette];
   const welcome = variant === 'welcome';
   const height = welcome ? 300 : 500;
@@ -86,7 +92,7 @@ export async function renderBanner(
     <rect width="${BANNER_WIDTH}" height="${height}" fill="${color.background}"/>
     <rect x="0" y="0" width="12" height="${height}" fill="${color.accent}"/>
   </svg>`;
-  const logoImage = await sharp(logo, { limitInputPixels: 40_000_000 })
+  const logoImage = await image
     .rotate()
     .resize(180, 180, { fit: 'contain', background: '#ffffff' })
     .png()

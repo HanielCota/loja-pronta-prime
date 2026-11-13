@@ -18,11 +18,19 @@ const sourceSchema = z.object({
 });
 export type SupplierSource = z.infer<typeof sourceSchema>;
 export function configuredSupplierSources(value = process.env.SUPPLIER_FEEDS): SupplierSource[] {
-  if (!value) return [];
+  if (!value) {
+    return [];
+  }
+
   const parsed = z.array(sourceSchema).max(20).parse(JSON.parse(value));
-  if (new Set(parsed.map((row) => row.id)).size !== parsed.length)
-    throw new Error('Fornecedor repetido.');
-  for (const source of parsed) allowedRemoteUrl(source.url, [new URL(source.url).hostname]);
+  if (new Set(parsed.map((row) => row.id)).size !== parsed.length) {
+    throw new Error('Duplicate supplier.');
+  }
+
+  for (const source of parsed) {
+    allowedRemoteUrl(source.url, [new URL(source.url).hostname]);
+  }
+
   return parsed;
 }
 export const supplierFeedSnapshotSchema = z
@@ -32,14 +40,20 @@ export const supplierFeedSnapshotSchema = z
     products: z.array(supplierProductSchema).max(2000),
   })
   .superRefine((snapshot, context) => {
-    const keys = snapshot.products.flatMap((row) => [
-      row.sku,
-      ...row.variants.map((variant) => variant.sku),
-    ]);
-    if (new Set(keys).size !== keys.length)
-      context.addIssue({ code: 'custom', message: 'SKU repetido no catálogo.' });
-    if (
-      snapshot.products.some((row) => Date.parse(row.updatedAt) > Date.parse(snapshot.generatedAt))
-    )
-      context.addIssue({ code: 'custom', message: 'Data do produto posterior ao catálogo.' });
+    const generatedAt = Date.parse(snapshot.generatedAt);
+    const seen = new Set<string>();
+    for (const row of snapshot.products) {
+      if (Date.parse(row.updatedAt) > generatedAt) {
+        context.addIssue({ code: 'custom', message: 'Product timestamp is after the snapshot.' });
+      }
+
+      for (const { sku } of [row, ...row.variants]) {
+        if (seen.has(sku)) {
+          context.addIssue({ code: 'custom', message: 'Duplicate SKU in the supplier catalog.' });
+          return;
+        }
+
+        seen.add(sku);
+      }
+    }
   });

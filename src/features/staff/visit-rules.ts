@@ -52,6 +52,10 @@ export const BLOCKED_DURING_VISIT: Readonly<Record<string, BlockedAction>> = {
   // Gasta a cota de criações pagas dela.
   createLogo: LOGO,
   tweakLogo: LOGO,
+  transcribeBrandSpeech: {
+    what: 'transcrever uma gravação por ela',
+    why: 'Isso usaria o limite de gravações da aluna.',
+  },
   requestAssistantAdvice: {
     what: 'pedir conselho ao assistente',
     why: 'Isso gastaria um dos pedidos da aluna.',

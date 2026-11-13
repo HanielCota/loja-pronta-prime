@@ -33,7 +33,7 @@ const STUDENT_WRITE_ROUTES = [
   'app/api/suporte/chamados/route.ts',
   'app/api/suporte/chamados/[numero]/mensagens/route.ts',
   'app/api/shopee/callback/route.ts',
-  'app/(member)/suporte/whatsapp/[assunto]/route.ts',
+  'app/(member)/loja-pronta/marca/transcrever/route.ts',
 ];
 
 function filesUnder(dir: string): string[] {
@@ -95,6 +95,17 @@ describe('trava do "Entrar como aluna"', () => {
       const file = sourceFiles.find((item) => item.path === path);
       expect(file?.text ?? `${path} não existe`).toContain('visitForRoute(');
     }
+  });
+
+  test('WhatsApp click analytics uses the route visit guard', () => {
+    const route = sourceFiles.find(
+      (file) => file.path === 'app/(member)/suporte/whatsapp/[assunto]/route.ts',
+    );
+    const recorder = sourceFiles.find(
+      (file) => file.path === 'features/support/server/whatsapp-clicks.ts',
+    );
+    expect(route?.text).toContain('recordWhatsappClick(');
+    expect(recorder?.text).toContain("visitForRoute('recordWhatsappClick')");
   });
 
   test('todo nome das regras ainda existe numa ação ou rota', () => {

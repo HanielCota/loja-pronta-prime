@@ -4,9 +4,12 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
 
-// Cada execução começa sem catálogo e sem contas. O banco da aluna nunca é limpo pelos testes.
+// Each run starts with an empty catalog and no accounts in a disposable database.
 const mode = process.argv[2];
-if (mode !== 'e2e' && mode !== 'integration') throw new Error('Escolha e2e ou integration.');
+if (mode !== 'e2e' && mode !== 'integration') {
+  throw new Error('Choose e2e or integration.');
+}
+
 const databaseUrl = new URL(process.env.DATABASE_URL ?? '');
 const localDatabase = ['localhost', '127.0.0.1', '[::1]'].includes(databaseUrl.hostname);
 // No job containerizado, o Postgres descartável fica no serviço da mesma rede do GitHub.
@@ -29,7 +32,7 @@ process.on('SIGINT', stop);
 process.on('SIGTERM', stop);
 let exitCode = 1;
 try {
-  // O identificador é gerado aqui, só com prefixo fixo e hexadecimal.
+  // The identifier consists of a fixed prefix and random hexadecimal digits.
   await admin.query(`create database "${databaseName}"`);
   created = true;
   databaseUrl.pathname = `/${databaseName}`;
@@ -46,7 +49,10 @@ try {
     server.listen(0, '127.0.0.1', resolve);
   });
   const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('Porta de teste indisponível.');
+  if (!address || typeof address === 'string') {
+    throw new Error('Could not reserve a test port.');
+  }
+
   const port = address.port;
   await new Promise<void>((resolve, reject) =>
     server.close((error) => (error ? reject(error) : resolve())),
@@ -55,7 +61,7 @@ try {
   child = Bun.spawn(
     mode === 'e2e'
       ? ['node', 'node_modules/@playwright/test/cli.js', 'test', ...process.argv.slice(3)]
-      : // Cada arquivo encerra seus pools: isolar também os módulos evita reaproveitar um pool fechado.
+      : // Isolate modules so one test file cannot reuse another file's closed pool.
         [process.execPath, 'test', '--isolate', 'tests/integration', ...process.argv.slice(3)],
     {
       stdin: 'inherit',
@@ -68,10 +74,9 @@ try {
         E2E_BASE_URL: baseURL,
         BETTER_AUTH_URL: baseURL,
         PORT: String(port),
-        // Simula um proxy local para testar também os limites por IP com endereços distintos.
+        // Simulate a trusted proxy to exercise per-IP limits with distinct addresses.
         TRUSTED_PROXY_HOPS: '1',
-        // Os testes usam emails inventados: nada de enviar de verdade, mesmo com o Resend no
-        // .env.local. O link fica só no terminal (e o token, no banco, onde os testes leem).
+        // Fixture addresses are synthetic. Keep email delivery disabled even if configured locally.
         EMAIL_DELIVERY: 'log',
       },
     },
@@ -80,7 +85,12 @@ try {
 } finally {
   process.off('SIGINT', stop);
   process.off('SIGTERM', stop);
-  if (created) await admin.query(`drop database "${databaseName}" with (force)`);
-  await admin.end();
+  try {
+    if (created) {
+      await admin.query(`drop database "${databaseName}" with (force)`);
+    }
+  } finally {
+    await admin.end();
+  }
 }
 process.exitCode = exitCode;

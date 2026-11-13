@@ -10,7 +10,7 @@ import { configuredSupplierSources } from '../src/features/shopee/supplier-feed'
 import { hasHealthyAssistantWorker } from '../src/server/runtime-health';
 import { supplierPublicationPilot } from '../src/features/assistant/server/supplier-publication-policy';
 
-// Somente presença e contagens; nunca imprime URLs, chaves ou dados de compradoras.
+// Report availability and counts without URLs, credentials or customer data.
 async function check() {
   try {
     const worker = await hasHealthyAssistantWorker();
@@ -50,16 +50,18 @@ async function check() {
           ),
           trafficReportConfigured: Boolean(process.env.SHOPEE_TRAFFIC_REPORT_URL),
           publishedStrategies: [...new Set(books.map((book) => book.strategy))],
-          uncertainChanges: changes!.count,
-          uncertainPublications: publications!.count,
+          uncertainChanges: changes?.count ?? 0,
+          uncertainPublications: publications?.count ?? 0,
         },
         null,
         2,
       ),
     );
-    if (!worker) process.exitCode = 1;
+    if (!worker) {
+      process.exitCode = 1;
+    }
   } catch {
-    console.error('Não foi possível conferir a operação. Verifique banco e configuração.');
+    console.error('Could not check store automation. Verify the database and configuration.');
     process.exitCode = 1;
   } finally {
     await db.$client.end();
