@@ -1608,6 +1608,28 @@ today's reminders, future and null dates, and closed and archived contacts. Two 
 covered desktop and mobile widths in both themes, accessibility, native filters, CSV export and
 the administrator notes. GitHub listed no open PRs.
 
+The previous-store read pass found **medium-priority** consistency and routing gaps in
+`src/features/legacy-stores/server/queries.ts:47`,
+`src/app/(admin)/admin/contas/[id]/previous-stores/[storeId]/page.tsx:24` and
+`src/features/legacy-stores/components/store-detail.tsx:37`. Ownership, linked store, product
+count, product rows and purchase references were read from independent snapshots. A stale page
+returned 404 and the administrator route coerced URL numbers differently. Both detail routes
+now use a read-only repeatable-read transaction and render the last available page when needed.
+An invalid historical link falls back to the original store. The linked store must belong to
+the same customer, and its product links are omitted when its own Shopee store ID is absent.
+
+The admin detail now loads the account email and historical data without reading the current
+journey. Continuation reads the product count without loading unused product rows or purchase
+references. The detail, continuation and import screens query recovery for the target store
+instead of aggregating the account's full catalog. Recovery is a subsequent, owner-scoped read.
+The product count and offset still require work proportional to the store size in the worst
+case. Measure representative plans before adding a composite index or changing pagination.
+
+Typecheck, lint, the production build, 835 unit tests and 409 integration tests passed. One
+POSIX signal case was skipped on Windows. Eight Chromium scenarios verified desktop and mobile
+in both themes, native pagination without JavaScript, the 30/31 boundary, account isolation,
+continuation and the administrator notes. GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

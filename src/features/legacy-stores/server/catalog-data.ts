@@ -112,7 +112,13 @@ export function reportCatalogWriteFailure(
     sqlState: code && /^[A-Z0-9]{5}$/.test(code) ? code : undefined,
   });
 }
-export async function recoveredStores(client: Client, userId: string) {
+const recoveredStoreId = z.guid();
+
+export async function recoveredStores(client: Client, userId: string, storeId?: string) {
+  if (storeId !== undefined && !recoveredStoreId.safeParse(storeId).success) {
+    return [];
+  }
+
   const { rows } = await client.query<{
     id: string;
     name: string;
@@ -126,10 +132,16 @@ export async function recoveredStores(client: Client, userId: string) {
     JOIN legacy_product_recoveries r ON r.product_id=p.id AND r.store_id=s.id AND r.user_id=$1 AND r.run_id=$2 AND r.status='recovered'
     JOIN legacy_catalog_recovery_runs run ON run.id=r.run_id AND run.applied_at IS NOT NULL
     LEFT JOIN legacy_catalog_imports i ON i.user_id=$1 AND i.product_id=p.id AND i.run_id=r.run_id
+    WHERE ($3::uuid IS NULL OR s.id=$3::uuid)
     GROUP BY s.id ORDER BY s.id`,
-    [userId, LEGACY_CATALOG_RUN],
+    [userId, LEGACY_CATALOG_RUN, storeId ?? null],
   );
   return rows;
+}
+
+export async function recoveredStore(client: Client, userId: string, storeId: string) {
+  const [store] = await recoveredStores(client, userId, storeId);
+  return store;
 }
 
 export async function importedProducts(client: Client, userId: string, page = 1, storeId?: string) {

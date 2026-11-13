@@ -1,9 +1,13 @@
 import type { Metadata } from 'next';
+import { eq } from 'drizzle-orm';
 import { notFound } from 'next/navigation';
 import { AdminPage } from '@/features/admin/components/admin-shell';
-import { getAccountStoreJourney } from '@/features/admin/server/store-journey';
+import { requireAdmin } from '@/features/admin/server/access';
 import { LegacyStoreDetail } from '@/features/legacy-stores/components/store-detail';
 import { getLegacyStoreForUser } from '@/features/legacy-stores/server/queries';
+import type { SearchParams } from '@/lib/search-params';
+import { db } from '@/server/db';
+import { user } from '@/server/db/schema';
 
 export const metadata: Metadata = { title: 'Loja anterior · Administração' };
 
@@ -12,23 +16,26 @@ export default async function AdminPreviousStorePage({
   searchParams,
 }: {
   params: Promise<{ id: string; storeId: string }>;
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<SearchParams>;
 }) {
   const { id, storeId } = await params;
-  const { page: requestedPage } = await searchParams;
-  const parsed = Number(requestedPage);
-  const page = Number.isSafeInteger(parsed) && parsed > 0 && parsed <= 100000 ? parsed : 1;
-  const journey = await getAccountStoreJourney(id);
-  if (!journey) notFound();
-  const data = await getLegacyStoreForUser(journey.account.id, storeId, page);
-  if (!data || (page > 1 && (page - 1) * 30 >= data.total)) notFound();
   const accountPath = `/admin/contas/${encodeURIComponent(id)}`;
   const basePath = `${accountPath}/previous-stores/${encodeURIComponent(storeId)}`;
+  await requireAdmin(basePath);
+  const { page } = await searchParams;
+  const [data, account] = await Promise.all([
+    getLegacyStoreForUser(id, storeId, page),
+    db.query.user.findFirst({ columns: { email: true }, where: eq(user.id, id) }),
+  ]);
+  if (!data || !account) {
+    notFound();
+  }
+
   return (
     <AdminPage
       backLink={{ href: `${accountPath}/etapa`, label: 'Voltar às lojas da aluna' }}
       title={data.record.nome || data.record.shopee_nome || 'Loja anterior'}
-      intro={journey.account.email}
+      intro={account.email}
     >
       <LegacyStoreDetail
         store={data.record}
@@ -36,7 +43,8 @@ export default async function AdminPreviousStorePage({
         products={data.products}
         total={data.total}
         purchases={data.purchases}
-        page={page}
+        page={data.page}
+        pages={data.pages}
         basePath={basePath}
       />
     </AdminPage>

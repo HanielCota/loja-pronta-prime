@@ -6,7 +6,10 @@ import { join } from 'node:path';
 import { Pool } from 'pg';
 import { importLegacyStores, readLegacyImport } from '../../scripts/import-legacy-stores';
 import { validateLegacySnapshot } from '../../src/features/legacy-stores/model';
-import { getLegacyStoreForUser } from '../../src/features/legacy-stores/server/queries';
+import {
+  getLegacyStoreForUser,
+  getLegacyStoreSummaryForUser,
+} from '../../src/features/legacy-stores/server/queries';
 import { db } from '../../src/server/db';
 import { rejectionMessage } from '../support/rejection';
 
@@ -214,12 +217,26 @@ test('imports real records atomically, preserves accounts, respects ownership an
   expect(ownStore?.total).toBe(1);
   expect(ownStore?.products[0]?.record.preco_final).toBe(19.99);
   expect(await getLegacyStoreForUser(ids[1]!, stores[0]!.id)).toBeNull();
+  expect(await getLegacyStoreSummaryForUser(ids[1]!, stores[0]!.id)).toBeNull();
   // Even a manually corrupted link cannot expose another account's products.
   await pool.query(
     `UPDATE legacy_stores SET record=jsonb_set(record,'{loja_shopee_vinculada_id}',to_jsonb($1::text)) WHERE id=$2`,
     [stores[0]!.id, stores[1]!.id],
   );
-  expect((await getLegacyStoreForUser(ids[1]!, stores[1]!.id))?.total).toBe(0);
+  expect(await getLegacyStoreForUser(ids[1]!, stores[1]!.id, ['100', '1'])).toMatchObject({
+    total: 0,
+    page: 1,
+    pages: 1,
+    products: [],
+  });
+  await pool.query(
+    `UPDATE legacy_stores SET record=jsonb_set(record,'{loja_shopee_vinculada_id}',to_jsonb($1::text)) WHERE id=$2`,
+    ['invalid-id', stores[1]!.id],
+  );
+  expect(await getLegacyStoreSummaryForUser(ids[1]!, stores[1]!.id)).toMatchObject({
+    productStoreId: stores[1]!.id,
+    total: 0,
+  });
   await pool.query('UPDATE legacy_stores SET record=$1::jsonb WHERE id=$2', [
     JSON.stringify(stores[1]),
     stores[1]!.id,

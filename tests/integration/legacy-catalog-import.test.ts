@@ -6,6 +6,7 @@ import {
   importedProduct,
   importedProducts,
   recoveredProduct,
+  recoveredStore,
   recoveredStores,
   reviewImportedProduct,
   saveImportedProductReview,
@@ -57,6 +58,13 @@ test('imports only audited own products, preserves edits on retries, and isolate
   }
 
   expect(await recoveredStores(pool, other)).toHaveLength(0);
+  expect(await recoveredStore(pool, other, fixture.storeId)).toBeUndefined();
+  expect(await recoveredStore(pool, owner, 'invalid-store')).toBeUndefined();
+  expect(await recoveredStore(pool, owner, fixture.storeId.toUpperCase())).toMatchObject({
+    id: fixture.storeId,
+    available: 2,
+    imported: 0,
+  });
   expect(await recoveredProduct(pool, other, fixture.ids[0]!)).toBeNull();
   await rejection(
     importRecoveredProducts(pool, other, { storeId: fixture.storeId, productIds: fixture.ids }),
