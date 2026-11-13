@@ -11,6 +11,7 @@ import {
   productAccessEvents,
   session,
   studentProducts,
+  supportImpersonationLog,
   user,
   verification,
 } from '@/server/db/schema';
@@ -296,9 +297,12 @@ test('a revoked administrator cannot edit, disconnect, block or reset another ac
   }
 });
 
-test.each([setAccountBlocked, endAccountSessions])(
-  'account session actions close visits started from the target account',
-  async (action) => {
+test.each([
+  ['conta bloqueada', setAccountBlocked],
+  ['sessões desconectadas', endAccountSessions],
+] as const)(
+  'account session actions close and audit visits with reason %s',
+  async (reason, action) => {
     const target = randomUUID();
     const student = randomUUID();
     for (const id of [target, student]) {
@@ -315,11 +319,31 @@ test.each([setAccountBlocked, endAccountSessions])(
       impersonatedBy: target,
       expiresAt: new Date(Date.now() + 60_000),
     });
+    await db.insert(supportImpersonationLog).values({
+      kind: 'started',
+      sessionId: visitId,
+      staffId: target,
+      studentId: student,
+      action: 'entrar como aluna',
+    });
     const data = new FormData();
     data.set('id', target);
     data.set('blocked', 'yes');
     data.set('reason', 'Fixture block');
-    expect(await action({ message: '', saved: false }, data)).toMatchObject({ saved: true });
-    expect(await db.query.session.findFirst({ where: eq(session.id, visitId) })).toBeUndefined();
+    try {
+      expect(await action({ message: '', saved: false }, data)).toMatchObject({ saved: true });
+      expect(await db.query.session.findFirst({ where: eq(session.id, visitId) })).toBeUndefined();
+      await action({ message: '', saved: false }, data);
+      const history = await db.query.supportImpersonationLog.findMany({
+        where: eq(supportImpersonationLog.sessionId, visitId),
+      });
+      expect(history.filter((event) => event.kind === 'ended')).toEqual([
+        expect.objectContaining({ action: reason, staffId: target, studentId: student }),
+      ]);
+    } finally {
+      await db
+        .delete(supportImpersonationLog)
+        .where(eq(supportImpersonationLog.sessionId, visitId));
+    }
   },
 );

@@ -1,8 +1,9 @@
-import { and, eq, gt, ne } from 'drizzle-orm';
+import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { auth } from '@/server/auth/auth';
 import { revokePasswordResetLinks } from '@/server/auth/credential-lifecycle';
 import { isRetiredStudentPassword } from '@/server/auth/student-password';
+import { revokeSessions } from '@/server/auth/session-revocation';
 import { db } from '@/server/db';
 import { account, session, user } from '@/server/db/schema';
 import type { AuthErrorCode } from '../error-codes';
@@ -32,7 +33,7 @@ export async function changeOwnPassword(
       .select({ banned: user.banned, mustChangePassword: user.mustChangePassword })
       .from(user)
       .where(eq(user.id, userId))
-      .for('update');
+      .for('no key update');
     if (!owner || owner.banned || owner.mustChangePassword) return 'session_expired';
     const [active] = await tx
       .select({ id: session.id })
@@ -41,6 +42,7 @@ export async function changeOwnPassword(
         and(
           eq(session.userId, userId),
           eq(session.token, keepToken),
+          isNull(session.impersonatedBy),
           gt(session.expiresAt, new Date()),
         ),
       )
@@ -63,7 +65,13 @@ export async function changeOwnPassword(
       .update(user)
       .set({ credentialVersion: randomUUID(), usesDefaultStudentPassword: false })
       .where(eq(user.id, userId));
-    await tx.delete(session).where(and(eq(session.userId, userId), ne(session.token, keepToken)));
+    // As visitas abertas por esta conta também caem: a senha nova encerra o que a antiga abriu.
+    await revokeSessions(
+      tx,
+      sql`(${session.userId} = ${userId} and ${session.id} <> ${active.id})
+        or ${session.impersonatedBy} = ${userId}`,
+      'credentialsChanged',
+    );
     await revokePasswordResetLinks(tx, userId);
     return null;
   });

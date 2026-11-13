@@ -4,7 +4,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { auth } from '@/server/auth/auth';
 import { completePasswordRecovery } from '@/server/auth/password-recovery';
 import { db } from '@/server/db';
-import { account, session, user, verification } from '@/server/db/schema';
+import { account, session, supportImpersonationLog, user, verification } from '@/server/db/schema';
 import { changeOwnPassword } from '@/features/auth/server/password';
 import { rejection } from '../support/rejection';
 
@@ -65,6 +65,44 @@ test('troca a senha e encerra os outros aparelhos preservando a sessão atual', 
   ).toEqual([item.keepToken]);
   expect(await completePasswordRecovery(token, 'Unused-recovery-password!')).toBe(false);
 });
+test('changing a password closes and audits visits started by the account', async () => {
+  const staff = await fixture();
+  const student = await fixture();
+  const visitId = randomUUID();
+  await db.insert(session).values({
+    id: visitId,
+    token: randomUUID(),
+    userId: student.id,
+    impersonatedBy: staff.id,
+    expiresAt: new Date(Date.now() + 60_000),
+  });
+  await db.insert(supportImpersonationLog).values({
+    kind: 'started',
+    sessionId: visitId,
+    staffId: staff.id,
+    studentId: student.id,
+    action: 'entrar como aluna',
+  });
+  try {
+    expect(
+      await changeOwnPassword(staff.id, staff.keepToken, currentPassword, newPassword),
+    ).toBeNull();
+    expect(await db.query.session.findFirst({ where: eq(session.id, visitId) })).toBeUndefined();
+    const history = await db.query.supportImpersonationLog.findMany({
+      where: eq(supportImpersonationLog.sessionId, visitId),
+    });
+    expect(history.filter((event) => event.kind === 'ended')).toEqual([
+      expect.objectContaining({
+        action: 'credenciais alteradas',
+        staffId: staff.id,
+        studentId: student.id,
+      }),
+    ]);
+  } finally {
+    await db.delete(supportImpersonationLog).where(eq(supportImpersonationLog.sessionId, visitId));
+  }
+});
+
 test('se a revogação falhar, a senha e todas as sessões permanecem como antes', async () => {
   const item = await fixture();
   await db.$client.query(

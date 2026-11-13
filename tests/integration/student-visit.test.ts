@@ -87,7 +87,7 @@ const { getActiveSession, getSessionState, getVisit } =
   await import('@/features/auth/server/session');
 const { runAsStudent } = await import('@/features/staff/server/impersonation');
 const { leaveVisit, startVisit } = await import('@/features/staff/server/visit-actions');
-const { updateName } = await import('@/features/auth/server/profile');
+const { signOutOtherDevices, updateName } = await import('@/features/auth/server/profile');
 const { markMyTicketRead } = await import('@/features/support/server/actions');
 const { POST: presence } = await import('@/app/api/presence/route');
 const { POST: lessonView } = await import('@/app/api/sll/progress/view/route');
@@ -475,6 +475,28 @@ test('a rota HTTP do plugin admin está desligada', async () => {
     }),
   );
   expect(response.status).toBe(404);
+});
+
+test('signing out other devices from the staff account closes and audits its visits', async () => {
+  const staff = await createAccount('admin');
+  await signInAs(staff);
+  const originalCookies = [...jar];
+  expect((await startVisit(visitForm(studentId))).ok).toBe(true);
+  const visit = await getVisit();
+  jar.clear();
+  for (const [name, value] of originalCookies) {
+    jar.set(name, value);
+  }
+
+  await signOutOtherDevices();
+  expect((await getActiveSession())?.user.id).toBe(staff);
+  expect(
+    await db.query.session.findFirst({ where: eq(session.id, visit!.sessionId) }),
+  ).toBeUndefined();
+  const exit = (await logOf(studentId)).find(
+    (row) => row.sessionId === visit!.sessionId && row.kind === 'ended',
+  );
+  expect(exit?.action).toBe('sessões desconectadas');
 });
 
 test('a missing return cookie closes the visit and logs no session identifiers', async () => {

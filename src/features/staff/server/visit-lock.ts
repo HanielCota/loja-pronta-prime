@@ -1,6 +1,6 @@
-import { and, eq, gt, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
+import { revokeSessions } from '@/server/auth/session-revocation';
 import type { db } from '@/server/db';
-import { session, supportImpersonationLog } from '@/server/db/schema';
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -10,24 +10,7 @@ type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
  */
 export async function closeOpenVisits(tx: Transaction, staffId: string): Promise<void> {
   const now = sql`statement_timestamp() at time zone 'UTC'`;
-  const open = await tx
-    .delete(session)
-    .where(and(eq(session.impersonatedBy, staffId), gt(session.expiresAt, now)))
-    .returning({ id: session.id, studentId: session.userId });
-  if (open.length > 0) {
-    await tx
-      .insert(supportImpersonationLog)
-      .values(
-        open.map((visit) => ({
-          kind: 'ended' as const,
-          sessionId: visit.id,
-          staffId,
-          studentId: visit.studentId,
-          action: 'nova visita',
-        })),
-      )
-      .onConflictDoNothing();
-  }
+  await revokeSessions(tx, sql`impersonated_by = ${staffId} and expires_at > ${now}`, 'replaced');
 
   await tx.execute(sql`
     insert into support_impersonation_log (kind, session_id, staff_id, student_id, action)

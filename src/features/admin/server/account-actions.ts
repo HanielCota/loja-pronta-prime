@@ -1,7 +1,7 @@
 'use server';
 
 import { randomBytes, randomUUID } from 'node:crypto';
-import { and, eq, ne, or, sql } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { revalidateAdminOverview } from './overview-cache';
 import { redirect } from 'next/navigation';
@@ -18,12 +18,12 @@ import {
   revokePasswordResetLinks,
 } from '@/server/auth/credential-lifecycle';
 import { sendRecoveryLink } from '@/server/auth/password-recovery';
+import { revokeAccountSessions } from '@/server/auth/session-revocation';
 import { isRetiredStudentPassword } from '@/server/auth/student-password';
 import {
   account as authAccount,
   manualProductGrants,
   productAccessEvents,
-  session,
   studentProducts,
   user,
 } from '@/server/db/schema';
@@ -339,7 +339,7 @@ export async function setAccountBlocked(
       })
       .where(eq(user.id, id));
     if (block) {
-      await tx.delete(session).where(or(eq(session.userId, id), eq(session.impersonatedBy, id)));
+      await revokeAccountSessions(tx, id, 'blocked', true);
     }
 
     return 'updated';
@@ -382,10 +382,7 @@ export async function endAccountSessions(
       .update(user)
       .set({ credentialVersion: nextCredentialVersion, updatedAt: user.updatedAt })
       .where(eq(user.id, id));
-    const result = await tx
-      .delete(session)
-      .where(or(eq(session.userId, id), eq(session.impersonatedBy, id)));
-    return (result.rowCount ?? 0) > 0;
+    return revokeAccountSessions(tx, id, 'disconnected', true);
   });
   if (removed === 'admin_changed') {
     return { message: ADMIN_ACCESS_CHANGED, saved: false };

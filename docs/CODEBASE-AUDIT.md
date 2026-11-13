@@ -1675,6 +1675,27 @@ POSIX signal case was skipped on Windows. Chromium checked the administrator not
 and mobile in both themes and without JavaScript. Drizzle found no additional schema changes.
 GitHub listed no open PRs.
 
+The session revocation pass found a **medium-priority** audit and lifecycle gap in
+`src/features/admin/server/account-actions.ts:342`, `src/server/auth/credential-lifecycle.ts`,
+`src/features/auth/server/password.ts:65` and `src/features/auth/server/profile.ts:243`.
+Account blocking, disconnects and credential resets could delete a visit without recording why
+it ended. Personal password changes and device sign-out also left visits initiated by that
+account alive. The shared `revokeSessions` statement in `src/server/auth/session-revocation.ts:14`
+deletes the sessions and records at most one exit per recorded visit, preserving attribution and
+the ticket reference. The worker and visit replacement use the same statement. Profile device
+sign-out rechecks the initiating personal session under the account lock used by visit creation.
+
+The regression covers repeated administrative actions, the retained personal session, visits
+initiated by the account, and existing expiry and double-click behavior. The statement only
+records visits with a matching start event. Sessions removed outside these flows, including by
+the auth library on expiry and by account deletion, still rely on separate reconciliation.
+
+Typecheck, lint, the production build, 835 unit tests and 414 integration tests passed. One
+POSIX signal case was skipped on Windows. Seven Chromium scenarios covered visits in both
+themes and viewport sizes, account blocking and disconnect, personal password changes, and the
+administrator notes. The development server logged an aborted connection during navigation;
+the browser assertions passed. GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

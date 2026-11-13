@@ -2,11 +2,12 @@
 
 import { runAsStudent } from '@/features/staff/server/impersonation';
 import { parseWithZod } from '@conform-to/zod/v4';
-import { and, eq, gt, ne } from 'drizzle-orm';
+import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { refresh } from 'next/cache';
 import { PROFILE_PHOTO_MAX_BYTES } from '@/config/profile-photo';
 import { consumeAttempt } from '@/server/auth/rate-limit';
 import { reportAuthError } from '@/server/auth/report-error';
+import { revokeSessions } from '@/server/auth/session-revocation';
 import { db } from '@/server/db';
 import { session as sessionTable, user } from '@/server/db/schema';
 import { storage } from '@/server/storage';
@@ -241,8 +242,8 @@ export async function changePassword(
 
 /**
  * Sair dos outros aparelhos (um celular perdido, um computador emprestado): encerra todas as
- * sessões dela menos esta. Formulário de verdade, funciona sem JavaScript; a lista se atualiza
- * na volta.
+ * sessões dela menos esta, e as visitas que ela abriu como equipe. Formulário de verdade,
+ * funciona sem JavaScript; a lista se atualiza na volta.
  */
 export async function signOutOtherDevices(): Promise<void> {
   return runAsStudent('signOutOtherDevices', async () => {
@@ -253,18 +254,49 @@ export async function signOutOtherDevices(): Promise<void> {
       reportAuthError('profile session lookup', error);
       return;
     }
-    if (!current) return;
+    if (!current) {
+      return;
+    }
 
     try {
-      await db
-        .delete(sessionTable)
-        .where(
-          and(eq(sessionTable.userId, current.user.id), ne(sessionTable.id, current.session.id)),
+      await db.transaction(async (tx) => {
+        const [owner] = await tx
+          .select({ banned: user.banned, mustChangePassword: user.mustChangePassword })
+          .from(user)
+          .where(eq(user.id, current.user.id))
+          .for('no key update');
+        if (!owner || owner.banned || needsFirstPassword(owner)) {
+          return;
+        }
+
+        const [active] = await tx
+          .select({ id: sessionTable.id })
+          .from(sessionTable)
+          .where(
+            and(
+              eq(sessionTable.id, current.session.id),
+              eq(sessionTable.userId, current.user.id),
+              isNull(sessionTable.impersonatedBy),
+              gt(sessionTable.expiresAt, sql`clock_timestamp() at time zone 'UTC'`),
+            ),
+          )
+          .for('update');
+        if (!active) {
+          return;
+        }
+
+        await revokeSessions(
+          tx,
+          sql`(${sessionTable.userId} = ${current.user.id} and ${sessionTable.id} <> ${active.id})
+            or ${sessionTable.impersonatedBy} = ${current.user.id}`,
+          'disconnected',
         );
+      });
     } catch (error) {
       reportAuthError('sign-out from other devices', error);
       return;
     }
+
     // A lista de aparelhos é só dela: refresh(), pelo mesmo motivo da foto.
     refresh();
   });
