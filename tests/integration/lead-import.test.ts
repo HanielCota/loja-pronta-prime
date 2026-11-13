@@ -20,7 +20,7 @@ mock.module('next/navigation', () => ({
   },
 }));
 const { importLeads, saveLead } = await import('@/features/leads/server/actions');
-const { listLeadsForExport } = await import('@/features/leads/server/queries');
+const { getLeadListing, listLeadsForExport } = await import('@/features/leads/server/queries');
 const { GET: exportLeads } = await import('@/app/(admin)/leads/exportar/route');
 
 beforeAll(async () => {
@@ -93,6 +93,53 @@ test('imports batches without duplicate leads or activity and exports only CSV f
     tags: [],
     lostReason: null,
   });
+});
+
+test('lead pages use the supplied date and recover when the last matching page disappears', async () => {
+  const prefix = randomUUID();
+  const today = '2026-11-13';
+  const updatedAt = new Date('2026-11-13T02:59:59Z');
+  const rows = Array.from({ length: 31 }, (_, index) => ({
+    id: `${prefix}-${String(index).padStart(2, '0')}`,
+    name: 'Follow-up % contact',
+    source,
+    updatedAt,
+    nextContact: today,
+  }));
+  const excluded = [
+    { ...rows[0]!, id: `${prefix}-future`, nextContact: '2026-11-14' },
+    { ...rows[0]!, id: `${prefix}-null`, nextContact: null },
+    { ...rows[0]!, id: `${prefix}-closed`, stage: 'won' as const },
+    { ...rows[0]!, id: `${prefix}-archived`, archivedAt: updatedAt },
+    { ...rows[0]!, id: `${prefix}-wildcard`, name: 'Follow-up Any contact' },
+  ];
+  await db.insert(leads).values([...rows, ...excluded]);
+  const filters = parseLeadFilters({
+    origem: source,
+    q: ['%\0', 'ignored'],
+    retornos: 'hoje',
+    pagina: '500',
+  });
+  try {
+    const before = await getLeadListing(filters, today);
+    expect(before.list).toMatchObject({ total: 31, page: 2, pages: 2 });
+    expect(before.list.rows.map(({ lead }) => lead.id)).toEqual([rows[30]!.id]);
+
+    await db.update(leads).set({ archivedAt: new Date() }).where(eq(leads.id, rows[30]!.id));
+    const after = await getLeadListing(filters, today);
+    expect(after.list).toMatchObject({ total: 30, page: 1, pages: 1 });
+    expect(after.list.rows.map(({ lead }) => lead.id)).toEqual(
+      rows.slice(0, 30).map(({ id }) => id),
+    );
+    expect(after.overview.due).toBe(before.overview.due - 1);
+  } finally {
+    await db.delete(leads).where(
+      inArray(
+        leads.id,
+        [...rows, ...excluded].map(({ id }) => id),
+      ),
+    );
+  }
 });
 
 test('a removed role or expired initiating session blocks export and writes', async () => {

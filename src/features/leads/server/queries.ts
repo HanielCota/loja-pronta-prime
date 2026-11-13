@@ -17,7 +17,7 @@ import { hasAdminRole } from '@/features/admin/access';
 import { parseWhatsapp } from '@/features/loja-pronta/whatsapp';
 import { db } from '@/server/db';
 import { leadActivities, leads, user } from '@/server/db/schema';
-import { todayInBrazil, type LeadFilters } from '../model';
+import { CLOSED_LEAD_STAGES, todayInBrazil, type LeadFilters } from '../model';
 
 export const LEADS_PAGE_SIZE = 30;
 export const LEADS_EXPORT_LIMIT = 10_000;
@@ -37,13 +37,17 @@ export async function leadOptions() {
   return { owners: accounts.filter((account) => hasAdminRole(account.role)), sources };
 }
 
-function leadWhere(filters: LeadFilters) {
-  const pattern = `%${filters.q.replace(/[\\%_]/g, '\\$&')}%`;
+function dueBy(today: string) {
+  return and(lte(leads.nextContact, today), notInArray(leads.stage, [...CLOSED_LEAD_STAGES]));
+}
+
+function leadWhere(filters: LeadFilters, today: string) {
+  const pattern = filters.q ? `%${filters.q.replace(/[\\%_]/g, '\\$&')}%` : null;
   const whatsapp = /^[+\d\s().-]+$/.test(filters.q) ? parseWhatsapp(filters.q) : undefined;
 
   return and(
     filters.archived ? isNotNull(leads.archivedAt) : isNull(leads.archivedAt),
-    filters.q
+    pattern
       ? or(
           ilike(leads.name, pattern),
           ilike(leads.email, pattern),
@@ -52,27 +56,22 @@ function leadWhere(filters: LeadFilters) {
           sql`${leads.tags}::text ilike ${pattern}`,
         )
       : undefined,
-    filters.stage ? eq(leads.stage, filters.stage as typeof leads.$inferSelect.stage) : undefined,
-    filters.product
-      ? eq(leads.product, filters.product as typeof leads.$inferSelect.product)
-      : undefined,
+    filters.stage ? eq(leads.stage, filters.stage) : undefined,
+    filters.product ? eq(leads.product, filters.product) : undefined,
     filters.source ? eq(leads.source, filters.source) : undefined,
     filters.owner === 'unassigned'
       ? isNull(leads.ownerId)
       : filters.owner
         ? eq(leads.ownerId, filters.owner)
         : undefined,
-    filters.due
-      ? and(lte(leads.nextContact, todayInBrazil()), notInArray(leads.stage, ['won', 'lost']))
-      : undefined,
+    filters.due ? dueBy(today) : undefined,
   );
 }
 
 function leadOrder(filters: LeadFilters) {
-  return [
-    ...(filters.due ? [asc(leads.nextContact), desc(leads.updatedAt)] : [desc(leads.updatedAt)]),
-    asc(leads.id),
-  ];
+  return filters.due
+    ? [asc(leads.nextContact), desc(leads.updatedAt), asc(leads.id)]
+    : [desc(leads.updatedAt), asc(leads.id)];
 }
 
 export async function listLeadsForExport(filters: LeadFilters) {
@@ -92,74 +91,88 @@ export async function listLeadsForExport(filters: LeadFilters) {
         lostReason: leads.lostReason,
       })
       .from(leads)
-      .where(leadWhere(filters))
+      .where(leadWhere(filters, todayInBrazil()))
       .orderBy(...leadOrder(filters))
       .limit(LEADS_EXPORT_LIMIT + 1);
     return (await hasCurrentAdminSession(tx, actor)) ? rows : null;
   });
 }
 
-export async function listLeads(filters: LeadFilters) {
+export async function getLeadListing(filters: LeadFilters, today: string) {
   await requireAdmin('/leads');
-  const where = leadWhere(filters);
-  const [count] = await db
-    .select({ total: sql<number>`count(*)::int` })
-    .from(leads)
-    .where(where);
-  const total = count?.total ?? 0;
-  const pages = Math.max(1, Math.ceil(total / LEADS_PAGE_SIZE));
-  const page = Math.min(filters.page, pages);
-  const rows = await db
-    .select({ lead: leads, ownerName: user.name })
-    .from(leads)
-    .leftJoin(user, eq(leads.ownerId, user.id))
-    .where(where)
-    .orderBy(...leadOrder(filters))
-    .limit(LEADS_PAGE_SIZE)
-    .offset((page - 1) * LEADS_PAGE_SIZE);
-  return { rows, total, page, pages };
-}
+  const where = leadWhere(filters, today);
+  return db.transaction(
+    async (tx) => {
+      const [filtered] = await tx
+        .select({ total: sql<number>`count(*)::int` })
+        .from(leads)
+        .where(where);
+      const total = filtered?.total ?? 0;
+      const pages = Math.max(1, Math.ceil(total / LEADS_PAGE_SIZE));
+      const page = Math.min(filters.page, pages);
+      const rows = total
+        ? await tx
+            .select({
+              lead: {
+                id: leads.id,
+                name: leads.name,
+                email: leads.email,
+                phone: leads.phone,
+                stage: leads.stage,
+                product: leads.product,
+                source: leads.source,
+                nextContact: leads.nextContact,
+                archivedAt: leads.archivedAt,
+              },
+              ownerName: user.name,
+            })
+            .from(leads)
+            .leftJoin(user, eq(leads.ownerId, user.id))
+            .where(where)
+            .orderBy(...leadOrder(filters))
+            .limit(LEADS_PAGE_SIZE)
+            .offset((page - 1) * LEADS_PAGE_SIZE)
+        : [];
+      const stages = await tx
+        .select({
+          stage: leads.stage,
+          count: sql<number>`count(*)::int`,
+          due: sql<number>`count(*) filter (where ${dueBy(today)})::int`,
+        })
+        .from(leads)
+        .where(isNull(leads.archivedAt))
+        .groupBy(leads.stage);
+      const counts = Object.fromEntries(stages.map(({ stage, count }) => [stage, count]));
+      const won = counts.won ?? 0;
+      const closed = won + (counts.lost ?? 0);
 
-export async function leadOverview() {
-  await requireAdmin('/leads');
-  const [stages, [due]] = await Promise.all([
-    db
-      .select({ stage: leads.stage, count: sql<number>`count(*)::int` })
-      .from(leads)
-      .where(isNull(leads.archivedAt))
-      .groupBy(leads.stage),
-    db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(leads)
-      .where(
-        and(
-          isNull(leads.archivedAt),
-          lte(leads.nextContact, todayInBrazil()),
-          notInArray(leads.stage, ['won', 'lost']),
-        ),
-      ),
-  ]);
-  const counts = Object.fromEntries(stages.map((stage) => [stage.stage, stage.count]));
-  const total = stages.reduce((sum, stage) => sum + stage.count, 0);
-  const won = counts.won ?? 0,
-    closed = won + (counts.lost ?? 0);
-  return {
-    counts,
-    total,
-    due: due?.count ?? 0,
-    won,
-    conversion: closed ? Math.round((won / closed) * 100) : null,
-  };
+      return {
+        list: { rows, total, page, pages },
+        overview: {
+          counts,
+          total: stages.reduce((sum, { count }) => sum + count, 0),
+          due: stages.reduce((sum, { due }) => sum + due, 0),
+          won,
+          conversion: closed ? Math.round((won / closed) * 100) : null,
+        },
+      };
+    },
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  );
 }
 
 export async function getLead(id: string) {
   await requireAdmin(`/leads/${id}`);
-  const [lead] = await db.select().from(leads).where(eq(leads.id, id)).limit(1);
-  if (!lead) return null;
-  // O nome do responsável vem à parte: ele pode ter saído da equipe e não estar na lista ativa.
-  const [owner] = lead.ownerId
-    ? await db.select({ name: user.name }).from(user).where(eq(user.id, lead.ownerId)).limit(1)
-    : [];
+  const [result] = await db
+    .select({ lead: leads, ownerName: user.name })
+    .from(leads)
+    .leftJoin(user, eq(leads.ownerId, user.id))
+    .where(eq(leads.id, id))
+    .limit(1);
+  if (!result) {
+    return null;
+  }
+
   const activities = await db
     .select({ activity: leadActivities, actorName: user.name })
     .from(leadActivities)
@@ -167,5 +180,5 @@ export async function getLead(id: string) {
     .where(eq(leadActivities.leadId, id))
     .orderBy(desc(leadActivities.createdAt), desc(leadActivities.id))
     .limit(100);
-  return { lead, activities, ownerName: owner?.name ?? null };
+  return { ...result, activities };
 }

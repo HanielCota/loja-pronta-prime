@@ -1585,6 +1585,29 @@ POSIX signal case was skipped on Windows. Chromium verified filter preservation 
 mobile in both themes, native form submission without JavaScript, and administrator access to
 the patch notes. GitHub listed no open PRs.
 
+The contact listing pass found **medium-priority** consistency and input issues in
+`src/features/leads/server/queries.ts:96` (`getLeadListing`),
+`src/features/leads/model.ts:159` (`parseLeadFilters`) and `src/app/(admin)/leads/page.tsx:45`.
+An archive between the count and list queries could produce an empty last page. The overview,
+listing and visual status could also disagree across midnight in São Paulo. The list and overview
+now share a read-only repeatable-read transaction and the same calendar day as the page. Desktop
+and mobile use the same follow-up status, including for closed legacy records. Filtered results
+project only the displayed fields. The contact detail query joins the owner without an extra
+round trip and still resolves inactive owners.
+
+The page and export now normalize the same first filter values, remove embedded null characters,
+preserve literal SQL wildcards, and carry only recognized filters into generated links. The
+existing search permits email or phone in a GET query. Browser history and ingress logging can
+retain those terms. Verify query-string redaction on the deployed ingress and evaluate a private
+search flow if operational policy prohibits retaining contact identifiers in URLs. Measure the
+exact-count and substring plans against representative contact volumes before adding indexes.
+
+Typecheck, lint, the production build, 835 unit tests and 409 integration tests passed. One
+POSIX signal case was skipped on Windows. The regression covers the 30/31 boundary, stable ordering,
+today's reminders, future and null dates, and closed and archived contacts. Two Chromium scenarios
+covered desktop and mobile widths in both themes, accessibility, native filters, CSV export and
+the administrator notes. GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

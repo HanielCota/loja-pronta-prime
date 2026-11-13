@@ -21,6 +21,7 @@ const readLeadCsvError = (content: string) => {
 };
 import {
   EMPTY_LEAD,
+  leadFilterParams,
   leadSchema,
   NEXT_CONTACT_MAX,
   NEXT_CONTACT_MIN,
@@ -120,6 +121,38 @@ describe('cadastro de leads', () => {
     expect(filters.page).toBe(1);
     expect(filters.due).toBe(true);
     expect(filters.archived).toBe(true);
+  });
+
+  test('normalizes the same first filter values for the page and CSV export', () => {
+    const values = {
+      q: ['  Maria\0%  ', 'ignored'],
+      etapa: ['', 'won'],
+      origem: ' Feira\0 ',
+      responsavel: 'owner\0-id',
+      pagina: ['8', '1'],
+      unknown: 'ignored',
+    };
+    const raw = new URLSearchParams();
+    for (const [key, value] of Object.entries(values)) {
+      for (const item of Array.isArray(value) ? value : [value]) {
+        raw.append(key, item);
+      }
+    }
+
+    const filters = parseLeadFilters(values);
+    expect(filters).toEqual(parseLeadFilters(raw));
+    expect(filters).toMatchObject({
+      q: 'Maria%',
+      stage: '',
+      source: ' Feira ',
+      owner: 'owner-id',
+      page: 8,
+    });
+    expect(Object.fromEntries(leadFilterParams(filters))).toEqual({
+      q: 'Maria%',
+      origem: ' Feira ',
+      responsavel: 'owner-id',
+    });
   });
 });
 
