@@ -6,7 +6,7 @@ import { confirmAccountEmail } from '@/server/auth/email-verification';
 import { EMAIL_VERIFICATION_TOKEN_PATTERN } from '@/server/auth/email-verification-token';
 import { consumeAttempt } from '@/server/auth/rate-limit';
 import { reportAuthError } from '@/server/auth/report-error';
-import { getClientIp } from '@/server/request/client-ip';
+import { getClientRateLimitIdentity } from '@/server/request/client-ip';
 import { emailVerificationResultHref } from '../links';
 import { sanitizeRedirect } from '../redirect';
 
@@ -22,8 +22,8 @@ export async function submitEmailConfirmation(formData: FormData): Promise<void>
     let error: 'rate_limited' | 'unknown' | undefined;
     let confirmed = false;
     try {
-      const ip = await getClientIp();
-      if (ip && !(await consumeAttempt('verifyEmailPerIp', ip))) {
+      const address = await getClientRateLimitIdentity();
+      if (address && !(await consumeAttempt('verifyEmailPerIp', address))) {
         error = 'rate_limited';
       } else {
         confirmed = await confirmAccountEmail(token);

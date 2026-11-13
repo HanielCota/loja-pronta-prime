@@ -3,7 +3,7 @@ import { MAX_REDIRECT_LENGTH, sanitizeRedirect } from '@/features/auth/redirect'
 import { hasPasswordRecoveryLink } from '@/server/auth/password-recovery';
 import { consumeAttempt } from '@/server/auth/rate-limit';
 import { reportAuthError } from '@/server/auth/report-error';
-import { getClientIp } from '@/server/request/client-ip';
+import { getClientRateLimitIdentity } from '@/server/request/client-ip';
 
 const privateHeaders = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
 // Cabe o destino codificado mais o caminho de retorno em volta dele.
@@ -26,8 +26,8 @@ export async function GET(
   }
 
   try {
-    const ip = await getClientIp();
-    if (ip && !(await consumeAttempt('openResetLinkPerIp', ip))) {
+    const address = await getClientRateLimitIdentity();
+    if (address && !(await consumeAttempt('openResetLinkPerIp', address))) {
       return new Response('Muitas tentativas. Aguarde um minuto e tente de novo.', {
         status: 429,
         headers: { ...privateHeaders, 'Retry-After': '60' },

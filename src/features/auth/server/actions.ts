@@ -10,7 +10,7 @@ import { consumeAttempt, consumeAttempts } from '@/server/auth/rate-limit';
 import { reportAuthError } from '@/server/auth/report-error';
 import { completePasswordRecovery } from '@/server/auth/password-recovery';
 import { isRetiredStudentPassword } from '@/server/auth/student-password';
-import { getClientIp } from '@/server/request/client-ip';
+import { getClientRateLimitIdentity } from '@/server/request/client-ip';
 import { ENHANCED_SUBMIT_FIELD } from '@/lib/forms';
 import { staffLandingPath } from '@/features/staff/server/staff-landing';
 import { EMAIL_CONFIRMED_REASON } from '../login-reason';
@@ -29,10 +29,10 @@ export type ResetResult = { submission?: FormResult; completed?: boolean } | und
  * With no known IP, the tightest budget applies to the whole account.
  */
 async function canAttemptLogin(email: string): Promise<boolean> {
-  const ip = await getClientIp();
+  const address = await getClientRateLimitIdentity();
   const exceeded = await consumeAttempts([
-    ['loginPerEmailAndIp', ip ? `${email} ${ip}` : email],
-    ['loginPerIp', ip],
+    ['loginPerEmailAndIp', address ? `${email} ${address}` : email],
+    ['loginPerIp', address],
     ['loginPerEmail', email],
   ]);
   return exceeded === undefined;
@@ -96,9 +96,9 @@ export async function requestPasswordReset(
     const next = submission.value.next;
     // Apply the IP budget first so a blocked request cannot consume the recipient's budget.
     // The email budgets limit repeated requests against the same inbox.
-    const ip = await getClientIp();
+    const address = await getClientRateLimitIdentity();
     const exceeded = await consumeAttempts([
-      ['recoverPerIp', ip],
+      ['recoverPerIp', address],
       ['recoverPerEmail', email],
       ['recoverPerEmailPerDay', email],
     ]);
@@ -131,8 +131,8 @@ export async function resetPassword(_state: ResetResult, formData: FormData): Pr
     }
 
     // Limit attempts by address independently of the submitted token.
-    const ip = await getClientIp();
-    if (ip && !(await consumeAttempt('resetPerIp', ip))) {
+    const address = await getClientRateLimitIdentity();
+    if (address && !(await consumeAttempt('resetPerIp', address))) {
       return { submission: reject(submission, 'rate_limited') };
     }
 

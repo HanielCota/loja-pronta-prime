@@ -8,7 +8,7 @@ import { runAsStudent } from '@/features/staff/server/impersonation';
 import { consumeAttempt } from '@/server/auth/rate-limit';
 import { db } from '@/server/db';
 import { appErrors } from '@/server/db/schema';
-import { getClientIp } from '@/server/request/client-ip';
+import { getClientRateLimitIdentity } from '@/server/request/client-ip';
 import { ERROR_TEXT_LIMITS, clip } from '../report';
 import { ERRORS_PATH } from '../paths';
 import { recordError } from './record';
@@ -29,8 +29,8 @@ export async function reportBrowserError(input: unknown): Promise<void> {
     const parsed = browserErrorSchema.safeParse(input);
     if (!parsed.success) return;
 
-    const ip = await getClientIp();
-    if (!(await consumeAttempt('browserErrorPerIp', ip ?? 'ip-desconhecido'))) return;
+    const address = await getClientRateLimitIdentity();
+    if (!(await consumeAttempt('browserErrorPerIp', address ?? 'ip-desconhecido'))) return;
 
     const { name, message, stack, path } = parsed.data;
     await recordError({

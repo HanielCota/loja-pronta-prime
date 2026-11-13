@@ -1911,6 +1911,28 @@ Windows run skipped one POSIX signal test. Eight Chromium tests with local S3-co
 storage covered playback and captions, administrative patch notes, course covers and
 tool downloads. GitHub listed no open PRs.
 
+The IP identity pass found a **medium-priority** abuse-control gap in
+`src/lib/forwarded-client-ip.ts`, `src/server/request/client-ip.ts`, and the authentication
+and WhatsApp analytics callers. The application used the full IPv6 address as the key, so
+addresses within the same /64 received separate budgets. The application now shares
+their budget, and IPv4-mapped IPv6 addresses share the plain IPv4 key. The configured
+proxy position and all existing quotas are preserved. Existing IPv6 host counters expire
+normally and are no longer consulted after rollout. Multiple legitimate clients on one
+/64 share the same quota, as clients behind one IPv4 address already do.
+
+The unit tests cover compression that crosses the prefix boundary, distinct networks,
+mapped IPv4, missing and malformed proxy fields, and scoped addresses. Internal proxy
+validation messages and rate-limit test descriptions are in English. Production ingress
+still needs independent verification. The generic Better Auth HTTP handler also has a
+separate library-managed limiter, outside the application counters examined in this pass.
+See [RFC 8981 on temporary IPv6 addresses](https://www.rfc-editor.org/rfc/rfc8981.html#section-3.1)
+and [RFC 4291 on IPv4-mapped addresses](https://www.rfc-editor.org/rfc/rfc4291.html#section-2.5.5.2).
+
+The Chromium regression exercises the full sign-in action with distinct addresses in one
+/64 and then verifies that an account holder on a different /64 can still sign in. Typecheck,
+lint, the production build, 841 unit tests, 438 integration tests and 16 Chromium tests
+passed. Windows skipped one POSIX signal test. GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

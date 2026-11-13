@@ -3,7 +3,7 @@ import { AUTH_COOKIE_PREFIX } from '@/config/auth';
 import { env } from '@/config/env';
 import { getSessionState } from '@/features/auth/server/session';
 import { visitForRoute } from '@/features/staff/server/impersonation';
-import { forwardedClientIp } from '@/lib/forwarded-client-ip';
+import { forwardedRateLimitIdentity } from '@/lib/forwarded-client-ip';
 import { countMemoryAttempt, type MemoryAttempt } from '@/lib/rate-limit-memory';
 import { db } from '@/server/db';
 import { supportWhatsappClicks } from '@/server/db/schema';
@@ -31,8 +31,14 @@ export function acceptWhatsappClick(request: Request): boolean {
   }
 
   const now = Date.now();
-  const ip = forwardedClientIp(headers.get('x-forwarded-for'), env.TRUSTED_PROXY_HOPS);
-  if (ip && countMemoryAttempt(clicksByIp, ip, WINDOW_SECONDS, MAX_IPS, now) > MAX_CLICKS_PER_IP) {
+  const identity = forwardedRateLimitIdentity(
+    headers.get('x-forwarded-for'),
+    env.TRUSTED_PROXY_HOPS,
+  );
+  if (
+    identity &&
+    countMemoryAttempt(clicksByIp, identity, WINDOW_SECONDS, MAX_IPS, now) > MAX_CLICKS_PER_IP
+  ) {
     return false;
   }
 
