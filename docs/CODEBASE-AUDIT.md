@@ -1449,6 +1449,27 @@ and desktop widths, both themes, administrator notes and access changes with Jav
 The browser test now verifies that the review count drops by one alongside other seeded grants.
 GitHub listed no open PRs at the end of the pass.
 
+The administrative account lifecycle pass found a **high-priority** authorization race in
+`src/features/admin/server/account-actions.ts` and `src/server/auth/reset-student-password.ts`.
+Creation, promotion, blocking, session termination and password resets used the initial
+administrator session even if it was revoked while work was pending. Writes now check the
+initiating account and session in the transaction. Operations on an existing account use the
+same ordered account locks as manual product access. Password hashing and invitation delivery
+stay outside the transaction.
+
+Blocking or disconnecting an account now removes both its own sessions and staff visits it
+started. The sign-in hook locks the account while reading its current credential version and
+blocked state, so a request creating a session during a credential or role change waits for
+that change before accepting the session. Legacy accounts with a null credential version stay
+eligible for the retired-password scan. Staff visit creation still runs through Better Auth and
+a dedicated visit lock. Its race with a concurrent block or disconnect needs a separate review.
+
+Typecheck, lint, the production build, 833 unit tests and 398 PostgreSQL integration tests
+passed. Windows skipped one POSIX signal test. The 17 Chromium scenarios covered account
+management, temporary passwords, notes, both viewport sizes, both themes and native forms.
+The development server logged two response stream errors during the parallel run. Five affected
+scenarios passed in a serial rerun without those errors. GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

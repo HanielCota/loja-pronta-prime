@@ -1,16 +1,18 @@
-import { afterAll, expect, mock, test } from 'bun:test';
+import { afterAll, beforeAll, expect, mock, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { eq, inArray } from 'drizzle-orm';
 import * as emailDelivery from '@/server/auth/emails';
 import { auth } from '@/server/auth/auth';
 import { db } from '@/server/db';
-import { accountEmailJobs, user, verification } from '@/server/db/schema';
+import { accountEmailJobs, session, user, verification } from '@/server/db/schema';
 import { rejection } from '../support/rejection';
 
 const deliver = mock(async (_message: { to: string; url: string }) => {});
+const adminId = randomUUID();
+const adminSessionId = randomUUID();
 mock.module('@/server/auth/emails', () => ({ ...emailDelivery, sendVerificationEmail: deliver }));
 mock.module('@/features/admin/server/access', () => ({
-  requireAdmin: async () => ({ user: { id: 'test-administrator' } }),
+  requireAdmin: async () => ({ user: { id: adminId }, session: { id: adminSessionId } }),
 }));
 mock.module('next/cache', () => ({ revalidateTag: () => {}, revalidatePath: () => {} }));
 
@@ -21,6 +23,23 @@ const { enqueueEmailVerification, processAccountEmail } =
 
 const users: string[] = [];
 const password = 'Verification-test-password!';
+
+beforeAll(async () => {
+  users.push(adminId);
+  await db.insert(user).values({
+    id: adminId,
+    name: 'Verification administrator',
+    email: `${adminId}@example.invalid`,
+    role: 'admin',
+    mustChangePassword: false,
+  });
+  await db.insert(session).values({
+    id: adminSessionId,
+    token: randomUUID(),
+    userId: adminId,
+    expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+  });
+});
 
 afterAll(async () => {
   await db.delete(verification).where(inArray(verification.value, users));

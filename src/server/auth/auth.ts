@@ -138,13 +138,17 @@ export const auth = betterAuth({
     after: createAuthMiddleware(async (ctx) => {
       const signedIn = ctx.path === '/sign-in/email' ? ctx.context.newSession : null;
       if (!signedIn) return;
-      const current = await db.query.user.findFirst({
-        columns: { credentialVersion: true },
-        where: eq(schema.user.id, signedIn.user.id),
-      });
+      const [current] = await db
+        .select({ credentialVersion: schema.user.credentialVersion, banned: schema.user.banned })
+        .from(schema.user)
+        .where(eq(schema.user.id, signedIn.user.id))
+        .for('share');
       const version = 'credentialVersion' in signedIn.user ? signedIn.user.credentialVersion : null;
       // A credential or role change can finish between password verification and session creation.
-      if (current && current.credentialVersion === (version ?? null)) return;
+      if (current && !current.banned && current.credentialVersion === (version ?? null)) {
+        return;
+      }
+
       await db.delete(schema.session).where(eq(schema.session.id, signedIn.session.id));
       throw APIError.from('UNAUTHORIZED', {
         code: 'INVALID_EMAIL_OR_PASSWORD',

@@ -1,7 +1,7 @@
 'use server';
 
 import { randomBytes, randomUUID } from 'node:crypto';
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, ne, or, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { revalidateAdminOverview } from './overview-cache';
 import { redirect } from 'next/navigation';
@@ -31,6 +31,11 @@ import { parseAccountEdit, withAdminRole } from '../account-edit';
 import { parseNewAccount, type NewAccountErrors } from '../new-account';
 import { hasAdminRole } from '../access';
 import { requireAdmin } from './access';
+import { hasCurrentAdminSession, lockAdminAccountTarget } from './current-session';
+
+const ADMIN_ACCESS_CHANGED = 'Seu acesso mudou. Entre novamente para continuar.';
+// Contas antigas (sem versão) continuam na varredura das senhas aposentadas.
+const nextCredentialVersion = sql`case when ${user.credentialVersion} is not null then gen_random_uuid() end`;
 
 export type AccountActionState = { message: string; saved: boolean };
 export type TemporaryPasswordState = AccountActionState & { password?: string };
@@ -58,6 +63,7 @@ export async function createAccount(
   data: FormData,
 ): Promise<NewAccountState> {
   const admin = await requireAdmin('/admin/contas/nova');
+  const actor = { userId: admin.user.id, sessionId: admin.session.id };
   const parsed = parseNewAccount(data);
   const values = {
     name: String(data.get('name') ?? ''),
@@ -104,6 +110,10 @@ export async function createAccount(
       account.password ?? randomBytes(48).toString('base64url'),
     );
     const created = await db.transaction(async (tx) => {
+      if (!(await hasCurrentAdminSession(tx, actor))) {
+        return 'admin_changed';
+      }
+
       const [inserted] = await tx
         .insert(user)
         .values({
@@ -117,7 +127,7 @@ export async function createAccount(
         .onConflictDoNothing({ target: user.email })
         .returning({ id: user.id });
       if (!inserted) {
-        return false;
+        return 'duplicate';
       }
 
       await tx.insert(authAccount).values({
@@ -146,9 +156,13 @@ export async function createAccount(
         });
       }
 
-      return true;
+      return 'created';
     });
-    if (!created) {
+    if (created === 'admin_changed') {
+      return fail({ form: ADMIN_ACCESS_CHANGED });
+    }
+
+    if (created === 'duplicate') {
       return fail({ email: 'Já existe uma conta com esse email.' });
     }
   } catch (error) {
@@ -192,6 +206,7 @@ export async function saveAccount(
 ): Promise<AccountActionState> {
   const id = accountId(data);
   const admin = await requireAdmin(id ? `/admin/contas/${id}` : '/admin/contas');
+  const actor = { userId: admin.user.id, sessionId: admin.session.id };
   const edit = parseAccountEdit(data);
   if (!id || !edit) {
     return {
@@ -202,19 +217,16 @@ export async function saveAccount(
 
   const result = await db
     .transaction(async (tx) => {
-      const [target] = await tx
-        .select({
-          role: user.role,
-          email: user.email,
-          credentialVersion: user.credentialVersion,
-        })
-        .from(user)
-        .where(eq(user.id, id))
-        .for('update');
-      if (!target) {
+      const locked = await lockAdminAccountTarget(tx, actor, id);
+      if (locked.status === 'admin_changed') {
+        return { message: ADMIN_ACCESS_CHANGED, saved: false };
+      }
+
+      if (locked.status === 'missing') {
         return { message: 'Essa conta não existe mais.', saved: false };
       }
 
+      const { target } = locked;
       if (
         data.has('credentialVersion') &&
         data.get('credentialVersion') !== (target.credentialVersion ?? '')
@@ -297,6 +309,7 @@ export async function setAccountBlocked(
 ): Promise<AccountActionState> {
   const id = accountId(data);
   const admin = await requireAdmin(id ? `/admin/contas/${id}` : '/admin/contas');
+  const actor = { userId: admin.user.id, sessionId: admin.session.id };
   const blockedValue = data.get('blocked');
   // Require an explicit decision before changing the account's block status.
   if (blockedValue !== 'yes' && blockedValue !== 'no')
@@ -311,15 +324,34 @@ export async function setAccountBlocked(
   }
 
   const updated = await db.transaction(async (tx) => {
-    const rows = await tx
+    const locked = await lockAdminAccountTarget(tx, actor, id);
+    if (locked.status !== 'ready') {
+      return locked.status;
+    }
+
+    await tx
       .update(user)
-      .set({ banned: block, banReason: block ? reason : null, banExpires: null })
-      .where(eq(user.id, id))
-      .returning({ id: user.id });
-    if (block) await tx.delete(session).where(eq(session.userId, id));
-    return rows.length > 0;
+      .set({
+        banned: block,
+        banReason: block ? reason : null,
+        banExpires: null,
+        ...(block ? { credentialVersion: nextCredentialVersion } : {}),
+      })
+      .where(eq(user.id, id));
+    if (block) {
+      await tx.delete(session).where(or(eq(session.userId, id), eq(session.impersonatedBy, id)));
+    }
+
+    return 'updated';
   });
-  if (!updated) return { message: 'Essa conta não existe mais.', saved: false };
+  if (updated === 'admin_changed') {
+    return { message: ADMIN_ACCESS_CHANGED, saved: false };
+  }
+
+  if (updated === 'missing') {
+    return { message: 'Essa conta não existe mais.', saved: false };
+  }
+
   refresh(id);
   return {
     message: block ? 'Conta bloqueada e sessões encerradas.' : 'Conta desbloqueada.',
@@ -334,20 +366,41 @@ export async function endAccountSessions(
 ): Promise<AccountActionState> {
   const id = accountId(data);
   const admin = await requireAdmin(id ? `/admin/contas/${id}` : '/admin/contas');
+  const actor = { userId: admin.user.id, sessionId: admin.session.id };
   if (!id) return { message: 'Conta não encontrada.', saved: false };
   if (id === admin.user.id) {
     return { message: 'Para sair da sua conta, use "Sair" no menu da conta.', saved: false };
   }
-  const removed = await db
-    .delete(session)
-    .where(eq(session.userId, id))
-    .returning({ id: session.id });
+  const removed = await db.transaction(async (tx) => {
+    const locked = await lockAdminAccountTarget(tx, actor, id);
+    if (locked.status !== 'ready') {
+      return locked.status;
+    }
+
+    // Invalida logins que já conferiram a senha e ainda estão criando a sessão.
+    await tx
+      .update(user)
+      .set({ credentialVersion: nextCredentialVersion, updatedAt: user.updatedAt })
+      .where(eq(user.id, id));
+    const result = await tx
+      .delete(session)
+      .where(or(eq(session.userId, id), eq(session.impersonatedBy, id)));
+    return (result.rowCount ?? 0) > 0;
+  });
+  if (removed === 'admin_changed') {
+    return { message: ADMIN_ACCESS_CHANGED, saved: false };
+  }
+
+  if (removed === 'missing') {
+    return { message: 'Essa conta não existe mais.', saved: false };
+  }
+
   refresh(id);
   return {
-    message: removed.length
+    message: removed
       ? 'Sessões encerradas. A pessoa vai precisar entrar de novo.'
       : 'Essa conta não tinha nenhuma sessão aberta.',
-    saved: removed.length > 0,
+    saved: removed,
   };
 }
 
@@ -357,10 +410,17 @@ export async function resetStudentPassword(
   data: FormData,
 ): Promise<AccountActionState> {
   const id = accountId(data);
-  await requireAdmin(id ? `/admin/contas/${id}` : '/admin/contas');
+  const admin = await requireAdmin(id ? `/admin/contas/${id}` : '/admin/contas');
   if (!id) return { message: 'Conta não encontrada.', saved: false };
 
-  const result = await resetStudentForEmailRecovery(id);
+  const result = await resetStudentForEmailRecovery(id, {
+    userId: admin.user.id,
+    sessionId: admin.session.id,
+  });
+  if (result === 'admin_changed') {
+    return { message: ADMIN_ACCESS_CHANGED, saved: false };
+  }
+
   if (result === 'missing') return { message: 'Essa conta não existe mais.', saved: false };
   if (result === 'not_student') {
     return { message: 'Só contas de aluna podem usar esta opção.', saved: false };
@@ -378,7 +438,7 @@ export async function generateStudentTemporaryPassword(
   data: FormData,
 ): Promise<TemporaryPasswordState> {
   const id = accountId(data);
-  await requireAdmin(id ? `/admin/contas/${id}` : '/admin/contas');
+  const admin = await requireAdmin(id ? `/admin/contas/${id}` : '/admin/contas');
 
   if (!id) {
     return { message: 'Conta não encontrada.', saved: false };
@@ -390,18 +450,21 @@ export async function generateStudentTemporaryPassword(
     return { message: 'Atualize a página e tente de novo.', saved: false };
   }
 
-  const result = await issueStudentTemporaryPassword(id, version || null).catch(
-    (error: unknown) => {
-      reportAuthError('temporary student password generation', error);
-      return null;
-    },
-  );
+  const result = await issueStudentTemporaryPassword(id, version || null, {
+    userId: admin.user.id,
+    sessionId: admin.session.id,
+  }).catch((error: unknown) => {
+    reportAuthError('temporary student password generation', error);
+    return null;
+  });
 
   if (!result) {
     return { message: 'Não foi possível gerar a senha temporária. Tente de novo.', saved: false };
   }
 
   switch (result.status) {
+    case 'admin_changed':
+      return { message: ADMIN_ACCESS_CHANGED, saved: false };
     case 'missing':
       return { message: 'Essa conta não existe mais.', saved: false };
     case 'not_student':

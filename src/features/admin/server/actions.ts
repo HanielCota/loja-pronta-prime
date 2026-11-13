@@ -3,7 +3,7 @@
 import { parseManualAccessTerm } from '@/features/products/manual-access-term';
 import { grantProductAccess, revokeProductAccess } from '@/features/products/server/manual-access';
 
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { effectiveProductAccess } from '@/features/products/server/eligibility';
 import { desc } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
@@ -16,7 +16,7 @@ import { changePresenceVisibility } from './presence-visibility-actions';
 import { revalidateSllContent } from '@/features/sll/server/content-cache';
 import { z } from 'zod';
 import { requireAdmin } from './access';
-import { hasCurrentAdminSession } from './current-session';
+import { lockAdminAccountTarget } from './current-session';
 import { parseLessonEdit, type LessonEditInput } from '../lesson-edit';
 import { getEditableLessonBlocks, saveNodeDraft, withNodeDraftLock } from './node-drafts';
 import { removeStorageKeyIfUnused } from './storage-references';
@@ -219,19 +219,14 @@ export async function changeStudentProductAccess(
     await tx.execute(
       sql`select pg_advisory_xact_lock_shared(hashtext('hotmart-product-mappings'))`,
     );
-    // Mesma trava do webhook; depois trava as duas contas em ordem de ID para edições cruzadas.
+    // Mesma trava do webhook antes de travar as linhas das contas.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${target.id}))`);
-    const accounts = await tx
-      .select({ id: user.id, email: user.email })
-      .from(user)
-      .where(inArray(user.id, [actor.userId, target.id]))
-      .orderBy(asc(user.id))
-      .for('no key update');
-    if (!(await hasCurrentAdminSession(tx, actor))) {
+    const locked = await lockAdminAccountTarget(tx, actor, target.id);
+    if (locked.status === 'admin_changed') {
       return 'admin_changed';
     }
 
-    if (!accounts.some((account) => account.id === target.id && account.email === email)) {
+    if (locked.status === 'missing' || locked.target.email !== email) {
       return 'account_changed';
     }
 

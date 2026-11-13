@@ -1,4 +1,4 @@
-import { afterAll, expect, mock, test } from 'bun:test';
+import { afterAll, beforeAll, expect, mock, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { eq, inArray } from 'drizzle-orm';
 import { auth } from '@/server/auth/auth';
@@ -9,20 +9,22 @@ import {
   account,
   manualProductGrants,
   productAccessEvents,
+  session,
   studentProducts,
   user,
   verification,
 } from '@/server/db/schema';
 import { rejection } from '../support/rejection';
 
-let actorId = randomUUID();
+const actorId = randomUUID();
+const adminSessionId = randomUUID();
 const deliverInvitation = mock(async (_message: { to: string; url: string }) => {});
 mock.module('@/server/auth/emails', () => ({
   ...authEmails,
   sendPasswordResetEmail: deliverInvitation,
 }));
 mock.module('@/features/admin/server/access', () => ({
-  requireAdmin: async () => ({ user: { id: actorId } }),
+  requireAdmin: async () => ({ user: { id: actorId }, session: { id: adminSessionId } }),
 }));
 mock.module('next/cache', () => ({ revalidateTag: () => {}, revalidatePath: () => {} }));
 mock.module('next/navigation', () => ({
@@ -30,8 +32,33 @@ mock.module('next/navigation', () => ({
     throw new Error(`redirect:${url}`);
   },
 }));
-const { createAccount, saveAccount } = await import('@/features/admin/server/account-actions');
+const {
+  createAccount,
+  saveAccount,
+  setAccountBlocked,
+  endAccountSessions,
+  resetStudentPassword,
+  generateStudentTemporaryPassword,
+} = await import('@/features/admin/server/account-actions');
 const emails: string[] = [];
+
+beforeAll(async () => {
+  const email = `${actorId}@example.invalid`;
+  emails.push(email);
+  await db.insert(user).values({
+    id: actorId,
+    email,
+    name: 'Test Administrator',
+    role: 'admin',
+    mustChangePassword: false,
+  });
+  await db.insert(session).values({
+    id: adminSessionId,
+    token: randomUUID(),
+    userId: actorId,
+    expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+  });
+});
 
 afterAll(async () => {
   try {
@@ -68,10 +95,9 @@ test('changing the account email revokes all previously issued password reset li
   expect(await db.query.verification.findMany({ where: eq(verification.value, id) })).toEqual([]);
 });
 
-test('rolls back account creation if the audit write fails and allows the same email to retry', async () => {
+test('rejects account creation after session revocation and allows the same email to retry', async () => {
   const email = `${randomUUID()}@example.invalid`;
-  const adminEmail = `${randomUUID()}@example.invalid`;
-  emails.push(email, adminEmail);
+  emails.push(email);
   const password = 'Isolated-test-password!';
   const form = new FormData();
   form.set('name', 'Test Student');
@@ -83,15 +109,21 @@ test('rolls back account creation if the audit write fails and allows the same e
   form.set('termMode-sll', 'until');
   form.set('termDate-sll', '2090-01-01');
 
-  expect(await createAccount({ attempt: 0 }, form)).toMatchObject({
-    errors: { form: expect.any(String) },
-  });
-  expect(await db.query.user.findFirst({ where: eq(user.email, email) })).toBeUndefined();
+  await db.delete(session).where(eq(session.id, adminSessionId));
+  try {
+    expect(await createAccount({ attempt: 0 }, form)).toMatchObject({
+      errors: { form: 'Seu acesso mudou. Entre novamente para continuar.' },
+    });
+    expect(await db.query.user.findFirst({ where: eq(user.email, email) })).toBeUndefined();
+  } finally {
+    await db.insert(session).values({
+      id: adminSessionId,
+      token: randomUUID(),
+      userId: actorId,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    });
+  }
 
-  actorId = randomUUID();
-  await db
-    .insert(user)
-    .values({ id: actorId, email: adminEmail, name: 'Test Administrator', role: 'admin' });
   const result = await rejection(createAccount({ attempt: 1 }, form));
   const student = await db.query.user.findFirst({ where: eq(user.email, email) });
   if (!student) {
@@ -121,12 +153,7 @@ test('rolls back account creation if the audit write fails and allows the same e
 
 test('concurrent account submissions create exactly one credential and grant for an email', async () => {
   const email = `${randomUUID()}@example.invalid`;
-  const adminEmail = `${randomUUID()}@example.invalid`;
-  emails.push(email, adminEmail);
-  actorId = randomUUID();
-  await db
-    .insert(user)
-    .values({ id: actorId, email: adminEmail, name: 'Test Admin', role: 'admin' });
+  emails.push(email);
 
   const form = new FormData();
   form.set('name', 'Concurrent Student');
@@ -215,3 +242,84 @@ test('administrative invitations report delivery status and preserve the committ
     }
   }
 });
+
+test('a revoked administrator cannot edit, disconnect, block or reset another account', async () => {
+  const id = randomUUID();
+  const email = `${id}@example.invalid`;
+  emails.push(email);
+  await db.insert(user).values({ id, email, name: 'Original Student', mustChangePassword: false });
+  const sessionId = randomUUID();
+  await db.insert(session).values({
+    id: sessionId,
+    token: randomUUID(),
+    userId: id,
+    expiresAt: new Date(Date.now() + 60_000),
+  });
+  const owner = await db.query.user.findFirst({ where: eq(user.id, id) });
+  const form = new FormData();
+  form.set('id', id);
+  form.set('name', 'Edited Student');
+  form.set('email', email);
+  form.set('role', 'admin');
+  form.set('mustChangePassword', 'no');
+  form.set('credentialVersion', owner?.credentialVersion ?? '');
+  form.set('blocked', 'yes');
+  form.set('reason', 'Fixture block');
+
+  await db.delete(session).where(eq(session.id, adminSessionId));
+  const state = { message: '', saved: false };
+  try {
+    const results = await Promise.all([
+      saveAccount(state, form),
+      setAccountBlocked(state, form),
+      endAccountSessions(state, form),
+      resetStudentPassword(state, form),
+      generateStudentTemporaryPassword(state, form),
+    ]);
+    for (const result of results) {
+      expect(result).toEqual({
+        message: 'Seu acesso mudou. Entre novamente para continuar.',
+        saved: false,
+      });
+    }
+
+    expect(await db.query.user.findFirst({ where: eq(user.id, id) })).toEqual(owner);
+    expect(await db.query.session.findFirst({ where: eq(session.id, sessionId) })).toBeDefined();
+    expect(await db.query.account.findFirst({ where: eq(account.userId, id) })).toBeUndefined();
+  } finally {
+    await db.insert(session).values({
+      id: adminSessionId,
+      token: randomUUID(),
+      userId: actorId,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    });
+  }
+});
+
+test.each([setAccountBlocked, endAccountSessions])(
+  'account session actions close visits started from the target account',
+  async (action) => {
+    const target = randomUUID();
+    const student = randomUUID();
+    for (const id of [target, student]) {
+      const email = `${id}@example.invalid`;
+      emails.push(email);
+      await db.insert(user).values({ id, email, name: 'Visit fixture', mustChangePassword: false });
+    }
+
+    const visitId = randomUUID();
+    await db.insert(session).values({
+      id: visitId,
+      token: randomUUID(),
+      userId: student,
+      impersonatedBy: target,
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    const data = new FormData();
+    data.set('id', target);
+    data.set('blocked', 'yes');
+    data.set('reason', 'Fixture block');
+    expect(await action({ message: '', saved: false }, data)).toMatchObject({ saved: true });
+    expect(await db.query.session.findFirst({ where: eq(session.id, visitId) })).toBeUndefined();
+  },
+);

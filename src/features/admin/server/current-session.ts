@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { asc, eq, inArray, sql } from 'drizzle-orm';
 import { hasAdminRole } from '@/features/admin/access';
 import { needsFirstPassword } from '@/features/auth/first-password';
 import type { db } from '@/server/db';
@@ -6,6 +6,37 @@ import { session, user } from '@/server/db/schema';
 
 export type AdminSessionActor = { userId: string; sessionId: string };
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** Trava as duas contas sempre na mesma ordem, mesmo com duas admins editando uma à outra. */
+export async function lockAdminAccountTarget(
+  tx: Transaction,
+  actor: AdminSessionActor,
+  targetId: string,
+) {
+  const accounts = await tx
+    .select({
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      banned: user.banned,
+      mustChangePassword: user.mustChangePassword,
+      emailVerified: user.emailVerified,
+      credentialVersion: user.credentialVersion,
+    })
+    .from(user)
+    .where(inArray(user.id, [actor.userId, targetId]))
+    .orderBy(asc(user.id))
+    .for('no key update');
+  if (
+    !canAdminister(accounts.find((account) => account.id === actor.userId)) ||
+    !(await lockActiveAdminSession(tx, actor))
+  ) {
+    return { status: 'admin_changed' } as const;
+  }
+
+  const target = accounts.find((account) => account.id === targetId);
+  return target ? ({ status: 'ready', target } as const) : ({ status: 'missing' } as const);
+}
 
 /** Match the initiating session and use account-before-session lock ordering for writes. */
 export async function hasCurrentAdminSession(
@@ -17,10 +48,20 @@ export async function hasCurrentAdminSession(
     .from(user)
     .where(eq(user.id, actor.userId))
     .for('share');
-  if (!account || account.banned || needsFirstPassword(account) || !hasAdminRole(account.role)) {
+  if (!canAdminister(account)) {
     return false;
   }
 
+  return lockActiveAdminSession(tx, actor);
+}
+
+function canAdminister(
+  account?: Pick<typeof user.$inferSelect, 'role' | 'banned' | 'mustChangePassword'>,
+) {
+  return !!account && !account.banned && !needsFirstPassword(account) && hasAdminRole(account.role);
+}
+
+async function lockActiveAdminSession(tx: Transaction, actor: AdminSessionActor) {
   const {
     rows: [active],
   } = await tx.execute<{ valid: boolean }>(sql`
