@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectNoA11yViolations, signIn } from './support/auth';
-import { database, latestResetToken, PASSWORD, studentEmail } from './support/students';
+import { database, PASSWORD, seedBrowserResetToken, studentEmail } from './support/students';
 
 const NEW_PASSWORD = 'minha loja vai bombar';
 const DESTINATION = '/destino-depois-do-login';
@@ -69,9 +69,7 @@ test('criar a senha pelo link de "Esqueci a senha" também conta como primeiro a
   await page.getByLabel('Email da compra').fill(email);
   await page.getByRole('button', { name: 'Me enviar o link' }).click();
   await expect(page.getByRole('heading', { name: 'Confira seu email' })).toBeVisible();
-  await expect.poll(() => latestResetToken(email)).toBeTruthy();
-
-  const token = await latestResetToken(email);
+  const token = await seedBrowserResetToken(email);
   await page.goto(`/api/auth/reset-password/${token}?callbackURL=%2Fredefinir-senha`);
   await page.getByLabel('Senha nova').fill(NEW_PASSWORD);
   await page.getByRole('button', { name: 'Salvar senha' }).click();

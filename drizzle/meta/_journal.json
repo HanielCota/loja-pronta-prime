@@ -708,6 +708,13 @@
       "when": 1796676565834,
       "tag": "0100_rate-limit-expiry-index",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1796676622032,
+      "tag": "0101_hotmart-first-access-link-nonce",
+      "breakpoints": true
     }
   ]
 }

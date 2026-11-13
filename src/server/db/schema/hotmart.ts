@@ -66,6 +66,7 @@ export const hotmartFirstAccessEmails = pgTable(
       .references(() => user.id, { onDelete: 'cascade' }),
     email: text('email').notNull(),
     attempts: integer('attempts').notNull().default(0),
+    linkNonce: text('link_nonce'),
     nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index('hotmart_first_access_emails_next_attempt_idx').on(table.nextAttemptAt)],

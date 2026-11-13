@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { latestResetToken, PASSWORD, studentEmail } from './support/students';
+import { PASSWORD, seedBrowserResetToken, studentEmail } from './support/students';
 
 const alert = (page: Page) => page.locator('[data-slot="alert"]');
 const hideEmail = (text: string, email: string) => text.replace(email, '<email>');
@@ -34,8 +34,7 @@ test('ciclo completo: link, senha nova, link usado e login', async ({ page, requ
   const newPassword = 'minha loja vai bombar';
 
   await requestLink(page, email);
-  await expect.poll(() => latestResetToken(email)).toBeTruthy();
-  const token = await latestResetToken(email);
+  const token = await seedBrowserResetToken(email);
   const link = `/api/auth/reset-password/${token}?callbackURL=%2Fredefinir-senha`;
 
   const opened = await request.get(

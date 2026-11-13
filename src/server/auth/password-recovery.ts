@@ -1,30 +1,36 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { and, eq, gt, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, sql } from 'drizzle-orm';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, RESET_LINK_TTL_HOURS } from '@/config/auth';
 import { env } from '@/config/env';
 import { db } from '@/server/db';
 import { account, user, verification } from '@/server/db/schema';
 import { auth } from './auth';
-import {
-  RESET_PASSWORD_PREFIX,
-  revokeAccountAccess,
-  revokeEmailVerificationLinks,
-} from './credential-lifecycle';
+import { revokeAccountAccess, revokeEmailVerificationLinks } from './credential-lifecycle';
 import { sendPasswordResetEmail } from './emails';
+import {
+  PASSWORD_RESET_TOKEN_PATTERN,
+  passwordResetIdentifier,
+  RESET_PASSWORD_PREFIX,
+} from './password-reset-token';
 import { isRetiredStudentPassword } from './student-password';
 
 async function findPasswordRecovery(token: string) {
-  if (!/^[A-Za-z0-9_-]{1,128}$/.test(token)) {
+  if (!PASSWORD_RESET_TOKEN_PATTERN.test(token)) {
     return undefined;
   }
 
-  const identifier = `${RESET_PASSWORD_PREFIX}${token}`;
+  // Old email links keep working until their original expiry.
+  const identifiers = [passwordResetIdentifier(token), `${RESET_PASSWORD_PREFIX}${token}`];
   const [candidate] = await db
-    .select({ id: verification.id, userId: verification.value })
+    .select({
+      id: verification.id,
+      identifier: verification.identifier,
+      userId: verification.value,
+    })
     .from(verification)
     .where(
       and(
-        eq(verification.identifier, identifier),
+        inArray(verification.identifier, identifiers),
         gt(verification.expiresAt, sql`clock_timestamp() at time zone 'UTC'`),
       ),
     )
@@ -52,9 +58,9 @@ export async function sendRecoveryLink(email: string, redirectTo: string, expect
     const generatedToken = randomBytes(24).toString('base64url');
     await tx.insert(verification).values({
       id: randomUUID(),
-      identifier: `${RESET_PASSWORD_PREFIX}${generatedToken}`,
+      identifier: passwordResetIdentifier(generatedToken),
       value: owner.id,
-      expiresAt: new Date(Date.now() + RESET_LINK_TTL_HOURS * 60 * 60_000),
+      expiresAt: sql`(clock_timestamp() at time zone 'UTC') + ${RESET_LINK_TTL_HOURS} * interval '1 hour'`,
     });
     return generatedToken;
   });
@@ -83,7 +89,6 @@ export async function completePasswordRecovery(token: string, password: string):
     return false;
   }
 
-  const identifier = `${RESET_PASSWORD_PREFIX}${token}`;
   // Hash before taking the lock. The transaction checks the exact token again afterwards.
   const { password: passwordService } = await auth.$context;
   const hash = await passwordService.hash(password);
@@ -102,7 +107,7 @@ export async function completePasswordRecovery(token: string, password: string):
       .where(
         and(
           eq(verification.id, candidate.id),
-          eq(verification.identifier, identifier),
+          eq(verification.identifier, candidate.identifier),
           eq(verification.value, owner.id),
           gt(verification.expiresAt, sql`clock_timestamp() at time zone 'UTC'`),
         ),

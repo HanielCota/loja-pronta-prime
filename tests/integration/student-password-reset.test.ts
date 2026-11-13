@@ -1,9 +1,15 @@
-import { afterAll, afterEach, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { eq, inArray } from 'drizzle-orm';
 import { hashPassword } from 'better-auth/crypto';
 import { auth } from '@/server/auth/auth';
-import { completePasswordRecovery, sendRecoveryLink } from '@/server/auth/password-recovery';
+import * as emailDelivery from '@/server/auth/emails';
+import {
+  completePasswordRecovery,
+  hasPasswordRecoveryLink,
+  sendRecoveryLink,
+} from '@/server/auth/password-recovery';
+import { passwordResetIdentifier } from '@/server/auth/password-reset-token';
 import {
   issueStudentTemporaryPassword,
   resetStudentForEmailRecovery,
@@ -14,6 +20,13 @@ import { RETIRED_STUDENT_PASSWORD } from '@/server/auth/student-password';
 import { db } from '@/server/db';
 import { account, session, user, verification } from '@/server/db/schema';
 import { rejection } from '../support/rejection';
+
+const deliverReset = mock(async (_message: { to: string; url: string }) => {});
+mock.module('@/server/auth/emails', () => ({
+  ...emailDelivery,
+  sendPasswordResetEmail: deliverReset,
+}));
+beforeEach(() => deliverReset.mockClear());
 
 const users: string[] = [];
 afterEach(async () => {
@@ -133,6 +146,11 @@ test('individual recovery and promotion remove default-password eligibility', as
   }
 });
 
+function deliveredToken() {
+  const [message] = deliverReset.mock.calls[0]!;
+  return new URL(message.url).pathname.split('/').at(-1)!;
+}
+
 test('student reset revokes the password, sessions and reset links and allows email recovery', async () => {
   const id = await fixture();
   const email = `${id}@example.invalid`;
@@ -145,11 +163,17 @@ test('student reset revokes the password, sessions and reset links and allows em
   expect(await db.select().from(verification).where(eq(verification.value, id))).toHaveLength(0);
   await rejection(auth.api.signInEmail({ body: { email, password: personalPassword } }));
   expect(await sendRecoveryLink(email, '/redefinir-senha')).toBe(true);
-  const token = (await db.query.verification.findFirst({
+  const token = deliveredToken();
+  const savedLink = await db.query.verification.findFirst({
     where: eq(verification.value, id),
-  }))!.identifier.slice('reset-password:'.length);
+  });
+  expect(savedLink?.identifier).toBe(passwordResetIdentifier(token));
+  const digest = savedLink!.identifier.split(':').at(-1)!;
+  expect(await hasPasswordRecoveryLink(digest)).toBe(false);
+  expect(await hasPasswordRecoveryLink(token)).toBe(true);
   const password = 'New-personal-password!';
   expect(await completePasswordRecovery(token, password)).toBe(true);
+  expect(await hasPasswordRecoveryLink(token)).toBe(false);
   expect((await auth.api.signInEmail({ body: { email, password } })).user.id).toBe(id);
 });
 
@@ -157,17 +181,8 @@ test('only one concurrent recovery link can change the credential', async () => 
   const id = await fixture();
   const email = `${id}@example.invalid`;
   expect(await sendRecoveryLink(email, '/redefinir-senha')).toBe(true);
-  const tokens = await db
-    .select({ identifier: verification.identifier })
-    .from(verification)
-    .where(eq(verification.value, id));
-  const attempts = tokens.map(({ identifier }, index) => ({
-    token: identifier.slice('reset-password:'.length),
-    password: `Replacement-password-${index}!`,
-  }));
-  expect(attempts).toHaveLength(2);
-  const first = attempts[0]!;
-  const second = attempts[1]!;
+  const first = { token: deliveredToken(), password: 'Replacement-password-new!' };
+  const second = { token: id, password: 'Replacement-password-legacy!' };
   const results = await Promise.all([
     completePasswordRecovery(first.token, first.password),
     completePasswordRecovery(first.token, 'Another-password-same-token!'),

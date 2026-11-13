@@ -1,0 +1,1 @@
+ALTER TABLE "hotmart_first_access_emails" ADD COLUMN "link_nonce" text;

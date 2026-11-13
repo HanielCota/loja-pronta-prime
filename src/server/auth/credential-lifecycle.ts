@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, like } from 'drizzle-orm';
 import type { db } from '@/server/db';
 import { account, session, user, verification } from '@/server/db/schema';
+import { RESET_PASSWORD_PREFIX } from './password-reset-token';
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
-export const RESET_PASSWORD_PREFIX = 'reset-password:';
 export const VERIFY_EMAIL_PREFIX = 'verify-email:';
 
 export async function revokeEmailVerificationLinks(tx: Transaction, userId: string) {

@@ -11,6 +11,13 @@ import { pendingRefundResult, staleHotmartEventResult } from '@/features/hotmart
 import { hasMentorshipPurchase } from '@/features/hotmart/server/mentorship-purchase';
 import { productIdentityConflict } from '@/features/hotmart/server/product-identity';
 import { rejectionMessage } from '../support/rejection';
+import * as emailDelivery from '@/server/auth/emails';
+
+const deliverReset = mock(async (_message: { to: string; url: string }) => {});
+mock.module('@/server/auth/emails', () => ({
+  ...emailDelivery,
+  sendPasswordResetEmail: deliverReset,
+}));
 
 let authorized = true;
 const adminId = randomUUID();
@@ -284,14 +291,12 @@ test('configuring a product recovers its retained approval and creates a working
     await db.query.account.findFirst({ where: eq(s.account.userId, account!.id) }),
   ).toBeDefined();
   expect(await sendRecoveryLink(event.data.buyer.email, '/redefinir-senha')).toBe(true);
-  const reset = await db.query.verification.findFirst({
-    where: eq(s.verification.value, account!.id),
-  });
-  expect(reset?.identifier).toStartWith('reset-password:');
+  expect(deliverReset).toHaveBeenCalledTimes(1);
+  const [message] = deliverReset.mock.calls[0]!;
+  expect(message.to).toBe(event.data.buyer.email);
+  const token = new URL(message.url).pathname.split('/').at(-1)!;
   const personal = 'Recovered-personal-password!';
-  expect(
-    await completePasswordRecovery(reset!.identifier.slice('reset-password:'.length), personal),
-  ).toBe(true);
+  expect(await completePasswordRecovery(token, personal)).toBe(true);
   const login = await auth.api.signInEmail({
     body: { email: event.data.buyer.email, password: personal },
   });

@@ -4,7 +4,8 @@ import { eq, inArray } from 'drizzle-orm';
 import { FIRST_PASSWORD_LINK_TTL_HOURS } from '@/config/auth';
 import { auth } from '@/server/auth/auth';
 import { DEFAULT_STUDENT_PASSWORD } from '@/server/auth/student-password';
-import { completePasswordRecovery } from '@/server/auth/password-recovery';
+import { completePasswordRecovery, hasPasswordRecoveryLink } from '@/server/auth/password-recovery';
+import { passwordResetIdentifier } from '@/server/auth/password-reset-token';
 import * as emailDelivery from '@/server/auth/emails';
 import { db } from '@/server/db';
 import {
@@ -109,11 +110,16 @@ test('parallel approvals create one temporary credential and one alternative fir
   expect(send).toHaveBeenCalledTimes(1);
   const [message] = send.mock.calls[0]!;
   expect(message.to).toBe(email);
-  const callback = await auth.handler(new Request(message.url));
-  const url = new URL(callback.headers.get('location')!);
-  expect(url.pathname).toBe('/redefinir-senha');
-  const token = url.searchParams.get('token')!;
-  expect(token).toBeTruthy();
+  const url = new URL(message.url);
+  expect(url.pathname).toMatch(/^\/api\/auth\/reset-password\/[A-Za-z0-9_-]{32}$/);
+  expect(url.searchParams.get('callbackURL')).toBe('/redefinir-senha');
+  const token = url.pathname.split('/').at(-1)!;
+  expect(await hasPasswordRecoveryLink(token)).toBe(true);
+  expect(
+    await db.query.verification.findFirst({ where: eq(verification.value, student.id) }),
+  ).toMatchObject({
+    identifier: passwordResetIdentifier(token),
+  });
   const password = 'My-new-personal-password!';
   expect(await completePasswordRecovery(token, password)).toBe(true);
   expect(await completePasswordRecovery(token, password)).toBe(false);
@@ -139,6 +145,11 @@ test('an unsuccessful send leaves access active and retries with the exact same 
   await processHotmartFirstAccessEmail();
   await processHotmartFirstAccessEmail();
   expect(send).toHaveBeenCalledTimes(1);
+  const pending = await db.query.hotmartFirstAccessEmails.findFirst({
+    where: eq(hotmartFirstAccessEmails.userId, student.id),
+  });
+  expect(pending?.linkNonce).toMatch(/^[A-Za-z0-9_-]{32}$/);
+  expect(await hasPasswordRecoveryLink(pending!.linkNonce!)).toBe(false);
   expect(
     await db.query.studentProducts.findMany({ where: eq(studentProducts.userId, student.id) }),
   ).toMatchObject([{ product: 'sll' }]);
@@ -196,15 +207,36 @@ test('a Zé Mauro purchase invites an existing buyer whose password was retired'
   await processHotmartFirstAccessEmail();
   expect(send).toHaveBeenCalledTimes(1);
 
-  const callback = await auth.handler(new Request(invitation.url));
-  const url = new URL(callback.headers.get('location')!);
-  expect(url.pathname).toBe('/redefinir-senha');
-  const token = url.searchParams.get('token')!;
-  expect(token).toBeTruthy();
+  const token = new URL(invitation.url).pathname.split('/').at(-1)!;
+  expect(await hasPasswordRecoveryLink(token)).toBe(true);
   const password = 'My-new-personal-password!';
   expect(await completePasswordRecovery(token, password)).toBe(true);
   expect((await auth.api.signInEmail({ body: { email, password } })).user.id).toBe(id);
   expect(await getStudentExperience(id)).toEqual({ expert: 'ze', allowed: ['ze'] });
+});
+
+test('a queued retry reuses the existing link issued by a previous release', async () => {
+  await mapCourse();
+  const approved = purchase();
+  await processHotmartEvent(approved);
+  const student = (await buyer(approved.data.buyer.email))!;
+  const token = randomUUID();
+  await db.insert(verification).values({
+    id: `hotmart-first-access:${student.id}`,
+    identifier: `reset-password:${token}`,
+    value: student.id,
+    expiresAt: new Date(Date.now() + 60_000),
+  });
+  await db
+    .update(hotmartFirstAccessEmails)
+    .set({ attempts: 1, nextAttemptAt: new Date(0) })
+    .where(eq(hotmartFirstAccessEmails.userId, student.id));
+
+  await processHotmartFirstAccessEmail();
+  expect(send).toHaveBeenCalledTimes(1);
+  const [message] = send.mock.calls[0]!;
+  expect(new URL(message.url).pathname).toBe(`/api/auth/reset-password/${token}`);
+  expect(await completePasswordRecovery(token, 'New-personal-password!')).toBe(true);
 });
 
 test('a refund before processing cancels the invitation when it removes all access', async () => {

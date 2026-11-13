@@ -5,8 +5,9 @@ import { completePasswordRecovery, sendRecoveryLink } from '@/server/auth/passwo
 import { RETIRED_STUDENT_PASSWORD } from '@/server/auth/student-password';
 import { db } from '@/server/db';
 import { encryptHottok } from '@/features/hotmart/server/secret';
+import { HASHED_RESET_PASSWORD_PREFIX } from '@/server/auth/password-reset-token';
 import { expectNoA11yViolations, signIn, studentIp } from './support/auth';
-import { closeDatabase, latestResetToken } from './support/students';
+import { closeDatabase, seedBrowserResetToken } from './support/students';
 
 const token = randomUUID();
 const emails: string[] = [];
@@ -122,8 +123,7 @@ test('password recovery opens the purchased Zé Mauro course despite a legacy gr
   await page.goto('/recuperar-senha');
   await page.getByLabel('Email da compra').fill(email);
   await page.getByRole('button', { name: 'Me enviar o link' }).click();
-  await expect.poll(() => latestResetToken(email)).toBeTruthy();
-  const resetToken = await latestResetToken(email);
+  const resetToken = await seedBrowserResetToken(email);
   const newPassword = 'Personal course recovery password!';
   await page.goto(`/api/auth/reset-password/${resetToken}?callbackURL=%2Fredefinir-senha`);
   await page.getByLabel('Senha nova').fill(newPassword);
@@ -261,11 +261,12 @@ for (const javaScriptEnabled of [true, false]) {
     // Um link pedido antes não pode redefinir a senha depois do primeiro acesso.
     expect(await sendRecoveryLink(email, '/redefinir-senha')).toBe(true);
     const { rows: invitations } = await db.$client.query<{ identifier: string }>(
-      'select identifier from verification join "user" on "user".id=verification.value where email=$1 and identifier like \'reset-password:%\'',
-      [email],
+      'select identifier from verification join "user" on "user".id=verification.value where email=$1 and identifier like $2',
+      [email, `${HASHED_RESET_PASSWORD_PREFIX}%`],
     );
     expect(invitations).toHaveLength(1);
-    const invitationToken = invitations[0]!.identifier.slice('reset-password:'.length);
+    // O link guardado é só o hash: emite outro conhecido, que a troca de senha também revoga.
+    const invitationToken = await seedBrowserResetToken(email);
     const context = await browser.newContext({ baseURL: baseURL!, javaScriptEnabled });
     try {
       const page = await context.newPage();
@@ -346,27 +347,20 @@ test('Hotmart first access accepts the temporary password and admin promotion re
     },
   });
   expect(purchase.status()).toBe(200);
-  const {
-    rows: [student],
-  } = await db.$client.query<{ id: string }>('select id from "user" where email=$1', [email]);
+  const student = await db.query.user.findFirst({
+    where: (users, { eq }) => eq(users.email, email),
+  });
+  if (!student) {
+    throw new Error('The approved purchase did not create a student.');
+  }
+
   const studentContext = await browser.newContext({ baseURL: baseURL! });
   const studentPage = await studentContext.newPage();
   const recoveryLink = async () => {
     await studentPage.goto('/recuperar-senha');
     await studentPage.getByLabel('Email da compra').fill(email);
     await studentPage.getByRole('button', { name: /enviar/i }).click();
-    let identifier: string | undefined;
-    await expect
-      .poll(async () => {
-        const { rows } = await db.$client.query<{ identifier: string }>(
-          "select identifier from verification where value=$1 and identifier like 'reset-password:%' order by created_at desc limit 1",
-          [student!.id],
-        );
-        identifier = rows[0]?.identifier;
-        return identifier;
-      })
-      .toBeDefined();
-    return identifier!.slice('reset-password:'.length);
+    return seedBrowserResetToken(email);
   };
   const createPassword = async (newPassword: string) => {
     const resetToken = await recoveryLink();
@@ -383,7 +377,7 @@ test('Hotmart first access accepts the temporary password and admin promotion re
   expect((await studentPage.goto('/admin/contas'))?.status()).toBe(404);
   const oldToken = await recoveryLink();
 
-  await signIn(page, adminEmail, password, `/admin/contas/${student!.id}`);
+  await signIn(page, adminEmail, password, `/admin/contas/${student.id}`);
   await page.getByRole('combobox', { name: 'Função', exact: true }).click();
   await page.getByRole('option', { name: 'Admin (acessa este painel)', exact: true }).click();
   await page.getByRole('button', { name: 'Salvar alterações', exact: true }).click();

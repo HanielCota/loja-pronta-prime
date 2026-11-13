@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { signIn } from './support/auth';
-import { latestResetToken, PASSWORD, studentEmail } from './support/students';
+import { PASSWORD, seedBrowserResetToken, studentEmail } from './support/students';
 
 const alert = (page: Page) => page.locator('[data-slot="alert"]');
 
@@ -94,9 +94,7 @@ test('redefinir a senha pelo link do email também confirma o email', async ({ p
   await page.goto('/recuperar-senha?next=%2Fsll');
   await page.getByLabel('Email da compra').fill(email);
   await page.getByRole('button', { name: 'Me enviar o link' }).click();
-  await expect.poll(() => latestResetToken(email)).toBeTruthy();
-
-  const token = await latestResetToken(email);
+  const token = await seedBrowserResetToken(email);
   await page.goto(
     `/api/auth/reset-password/${token}?callbackURL=${encodeURIComponent('/redefinir-senha?next=/sll')}`,
   );

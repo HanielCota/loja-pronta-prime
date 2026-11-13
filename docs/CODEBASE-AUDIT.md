@@ -1203,11 +1203,32 @@ password changes, and the Hotmart pending-purchase flow on desktop and mobile in
 themes. That suite now runs its Hotmart recovery tests in one worker because parallel
 fixtures had overwritten the shared webhook secret. GitHub listed no open PRs.
 
-Reset links still depend on a trusted ingress for IP limits. Existing reset identifiers
-store the bearer token in PostgreSQL, including for first-access delivery retries that
-need the original URL. Changing that representation requires a compatibility and delivery
-design. Email confirmation still consumes a valid link on GET, which can be triggered by
-mail scanners.
+Reset links still depend on a trusted ingress for IP limits. Email confirmation still
+consumes a valid link on GET, which can be triggered by mail scanners.
+
+The recovery token storage pass found a **high-priority** exposure in
+`src/server/auth/password-recovery.ts` and `src/server/auth/first-password-link.ts`.
+A read-only database copy contained valid bearer tokens for password recovery and first
+access. New links store a SHA-256 digest under the existing indexed identifier namespace.
+The Hotmart queue persists a per-invitation random nonce in migration
+`0097_hotmart-first-access-link-nonce` and reconstructs its token using the application
+secret. The nonce and digest do not suffice to reconstruct the link from the database.
+Retries keep the same URL and the same provider idempotency key while application
+configuration stays stable. Credential changes still revoke both identifier formats.
+Existing links and in-flight legacy retries keep their original expiry.
+
+Typecheck, lint, the production build, 827 unit tests, 379 PostgreSQL integration tests
+and 26 Chromium scenarios passed. One POSIX signal test was skipped on Windows. The
+database tests checked the delivered token against its digest, rejected the digest and
+queue nonce as tokens, exercised concurrent link use, and verified identical retry URLs
+for new and legacy invitations. GitHub listed no open PRs.
+
+Apply the additive migration and coordinate web and worker cutover. Earlier versions
+cannot verify new digests or retry invitations created by the new worker. Rotating the
+application secret interrupts reconstruction of queued invitations, though previously
+delivered links still verify by digest. Legacy bearer tokens can remain in historical
+database copies. Development-only delivery logs can contain links. Password recovery email
+is sent after the request and still has no durable outbox across web-process restarts.
 
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
