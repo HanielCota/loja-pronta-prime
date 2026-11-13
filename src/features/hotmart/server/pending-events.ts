@@ -3,7 +3,11 @@ import { db } from '@/server/db';
 import { hotmartEvents } from '@/server/db/schema';
 import { requireAdmin } from '@/features/admin/server/access';
 import { normalizeSearchTerm, parsePageNumber } from '@/lib/search-params';
-import { configuredHotmartProduct, pendingHotmartCondition } from './replay-events';
+import {
+  configuredHotmartProduct,
+  pendingHotmartCondition,
+  recordedHotmartRevocation,
+} from './replay-events';
 
 // O resumo do painel conta as pendências com a mesma regra desta lista.
 
@@ -43,7 +47,11 @@ export async function getHotmartPendingState(query?: string | string[], page?: s
       const events =
         total > 0
           ? await tx
-              .select({ event: hotmartEvents, configured: configuredHotmartProduct })
+              .select({
+                event: hotmartEvents,
+                configured: configuredHotmartProduct,
+                recordedRevocation: sql<boolean>`coalesce(${recordedHotmartRevocation}, false)`,
+              })
               .from(hotmartEvents)
               .where(and(pending, match))
               .orderBy(desc(hotmartEvents.receivedAt), desc(hotmartEvents.id))

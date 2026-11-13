@@ -2058,6 +2058,28 @@ Typecheck, lint, the production build, 841 unit tests, 442 integration tests and
 Chromium scenarios passed. The browser covered desktop and mobile, both themes and
 the administrative notes. Windows skipped one POSIX signal test. GitHub listed no open PRs.
 
+The pending Hotmart recovery pass found a **medium-priority** inconsistency in
+`src/features/hotmart/server/pending-events.ts`, `replayPendingHotmartEvents`, and
+`src/features/hotmart/server/pending-events-panel.tsx`. The live processor accepts
+historical refunds without a current product mapping. Batch selection only recognized
+matching purchases in the webhook table, and the panel suggested configuring the
+product even when a recorded purchase was enough. The batch now also checks the
+historical transaction and the provider product ID when supplied. The list uses the
+same recorded-purchase predicate and still checks whether original fields are present.
+Recovery continues to validate product identity and administrative access before committing.
+
+The database regression covers a mismatched historical product ID, successful
+recovery after matching the ID, and the resulting removal of the SLL membership.
+Chromium covers the guidance and recovery action for a recorded webhook purchase
+without a mapping. Selection still scans eligible pending candidates before its
+50-row limit. Production backlog and query plans remain unmeasured.
+
+Typecheck, lint, the production build, 841 unit tests and 443 integration tests
+passed. Windows skipped one POSIX signal test. Eight Hotmart Chromium tests passed,
+including desktop and mobile, both themes and operation without JavaScript. The
+administrative notes scenario passed in isolation after a test account query
+failed in the combined run. GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

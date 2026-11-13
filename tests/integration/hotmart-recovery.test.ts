@@ -480,6 +480,77 @@ test('unknown products, undated approvals and legacy events stay pending without
   ).toBeUndefined();
 });
 
+test('recovery applies matching historical refunds without requiring a current product mapping', async () => {
+  const event = purchase();
+  const { transaction } = event.data.purchase;
+  const code = event.data.product.ucode;
+  const sourceSha256 = randomUUID();
+  const buyerId = randomUUID();
+  const createdAt = new Date(event.creation_date);
+  await db
+    .insert(s.user)
+    .values({ id: buyerId, name: 'Historical buyer', email: event.data.buyer.email });
+  try {
+    await db.insert(s.salesHistoryImports).values({ sourceSha256, preparedSha256: sourceSha256 });
+    await db.insert(s.historicalSllPurchases).values({
+      transaction,
+      sourceSha256,
+      sourceProductId: '6102550',
+      buyerEmail: event.data.buyer.email,
+      userId: buyerId,
+      purchasedAt: new Date(Date.now() - 60_000),
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    await db.insert(s.studentProducts).values({ userId: buyerId, product: 'sll' });
+    await db.insert(s.hotmartEvents).values({
+      id: event.id,
+      event: 'PURCHASE_CHARGEBACK',
+      transaction,
+      buyerEmail: event.data.buyer.email,
+      productUcode: code,
+      productId: 6102551,
+      eventVersion: event.version,
+      eventCreatedAt: createdAt,
+      result: staleHotmartEventResult,
+    });
+
+    const pending = () => getHotmartPendingState(event.data.buyer.email);
+    expect((await pending()).events[0]).toMatchObject({
+      configured: false,
+      recordedRevocation: false,
+    });
+    expect(await replayPendingHotmartEvents(code)).toEqual({ recovered: 0, failed: 0 });
+    await db
+      .update(s.hotmartEvents)
+      .set({ productId: 6102550 })
+      .where(eq(s.hotmartEvents.id, event.id));
+    expect((await pending()).events[0]).toMatchObject({
+      configured: false,
+      recordedRevocation: true,
+    });
+    expect(await replayPendingHotmartEvents(code)).toEqual({ recovered: 1, failed: 0 });
+    expect((await pending()).total).toBe(0);
+    expect(
+      await db.query.historicalSllPurchases.findFirst({
+        where: eq(s.historicalSllPurchases.transaction, transaction),
+      }),
+    ).toMatchObject({ active: false });
+    expect(
+      await db.query.studentProducts.findFirst({
+        where: eq(s.studentProducts.userId, buyerId),
+      }),
+    ).toBeUndefined();
+  } finally {
+    await db
+      .delete(s.historicalSllPurchases)
+      .where(eq(s.historicalSllPurchases.transaction, transaction));
+    await db
+      .delete(s.salesHistoryImports)
+      .where(eq(s.salesHistoryImports.sourceSha256, sourceSha256));
+    await db.delete(s.user).where(eq(s.user.id, buyerId));
+  }
+});
+
 test('pending search includes older records, numeric IDs and literal wildcard characters', async () => {
   const event = purchase();
   await processHotmartEvent(event);

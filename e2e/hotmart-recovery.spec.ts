@@ -513,3 +513,40 @@ test('configuration and recovery work without JavaScript; legacy records request
     await context.close();
   }
 });
+
+test('a recorded refund shows recovery guidance without requiring product configuration', async ({
+  page,
+  request,
+}) => {
+  const fixture = await seed(request);
+  await db.$client.query(
+    `insert into hotmart_purchases
+      (transaction, buyer_email, product_ucode, product_id, active, last_event_at)
+     select transaction, buyer_email, product_ucode, product_id, true, now()
+     from hotmart_events where product_ucode = $1`,
+    [fixture.code],
+  );
+  await db.$client.query(
+    "update hotmart_events set event = 'PURCHASE_REFUNDED' where product_ucode = $1",
+    [fixture.code],
+  );
+
+  await signIn(
+    page,
+    fixture.adminEmail,
+    password,
+    `/admin/hotmart?${new URLSearchParams({ q: fixture.email })}`,
+  );
+  const pending = page.getByRole('region', { name: /^Pendências de acesso/ });
+  const notice = pending.getByRole('listitem').filter({ hasText: fixture.email });
+  await expect(notice.getByText(/Compra já registrada/)).toBeVisible();
+  await expect(notice.getByRole('link', { name: 'Configurar produto' })).toHaveCount(0);
+  await pending.getByRole('button', { name: 'Tentar recuperar compras' }).click();
+  await expect(page).toHaveURL(/resultado=retried/);
+  await expect(pending.getByText(fixture.email)).toHaveCount(0);
+  const purchase = await db.$client.query(
+    'select active from hotmart_purchases where product_ucode = $1',
+    [fixture.code],
+  );
+  expect(purchase.rows).toEqual([{ active: false }]);
+});

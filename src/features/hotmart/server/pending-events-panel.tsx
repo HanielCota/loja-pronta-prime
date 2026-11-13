@@ -78,7 +78,7 @@ export function HotmartPendingEvents({
           className="flex flex-col gap-3 rounded-2xl bg-muted p-3 @min-[42rem]:flex-row @min-[42rem]:items-center @min-[42rem]:justify-between"
         >
           <p className="max-w-[60ch] text-sm text-muted-foreground">
-            Cada tentativa verifica até 50 avisos com produto configurado e dados completos.
+            Cada tentativa verifica até 50 avisos com dados completos.
           </p>
           <Button type="submit" variant="soft" className="@min-[42rem]:w-auto">
             <RefreshCw aria-hidden="true" />
@@ -88,7 +88,7 @@ export function HotmartPendingEvents({
       ) : null}
       {state.events.length ? (
         <ol className="divide-y divide-border border-t border-border">
-          {state.events.map(({ event, configured }) => {
+          {state.events.map(({ event, configured, recordedRevocation }) => {
             const canReplay = Boolean(hotmartEventForReplay(event));
 
             return (
@@ -117,15 +117,20 @@ export function HotmartPendingEvents({
                   </p>
                   {!canReplay ? (
                     <p className="text-sm text-muted-foreground">
-                      Faltam dados originais. Solicite o reenvio na Hotmart depois de configurar o
-                      produto. A recuperação usa a data original da compra.
+                      Faltam dados originais. Solicite o reenvio na Hotmart. A recuperação usa a
+                      data original da compra.
+                    </p>
+                  ) : recordedRevocation ? (
+                    <p className="text-sm text-muted-foreground">
+                      Compra já registrada. Use “Tentar recuperar compras” para aplicar o reembolso
+                      ou a contestação.
                     </p>
                   ) : configured ? (
                     <p className="text-sm text-muted-foreground">
                       Produto configurado. Use “Tentar recuperar compras”.
                     </p>
                   ) : null}
-                  {!configured ? (
+                  {!configured && !recordedRevocation ? (
                     <Button asChild variant="soft" size="inline" className="px-4">
                       <Link
                         href={`/admin/experts?codigo=${encodeURIComponent(event.productUcode)}#expert-offers`}

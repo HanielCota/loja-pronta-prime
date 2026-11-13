@@ -32,16 +32,22 @@ export const configuredHotmartProduct = sql<boolean>`(
   or coalesce("hotmart_events"."product_ucode" = ${mentorshipProductUcode ?? null}, false)
 )`;
 
-// O reembolso de uma compra já gravada resolve mesmo sem o produto mapeado.
-const recordedRefund = and(
+// O reembolso de uma compra já gravada resolve mesmo sem o produto mapeado. Vale também pra
+// compra do histórico importado do SLL, desde que o ID do produto do aviso bata com o dela.
+export const recordedHotmartRevocation = and(
   inArray(hotmartEvents.event, [...HOTMART_REVOCATION_EVENTS]),
-  sql`exists (
+  sql<boolean>`(exists (
     select 1 from hotmart_purchases p
     where p.transaction = "hotmart_events"."transaction"
       and p.product_ucode = "hotmart_events"."product_ucode"
       and (p.product_id is null or "hotmart_events"."product_id" is null
         or p.product_id = "hotmart_events"."product_id")
-  )`,
+  ) or exists (
+    select 1 from historical_sll_purchases h
+    where h.transaction = "hotmart_events"."transaction"
+      and ("hotmart_events"."product_id" is null
+        or h.source_product_id = "hotmart_events"."product_id"::text)
+  ))`,
 );
 
 /** Reprocessa em lotes, a partir dos dados autenticados guardados pelo webhook. */
@@ -67,7 +73,7 @@ export async function replayPendingHotmartEvents(
     .where(
       and(
         pendingHotmartCondition(),
-        or(configuredHotmartProduct, recordedRefund),
+        or(configuredHotmartProduct, recordedHotmartRevocation),
         productFilter,
         isNotNull(hotmartEvents.eventCreatedAt),
         isNotNull(hotmartEvents.eventVersion),
