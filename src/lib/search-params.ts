@@ -4,6 +4,14 @@ export function getParam(value: string | string[] | undefined): string | undefin
   return Array.isArray(value) ? value[0] : value;
 }
 
+/** Normalize a URL search term before it reaches PostgreSQL or a form. */
+export function normalizeSearchTerm(
+  value: string | string[] | undefined,
+  maxLength: number,
+): string {
+  return (getParam(value) ?? '').replaceAll('\0', '').trim().slice(0, maxLength).toWellFormed();
+}
+
 /**
  * Cap accepted page numbers to keep database offsets in range. At 50 items per page, this
  * covers five million rows.

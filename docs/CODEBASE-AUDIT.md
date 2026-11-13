@@ -1568,6 +1568,23 @@ Chromium scenarios verified repeated search parameters, administrative role chec
 account listings, undated grant pagination, native forms and notes. One POSIX signal case was
 skipped on Windows. Drizzle found no further schema changes. GitHub listed no open PRs.
 
+The Hotmart listing pass found a **medium-priority** consistency issue in
+`src/features/hotmart/server/pending-events.ts` (`getHotmartPendingState`) and the administrator
+Hotmart page. Three independent queries could disagree when recovery removed an event during a
+request. The list and both counts now share one read-only snapshot, and the query combines the
+counts in one scan. Out-of-range pages resolve to the last populated page, including when the
+last event on a later page is recovered. Both forms preserve the other search filter. URL inputs
+use the first repeated value, remove null characters and escape SQL wildcard characters.
+
+The PostgreSQL regression covers the 25/26 row boundary, stable ordering for equal timestamps,
+duplicate URL parameters, a literal wildcard, and an event leaving the pending set. The pending
+list still uses an exact total and substring filters. Production query cost remains unmeasured.
+
+Typecheck, lint, the production build, 834 unit tests and 408 integration tests passed. One
+POSIX signal case was skipped on Windows. Chromium verified filter preservation on desktop and
+mobile in both themes, native form submission without JavaScript, and administrator access to
+the patch notes. GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

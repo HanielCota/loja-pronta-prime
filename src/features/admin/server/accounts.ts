@@ -1,6 +1,6 @@
 import { and, eq, gt, sql } from 'drizzle-orm';
 import type { ProductId } from '@/config/products';
-import { getParam, parsePageNumber } from '@/lib/search-params';
+import { normalizeSearchTerm, parsePageNumber } from '@/lib/search-params';
 import { effectiveProductAccess } from '@/features/products/server/eligibility';
 import { db } from '@/server/db';
 import { session, studentProducts, user } from '@/server/db/schema';
@@ -32,11 +32,7 @@ export async function listAccounts({
 }) {
   await requireAdmin('/admin/contas');
   // O mesmo teto da busca de leads: nome e email não passam disso.
-  const term = (getParam(query) ?? '')
-    .replaceAll('\0', '')
-    .trim()
-    .slice(0, ACCOUNTS_QUERY_LIMIT)
-    .toWellFormed();
+  const term = normalizeSearchTerm(query, ACCOUNTS_QUERY_LIMIT);
   const requestedPage = parsePageNumber(page);
   // Escapa os curingas do LIKE: "%" ou "_" digitados valem como texto.
   const pattern = `%${term.replace(/[\\%_]/g, '\\$&')}%`;

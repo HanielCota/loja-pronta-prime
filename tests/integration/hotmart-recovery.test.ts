@@ -177,6 +177,45 @@ test('a scoped mentorship replay preserves refunds and skips other products', as
   ).toBeUndefined();
 });
 
+test('Hotmart pending pagination stays on the last populated page and returns stable ties', async () => {
+  const code = randomUUID();
+  codes.push(code);
+  const receivedAt = new Date('2026-01-01T00:00:00Z');
+  await db.insert(s.hotmartEvents).values(
+    Array.from({ length: 26 }, (_, index) => ({
+      id: `${code}-${String(index).padStart(2, '0')}`,
+      event: 'PURCHASE_APPROVED',
+      transaction: `fixture-${index}`,
+      buyerEmail: 'pending@example.invalid',
+      productUcode: code,
+      receivedAt,
+      result: 'Produto sem acesso configurado.',
+    })),
+  );
+  const last = await getHotmartPendingState([` ${code}\0 `, 'ignored'], ['999999', '1']);
+  expect(last).toMatchObject({
+    query: code,
+    total: 26,
+    page: 2,
+    events: [{ event: { id: `${code}-00` } }],
+  });
+  expect(last.all).toBeGreaterThanOrEqual(last.total);
+
+  await db
+    .update(s.hotmartEvents)
+    .set({ result: 'Aviso processado.' })
+    .where(eq(s.hotmartEvents.id, `${code}-25`));
+  const updated = await getHotmartPendingState(code, '2');
+  expect(updated).toMatchObject({ total: 25, page: 1 });
+  expect(updated.events).toHaveLength(25);
+  expect(updated.events[0]?.event.id).toBe(`${code}-24`);
+  expect(await getHotmartPendingState(`${code}%`, '2')).toMatchObject({
+    total: 0,
+    page: 1,
+    events: [],
+  });
+});
+
 test('revoking the initiating admin prevents settings changes and rolls back replay effects', async () => {
   const event = purchase();
   await processHotmartEvent(event);
@@ -252,7 +291,7 @@ test('configuring a product recovers its retained approval and creates a working
   expect(
     await db.query.user.findFirst({ where: eq(s.user.email, event.data.buyer.email) }),
   ).toBeUndefined();
-  const pending = await getHotmartPendingState(event.data.buyer.email, 1);
+  const pending = await getHotmartPendingState(event.data.buyer.email, '1');
   expect(pending.total).toBe(1);
   expect(pending.events[0]?.configured).toBe(false);
   expect(pending.events[0]?.event).toMatchObject({
@@ -267,7 +306,7 @@ test('configuring a product recovers its retained approval and creates a working
   expect(await rejectionMessage(saveExpertOffer(form))).toContain(
     'redirect:/admin/hotmart?resultado=configured',
   );
-  expect((await getHotmartPendingState(event.data.buyer.email, 1)).total).toBe(0);
+  expect((await getHotmartPendingState(event.data.buyer.email, '1')).total).toBe(0);
   const account = await db.query.user.findFirst({
     where: eq(s.user.email, event.data.buyer.email),
   });
@@ -444,9 +483,9 @@ test('unknown products, undated approvals and legacy events stay pending without
 test('pending search includes older records, numeric IDs and literal wildcard characters', async () => {
   const event = purchase();
   await processHotmartEvent(event);
-  expect((await getHotmartPendingState('6102550', 1)).total).toBeGreaterThan(0);
-  expect((await getHotmartPendingState('%', 1)).total).toBe(0);
-  expect((await getHotmartPendingState(event.data.buyer.email, 1)).events[0]?.event.id).toBe(
+  expect((await getHotmartPendingState('6102550', '1')).total).toBeGreaterThan(0);
+  expect((await getHotmartPendingState('%', '1')).total).toBe(0);
+  expect((await getHotmartPendingState(event.data.buyer.email, '1')).events[0]?.event.id).toBe(
     event.id,
   );
 });
@@ -455,7 +494,7 @@ test('recovery and pending buyer data require administrative access', async () =
   authorized = false;
   try {
     expect(await rejectionMessage(retryHotmartPendingEvents())).toContain('unauthorized');
-    expect(await rejectionMessage(getHotmartPendingState('', 1))).toContain('unauthorized');
+    expect(await rejectionMessage(getHotmartPendingState('', '1'))).toContain('unauthorized');
   } finally {
     authorized = true;
   }
@@ -512,9 +551,9 @@ test('recovery reopens a historical stale chargeback and clears the pending reco
     result: staleHotmartEventResult,
   });
 
-  expect((await getHotmartPendingState(approved.data.buyer.email, 1)).total).toBe(1);
+  expect((await getHotmartPendingState(approved.data.buyer.email, '1')).total).toBe(1);
   expect(await replayPendingHotmartEvents(code)).toEqual({ recovered: 1, failed: 0 });
-  expect((await getHotmartPendingState(approved.data.buyer.email, 1)).total).toBe(0);
+  expect((await getHotmartPendingState(approved.data.buyer.email, '1')).total).toBe(0);
   expect(
     await db.query.hotmartPurchases.findFirst({
       where: eq(s.hotmartPurchases.transaction, approved.data.purchase.transaction),

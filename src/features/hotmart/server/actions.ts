@@ -12,6 +12,7 @@ import { parseHotmartSettings } from '../settings-input';
 import { replayPendingHotmartEvents } from './replay-events';
 import { revalidateAdminOverview } from '@/features/admin/server/overview-cache';
 import { includesMentorshipCode } from './product-identity';
+import { normalizeSearchTerm } from '@/lib/search-params';
 
 export type SettingsResult = { message: string; saved: boolean; secondaryConfigured?: boolean };
 
@@ -133,9 +134,9 @@ export async function retryHotmartPendingEvents(): Promise<void> {
   redirect(`/admin/hotmart?resultado=${result.failed ? 'retry-failed' : 'retried'}`);
 }
 
-export async function getHotmartAdminState(query = '') {
+export async function getHotmartAdminState(query?: string | string[]) {
   await requireAdmin('/admin/hotmart');
-  const term = query.trim().slice(0, 200);
+  const term = normalizeSearchTerm(query, 200);
   const pattern = `%${term.replace(/[\\%_]/g, '\\$&')}%`;
   const numericId = /^\d+$/.test(term) ? Number(term) : NaN;
   const [[settings], mappings, events] = await Promise.all([
@@ -160,6 +161,7 @@ export async function getHotmartAdminState(query = '') {
     }),
   ]);
   return {
+    query: term,
     configured: Boolean(settings),
     secondaryConfigured: settings?.secondaryConfigured ?? false,
     mappings,

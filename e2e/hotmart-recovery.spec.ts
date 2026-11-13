@@ -426,6 +426,22 @@ for (const mobile of [false, true]) {
       await page.getByRole('button', { name: 'Buscar', exact: true }).click();
       await expect(page).toHaveURL((url) => url.searchParams.get('q') === fixture.email);
 
+      const filters = new URLSearchParams([
+        ['q', fixture.email],
+        ['q', 'ignored'],
+        ['pagina', '999999'],
+        ['historico', fixture.code],
+      ]);
+      await page.goto(`/admin/hotmart?${filters}`);
+      await expect(page.getByRole('searchbox', { name: 'Buscar pendências' })).toHaveValue(
+        fixture.email,
+      );
+      await expect(page.getByRole('searchbox', { name: 'Buscar no histórico' })).toHaveValue(
+        fixture.code,
+      );
+      await page.getByRole('button', { name: 'Buscar no histórico', exact: true }).click();
+      await expect(page).toHaveURL((url) => url.searchParams.get('q') === fixture.email);
+
       const pending = page.getByRole('region', { name: /Pendências de acesso/ });
       const purchase = pending.getByRole('listitem').filter({ hasText: fixture.email });
       await expect(purchase.getByRole('heading', { name: 'Recovery product' })).toBeVisible();
@@ -474,6 +490,14 @@ test('configuration and recovery work without JavaScript; legacy records request
     await signIn(page, fixture.adminEmail, password, '/admin/hotmart');
     await page.getByRole('searchbox', { name: 'Buscar pendências' }).fill(fixture.email);
     await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+    await expect(page.getByText(/Faltam dados originais/)).toBeVisible();
+    await page.getByRole('searchbox', { name: 'Buscar no histórico' }).fill(fixture.code);
+    await page.getByRole('button', { name: 'Buscar no histórico', exact: true }).click();
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get('q') === fixture.email &&
+        url.searchParams.get('historico') === fixture.code,
+    );
     await expect(page.getByText(/Faltam dados originais/)).toBeVisible();
     await page.getByRole('link', { name: 'Configurar produto', exact: true }).click();
     await select(page, 'Produto', 'SLL', 'sll', true);
