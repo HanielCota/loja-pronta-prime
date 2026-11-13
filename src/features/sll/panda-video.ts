@@ -4,7 +4,10 @@ const VIDEO_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0
 /** O admin pode colar o link do player ou o ID, mas o banco guarda somente o ID. */
 export function pandaVideoId(value: string): string | null {
   const input = value.trim();
-  if (VIDEO_ID.test(input)) return input;
+  if (VIDEO_ID.test(input)) {
+    return input;
+  }
+
   try {
     const url = new URL(input);
     const id = url.searchParams.get('v');
@@ -13,8 +16,10 @@ export function pandaVideoId(value: string): string | null {
       url.pathname !== '/embed/' ||
       url.username ||
       url.password
-    )
+    ) {
       return null;
+    }
+
     return id && VIDEO_ID.test(id) ? id : null;
   } catch {
     return null;
@@ -47,11 +52,26 @@ export function pandaVideoImportDecision(
   videos: ReadonlyArray<{ data: Record<string, unknown> }>,
   videoId: string,
 ): PandaVideoImportDecision {
-  if (!pandaVideoEmbedUrl({ provider: 'pandavideo', videoId })) return 'conflict';
-  if (videos.length === 0) return 'insert';
-  if (videos.length !== 1) return 'conflict';
+  if (!pandaVideoId(videoId)) {
+    return 'conflict';
+  }
+
+  if (videos.length === 0) {
+    return 'insert';
+  }
+
+  if (videos.length !== 1) {
+    return 'conflict';
+  }
+
   const data = videos[0]!.data;
-  if (data.provider !== 'pandavideo') return 'conflict';
-  if (data.videoId === '') return 'fill';
+  if (data.provider !== 'pandavideo') {
+    return 'conflict';
+  }
+
+  if (data.videoId === '') {
+    return 'fill';
+  }
+
   return data.videoId === videoId ? 'ready' : 'conflict';
 }

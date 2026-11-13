@@ -367,6 +367,24 @@ tests and 234 integration tests passed. The Windows runner skipped the POSIX sig
 separate Linux container confirmed that SIGTERM during migration exits cleanly without starting
 the web server or worker. Production lock waits, startup and shutdown remain unverified.
 
+The catalog startup follow-up found a **medium-priority** scaling issue in
+`src/features/sll/server/import-initial-content.ts` (`importInitialSllContent`) and
+`src/features/ze-mauro/server/import-course.ts` (`importZeCourse`). On first install, the two
+bundled catalogs issued 341 write statements while holding catalog locks. The new importers
+allocate IDs in advance and insert each track's stages, modules, lessons and videos in batches.
+Lesson references are set in the insert, including references to rows later in the same batch.
+The same bundled input uses 31 write statements, excluding locks and transaction control.
+The importers preserve draft and archived tracks on reruns and discard the pooled client if
+rollback fails. Runtime packaging diagnostics and Panda Video comments now use English.
+
+The fresh-database test verifies preview rollback, concurrent import, counts by expert, lesson
+links and preservation of administrator edits. Two packaged `migrate.cjs` processes completed
+against an isolated PostgreSQL database and local storage fixture, installing both catalogs and
+one tools release. Typecheck, lint, the production build, 833 unit tests, 394 PostgreSQL
+integration tests and six Chromium scenarios passed. The browser checks covered course access,
+editor preview, cache invalidation and administrator notes. One POSIX signal test was skipped
+on Windows. Production startup time and lock waits remain unmeasured. GitHub listed no open PRs.
+
 The bundled materials pass followed the startup publisher and the authenticated download route.
 The publisher compares the versioned file in bounded chunks and uses a database advisory lock to
 coordinate application startups. The download route performs one indexed publication lookup before

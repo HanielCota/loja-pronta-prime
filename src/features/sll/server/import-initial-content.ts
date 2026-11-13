@@ -1,20 +1,14 @@
+import { randomUUID } from 'node:crypto';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { eq } from 'drizzle-orm';
 import type { Pool } from 'pg';
-import {
-  learningContentBlocks,
-  learningLessons,
-  learningModules,
-  learningResources,
-  learningStages,
-  learningTracks,
-} from '@/server/db/schema';
+import { learningResources, learningTracks } from '@/server/db/schema';
 import {
   initialSllContent,
   validateInitialSllContent,
   type InitialSllContent,
 } from '../initial-content';
 import { sllLibrarySourceNumber } from '../source-numbers';
+import { insertCatalogRows, type CatalogRows } from './import-catalog-rows';
 
 /** Install missing tracks and resources while preserving existing content and progress. */
 export async function importInitialSllContent(
@@ -25,6 +19,7 @@ export async function importInitialSllContent(
   validateInitialSllContent(content);
   const client = await pool.connect();
   const summary = { tracks: 0, lessons: 0, videos: 0, resources: 0 };
+  let discard = false;
   try {
     await client.query('BEGIN');
     await client.query("SET LOCAL lock_timeout = '30s'");
@@ -56,84 +51,84 @@ export async function importInitialSllContent(
         continue;
       }
 
-      summary.tracks++;
+      const rows: CatalogRows = { stages: [], modules: [], lessons: [], videos: [] };
       const lessonsBySlug = new Map<string, string[]>();
-      const references: Array<{ id: string; target: string }> = [];
+      const references: Array<{ row: CatalogRows['lessons'][number]; target: string }> = [];
       for (const [stagePosition, stage] of track.stages.entries()) {
-        const [createdStage] = await db
-          .insert(learningStages)
-          .values({
-            trackId: created.id,
-            slug: stage.slug,
-            title: stage.title,
-            description: stage.description,
-            position: stagePosition,
-            status: 'published',
-          })
-          .returning({ id: learningStages.id });
+        const stageId = randomUUID();
+        rows.stages.push({
+          id: stageId,
+          trackId: created.id,
+          slug: stage.slug,
+          title: stage.title,
+          description: stage.description,
+          position: stagePosition,
+          status: 'published',
+        });
         for (const [modulePosition, module] of stage.modules.entries()) {
-          const [createdModule] = await db
-            .insert(learningModules)
-            .values({
-              stageId: createdStage!.id,
-              slug: module.slug,
-              title: module.title,
-              description: module.description,
-              position: modulePosition,
-              status: 'published',
-            })
-            .returning({ id: learningModules.id });
+          const moduleId = randomUUID();
+          rows.modules.push({
+            id: moduleId,
+            stageId,
+            slug: module.slug,
+            title: module.title,
+            description: module.description,
+            position: modulePosition,
+            status: 'published',
+          });
           for (const [position, lesson] of module.lessons.entries()) {
-            const [createdLesson] = await db
-              .insert(learningLessons)
-              .values({
-                moduleId: createdModule!.id,
-                slug: lesson.slug,
-                title: lesson.title,
-                description: lesson.description,
-                sourceNumber: stage.slug === 'etapa-3' ? sllLibrarySourceNumber(lesson.slug) : null,
-                durationMinutes: lesson.durationMinutes,
-                countsTowardProgress: lesson.countsTowardProgress,
-                position,
-                status: 'published',
-              })
-              .returning({ id: learningLessons.id });
+            const lessonId = randomUUID();
+            const row: CatalogRows['lessons'][number] = {
+              id: lessonId,
+              moduleId,
+              slug: lesson.slug,
+              title: lesson.title,
+              description: lesson.description,
+              sourceNumber: stage.slug === 'etapa-3' ? sllLibrarySourceNumber(lesson.slug) : null,
+              durationMinutes: lesson.durationMinutes,
+              countsTowardProgress: lesson.countsTowardProgress,
+              position,
+              status: 'published',
+            };
+            rows.lessons.push(row);
             const ids = lessonsBySlug.get(lesson.slug);
             if (ids) {
-              ids.push(createdLesson!.id);
+              ids.push(lessonId);
             } else {
-              lessonsBySlug.set(lesson.slug, [createdLesson!.id]);
+              lessonsBySlug.set(lesson.slug, [lessonId]);
             }
-            summary.lessons++;
-            if (lesson.relatedLessonSlug)
-              references.push({ id: createdLesson!.id, target: lesson.relatedLessonSlug });
+
+            if (lesson.relatedLessonSlug) {
+              references.push({ row, target: lesson.relatedLessonSlug });
+            }
+
             if (lesson.videoId) {
-              await db.insert(learningContentBlocks).values({
-                lessonId: createdLesson!.id,
+              rows.videos.push({
+                lessonId,
                 kind: 'video',
                 data: { provider: 'pandavideo', videoId: lesson.videoId },
                 position: 0,
               });
-              summary.videos++;
             }
           }
         }
       }
-      for (const reference of references) {
-        const relatedLessonId = lessonsBySlug
-          .get(reference.target)
-          ?.find((id) => id !== reference.id);
+      for (const { row, target } of references) {
+        const relatedLessonId = lessonsBySlug.get(target)?.find((id) => id !== row.id);
         if (!relatedLessonId) {
           throw new Error('The referenced lesson was not imported.');
         }
 
-        await db
-          .update(learningLessons)
-          .set({ relatedLessonId })
-          .where(eq(learningLessons.id, reference.id));
+        row.relatedLessonId = relatedLessonId;
       }
+
+      await insertCatalogRows(db, rows);
+      summary.tracks++;
+      summary.lessons += rows.lessons.length;
+      summary.videos += rows.videos.length;
     }
-    if (content.resources.length) {
+
+    if (content.resources.length > 0) {
       const created = await db
         .insert(learningResources)
         .values(
@@ -143,12 +138,18 @@ export async function importInitialSllContent(
         .returning({ id: learningResources.id });
       summary.resources = created.length;
     }
+
     await client.query(checkOnly ? 'ROLLBACK' : 'COMMIT');
     return summary;
   } catch (error) {
-    await client.query('ROLLBACK');
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      discard = true;
+    }
+
     throw error;
   } finally {
-    client.release();
+    client.release(discard);
   }
 }
