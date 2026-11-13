@@ -68,16 +68,18 @@ export default async function AdminProductAccessPage({
   searchParams: Promise<SearchParams>;
 }) {
   await requireAdmin('/admin/acessos');
-  const page = parsePageNumber((await searchParams).page);
+  const { page: requestedPage } = await searchParams;
   const [events, review] = await Promise.all([
     getRecentProductAccessEvents(),
-    listUndatedManualGrants(page),
+    listUndatedManualGrants(requestedPage),
   ]);
+  // A página já vem limitada à última que existe, na mesma leitura da contagem.
+  const { page } = review;
   const pages = Math.max(1, Math.ceil(review.total / MANUAL_ACCESS_REVIEW_PAGE_SIZE));
   const remainingRows = review.rows.slice(reviewPreviewSize);
 
-  if (page > pages) {
-    redirect(reviewHref(pages));
+  if (parsePageNumber(requestedPage) > page) {
+    redirect(reviewHref(page));
   }
 
   return (

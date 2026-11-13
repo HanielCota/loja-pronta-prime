@@ -14,7 +14,7 @@ import {
   ACCOUNTS_QUERY_LIMIT,
   listAccounts,
 } from '@/features/admin/server/accounts';
-import { getParam, parsePageNumber, type SearchParams } from '@/lib/search-params';
+import { parsePageNumber, type SearchParams } from '@/lib/search-params';
 import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Contas · Administração' };
@@ -29,15 +29,20 @@ export default async function AdminAccountsPage({
 }) {
   await requireAdmin('/admin/contas');
   const params = await searchParams;
-  const q = getParam(params.q)?.trim().slice(0, ACCOUNTS_QUERY_LIMIT) ?? '';
-  const page = parsePageNumber(params.pagina);
-  const { accounts, total } = await listAccounts({ query: q, page });
+  const requestedPage = parsePageNumber(params.pagina);
+  // Contagem, página e linhas saem da mesma leitura: a página já vem limitada à última que existe.
+  const {
+    accounts,
+    total,
+    page,
+    query: q,
+  } = await listAccounts({ query: params.q, page: params.pagina });
   const pages = Math.max(1, Math.ceil(total / ACCOUNTS_PAGE_SIZE));
   const pageHref = (target: number) =>
     `/admin/contas?${new URLSearchParams({ ...(q ? { q } : {}), pagina: String(target) })}`;
 
-  if (page > pages) {
-    redirect(pageHref(pages));
+  if (requestedPage > page) {
+    redirect(pageHref(page));
   }
 
   const count = `${numberFormat.format(total)} ${q ? 'encontrada' : 'conta'}${total === 1 ? '' : 's'}`;

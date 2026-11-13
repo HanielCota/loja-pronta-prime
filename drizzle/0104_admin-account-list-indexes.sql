@@ -1,0 +1,2 @@
+CREATE INDEX "manual_grants_undated_idx" ON "manual_product_grants" USING btree ("user_id","product") WHERE "manual_product_grants"."expires_at" is null;--> statement-breakpoint
+CREATE INDEX "user_created_id_idx" ON "user" USING btree ("created_at","id");

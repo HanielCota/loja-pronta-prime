@@ -95,6 +95,11 @@ for (const mobile of [false, true]) {
       await expect(results.getByText('Sem produtos').filter({ visible: true })).toBeVisible();
       await expect(results.locator('time:visible')).toHaveAttribute('datetime', /T/);
       await expect(results.getByRole('table')).toHaveCount(mobile ? 0 : 1);
+      await page.goto(
+        `/admin/contas?q=${encodeURIComponent(account.email)}&q=ignored&pagina=999999`,
+      );
+      await expect(page.getByRole('heading', { name: '1 encontrada' })).toBeVisible();
+      await expect(page.getByLabel('Buscar por nome ou email')).toHaveValue(account.email);
       await expectNoA11yViolations(page);
       await page.getByRole('link', { name: new RegExp(`Ana ${kind}`) }).click();
       await expect(page).toHaveURL(new RegExp(`/admin/contas/${account.id}$`));

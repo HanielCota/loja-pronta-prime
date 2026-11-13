@@ -1549,6 +1549,25 @@ the Chromium administrator notes scenario passed. The integration runner skipped
 migration signal test on Windows. Drizzle found no further changes after generating the indexes.
 GitHub listed no open PRs.
 
+The account listing pass found **medium-priority** input and consistency issues in
+`src/app/(admin)/admin/contas/page.tsx`, `src/features/admin/server/accounts.ts` and
+`src/features/admin/server/manual-access-review.ts`. Repeated search parameters could reach
+`trim()` as an array. Separate database statements could disagree about the number of results,
+the page and the products shown. Both listings now read one snapshot and clamp stale page
+requests to the last available page. Account search treats wildcard characters literally and
+normalizes the input before querying. Account details count sessions whose expiry is in the future.
+Migration `0100_admin-account-list-indexes` indexes account ordering and undated grants.
+
+The integration fixture covers equal creation timestamps, literal search, effective product access,
+expired sessions and the final page of legacy grants. An exact total and a substring search can
+still scan many rows. Measure production query plans and index build time before changing the
+pagination strategy or adding a substring search index.
+
+Typecheck, lint, the production build, 833 unit tests and 407 integration tests passed. Six
+Chromium scenarios verified repeated search parameters, administrative role checks, responsive
+account listings, undated grant pagination, native forms and notes. One POSIX signal case was
+skipped on Windows. Drizzle found no further schema changes. GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

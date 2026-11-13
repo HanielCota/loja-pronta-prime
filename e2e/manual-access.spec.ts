@@ -124,10 +124,17 @@ test('access deadlines and legacy review work across themes, sizes and without J
       ]);
       expect(grant.expires_at).toBeTruthy();
       expect(grant.expires_at.getTime()).toBeGreaterThan(Date.now());
-      await reader.goto('/admin/acessos');
+      await reader.goto('/admin/acessos?page=999999');
       await expect(
         reader.getByRole('heading', { name: `Acessos antigos para revisar (${pendingCount - 1})` }),
       ).toBeVisible();
+      await expect(reader.getByRole('link', { name: 'Próxima', exact: true })).toHaveCount(0);
+      if (pendingCount - 1 > 50) {
+        await expect(reader.getByRole('link', { name: 'Anterior', exact: true })).toHaveAttribute(
+          'href',
+          `/admin/acessos?page=${Math.ceil((pendingCount - 1) / 50) - 1}#access-review`,
+        );
+      }
 
       const revokeAccess = reader.getByRole('radio', { name: 'Remover acesso', exact: true });
       await revokeAccess.check();
