@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { hasAdminRole } from '@/features/admin/access';
 import { needsFirstPassword } from '@/features/auth/first-password';
 import type { db } from '@/server/db';
@@ -21,17 +21,18 @@ export async function hasCurrentAdminSession(
     return false;
   }
 
-  const [active] = await tx
-    .select({ id: session.id })
-    .from(session)
-    .where(
-      and(
-        eq(session.id, actor.sessionId),
-        eq(session.userId, actor.userId),
-        isNull(session.impersonatedBy),
-        sql`${session.expiresAt} > statement_timestamp() at time zone 'UTC'`,
-      ),
+  const {
+    rows: [active],
+  } = await tx.execute<{ valid: boolean }>(sql`
+    with locked_session as materialized (
+      select ${session.expiresAt} as expires_at
+      from ${session}
+      where ${session.id} = ${actor.sessionId}
+        and ${session.userId} = ${actor.userId}
+        and ${session.impersonatedBy} is null
+      for share
     )
-    .for('share');
-  return Boolean(active);
+    select expires_at > clock_timestamp() at time zone 'UTC' as valid from locked_session
+  `);
+  return active?.valid === true;
 }

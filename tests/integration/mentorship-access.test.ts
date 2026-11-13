@@ -7,6 +7,48 @@ import { session, user } from '@/server/db/schema';
 
 afterAll(() => db.$client.end());
 
+test('administrator access expires while waiting for the session row lock', async () => {
+  const userId = randomUUID();
+  const sessionId = randomUUID();
+  await db.insert(user).values({
+    id: userId,
+    email: `${userId}@example.invalid`,
+    name: 'Admin Session Test',
+    role: 'admin',
+    mustChangePassword: false,
+  });
+  try {
+    await db.insert(session).values({
+      id: sessionId,
+      userId,
+      token: randomUUID(),
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    const blocker = await db.$client.connect();
+    try {
+      await blocker.query('begin');
+      await blocker.query('select id from session where id = $1 for update', [sessionId]);
+      await blocker.query(
+        "update session set expires_at = (clock_timestamp() + interval '1 second') at time zone 'UTC' where id = $1",
+        [sessionId],
+      );
+      const access = db.transaction((tx) => hasCurrentAdminSession(tx, { userId, sessionId }));
+      try {
+        await blocker.query('select pg_sleep(1.1)');
+        await blocker.query('commit');
+        expect(await access).toBe(false);
+      } finally {
+        await blocker.query('rollback');
+        await access;
+      }
+    } finally {
+      blocker.release();
+    }
+  } finally {
+    await db.delete(user).where(eq(user.id, userId));
+  }
+});
+
 test('mentorship writes require the initiating session and current administrator role', async () => {
   const userId = randomUUID();
   const sessionId = randomUUID();

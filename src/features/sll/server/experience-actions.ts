@@ -15,6 +15,7 @@ import {
 import { isExpertId } from '@/config/experts';
 import { requireProductAction } from '@/features/products/server/access';
 import { requireAdmin } from '@/features/admin/server/access';
+import { hasCurrentAdminSession } from '@/features/admin/server/current-session';
 import { revalidateSllContent } from './content-cache';
 import { getStudentExperience } from './experience';
 import { reconcileMappedBuyers } from '@/features/products/server/reconcile-access';
@@ -45,7 +46,8 @@ export async function chooseExpert(form: FormData): Promise<void> {
 }
 
 export async function saveExpertOffer(form: FormData): Promise<void> {
-  await requireAdmin('/admin/experts');
+  const admin = await requireAdmin('/admin/experts');
+  const actor = { userId: admin.user.id, sessionId: admin.session.id };
   // Zero-width colado junto criaria um mapeamento que nunca casa com o ucode da Hotmart.
   const code = cleanTypedText(String(form.get('code') ?? ''));
   const access = form.get('access');
@@ -58,21 +60,30 @@ export async function saveExpertOffer(form: FormData): Promise<void> {
     ) ||
     !isExpertId(expert) ||
     (access !== 'sll' && access !== 'loja-pronta')
-  )
+  ) {
     redirect('/admin/experts?resultado=invalid');
+  }
+
   const outcome = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hotmart-product-mappings'))`);
     // Uma compra existente nunca muda de apresentador por uma alteração posterior do mapeamento.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`expert-offer:${code}`}))`);
+    if (!(await hasCurrentAdminSession(tx, actor))) {
+      return 'invalid';
+    }
+
     if (await includesMentorshipCode(tx, [code])) {
-      return false;
+      return 'offer-used';
     }
 
     const previous = await tx
       .select()
       .from(hotmartProductMappings)
       .where(eq(hotmartProductMappings.productUcode, code));
-    if (previous.some((row) => row.expert !== expert)) return false;
+    if (previous.some((row) => row.expert !== expert)) {
+      return 'offer-used';
+    }
+
     await tx
       .insert(hotmartProductMappings)
       .values({ productUcode: code, access, expert, primary: false })
@@ -81,15 +92,21 @@ export async function saveExpertOffer(form: FormData): Promise<void> {
         set: { expert },
       });
     await reconcileMappedBuyers(tx, code, access);
-    return true;
+    return 'saved';
   });
-  const recovery = outcome ? await replayPendingHotmartEvents(code) : null;
+  if (outcome !== 'saved') {
+    redirect(`/admin/experts?resultado=${outcome}`);
+  }
+
+  const recovery = await replayPendingHotmartEvents(code, actor);
   revalidateAdminOverview();
   revalidatePath('/', 'layout');
   revalidatePath('/admin/experts');
-  if (outcome && form.get('returnToHotmart') === '1')
-    redirect(`/admin/hotmart?resultado=${recovery?.failed ? 'retry-failed' : 'configured'}`);
-  redirect(`/admin/experts?resultado=${outcome ? 'saved' : 'offer-used'}`);
+  if (form.get('returnToHotmart') === '1') {
+    redirect(`/admin/hotmart?resultado=${recovery.failed ? 'retry-failed' : 'configured'}`);
+  }
+
+  redirect('/admin/experts?resultado=saved');
 }
 
 export async function assignManualExpert(form: FormData): Promise<void> {

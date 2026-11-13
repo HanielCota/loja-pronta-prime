@@ -1146,6 +1146,28 @@ base and reconcile the shared administrator-session helper and daily notes befor
 an audit PR. Verify the resulting migrations on a fresh database and a database already at
 the new base.
 
+The Hotmart recovery pass found a **medium-priority** authorization gap in
+`src/features/hotmart/server/actions.ts`, `pending-events.ts`, and
+`src/features/sll/server/experience-actions.ts`. Settings and offer writes now check the
+initiating administrator after acquiring the mapping lock. Each manual replay checks that
+the stored event still exists and revalidates the administrator before the transaction
+commits. Losing access rolls back the purchase, invitation and event changes and stops
+the batch. `src/features/admin/server/current-session.ts` evaluates session expiry after
+the database locks the session row. Provider-authenticated webhook calls still use their
+credential check.
+
+Pending recovery also accepts a refund for a matching recorded purchase when its
+product is unconfigured. Concurrent replays that encounter an already processed event
+do not count it as another recovery. Course and store mappings reject the configured
+standalone mentorship code, and the administrative history search normalizes and bounds
+its input at the server boundary.
+
+Typecheck, lint, the production build, 827 unit tests, 376 integration tests and six
+mentorship Chromium scenarios passed. PostgreSQL regressions verified rollback of
+purchase and event effects after administrator revocation, recovery of an unmapped
+refund and expiry during a session row lock wait. One POSIX signal test was skipped on
+Windows. GitHub listed no open pull requests.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

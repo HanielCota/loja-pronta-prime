@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { hashPassword } from 'better-auth/crypto';
 import { DEFAULT_STUDENT_PASSWORD } from '@/server/auth/student-password';
+import {
+  hasCurrentAdminSession,
+  type AdminSessionActor,
+} from '@/features/admin/server/current-session';
 import { and, eq, inArray, isNotNull, isNull, ne, notExists, or, sql } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { purchaseExpiresAt } from '@/features/products/access-term';
@@ -34,6 +38,7 @@ const HOTMART_EVENT_LOCK_NAMESPACE = 842013;
 const missingDateResult = 'Compra sem data original; acesso não liberado.';
 
 export class HotmartWebhookCredentialChangedError extends Error {}
+export class HotmartReplayAccessChangedError extends Error {}
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type ProductIdentity = Awaited<ReturnType<typeof resolveProductIdentity>>;
@@ -347,6 +352,7 @@ async function applyPurchaseEvent(
 export async function processHotmartEvent(
   event: HotmartPurchaseEvent,
   webhookCredentialVersion?: string,
+  replayActor?: AdminSessionActor,
 ): Promise<string> {
   const effect = purchaseEffect(event.event);
   const email = event.data.buyer.email.trim().toLowerCase();
@@ -388,6 +394,11 @@ export async function processHotmartEvent(
       },
       where: eq(hotmartEvents.id, event.id),
     });
+    // A recuperação só reprocessa avisos que já estão guardados.
+    if (replayActor && !duplicate) {
+      return 'Aviso já recebido.';
+    }
+
     if (duplicate) {
       if (!canRetryStoredHotmartEvent(duplicate.result, duplicate.event)) {
         return 'Aviso já recebido.';
@@ -473,6 +484,11 @@ export async function processHotmartEvent(
         target: hotmartEvents.id,
         set: { result, productId, receivedAt: new Date(), ...replayFields },
       });
+    // Desfaz o aviso e seus efeitos se quem iniciou perdeu o acesso de administrador no meio.
+    if (replayActor && !(await hasCurrentAdminSession(tx, replayActor))) {
+      throw new HotmartReplayAccessChangedError();
+    }
+
     return result;
   });
   // O painel é atualizado pela rota do webhook, para os scripts de reenvio rodarem fora do Next.

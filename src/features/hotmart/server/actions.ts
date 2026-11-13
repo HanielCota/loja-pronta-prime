@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation';
 import { db } from '@/server/db';
 import { hotmartEvents, hotmartProductMappings, hotmartSettings } from '@/server/db/schema';
 import { requireAdmin } from '@/features/admin/server/access';
+import { hasCurrentAdminSession } from '@/features/admin/server/current-session';
 import { encryptHottok } from './secret';
 import { parseHotmartSettings } from '../settings-input';
 import { replayPendingHotmartEvents } from './replay-events';
@@ -18,7 +19,8 @@ export async function saveHotmartSettings(
   _previous: SettingsResult,
   form: FormData,
 ): Promise<SettingsResult> {
-  const session = await requireAdmin('/admin/hotmart');
+  const admin = await requireAdmin('/admin/hotmart');
+  const actor = { userId: admin.user.id, sessionId: admin.session.id };
   const parsed = parseHotmartSettings(form);
   if (!parsed.ok) {
     return { message: parsed.message, saved: false };
@@ -27,6 +29,10 @@ export async function saveHotmartSettings(
   const { token, secondaryToken, sllCode: sll, storeCode: store } = parsed.value;
   const outcome = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hotmart-product-mappings'))`);
+    if (!(await hasCurrentAdminSession(tx, actor))) {
+      return { message: 'Seu acesso mudou. Entre novamente para continuar.', saved: false };
+    }
+
     const previous = await tx.query.hotmartSettings.findFirst({
       where: eq(hotmartSettings.id, 'main'),
     });
@@ -72,7 +78,7 @@ export async function saveHotmartSettings(
         encryptedSecondaryHottok: secondaryToken
           ? encryptHottok(secondaryToken)
           : (previous?.encryptedSecondaryHottok ?? null),
-        updatedBy: session.user.id,
+        updatedBy: actor.userId,
         updatedAt: new Date(),
       };
 
@@ -102,17 +108,26 @@ export async function saveHotmartSettings(
     };
   });
   if (outcome.saved) {
-    await replayPendingHotmartEvents(sll);
-    await replayPendingHotmartEvents(store);
+    const first = await replayPendingHotmartEvents(sll, actor);
+    const second = await replayPendingHotmartEvents(store, actor);
     revalidateAdminOverview();
     revalidatePath('/admin/hotmart');
+    if (first.failed || second.failed) {
+      return {
+        ...outcome,
+        message: 'Configuração salva. Alguns avisos ainda precisam de conferência.',
+      };
+    }
   }
   return outcome;
 }
 
 export async function retryHotmartPendingEvents(): Promise<void> {
-  await requireAdmin('/admin/hotmart');
-  const result = await replayPendingHotmartEvents();
+  const admin = await requireAdmin('/admin/hotmart');
+  const result = await replayPendingHotmartEvents(undefined, {
+    userId: admin.user.id,
+    sessionId: admin.session.id,
+  });
   revalidateAdminOverview();
   revalidatePath('/', 'layout');
   redirect(`/admin/hotmart?resultado=${result.failed ? 'retry-failed' : 'retried'}`);
@@ -120,8 +135,9 @@ export async function retryHotmartPendingEvents(): Promise<void> {
 
 export async function getHotmartAdminState(query = '') {
   await requireAdmin('/admin/hotmart');
-  const pattern = `%${query.replace(/[\\%_]/g, '\\$&')}%`;
-  const numericId = /^\d+$/.test(query) ? Number(query) : NaN;
+  const term = query.trim().slice(0, 200);
+  const pattern = `%${term.replace(/[\\%_]/g, '\\$&')}%`;
+  const numericId = /^\d+$/.test(term) ? Number(term) : NaN;
   const [[settings], mappings, events] = await Promise.all([
     db
       .select({
@@ -131,10 +147,10 @@ export async function getHotmartAdminState(query = '') {
       .where(eq(hotmartSettings.id, 'main')),
     db.query.hotmartProductMappings.findMany(),
     db.query.hotmartEvents.findMany({
-      where: query
+      where: term
         ? or(
-            eq(hotmartEvents.transaction, query),
-            eq(hotmartEvents.productUcode, query),
+            eq(hotmartEvents.transaction, term),
+            eq(hotmartEvents.productUcode, term),
             Number.isSafeInteger(numericId) ? eq(hotmartEvents.productId, numericId) : undefined,
             ilike(hotmartEvents.productName, pattern),
           )

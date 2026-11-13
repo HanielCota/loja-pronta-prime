@@ -1,4 +1,4 @@
-import { afterAll, expect, mock, test } from 'bun:test';
+import { afterAll, beforeAll, expect, mock, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { eq, inArray } from 'drizzle-orm';
 import { db } from '@/server/db';
@@ -13,10 +13,12 @@ import { productIdentityConflict } from '@/features/hotmart/server/product-ident
 import { rejectionMessage } from '../support/rejection';
 
 let authorized = true;
+const adminId = randomUUID();
+const adminSessionId = randomUUID();
 mock.module('@/features/admin/server/access', () => ({
   requireAdmin: async () => {
     if (!authorized) throw new Error('unauthorized');
-    return { user: { id: 'admin' } };
+    return { user: { id: adminId }, session: { id: adminSessionId } };
   },
 }));
 mock.module('next/cache', () => ({
@@ -33,7 +35,8 @@ const { processHotmartEvent } = await import('@/features/hotmart/server/process-
 const { getHotmartPendingState } = await import('@/features/hotmart/server/pending-events');
 const { replayPendingHotmartEvents } = await import('@/features/hotmart/server/replay-events');
 const { saveExpertOffer } = await import('@/features/sll/server/experience-actions');
-const { retryHotmartPendingEvents } = await import('@/features/hotmart/server/actions');
+const { retryHotmartPendingEvents, saveHotmartSettings } =
+  await import('@/features/hotmart/server/actions');
 const codes: string[] = [];
 const emails: string[] = [];
 
@@ -58,6 +61,21 @@ async function map(code: string) {
     .insert(s.hotmartProductMappings)
     .values({ productUcode: code, access: 'sll', expert: 'pri', primary: false });
 }
+beforeAll(async () => {
+  await db.insert(s.user).values({
+    id: adminId,
+    email: `${adminId}@example.invalid`,
+    name: 'Recovery Admin',
+    role: 'admin',
+    mustChangePassword: false,
+  });
+  await db.insert(s.session).values({
+    id: adminSessionId,
+    userId: adminId,
+    token: randomUUID(),
+    expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+  });
+});
 afterAll(async () => {
   await db.delete(s.hotmartEvents).where(inArray(s.hotmartEvents.productUcode, codes));
   await db.delete(s.hotmartPurchases).where(inArray(s.hotmartPurchases.productUcode, codes));
@@ -66,6 +84,7 @@ afterAll(async () => {
     .where(inArray(s.hotmartProductMappings.productUcode, codes));
   await db.delete(s.hotmartProductIds).where(inArray(s.hotmartProductIds.productUcode, codes));
   await db.delete(s.user).where(inArray(s.user.email, emails));
+  await db.delete(s.user).where(eq(s.user.id, adminId));
   await db.$client.end();
 });
 
@@ -149,6 +168,75 @@ test('a scoped mentorship replay preserves refunds and skips other products', as
       where: eq(s.hotmartPurchases.transaction, unrelated.data.purchase.transaction),
     }),
   ).toBeUndefined();
+});
+
+test('revoking the initiating admin prevents settings changes and rolls back replay effects', async () => {
+  const event = purchase();
+  await processHotmartEvent(event);
+  await map(event.data.product.ucode);
+  const form = new FormData();
+  form.set('token', 'integration-only');
+  form.set('sllCode', randomUUID());
+  form.set('storeCode', randomUUID());
+  const [before] = await db.select().from(s.hotmartSettings);
+  await db.update(s.user).set({ role: 'user' }).where(eq(s.user.id, adminId));
+  try {
+    expect(await saveHotmartSettings({ message: '', saved: false }, form)).toMatchObject({
+      saved: false,
+    });
+    const actor = { userId: adminId, sessionId: adminSessionId };
+    expect(await replayPendingHotmartEvents(event.data.product.ucode, actor)).toEqual({
+      recovered: 0,
+      failed: 1,
+    });
+    expect(
+      await db.query.user.findFirst({ where: eq(s.user.email, event.data.buyer.email) }),
+    ).toBeUndefined();
+    expect(
+      await db.query.hotmartPurchases.findFirst({
+        where: eq(s.hotmartPurchases.transaction, event.data.purchase.transaction),
+      }),
+    ).toBeUndefined();
+    expect(
+      await db.query.hotmartEvents.findFirst({ where: eq(s.hotmartEvents.id, event.id) }),
+    ).toMatchObject({
+      result: 'Produto sem acesso configurado.',
+    });
+    const [after] = await db.select().from(s.hotmartSettings);
+    expect(after).toEqual(before);
+  } finally {
+    await db.update(s.user).set({ role: 'admin' }).where(eq(s.user.id, adminId));
+  }
+});
+
+test('a stored refund can be recovered after the purchase product loses its mapping', async () => {
+  const event = purchase();
+  const { transaction } = event.data.purchase;
+  await map(event.data.product.ucode);
+  await processHotmartEvent(event);
+  await db
+    .delete(s.hotmartProductMappings)
+    .where(eq(s.hotmartProductMappings.productUcode, event.data.product.ucode));
+  await db.insert(s.hotmartEvents).values({
+    id: randomUUID(),
+    event: 'PURCHASE_REFUNDED',
+    transaction,
+    buyerEmail: event.data.buyer.email,
+    productUcode: event.data.product.ucode,
+    productId: event.data.product.id,
+    eventVersion: event.version,
+    eventCreatedAt: new Date(event.creation_date + 1000),
+    result: 'Produto sem acesso configurado.',
+  });
+  expect(await replayPendingHotmartEvents(event.data.product.ucode)).toEqual({
+    recovered: 1,
+    failed: 0,
+  });
+  expect(
+    await db.query.hotmartPurchases.findFirst({
+      where: eq(s.hotmartPurchases.transaction, transaction),
+    }),
+  ).toMatchObject({ active: false });
 });
 
 test('configuring a product recovers its retained approval and creates a working account', async () => {

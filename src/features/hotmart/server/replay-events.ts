@@ -1,15 +1,16 @@
 import { and, asc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { hotmartEvents } from '@/server/db/schema';
+import type { AdminSessionActor } from '@/features/admin/server/current-session';
 import {
   HOTMART_RETRYABLE_RESULTS,
   HOTMART_REVOCATION_EVENTS,
+  canRetryStoredHotmartEvent,
   hotmartEventForReplay,
-  isRetryableHotmartResult,
   staleHotmartEventResult,
 } from '../recovery';
 import { mentorshipProductUcode } from './mentorship-purchase';
-import { processHotmartEvent } from './process-event';
+import { HotmartReplayAccessChangedError, processHotmartEvent } from './process-event';
 
 // Um reembolso antigo marcado como "aviso antigo" volta pra fila: a compra pode ter sido gravada depois.
 export const pendingHotmartCondition = () =>
@@ -31,8 +32,23 @@ export const configuredHotmartProduct = sql<boolean>`(
   or coalesce("hotmart_events"."product_ucode" = ${mentorshipProductUcode ?? null}, false)
 )`;
 
+// O reembolso de uma compra já gravada resolve mesmo sem o produto mapeado.
+const recordedRefund = and(
+  inArray(hotmartEvents.event, [...HOTMART_REVOCATION_EVENTS]),
+  sql`exists (
+    select 1 from hotmart_purchases p
+    where p.transaction = "hotmart_events"."transaction"
+      and p.product_ucode = "hotmart_events"."product_ucode"
+      and (p.product_id is null or "hotmart_events"."product_id" is null
+        or p.product_id = "hotmart_events"."product_id")
+  )`,
+);
+
 /** Reprocessa em lotes, a partir dos dados autenticados guardados pelo webhook. */
-export async function replayPendingHotmartEvents(scope?: string | { productIds: number[] }) {
+export async function replayPendingHotmartEvents(
+  scope?: string | { productIds: number[] },
+  actor?: AdminSessionActor,
+) {
   const productFilter = !scope
     ? undefined
     : typeof scope === 'string'
@@ -51,7 +67,7 @@ export async function replayPendingHotmartEvents(scope?: string | { productIds: 
     .where(
       and(
         pendingHotmartCondition(),
-        configuredHotmartProduct,
+        or(configuredHotmartProduct, recordedRefund),
         productFilter,
         isNotNull(hotmartEvents.eventCreatedAt),
         isNotNull(hotmartEvents.eventVersion),
@@ -76,11 +92,18 @@ export async function replayPendingHotmartEvents(scope?: string | { productIds: 
     }
 
     try {
-      if (!isRetryableHotmartResult(await processHotmartEvent(event))) {
+      const result = await processHotmartEvent(event, undefined, actor);
+      if (result !== 'Aviso já recebido.' && !canRetryStoredHotmartEvent(result, event.event)) {
         recovered++;
       }
     } catch (error) {
+      // O aviso continua pendente para a próxima tentativa; o log não expõe dados da compradora.
       failed++;
+      // Quem iniciou perdeu o acesso de administrador: o resto do lote espera outra pessoa.
+      if (error instanceof HotmartReplayAccessChangedError) {
+        break;
+      }
+
       console.error('[hotmart] Pending event recovery failed.', {
         eventType: stored.event,
         errorKind: error instanceof Error ? error.name : typeof error,

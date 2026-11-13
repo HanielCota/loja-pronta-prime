@@ -21,8 +21,9 @@ mock.module('next/navigation', () => ({
   },
 }));
 const adminId = randomUUID();
+const adminSessionId = randomUUID();
 mock.module('@/features/admin/server/access', () => ({
-  requireAdmin: async () => ({ user: { id: adminId } }),
+  requireAdmin: async () => ({ user: { id: adminId }, session: { id: adminSessionId } }),
   requireStaff: async () => ({ user: { id: adminId, role: 'admin' }, staff: 'admin' as const }),
 }));
 const { processHotmartEvent } = await import('@/features/hotmart/server/process-event');
@@ -66,9 +67,19 @@ afterAll(async () => {
   await db.$client.end();
 });
 beforeAll(async () => {
-  await db
-    .insert(s.user)
-    .values({ id: adminId, name: 'Admin', email: `${adminId}@example.invalid` });
+  await db.insert(s.user).values({
+    id: adminId,
+    name: 'Admin',
+    email: `${adminId}@example.invalid`,
+    role: 'admin',
+    mustChangePassword: false,
+  });
+  await db.insert(s.session).values({
+    id: adminSessionId,
+    userId: adminId,
+    token: randomUUID(),
+    expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+  });
 });
 test('revoking SLL preserves the paid bundle and its Loja Pronta access', async () => {
   const id = await account(),
