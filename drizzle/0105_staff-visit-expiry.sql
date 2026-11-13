@@ -1,0 +1,1 @@
+CREATE INDEX "session_visit_expiry_idx" ON "session" USING btree ("expires_at","id") WHERE "session"."impersonated_by" is not null;

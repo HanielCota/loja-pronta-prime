@@ -1654,6 +1654,27 @@ while return is waiting for a lock. Six Chromium scenarios verify return across 
 viewport sizes, the no-JavaScript form, sign-out after demotion, and the administrator notes.
 GitHub listed no open PRs.
 
+The expired visit cleanup pass found a **medium-priority** audit completeness gap in
+`src/features/auth/server/maintenance.ts:25` and `src/features/staff/server/visit-lock.ts:11`.
+The worker could delete an expired visit without recording its exit. The original fallback
+would only reconcile it when the same staff member opened another visit. The worker now deletes
+expired visit sessions and inserts matching exit events in one statement. It copies attribution
+and any ticket reference from the start event, preserves a previously recorded exit, and uses
+the database's session deadline, which includes the five-minute return grace period.
+
+Migration `0101_staff-visit-expiry` adds a partial index over visit sessions. Each pass processes
+at most 5,000 expired visits, skips rows held by another transaction, and leaves regular session
+and verification retention at seven days after expiry. The regression covers competing runs,
+locked and grace-period sessions, an existing exit, cancellation and rollback when the audit
+insert fails. Historical visits whose session row was already removed still use the original
+reconciliation path. This includes sessions removed by Better Auth on a request after expiry
+and account-level revocations. Measure index build time and the cleanup plan in production.
+
+Typecheck, lint, the production build, 835 unit tests and 412 integration tests passed. One
+POSIX signal case was skipped on Windows. Chromium checked the administrator notes on desktop
+and mobile in both themes and without JavaScript. Drizzle found no additional schema changes.
+GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

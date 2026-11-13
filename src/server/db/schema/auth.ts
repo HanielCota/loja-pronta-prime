@@ -56,6 +56,9 @@ export const session = pgTable(
   (table) => [
     index('session_userId_idx').on(table.userId),
     index('session_expiry_idx').on(table.expiresAt, table.id),
+    index('session_visit_expiry_idx')
+      .on(table.expiresAt, table.id)
+      .where(sql`${table.impersonatedBy} is not null`),
   ],
 );
 
