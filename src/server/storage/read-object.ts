@@ -1,5 +1,6 @@
 import { readLimitedBody } from '@/lib/request-body';
-import { storage, type StoredStream } from './index';
+import { storage } from './index';
+import { openStorageStream } from './open-stream';
 import { REQUEST_TIMEOUT_MS } from './timeouts';
 
 /** Read a nonempty object under an end-to-end byte and time budget. */
@@ -14,28 +15,8 @@ export async function readStorageObject(
 
   const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   const signal = requestSignal ? AbortSignal.any([requestSignal, timeout]) : timeout;
-  signal.throwIfAborted();
-
-  const { promise: opened, resolve, reject } = Promise.withResolvers<StoredStream | null>();
-  const abortOpening = () => reject(signal.reason);
-  signal.addEventListener('abort', abortOpening, { once: true });
-  void (async () => {
-    try {
-      const stored = await storage().stream(key, undefined, signal);
-      if (signal.aborted) {
-        // O provedor pode devolver o corpo depois que quem chamou já desistiu de esperar.
-        void stored?.body.cancel().catch(() => {});
-        return;
-      }
-
-      resolve(stored);
-    } catch (error) {
-      reject(error);
-    }
-  })();
-  const stored = await opened.finally(() => signal.removeEventListener('abort', abortOpening));
+  const stored = await openStorageStream(storage(), key, { signal, deadline: timeout });
   if (!stored) {
-    signal.throwIfAborted();
     return null;
   }
 

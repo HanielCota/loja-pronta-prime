@@ -6,11 +6,11 @@ import {
 } from '@/features/sll/server/stage-lock';
 import { db } from '@/server/db';
 import { learningContentBlocks } from '@/server/db/schema';
-import { storage } from '@/server/storage';
 import { matchesStorageVersion } from '@/lib/storage-version';
 import {
   confirmLearningMedia,
   mediaNotFound,
+  openLearningMedia,
   streamLearningMedia,
 } from '@/features/sll/server/media-response';
 import {
@@ -123,7 +123,12 @@ export async function GET(request: Request, context: RouteContext) {
     return mediaNotFound();
   }
 
-  const stored = await storage().stream(material.key, undefined, request.signal);
+  const result = await openLearningMedia(material.key, request.signal, 'lesson');
+  if ('response' in result) {
+    return result.response;
+  }
+
+  const { stored } = result;
   if (
     !stored ||
     !(await confirmLearningMedia(stored, async () => {

@@ -4,6 +4,7 @@ import { readAccessibleVideo } from '@/features/videos/server/videos';
 import { CAPTIONS_MAX_BYTES, isVideoSlot, VIDEO_MAX_BYTES, VIDEO_TYPES } from '@/config/videos';
 import { matchesStorageVersion, PRIVATE_MEDIA_CACHE } from '@/lib/storage-version';
 import { storage } from '@/server/storage';
+import { openStorageStream } from '@/server/storage/open-stream';
 import { readStorageObject } from '@/server/storage/read-object';
 
 function videoNotFound() {
@@ -89,7 +90,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ slot
     }
 
     const requested = range ? `bytes=${range.start}-${range.end}` : undefined;
-    const stored = await storage().stream(key, requested, request.signal);
+    const stored = await openStorageStream(storage(), key, {
+      range: requested,
+      signal: request.signal,
+    });
     if (!stored) {
       return videoNotFound();
     }

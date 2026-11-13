@@ -144,6 +144,42 @@ test('a stalled storage body is canceled at the verification deadline', async ()
   }
 });
 
+test('startup releases the publication lock when storage opening exceeds its deadline', async () => {
+  const deadline = new AbortController();
+  const timeout = spyOn(AbortSignal, 'timeout').mockReturnValueOnce(deadline.signal);
+  const opening = Promise.withResolvers<StoredStream>();
+  const started = Promise.withResolvers<void>();
+  const cancelled = Promise.withResolvers<void>();
+  stream.mockImplementationOnce(() => {
+    started.resolve();
+    return opening.promise;
+  });
+
+  try {
+    const publishing = publishToolMaterials(db.$client);
+    await started.promise;
+    deadline.abort(new DOMException('Storage opening deadline exceeded', 'TimeoutError'));
+    expect(await rejectionMessage(publishing)).toBe('Storage opening deadline exceeded');
+    expect(put).not.toHaveBeenCalled();
+    await publishToolMaterials(db.$client);
+    expect(put).toHaveBeenCalledTimes(TOOL_MATERIALS.length);
+  } finally {
+    timeout.mockRestore();
+    opening.resolve({
+      body: new ReadableStream({
+        cancel() {
+          cancelled.resolve();
+        },
+      }),
+      length: undefined,
+      contentType: undefined,
+      contentRange: undefined,
+    });
+  }
+
+  await cancelled.promise;
+});
+
 test('a successful PUT with a missing readback fails startup', async () => {
   put.mockResolvedValueOnce(undefined);
 
@@ -199,9 +235,10 @@ test('downloads check live publication and return a private response when storag
     expect(await unavailable.text()).toBe(
       'Este material não está disponível. Tente novamente mais tarde.',
     );
-    expect(log).toHaveBeenCalledWith('[sll] Could not open tool material.', {
+    expect(log).toHaveBeenCalledWith('[sll] Could not open media.', {
+      media: 'tool',
       material: guide.slug,
-      errorKind: 'Error',
+      kind: 'Error',
     });
   } finally {
     log.mockRestore();

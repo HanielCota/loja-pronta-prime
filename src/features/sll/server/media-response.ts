@@ -1,5 +1,7 @@
 import { PRIVATE_MEDIA_CACHE } from '@/lib/storage-version';
-import type { StoredStream } from '@/server/storage';
+import { errorMetadata } from '@/lib/error-metadata';
+import { storage, type StoredStream } from '@/server/storage';
+import { openStorageStream } from '@/server/storage/open-stream';
 
 const DOWNLOAD_CONTENT_TYPES = new Set([
   'application/pdf',
@@ -13,6 +15,35 @@ const DOWNLOAD_CONTENT_TYPES = new Set([
 
 export function mediaNotFound(): Response {
   return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+}
+
+export function mediaUnavailable(): Response {
+  return new Response('Este material não está disponível. Tente novamente mais tarde.', {
+    status: 503,
+    headers: { 'Cache-Control': 'no-store' },
+  });
+}
+
+/** Separa objeto que não existe (404) de falha no bucket (503), e limita o tempo de abrir a mídia. */
+export async function openLearningMedia(
+  key: string,
+  signal: AbortSignal,
+  media: 'lesson' | 'tool' | 'cover' | 'banner' | 'draft' | 'draft-banner',
+  material?: string,
+): Promise<{ stored: StoredStream | null } | { response: Response }> {
+  try {
+    return { stored: await openStorageStream(storage(), key, { signal }) };
+  } catch (error) {
+    if (!signal.aborted) {
+      console.error('[sll] Could not open media.', {
+        media,
+        ...(material ? { material } : {}),
+        ...errorMetadata(error),
+      });
+    }
+
+    return { response: mediaUnavailable() };
+  }
 }
 
 /** Cancel an opened object if a later check rejects delivery. */

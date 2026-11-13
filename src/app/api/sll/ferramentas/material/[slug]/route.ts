@@ -1,9 +1,13 @@
 import { getSllPublishedResources } from '@/features/sll/server/catalog';
-import { mediaNotFound, streamLearningMedia } from '@/features/sll/server/media-response';
+import {
+  mediaNotFound,
+  mediaUnavailable,
+  openLearningMedia,
+  streamLearningMedia,
+} from '@/features/sll/server/media-response';
 import { requireSllResourceAccess } from '@/features/sll/server/resource-access';
 import { TOOL_MATERIALS, TOOL_MATERIALS_RESOURCE_SLUG } from '@/features/sll/tools/catalog';
 import { isSafeContentDestination } from '@/lib/urls';
-import { storage } from '@/server/storage';
 
 export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -26,20 +30,19 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
   }
 
   // Se a aluna cancelar o download, o pedido ao bucket também para.
-  const stored = await storage()
-    .stream(material.storageKey, undefined, request.signal)
-    .catch((error: unknown) => {
-      console.error('[sll] Could not open tool material.', {
-        material: material.slug,
-        errorKind: error instanceof Error ? error.name : typeof error,
-      });
-      return null;
-    });
+  const result = await openLearningMedia(
+    material.storageKey,
+    request.signal,
+    'tool',
+    material.slug,
+  );
+  if ('response' in result) {
+    return result.response;
+  }
+
+  const { stored } = result;
   if (!stored) {
-    return new Response('Este material não está disponível. Tente novamente mais tarde.', {
-      status: 503,
-      headers: { 'Cache-Control': 'no-store' },
-    });
+    return mediaUnavailable();
   }
 
   return streamLearningMedia(stored, material.contentType, material.fileName);

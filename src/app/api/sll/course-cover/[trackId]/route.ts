@@ -3,7 +3,11 @@ import { NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { revalidateSllContent } from '@/features/sll/server/content-cache';
 import { matchesStorageVersion } from '@/lib/storage-version';
-import { confirmLearningMedia, streamLearningMedia } from '@/features/sll/server/media-response';
+import {
+  confirmLearningMedia,
+  openLearningMedia,
+  streamLearningMedia,
+} from '@/features/sll/server/media-response';
 import {
   readMediaPermissions,
   readMediaViewer,
@@ -135,7 +139,12 @@ export async function GET(request: Request, context: Context) {
     return error('Esta capa foi atualizada. Abra o curso de novo.', 404);
   }
 
-  const stored = await storage().stream(key, undefined, request.signal);
+  const result = await openLearningMedia(key, request.signal, 'cover');
+  if ('response' in result) {
+    return result.response;
+  }
+
+  const { stored } = result;
   if (
     !stored ||
     !(await confirmLearningMedia(

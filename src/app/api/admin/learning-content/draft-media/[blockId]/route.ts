@@ -5,6 +5,7 @@ import { learningContentBlocks, learningNodeDrafts } from '@/server/db/schema';
 import {
   confirmLearningMedia,
   mediaNotFound,
+  openLearningMedia,
   streamLearningMedia,
 } from '@/features/sll/server/media-response';
 import {
@@ -12,7 +13,6 @@ import {
   readMediaViewer,
   type MediaViewer,
 } from '@/features/sll/server/media-access';
-import { storage } from '@/server/storage';
 
 type RouteContext = { params: Promise<{ blockId: string }> };
 
@@ -67,7 +67,12 @@ export async function GET(request: Request, context: RouteContext) {
     return mediaNotFound();
   }
 
-  const stored = await storage().stream(block.key, undefined, request.signal);
+  const result = await openLearningMedia(block.key, request.signal, 'draft');
+  if ('response' in result) {
+    return result.response;
+  }
+
+  const { stored } = result;
   if (
     !stored ||
     !(await confirmLearningMedia(stored, async () => {

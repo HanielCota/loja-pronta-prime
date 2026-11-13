@@ -9,7 +9,11 @@ import {
   readAdminMediaSession,
 } from '@/features/admin/server/media-session';
 import { readMediaPermissions } from '@/features/sll/server/media-access';
-import { confirmLearningMedia, streamLearningMedia } from '@/features/sll/server/media-response';
+import {
+  confirmLearningMedia,
+  openLearningMedia,
+  streamLearningMedia,
+} from '@/features/sll/server/media-response';
 import { db } from '@/server/db';
 import { learningBanners } from '@/server/db/schema';
 import { storage } from '@/server/storage';
@@ -73,7 +77,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ bann
     return json('Este banner ainda não tem imagem.', 404);
   }
 
-  const stored = await storage().stream(key, undefined, request.signal);
+  const result = await openLearningMedia(key, request.signal, 'draft-banner');
+  if ('response' in result) {
+    return result.response;
+  }
+
+  const { stored } = result;
   if (!stored || !(await confirmLearningMedia(stored, async () => (await readKey()) === key))) {
     return json('A imagem não está disponível.', 404);
   }

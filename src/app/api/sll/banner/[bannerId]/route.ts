@@ -4,6 +4,7 @@ import { matchesStorageVersion } from '@/lib/storage-version';
 import {
   confirmLearningMedia,
   mediaNotFound,
+  openLearningMedia,
   streamLearningMedia,
 } from '@/features/sll/server/media-response';
 import {
@@ -13,7 +14,6 @@ import {
 } from '@/features/sll/server/media-access';
 import { db } from '@/server/db';
 import { learningBanners } from '@/server/db/schema';
-import { storage } from '@/server/storage';
 
 async function readBannerKey(viewer: MediaViewer, id: string) {
   return db.transaction(
@@ -49,7 +49,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ bann
     return mediaNotFound();
   }
 
-  const stored = await storage().stream(key, undefined, request.signal);
+  const result = await openLearningMedia(key, request.signal, 'banner');
+  if ('response' in result) {
+    return result.response;
+  }
+
+  const { stored } = result;
   return stored &&
     (await confirmLearningMedia(stored, async () => (await readBannerKey(viewer, id.data)) === key))
     ? streamLearningMedia(stored, 'image/webp')

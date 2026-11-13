@@ -424,6 +424,19 @@ test('Zé course materials reject cross-course downloads before reaching storage
   ).toBe(200);
 });
 
+test('published media returns a private retry response if opening storage fails', async () => {
+  currentId = zeId!;
+  stream.mockRejectedValueOnce(new Error('Private storage diagnostic'));
+  const response = await material(new Request('http://localhost/api/sll/material/test'), {
+    params: Promise.resolve({ blockId: zeMaterialId }),
+  });
+  expect(response.status).toBe(503);
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(await response.text()).toBe(
+    'Este material não está disponível. Tente novamente mais tarde.',
+  );
+});
+
 test('published media rejects stale versions and rechecks authorization before storage', async () => {
   const id = randomUUID();
   const storageKey = 'private/illustration.webp';

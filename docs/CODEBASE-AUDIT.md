@@ -1859,8 +1859,8 @@ timer before opening storage, but still awaited the provider's promise if it ign
 cancellation. The reader now rejects on cancellation independently of the provider, cancels
 any body delivered after cancellation, and rejects invalid byte limits before opening
 storage. The same signal covers opening and body consumption. The provider operation can
-remain pending if the underlying transport never honors cancellation or settles. Direct
-streaming routes have a separate lifetime and still depend on their adapter during opening.
+remain pending if the underlying transport never honors cancellation or settles. The direct
+streaming routes were addressed in the subsequent pass below.
 
 The PostgreSQL and storage fixture regression makes the provider ignore the signal, checks
 that the private preview returns 503 before the provider settles, and then verifies that the
@@ -1871,6 +1871,27 @@ are now in English. The UTF-8 fixture still uses multibyte characters.
 Typecheck, lint, the production build, 836 unit tests and 435 integration tests passed. The
 Windows run skipped one POSIX signal test. Chromium verified administrator-only patch notes
 on desktop and mobile, in both themes and without JavaScript. GitHub listed no open PRs.
+
+The direct media streaming pass found a **medium-priority** availability gap in
+`src/server/storage/open-stream.ts` and its video, SLL media and bundled-material verification
+callers. An adapter could remain pending before headers despite its transport timeout. The
+shared opener now rejects after 15 seconds or when the caller cancels, and cancels any body
+returned late. It removes the opening timer's listener when storage returns, so a valid video
+range or other streamed response can finish after the opening deadline. Buffered reads and
+startup verification keep their end-to-end deadline. SLL media routes return a private 503
+with generic text and structured provider diagnostics if opening fails.
+
+The integration tests verify that a valid partial video can finish after the opening deadline,
+startup releases the publication lock on timeout, and lesson downloads return a private
+retry response on failure. The production provider and long-running transfers were not
+measured. A transport that never settles can still hold its own resources after the caller
+has returned.
+
+Typecheck, lint, the production build, 836 unit tests and 438 integration tests passed. The
+Windows run skipped one POSIX signal test. Eight Chromium tests passed. They exercised
+video ranges and captions on desktop and mobile in both themes, administrator patch notes,
+course cover access and draft editing, and tool downloads after archival. Browser requests
+used a local S3-compatible service. GitHub listed no open PRs.
 
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.

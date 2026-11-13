@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 import { storage, type Storage } from '@/server/storage';
+import { openStorageStream } from '@/server/storage/open-stream';
 import { REQUEST_TIMEOUT_MS } from '@/server/storage/timeouts';
 import { validateDownloadFile } from '@/features/admin/media-validation';
 import { TOOL_MATERIALS } from '../catalog';
@@ -15,7 +16,10 @@ class ToolMaterialIntegrityError extends Error {
 
 async function verifyStoredMaterial(bucket: Storage, material: ToolMaterial, bytes: Buffer) {
   const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-  const current = await bucket.stream(material.storageKey, undefined, signal);
+  const current = await openStorageStream(bucket, material.storageKey, {
+    signal,
+    deadline: signal,
+  });
   if (!current) {
     return false;
   }

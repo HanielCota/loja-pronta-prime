@@ -18,26 +18,28 @@ const put = mock(async (key: string, bytes: Uint8Array) => {
 const remove = mock(async (key: string) => {
   objects.delete(key);
 });
-const stream = mock(async (key: string, range?: string): Promise<StoredStream | null> => {
-  const bytes = objects.get(key);
-  if (!bytes) {
-    return null;
-  }
+const stream = mock(
+  async (key: string, range?: string, _signal?: AbortSignal): Promise<StoredStream | null> => {
+    const bytes = objects.get(key);
+    if (!bytes) {
+      return null;
+    }
 
-  const [, first, last] = /^bytes=(\d+)-(\d+)$/.exec(range ?? '') ?? [];
-  const segment = range ? bytes.subarray(Number(first), Number(last) + 1) : bytes;
-  return {
-    body: new ReadableStream({
-      start(controller) {
-        controller.enqueue(segment);
-        controller.close();
-      },
-    }),
-    length: segment.length,
-    contentRange: range ? `bytes ${first}-${last}/${bytes.length}` : undefined,
-    contentType: undefined,
-  };
-});
+    const [, first, last] = /^bytes=(\d+)-(\d+)$/.exec(range ?? '') ?? [];
+    const segment = range ? bytes.subarray(Number(first), Number(last) + 1) : bytes;
+    return {
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(segment);
+          controller.close();
+        },
+      }),
+      length: segment.length,
+      contentRange: range ? `bytes ${first}-${last}/${bytes.length}` : undefined,
+      contentType: undefined,
+    };
+  },
+);
 mock.module('@/server/storage', () => ({ storage: () => ({ put, remove, stream }) }));
 mock.module('@/features/auth/server/session', () => ({
   getActiveSession: async () => ({ user: { id: userId }, session: { id: sessionId } }),
@@ -184,6 +186,39 @@ test('storage faults cancel oversized captions and inconsistent video ranges', a
     expect(cancel).toHaveBeenCalledTimes(2);
   } finally {
     log.mockRestore();
+  }
+});
+
+test('an opened video range can finish after the storage opening deadline', async () => {
+  await saveVideo(slot, original);
+  const deadline = new AbortController();
+  const timeout = spyOn(AbortSignal, 'timeout').mockReturnValueOnce(deadline.signal);
+  const transfer = Promise.withResolvers<void>();
+  stream.mockImplementationOnce(async (_key, _range, signal) => ({
+    body: new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        await transfer.promise;
+        signal?.throwIfAborted();
+        controller.enqueue(original.subarray(0, 2));
+        controller.close();
+      },
+    }),
+    length: 2,
+    contentRange: `bytes 0-1/${original.length}`,
+    contentType: undefined,
+  }));
+
+  try {
+    const response = await request('', { Range: 'bytes=0-1' });
+    expect(response.status).toBe(206);
+    expect(timeout).toHaveBeenCalledWith(15_000);
+    deadline.abort();
+    transfer.resolve();
+    expect(stream.mock.calls[0]?.[2]?.aborted).toBe(false);
+    expect(await response.text()).toBe('00');
+  } finally {
+    timeout.mockRestore();
+    transfer.resolve();
   }
 });
 
