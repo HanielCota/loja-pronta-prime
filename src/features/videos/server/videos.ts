@@ -1,33 +1,56 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import { cache } from 'react';
 import { CAPTIONS_MAX_BYTES, VIDEO_MAX_BYTES, VIDEO_TYPES, type VideoSlot } from '@/config/videos';
+import { effectiveProductAccess } from '@/features/products/server/eligibility';
+import { VISIT_MINUTES } from '@/features/staff/visit-window';
 import { db } from '@/server/db';
-import { videos } from '@/server/db/schema';
+import { session, studentProducts, user, videos } from '@/server/db/schema';
 import { storage } from '@/server/storage';
 import { videoType } from '../video-type';
 
-type StoredVideo = {
-  key: string;
-  contentType: string;
-  size: number;
-  captionsKey: string | null;
-  updatedAt: Date;
+const videoFields = {
+  key: videos.key,
+  contentType: videos.contentType,
+  size: videos.size,
+  captionsKey: videos.captionsKey,
+  updatedAt: videos.updatedAt,
 };
 
 /** Read the current video once per render. */
-export const getVideo = cache(async (slot: VideoSlot): Promise<StoredVideo | null> => {
-  const [row] = await db
-    .select({
-      key: videos.key,
-      contentType: videos.contentType,
-      size: videos.size,
-      captionsKey: videos.captionsKey,
-      updatedAt: videos.updatedAt,
-    })
-    .from(videos)
-    .where(eq(videos.slot, slot));
+export const getVideo = cache(async (slot: VideoSlot) => {
+  const [row] = await db.select(videoFields).from(videos).where(eq(videos.slot, slot));
   return row ?? null;
 });
+
+/** Lê o acesso e a publicação juntos, sem o cache da página nem o da sessão. */
+export async function readAccessibleVideo(slot: VideoSlot, sessionId: string, userId: string) {
+  const now = sql`statement_timestamp()`;
+  const utcNow = sql`${now} at time zone 'UTC'`;
+  const [row] = await db
+    .select(videoFields)
+    .from(session)
+    .innerJoin(user, eq(user.id, session.userId))
+    .innerJoin(
+      studentProducts,
+      and(eq(studentProducts.userId, user.id), eq(studentProducts.product, 'loja-pronta')),
+    )
+    .innerJoin(videos, eq(videos.slot, slot))
+    .where(
+      and(
+        eq(session.id, sessionId),
+        eq(session.userId, userId),
+        sql`${session.expiresAt} > ${utcNow}`,
+        sql`${user.banned} is not true`,
+        eq(user.mustChangePassword, false),
+        or(
+          isNull(session.impersonatedBy),
+          sql`${session.createdAt} + make_interval(mins => ${VISIT_MINUTES}) > ${utcNow}`,
+        ),
+        effectiveProductAccess(studentProducts.userId, studentProducts.product, now),
+      ),
+    );
+  return row ?? null;
+}
 
 type SaveVideoResult = { ok: true } | { ok: false; error: string };
 

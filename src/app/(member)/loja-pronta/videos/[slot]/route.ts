@@ -1,11 +1,10 @@
-import { readProductAccess } from '@/features/products/server/access';
+import { getActiveSession, needsFirstPassword } from '@/features/auth/server/session';
 import { resolveVideoRange } from '@/features/videos/byte-range';
-import { getVideo } from '@/features/videos/server/videos';
+import { readAccessibleVideo } from '@/features/videos/server/videos';
 import { CAPTIONS_MAX_BYTES, isVideoSlot, VIDEO_MAX_BYTES, VIDEO_TYPES } from '@/config/videos';
-import { readLimitedBody } from '@/lib/request-body';
 import { matchesStorageVersion, PRIVATE_MEDIA_CACHE } from '@/lib/storage-version';
 import { storage } from '@/server/storage';
-import { REQUEST_TIMEOUT_MS } from '@/server/storage/timeouts';
+import { readStorageObject } from '@/server/storage/read-object';
 
 function videoNotFound() {
   return new Response('Não encontrado', {
@@ -16,48 +15,54 @@ function videoNotFound() {
 
 export async function GET(request: Request, { params }: { params: Promise<{ slot: string }> }) {
   const { slot } = await params;
-  if (!isVideoSlot(slot) || !(await readProductAccess('loja-pronta'))) {
-    return videoNotFound();
-  }
-
-  const video = await getVideo(slot);
-  if (!video) {
+  if (!isVideoSlot(slot)) {
     return videoNotFound();
   }
 
   const query = new URL(request.url).searchParams;
   const captions = query.get('legenda') === '1';
-  const key = captions ? video.captionsKey : video.key;
   const version = query.get('v');
-  if (
-    !key ||
-    (version !== null &&
-      version !== String(video.updatedAt.getTime()) &&
-      !matchesStorageVersion(version, key))
-  ) {
-    return videoNotFound();
-  }
-
-  const headers = new Headers({
-    'Cache-Control': PRIVATE_MEDIA_CACHE,
-    'X-Content-Type-Options': 'nosniff',
-  });
   try {
-    const bucket = storage();
+    const active = await getActiveSession();
+    if (!active || needsFirstPassword(active.user)) {
+      return videoNotFound();
+    }
+
+    const readVideo = () => readAccessibleVideo(slot, active.session.id, active.user.id);
+    const mediaKey = (video: NonNullable<Awaited<ReturnType<typeof readVideo>>>) => {
+      const key = captions ? video.captionsKey : video.key;
+      if (
+        !key ||
+        (version !== null &&
+          version !== String(video.updatedAt.getTime()) &&
+          !matchesStorageVersion(version, key))
+      ) {
+        return null;
+      }
+
+      return key;
+    };
+    const video = await readVideo();
+    const key = video && mediaKey(video);
+    if (!video || !key) {
+      return videoNotFound();
+    }
+
+    const headers = new Headers({
+      'Cache-Control': PRIVATE_MEDIA_CACHE,
+      'X-Content-Type-Options': 'nosniff',
+    });
     if (captions) {
-      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
-      const stored = await bucket.stream(key, undefined, signal);
-      if (!stored) {
+      const bytes = await readStorageObject(key, CAPTIONS_MAX_BYTES, request.signal);
+      if (!bytes) {
         return videoNotFound();
       }
 
-      const upstream = new Response(
-        stored.body,
-        stored.length === undefined
-          ? undefined
-          : { headers: { 'Content-Length': String(stored.length) } },
-      );
-      const bytes = await readLimitedBody(upstream, CAPTIONS_MAX_BYTES, signal);
+      const current = await readVideo();
+      if (!current || mediaKey(current) !== key) {
+        return videoNotFound();
+      }
+
       headers.set('Content-Type', 'text/vtt; charset=utf-8');
       return new Response(bytes, { headers });
     }
@@ -84,31 +89,66 @@ export async function GET(request: Request, { params }: { params: Promise<{ slot
     }
 
     const requested = range ? `bytes=${range.start}-${range.end}` : undefined;
-    const stored = await bucket.stream(key, requested, request.signal);
+    const stored = await storage().stream(key, requested, request.signal);
     if (!stored) {
       return videoNotFound();
     }
 
     const length = range ? range.end - range.start + 1 : video.size;
     const contentRange = range ? `bytes ${range.start}-${range.end}/${video.size}` : undefined;
-    if (
-      stored.contentRange !== contentRange ||
-      (stored.length !== undefined && stored.length !== length)
-    ) {
+    try {
+      if (
+        stored.contentRange !== contentRange ||
+        (stored.length !== undefined && stored.length !== length)
+      ) {
+        throw new Error('Unexpected video storage response');
+      }
+
+      const current = await readVideo();
+      if (
+        !current ||
+        mediaKey(current) !== key ||
+        current.size !== video.size ||
+        current.contentType !== video.contentType
+      ) {
+        void stored.body.cancel().catch(() => {});
+        return videoNotFound();
+      }
+    } catch (error) {
       void stored.body.cancel().catch(() => {});
-      throw new Error('Unexpected video storage response');
+      throw error;
     }
 
     headers.set('Content-Type', video.contentType);
-    if (stored.length !== undefined) {
-      headers.set('Content-Length', String(length));
-    }
-
+    headers.set('Content-Length', String(length));
     if (contentRange) {
       headers.set('Content-Range', contentRange);
     }
 
-    return new Response(stored.body, { status: range ? 206 : 200, headers });
+    let remaining = length;
+    const lengthMismatch = () => {
+      console.error('[video] Storage body length did not match the requested video.', { slot });
+      throw new Error('Unexpected video body length');
+    };
+    const body = stored.body.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          remaining -= chunk.byteLength;
+          if (remaining < 0) {
+            lengthMismatch();
+          }
+
+          controller.enqueue(chunk);
+        },
+        flush() {
+          if (remaining !== 0) {
+            lengthMismatch();
+          }
+        },
+      }),
+      { signal: request.signal },
+    );
+    return new Response(body, { status: range ? 206 : 200, headers });
   } catch (error) {
     console.error('[video] Could not open private media.', {
       slot,

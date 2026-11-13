@@ -391,6 +391,21 @@ in both themes. Typecheck, lint, the build, 787 unit tests and 244 PostgreSQL in
 passed. The Windows runner skipped the POSIX signal case. The browser and CLI used a local HTTP
 object-storage fixture. Playback on production storage and ingress was not measured.
 
+The follow-up found a race in `src/app/(member)/loja-pronta/videos/[slot]/route.ts` (`GET`).
+The bucket could return an open stream or finish a caption read after the viewer lost access
+or a replacement was published. `readAccessibleVideo` in `src/features/videos/server/videos.ts`
+checks the current session, account, entitlement and slot in one statement before storage access
+and again before the response. An open stream is canceled if the recheck rejects delivery. The
+video response checks the actual byte count against the requested segment, and captions reuse the
+bounded storage reader. Integration tests change the account, staff visit, session and publication
+during storage reads. They also cover exact, truncated and oversized segments with no provider
+length. A video already streaming can continue until that response ends. The extra indexed read
+per delivered request trades database load for a smaller revocation window.
+
+Typecheck, lint, the production build, 833 unit tests, 394 PostgreSQL integration tests and five
+Chromium scenarios passed. The browser scenarios covered desktop and mobile widths, both themes,
+and administrator notes using local services. The Windows runner skipped one POSIX signal test.
+
 The private account images pass traced profile photos, the member logo gallery and download,
 administrator previews, and the assigned delivery operator's logo download. PostgreSQL tests
 simulate a commit acknowledgement loss and revoke the session after the action's initial access

@@ -1,13 +1,15 @@
 import { afterAll, beforeEach, expect, mock, spyOn, test } from 'bun:test';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { CAPTIONS_MAX_BYTES } from '@/config/videos';
 import { PRIVATE_MEDIA_CACHE, storageKeyVersion } from '@/lib/storage-version';
 import { db } from '@/server/db';
-import { videos } from '@/server/db/schema';
+import { manualProductGrants, session, studentProducts, user, videos } from '@/server/db/schema';
 import type { StoredStream } from '@/server/storage';
 import { rejectionMessage } from '../support/rejection';
 
 const slot = 'orientacao';
+const userId = 'journey-video-fixture';
+const sessionId = 'journey-video-session';
 const original = Buffer.from('0000ftyp0000X');
 const objects = new Map<string, Uint8Array>();
 const put = mock(async (key: string, bytes: Uint8Array) => {
@@ -36,10 +38,10 @@ const stream = mock(async (key: string, range?: string): Promise<StoredStream | 
     contentType: undefined,
   };
 });
-let entitled = true;
 mock.module('@/server/storage', () => ({ storage: () => ({ put, remove, stream }) }));
-mock.module('@/features/products/server/access', () => ({
-  readProductAccess: async () => (entitled ? {} : null),
+mock.module('@/features/auth/server/session', () => ({
+  getActiveSession: async () => ({ user: { id: userId }, session: { id: sessionId } }),
+  needsFirstPassword: () => false,
 }));
 
 const { saveVideo, getVideo } = await import('@/features/videos/server/videos');
@@ -54,15 +56,31 @@ function request(query = '', headers?: HeadersInit) {
 
 beforeEach(async () => {
   await db.delete(videos).where(eq(videos.slot, slot));
+  await db.delete(user).where(eq(user.id, userId));
+  await db.insert(user).values({
+    id: userId,
+    name: 'Video fixture',
+    email: `${userId}@example.invalid`,
+    mustChangePassword: false,
+  });
+  await db.insert(session).values({
+    id: sessionId,
+    userId,
+    token: crypto.randomUUID(),
+    expiresAt: new Date(Date.now() + 600_000),
+    updatedAt: new Date(),
+  });
+  await db.insert(studentProducts).values({ userId, product: 'loja-pronta' });
+  await db.insert(manualProductGrants).values({ userId, product: 'loja-pronta' });
   objects.clear();
   put.mockClear();
   remove.mockClear();
   stream.mockClear();
-  entitled = true;
 });
 
 afterAll(async () => {
   await db.delete(videos).where(eq(videos.slot, slot));
+  await db.delete(user).where(eq(user.id, userId));
   await db.$client.end();
 });
 
@@ -131,11 +149,11 @@ test('new and current legacy media URLs require access for full, partial and cap
   expect(unsatisfiable.status).toBe(416);
   expect(unsatisfiable.headers.get('content-range')).toBe(`bytes */${original.length}`);
   expect(stream).toHaveBeenCalledTimes(3);
-  entitled = false;
+  await db.delete(manualProductGrants).where(eq(manualProductGrants.userId, userId));
   expect((await request(source)).status).toBe(404);
   expect((await request(captions)).status).toBe(404);
   expect(stream).toHaveBeenCalledTimes(3);
-  entitled = true;
+  await db.insert(manualProductGrants).values({ userId, product: 'loja-pronta' });
   await saveVideo(slot, original);
   expect((await request(source)).status).toBe(404);
   expect((await request(captions)).status).toBe(200);
@@ -164,6 +182,98 @@ test('storage faults cancel oversized captions and inconsistent video ranges', a
     stream.mockResolvedValueOnce(stored());
     expect((await request('', { Range: 'bytes=0-0' })).status).toBe(503);
     expect(cancel).toHaveBeenCalledTimes(2);
+  } finally {
+    log.mockRestore();
+  }
+});
+
+test('private video delivery cancels the open body when live access or publication changes', async () => {
+  await saveVideo(slot, original, 'WEBVTT\n\ncaptions');
+  const cancel = mock(() => {});
+  const body = () => ({
+    body: new ReadableStream<Uint8Array>({ cancel }),
+    length: original.length,
+    contentRange: undefined,
+    contentType: undefined,
+  });
+  stream.mockImplementationOnce(async () => {
+    await db.update(user).set({ banned: true }).where(eq(user.id, userId));
+    return body();
+  });
+  expect((await request()).status).toBe(404);
+
+  await db.update(user).set({ banned: false }).where(eq(user.id, userId));
+  stream.mockImplementationOnce(async () => {
+    await db
+      .update(session)
+      .set({
+        impersonatedBy: 'staff-fixture',
+        createdAt: sql`statement_timestamp() at time zone 'UTC' - interval '1 hour'`,
+      })
+      .where(eq(session.id, sessionId));
+    return body();
+  });
+  expect((await request()).status).toBe(404);
+
+  await db.update(session).set({ impersonatedBy: null }).where(eq(session.id, sessionId));
+  stream.mockImplementationOnce(async () => {
+    await saveVideo(slot, original, 'WEBVTT\n\nreplacement');
+    return body();
+  });
+  expect((await request()).status).toBe(404);
+  expect(cancel).toHaveBeenCalledTimes(3);
+});
+
+test('captions recheck the session after the body has been read', async () => {
+  await saveVideo(slot, original, 'WEBVTT\n\ncaptions');
+  const bytes = Buffer.from('WEBVTT\n\ncaptions');
+  stream.mockImplementationOnce(async () => ({
+    body: new ReadableStream({
+      async pull(controller) {
+        await db.delete(session).where(eq(session.id, sessionId));
+        controller.enqueue(bytes);
+        controller.close();
+      },
+    }),
+    length: bytes.length,
+    contentRange: undefined,
+    contentType: undefined,
+  }));
+
+  const response = await request('?legenda=1');
+  expect(response.status).toBe(404);
+  expect(response.headers.get('cache-control')).toBe(PRIVATE_MEDIA_CACHE);
+  expect(stream).toHaveBeenCalledTimes(1);
+});
+
+test('video streaming enforces the segment length even when storage omits it', async () => {
+  await saveVideo(slot, original);
+  const log = spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    for (const segment of ['00', '0', '000']) {
+      stream.mockResolvedValueOnce({
+        body: new ReadableStream({
+          start(controller) {
+            controller.enqueue(Buffer.from(segment));
+            controller.close();
+          },
+        }),
+        length: undefined,
+        contentRange: `bytes 0-1/${original.length}`,
+        contentType: undefined,
+      });
+
+      const response = await request('', { Range: 'bytes=0-1' });
+      expect(response.status).toBe(206);
+      expect(response.headers.get('content-length')).toBe('2');
+      if (segment.length === 2) {
+        expect(await response.text()).toBe('00');
+      } else {
+        expect(await rejectionMessage(response.arrayBuffer())).toContain(
+          'Unexpected video body length',
+        );
+      }
+    }
   } finally {
     log.mockRestore();
   }
