@@ -4,6 +4,9 @@ export const CONNECTION_TIMEOUT_MS = 5_000;
 /** Prazo para a resposta começar, quando o pedido não leva um arquivo grande. */
 export const REQUEST_TIMEOUT_MS = 15_000;
 
+/** Quanto tempo a transmissão espera os próximos bytes do bucket antes de desistir. */
+export const TRANSFER_IDLE_TIMEOUT_MS = 30_000;
+
 /**
  * A menor velocidade de envio que ainda conta como bucket respondendo (1 MB/s). No envio, o prazo
  * vale até o bucket responder, e ele só responde depois de receber o arquivo inteiro: um vídeo de

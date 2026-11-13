@@ -150,5 +150,5 @@ export async function GET(request: Request, context: RouteContext) {
         ? material.fileName
         : 'material'
       : undefined;
-  return streamLearningMedia(stored, material.contentType, downloadName);
+  return streamLearningMedia(stored, material.contentType, request.signal, downloadName);
 }

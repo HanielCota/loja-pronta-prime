@@ -46,7 +46,14 @@ mock.module('@/features/auth/server/session', () => ({
   needsFirstPassword: () => false,
 }));
 mock.module('@/server/storage', () => ({
-  storage: () => ({ stream: async () => ({ body: 'Material de teste', length: 17 }) }),
+  storage: () => ({
+    stream: async () => ({
+      body: new Blob(['Material de teste']).stream(),
+      length: 17,
+      contentType: undefined,
+      contentRange: undefined,
+    }),
+  }),
 }));
 mock.module('@/features/sll/copy', () => ({
   SLL_COPY: { [key]: 'Padrão' },
@@ -259,7 +266,9 @@ test('as aulas da Biblioteca abrem com materiais e progresso sem concluir as eta
       })
     )?.lastPositionSeconds,
   ).toBe(0);
-  expect((await material(blocks[0]!)).status).toBe(200);
+  const allowedMaterial = await material(blocks[0]!);
+  expect(allowedMaterial.status).toBe(200);
+  expect(await allowedMaterial.text()).toBe('Material de teste');
   expect((await material(blocks[1]!)).status).toBe(200);
   const listed = await getLessonMaterials();
   expect(listed.find((item) => item.lessonId === lessons[2])?.destination).toBe(

@@ -57,6 +57,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ bann
   const { stored } = result;
   return stored &&
     (await confirmLearningMedia(stored, async () => (await readBannerKey(viewer, id.data)) === key))
-    ? streamLearningMedia(stored, 'image/webp')
+    ? streamLearningMedia(stored, 'image/webp', request.signal)
     : mediaNotFound();
 }

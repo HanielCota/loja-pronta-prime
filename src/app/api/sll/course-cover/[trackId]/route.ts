@@ -155,7 +155,7 @@ export async function GET(request: Request, context: Context) {
     return error('A capa não está disponível.', 404);
   }
 
-  return streamLearningMedia(stored, 'image/webp');
+  return streamLearningMedia(stored, 'image/webp', request.signal);
 }
 
 export async function POST(request: Request, context: Context) {

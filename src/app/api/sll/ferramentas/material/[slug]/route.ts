@@ -45,5 +45,5 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
     return mediaUnavailable();
   }
 
-  return streamLearningMedia(stored, material.contentType, material.fileName);
+  return streamLearningMedia(stored, material.contentType, request.signal, material.fileName);
 }

@@ -87,7 +87,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ bann
     return json('A imagem não está disponível.', 404);
   }
 
-  return streamLearningMedia(stored, 'image/webp');
+  return streamLearningMedia(stored, 'image/webp', request.signal);
 }
 
 export async function POST(

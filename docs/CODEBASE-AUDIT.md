@@ -1893,6 +1893,24 @@ video ranges and captions on desktop and mobile in both themes, administrator pa
 course cover access and draft editing, and tool downloads after archival. Browser requests
 used a local S3-compatible service. GitHub listed no open PRs.
 
+The media transfer pass found a **medium-priority** availability gap after storage headers
+arrive. The request could keep waiting for bytes from a stalled source after the opening
+deadline had been cleared. `src/server/storage/transfer-stream.ts` now closes the response
+stream and cancels the upstream reader after 30 seconds of waiting for the next nonempty
+chunk. It starts the timer on demand and clears it between reads, so downstream
+backpressure does not count against that window. Video range length checks and SLL access
+rechecks still apply. An idle timeout after response headers terminates the transfer
+instead of changing the HTTP status, and emits a diagnostic without file or user identifiers.
+
+The unit regressions cover stalling after the first bytes, an adapter that never finishes
+cancelling, downstream backpressure, a disconnected client and direct consumer cancellation.
+The 30-second idle budget has not been tuned against production storage or proxy telemetry.
+
+Typecheck, lint, the production build, 840 unit tests and 438 integration tests passed. The
+Windows run skipped one POSIX signal test. Eight Chromium tests with local S3-compatible
+storage covered playback and captions, administrative patch notes, course covers and
+tool downloads. GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

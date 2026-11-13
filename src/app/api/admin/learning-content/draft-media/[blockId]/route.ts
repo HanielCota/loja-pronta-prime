@@ -95,5 +95,5 @@ export async function GET(request: Request, context: RouteContext) {
         : 'material'
       : undefined;
   const contentType = block.kind === 'image' ? 'image/webp' : block.contentType;
-  return streamLearningMedia(stored, contentType, downloadName);
+  return streamLearningMedia(stored, contentType, request.signal, downloadName);
 }

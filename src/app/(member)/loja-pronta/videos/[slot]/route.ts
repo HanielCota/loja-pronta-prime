@@ -5,6 +5,7 @@ import { CAPTIONS_MAX_BYTES, isVideoSlot, VIDEO_MAX_BYTES, VIDEO_TYPES } from '@
 import { matchesStorageVersion, PRIVATE_MEDIA_CACHE } from '@/lib/storage-version';
 import { storage } from '@/server/storage';
 import { openStorageStream } from '@/server/storage/open-stream';
+import { streamStorageTransfer } from '@/server/storage/transfer-stream';
 import { readStorageObject } from '@/server/storage/read-object';
 
 function videoNotFound() {
@@ -134,7 +135,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ slot
       console.error('[video] Storage body length did not match the requested video.', { slot });
       throw new Error('Unexpected video body length');
     };
-    const body = stored.body.pipeThrough(
+    const body = streamStorageTransfer(stored.body, request.signal).pipeThrough(
       new TransformStream<Uint8Array, Uint8Array>({
         transform(chunk, controller) {
           remaining -= chunk.byteLength;

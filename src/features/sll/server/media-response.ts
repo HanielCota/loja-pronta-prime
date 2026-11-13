@@ -2,6 +2,7 @@ import { PRIVATE_MEDIA_CACHE } from '@/lib/storage-version';
 import { errorMetadata } from '@/lib/error-metadata';
 import { storage, type StoredStream } from '@/server/storage';
 import { openStorageStream } from '@/server/storage/open-stream';
+import { streamStorageTransfer } from '@/server/storage/transfer-stream';
 
 const DOWNLOAD_CONTENT_TYPES = new Set([
   'application/pdf',
@@ -65,6 +66,7 @@ export async function confirmLearningMedia(stored: StoredStream, allowed: () => 
 export function streamLearningMedia(
   stored: StoredStream,
   contentType: unknown,
+  signal: AbortSignal,
   downloadName?: string,
 ): Response {
   const mime =
@@ -93,5 +95,5 @@ export function streamLearningMedia(
     headers.set('Content-Disposition', 'inline');
   }
 
-  return new Response(stored.body, { headers });
+  return new Response(streamStorageTransfer(stored.body, signal), { headers });
 }
