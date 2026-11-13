@@ -1933,6 +1933,29 @@ The Chromium regression exercises the full sign-in action with distinct addresse
 lint, the production build, 841 unit tests, 438 integration tests and 16 Chromium tests
 passed. Windows skipped one POSIX signal test. GitHub listed no open PRs.
 
+The Better Auth HTTP pass found a **medium-priority** abuse and availability gap in
+`src/app/api/auth/[...all]/route.ts` and `src/server/auth/auth.ts`. The library's default
+HTTP limiter used process memory and could group unrelated users when the forwarded header
+contained multiple addresses. The catch-all also delegated paths unused by the application.
+The route now limits session reads to 100 per minute with the application's trusted proxy
+policy and shared PostgreSQL counter, including IPv6 /64 grouping. The health endpoint
+remains callable after session requests reach their cap. The separately routed password
+reset links and email confirmation keep their existing handling. The HTTP allowlist
+preserves GET and HEAD for session and health reads. Other paths return 404.
+
+The PostgreSQL regression starts a counter one point below the cap and verifies that only
+one of two concurrent reads from the same /64 succeeds. A request from a different network
+and a health check still succeed. Unknown sources share one session-read budget because
+their IP addresses cannot be verified. The existing database-outage fallback is process-local.
+The shared counter adds a database round trip to public session reads. Production proxy
+configuration, the proportion of requests without a verified IP, and counter load across
+replicas remain unmeasured.
+
+Typecheck, lint, the production build, 841 unit tests and 439 integration tests passed.
+Windows skipped one POSIX signal test. Fourteen Chromium scenarios covered the public
+API, sign-in, recovery and administrative notes. The public API scenario passed again
+with explicit HEAD and POST coverage on the final route. GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

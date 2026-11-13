@@ -36,6 +36,20 @@ test('account creation is unavailable through the public auth API', async ({ req
   expect(response.status()).toBe(404);
 });
 
+test('public auth keeps session and health reads available', async ({ request }) => {
+  const health = await request.get('/api/auth/ok');
+  expect(health.status()).toBe(200);
+  expect(await health.json()).toEqual({ ok: true });
+
+  const session = await request.get('/api/auth/get-session');
+  expect(session.status()).toBe(200);
+  expect(session.headers()['cache-control']).toContain('no-store');
+  expect(await session.json()).toBeNull();
+  expect((await request.post('/api/auth/get-session')).status()).toBe(405);
+  expect((await request.head('/api/auth/get-session')).status()).toBe(200);
+  expect((await request.get('/api/auth/list-accounts')).status()).toBe(404);
+});
+
 test('o aviso de presença só vale para quem está logada e vem do próprio site', async ({
   request,
   baseURL,

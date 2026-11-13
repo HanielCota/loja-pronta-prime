@@ -7,12 +7,14 @@ import { forwardedRateLimitIdentity } from '@/lib/forwarded-client-ip';
  * at position N from the right. Return an IPv4 address or IPv6 /64 for rate limiting.
  * Without trusted proxies, a directly exposed server can receive caller-supplied headers.
  */
-export async function getClientRateLimitIdentity(): Promise<string | undefined> {
+export async function getClientRateLimitIdentity(
+  requestHeaders?: Pick<Headers, 'get'>,
+): Promise<string | undefined> {
   const hops = env.TRUSTED_PROXY_HOPS;
   if (hops === 0) {
     return undefined;
   }
 
-  const requestHeaders = await headers();
-  return forwardedRateLimitIdentity(requestHeaders.get('x-forwarded-for'), hops);
+  const source = requestHeaders ?? (await headers());
+  return forwardedRateLimitIdentity(source.get('x-forwarded-for'), hops);
 }

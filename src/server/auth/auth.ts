@@ -23,7 +23,6 @@ import { enqueueEmailVerification } from './account-email-queue';
 import { logAuthLibraryError, reportAuthApiError, reportAuthError } from './report-error';
 import { verifyAccountPassword } from './verify-password';
 
-const ONE_MINUTE = 60;
 const ONE_HOUR = 60 * 60;
 const ONE_DAY = 24 * ONE_HOUR;
 const IMPERSONATE_PATH = '/admin/impersonate-user';
@@ -121,8 +120,8 @@ export const auth = betterAuth({
     disableSessionRefresh: true,
   },
 
-  // Require the rate-limited Server Actions for sign-in and credential changes.
-  // Email links and session reads remain available over HTTP.
+  // Login e troca de credenciais só pelas Server Actions com limite de tentativas. A rota do App
+  // Router já só expõe a sessão e a saúde; desligar aqui também protege se ela mudar.
   disabledPaths: [
     '/sign-in/email',
     '/sign-up/email',
@@ -147,11 +146,9 @@ export const auth = betterAuth({
     // Restrict the admin plugin to server-side callers.
     ...ADMIN_PLUGIN_PATHS,
   ],
-  rateLimit: {
-    enabled: true,
-    window: ONE_MINUTE,
-    max: 100,
-  },
+  // O limite fica na rota do App Router: contador no banco (vale entre réplicas) e IP pelos proxies
+  // confiáveis. O da biblioteca guardaria a contagem na memória de cada réplica.
+  rateLimit: { enabled: false },
 
   advanced: {
     cookiePrefix: AUTH_COOKIE_PREFIX,

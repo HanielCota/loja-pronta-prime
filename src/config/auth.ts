@@ -39,6 +39,7 @@ export const RATE_LIMITS_PER_MINUTE = {
   loginPerEmailAndIp: 5,
   loginPerEmail: 30,
   loginPerIp: 30,
+  readAuthSessionPerIp: 100,
   recoverPerEmail: 3,
   recoverPerIp: 10,
   resetPerIp: 10,

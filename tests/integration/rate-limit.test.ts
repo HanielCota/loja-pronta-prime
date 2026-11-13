@@ -6,8 +6,50 @@ import { pruneExpiredRateLimits } from '@/features/auth/server/maintenance';
 import { consumeAttempt } from '@/server/auth/rate-limit';
 import { db } from '@/server/db';
 import { rateLimits } from '@/server/db/schema';
+import { env } from '@/config/env';
+import { GET } from '@/app/api/auth/[...all]/route';
 
 afterAll(() => db.$client.end());
+
+function requestAuth(path: string, ip: string) {
+  return GET(
+    new Request(new URL(path, env.BETTER_AUTH_URL), {
+      headers: { 'x-forwarded-for': ip },
+    }),
+  );
+}
+
+test('HTTP session reads share a subnet counter across concurrent requests', async () => {
+  const segment = Number.parseInt(randomUUID().slice(0, 4), 16).toString(16);
+  const prefix = `2001:db8:${segment}:7`;
+  const identity = `${prefix}::/64`;
+  const scope = 'readAuthSessionPerIp';
+  const key = `auth:${scope}:${createHash('sha256').update(identity).digest('base64url')}`;
+  const max = RATE_LIMITS_PER_MINUTE[scope];
+  await db
+    .insert(rateLimits)
+    .values({ key, points: max - 1, expire: new Date(Date.now() + 60_000) });
+  try {
+    const results = await Promise.all([
+      requestAuth('/api/auth/get-session', `192.0.2.1, ${prefix}::1`),
+      requestAuth('/api/auth/get-session', `192.0.2.2, ${prefix}::2`),
+    ]);
+    expect(results.map((response) => response.status).toSorted()).toEqual([200, 429]);
+    const blocked = results.find((response) => response.status === 429)!;
+    expect(blocked.headers.get('cache-control')).toBe('no-store');
+    expect(blocked.headers.get('retry-after')).toBe('60');
+    expect((await requestAuth('/api/auth/get-session', `2001:db8:${segment}:8::1`)).status).toBe(
+      200,
+    );
+    expect((await requestAuth('/api/auth/ok', `${prefix}::3`)).status).toBe(200);
+    expect((await requestAuth('/api/auth/unlisted', `${prefix}::3`)).status).toBe(404);
+    expect(await db.query.rateLimits.findFirst({ where: eq(rateLimits.key, key) })).toMatchObject({
+      points: max,
+    });
+  } finally {
+    await db.delete(rateLimits).where(eq(rateLimits.key, key));
+  }
+});
 
 test('concurrent attempts stop at the shared threshold and an expired window starts again', async () => {
   const scope = 'loginPerEmailAndIp';
