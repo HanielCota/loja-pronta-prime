@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Pool } from 'pg';
 import { z } from 'zod';
 import { purchaseExpiresAt } from '../src/features/products/access-term';
+import { readSalesFile } from './read-sales-file';
 
 const purchaseSchema = z
   .object({
@@ -19,10 +19,14 @@ const purchaseSchema = z
     eligibility: z.enum(['eligible', 'expired']),
   })
   .strict();
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
+const MAX_PURCHASES = 100_000;
 const manifestSchema = z.object({
-  sourceSha256: z.string().regex(/^[a-f0-9]{64}$/),
+  formatVersion: z.union([z.literal(1), z.literal(2)]).default(1),
+  sourceSha256: digest,
+  preparedSha256: digest.optional(),
   reportUtcOffset: z.literal('-03:00'),
-  preparedPurchases: z.number().int().positive(),
+  preparedPurchases: z.number().int().min(1).max(MAX_PURCHASES),
 });
 export type SalesHistoryInput = {
   sourceSha256: string;
@@ -32,10 +36,24 @@ export type SalesHistoryInput = {
 
 export async function readSalesHistory(directory: string): Promise<SalesHistoryInput> {
   const manifest = manifestSchema.parse(
-    JSON.parse(await readFile(path.join(directory, 'manifest.json'), 'utf8')),
+    JSON.parse(
+      (await readSalesFile(path.join(directory, 'manifest.json'), 1024 * 1024)).toString('utf8'),
+    ),
   );
-  const content = await readFile(path.join(directory, 'purchases.json'), 'utf8');
-  const purchases = z.array(purchaseSchema).min(1).parse(JSON.parse(content));
+  const content = await readSalesFile(path.join(directory, 'purchases.json'), 128 * 1024 * 1024);
+  const preparedSha256 = createHash('sha256').update(content).digest('hex');
+  if (
+    (manifest.formatVersion === 2 || manifest.preparedSha256 !== undefined) &&
+    manifest.preparedSha256 !== preparedSha256
+  ) {
+    throw new Error('Prepared fingerprint mismatch.');
+  }
+
+  const purchases = z
+    .array(purchaseSchema)
+    .min(1)
+    .max(MAX_PURCHASES)
+    .parse(JSON.parse(content.toString('utf8')));
   const transactions = new Set<string>();
   for (const p of purchases) {
     const purchasedAt = new Date(p.purchasedAt);
@@ -60,7 +78,7 @@ export async function readSalesHistory(directory: string): Promise<SalesHistoryI
 
   return {
     sourceSha256: manifest.sourceSha256,
-    preparedSha256: createHash('sha256').update(content).digest('hex'),
+    preparedSha256,
     purchases,
   };
 }
@@ -77,8 +95,10 @@ export async function importSalesHistory(pool: Pool, input: SalesHistoryInput, a
       [input.sourceSha256],
     );
     if (existing.rows.length) {
-      if (existing.rows[0]!.prepared_sha256 !== input.preparedSha256)
+      if (existing.rows[0]!.prepared_sha256 !== input.preparedSha256) {
         throw new Error('Source already imported with different prepared content.');
+      }
+
       await client.query('ROLLBACK');
       return { alreadyImported: true };
     }
@@ -104,8 +124,10 @@ export async function importSalesHistory(pool: Pool, input: SalesHistoryInput, a
     const duplicates = await client.query(`SELECT lower(btrim(email)) FROM "user"
       WHERE lower(btrim(email)) IN (SELECT email FROM sales_import_rows)
       GROUP BY lower(btrim(email)) HAVING count(*) > 1`);
-    if (duplicates.rows.length)
+    if (duplicates.rows.length) {
       throw new Error('Destination contains ambiguous normalized emails.');
+    }
+
     // Account locks follow the same order as account administration and protect role/password edits.
     await client.query(`SELECT id FROM "user" WHERE lower(btrim(email)) IN
       (SELECT email FROM sales_import_rows) ORDER BY id FOR UPDATE`);
@@ -199,9 +221,14 @@ export async function importSalesHistory(pool: Pool, input: SalesHistoryInput, a
 if (import.meta.main) {
   const args = process.argv.slice(2);
   const directory = args.find((a) => a.startsWith('--input='))?.slice(8);
-  if (!directory || args.some((a) => !a.startsWith('--input=') && a !== '--apply'))
+  if (!directory || args.some((a) => !a.startsWith('--input=') && a !== '--apply')) {
     throw new Error('Usage: import-sales-history --input=/private/prepared-directory [--apply]');
-  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required.');
+  }
+
+  if (!process.env.DATABASE_URL) {
+    throw new Error('DATABASE_URL is required.');
+  }
+
   const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
     max: 1,

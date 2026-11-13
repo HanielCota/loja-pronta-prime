@@ -1337,6 +1337,28 @@ format with explicitly typed text cells would address that workflow. An export a
 authorized and returned cannot be recalled. The existing 10,000-contact cap still
 applies, and export memory and query latency at that cap remain unmeasured in production.
 
+The historical sales preparation pass found a **medium-priority** integrity and resource
+gap in `scripts/prepare-sales-history.ts`, `scripts/extract-sales-history.py` and
+`scripts/import-sales-history.ts`. The preparer fingerprinted the source separately from
+the read used by the extractor, and the extractor accepted ambiguous cells and negative
+shared-string indexes. The preparer now uses one bounded byte sequence for both operations.
+The reader bounds compressed and expanded input, depth, entries, and rows, releases parsed
+row elements, and validates the worksheet relationship and consumed cells. New packages
+include a digest of `purchases.json`; the importer checks it before parsing. The manifest
+is written last and the CLI prints counts and fingerprints instead of input-derived labels.
+
+Typecheck, lint, the production build, 832 unit tests, 390 PostgreSQL integration tests
+and two isolated extractor tests passed. One POSIX signal test was skipped on Windows.
+Synthetic reports covered accented text, rich shared strings, invalid references,
+formulas, duplicate fields, XML depth and document types. The import test verified both
+manifest versions and detected an altered purchase file. The bundled Node CLI rejected
+missing arguments. GitHub listed no open PRs.
+
+Version 1 packages remain readable for compatibility. Version 2 detects accidental mismatch
+between files; an operator still needs to trust the source and the package directory. Windows
+file privacy depends on the parent's ACL. The production source report was not available in
+the isolated workspace. No production import was performed.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

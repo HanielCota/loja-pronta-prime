@@ -251,6 +251,25 @@ test('the prepared sales reader compares timestamp values across fractional-seco
     expect(await rejectionMessage(readSalesHistory(directory))).toBe(
       'Inconsistent prepared purchase.',
     );
+
+    const content = Buffer.from(JSON.stringify([purchase]));
+    const preparedSha256 = createHash('sha256').update(content).digest('hex');
+    await writeFile(file, content);
+    await writeFile(
+      join(directory, 'manifest.json'),
+      JSON.stringify({
+        formatVersion: 2,
+        sourceSha256: 'a'.repeat(64),
+        preparedSha256,
+        reportUtcOffset: '-03:00',
+        preparedPurchases: 1,
+      }),
+    );
+    expect((await readSalesHistory(directory)).preparedSha256).toBe(preparedSha256);
+    await writeFile(file, JSON.stringify([{ ...purchase, name: 'Different Buyer' }]));
+    expect(await rejectionMessage(readSalesHistory(directory))).toBe(
+      'Prepared fingerprint mismatch.',
+    );
   } finally {
     await rm(join(directory, 'manifest.json'), { force: true });
     await rm(join(directory, 'purchases.json'), { force: true });

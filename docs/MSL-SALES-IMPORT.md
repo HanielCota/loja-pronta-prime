@@ -30,17 +30,22 @@ at the purchase time on the anniversary, not at confirmation, import, or first l
 The original `.xls` file actually contains OOXML. The standard-library Python reader validates
 the worksheet and selected column headers, reads every populated row regardless of the saved
 filter range, and extracts only fields needed for the import. It rejects formulas in those
-fields. No CPF, phone, address, payment amount, or affiliate data is copied.
+fields, ambiguous cell references, invalid shared-string indexes and external worksheet
+relationships. The reader limits compressed reports to 32 MiB, worksheet and shared-string XML
+to 128 MiB each, and data rows to 100,000. The preparer fingerprints the same report bytes it
+passes to the reader. No CPF, phone, address, payment amount, or affiliate data is copied.
 
 The command produces a new private directory with:
 
-- `manifest.json`: source SHA-256, reference time, counts, assumptions and application prerequisites.
+- `manifest.json`: source and prepared-purchase SHA-256, reference time, counts, assumptions and
+  application prerequisites. The preparer writes it after the purchase and review files.
 - `purchases.json`: one record per validated transaction, with normalized email, original transaction,
   source row and product ID, purchase/confirmation dates, expiry and eligibility at the reference time.
 - `review.json`: source row numbers and rejection reasons, without buyer data.
 
-The destination directory must not exist. Directory permissions are `0700`; file permissions
-are `0600`. Keep these files under ignored `docs/private/` or another private location. Never
+The destination directory must not exist. On POSIX, directory permissions are `0700` and file
+permissions are `0600`. On Windows, use a parent directory with a private ACL. Keep these files
+under ignored `docs/private/` or another private location. Never
 commit buyer records. Source transaction suffixes such as `C1` are preserved, and purchases
 sharing an email remain separate. Every occurrence of a duplicate transaction is quarantined.
 
@@ -79,11 +84,14 @@ purchases, plus separate `sales_history_imports` and `historical_sll_purchases` 
 records preserve numeric report IDs and grant SLL only. They do not invent `ucode` values or
 change the configured primary products. Their SLL content uses the existing Pri experience.
 
-The importer validates every prepared record and recomputes eligibility using database time.
+The importer checks the purchase-file digest for version 2 packages, validates every prepared
+record and recomputes eligibility using database time. Version 1 packages remain readable. A
+matching digest detects mismatched files and does not authenticate an untrusted package.
 It excludes existing Hotmart transaction IDs, blocked accounts, administrative roles and prior
 SLL revocations. Existing passwords, accounts, manual grants and Loja Pronta access remain intact.
-Expired purchases create no new accounts. New eligible students use the established default
-student credential without mandatory password replacement. No emails are sent.
+Expired purchases create no new accounts. The importer creates eligible new accounts without a
+password. Students use the password recovery flow to create their own credentials. The import
+sends no emails.
 
 Preview before applying:
 
