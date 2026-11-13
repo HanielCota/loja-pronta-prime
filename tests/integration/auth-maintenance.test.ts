@@ -1,6 +1,7 @@
 import { afterAll, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { pruneExpiredAuthRows } from '@/features/auth/server/maintenance';
+import { reconcileMissingVisitExits } from '@/features/staff/server/visit-reconciliation';
 import { db } from '@/server/db';
 import { rejection } from '../support/rejection';
 
@@ -62,6 +63,75 @@ test('authentication cleanup skips locked rows and deletes at most one oldest ba
     blocker.release();
     await db.$client.query('delete from verification where id like $1', [`${prefix}%`]);
     await db.$client.query('delete from "user" where id = $1', [id]);
+  }
+}, 15_000);
+
+test('reconciliation advances past completed starts and repairs missing exits without guessing a reason', async () => {
+  const prefix = `reconcile-${randomUUID()}-`;
+  const student = randomUUID();
+  const staff = randomUUID();
+  const beforeCursor = `${prefix}missing-first`;
+  const afterCursor = `${prefix}missing-last`;
+  const recent = `${prefix}recent`;
+  const active = `${prefix}active`;
+  try {
+    await db.$client.query(
+      'insert into "user" (id, name, email) values ($1, $1, $3), ($2, $2, $4)',
+      [student, staff, `${student}@example.invalid`, `${staff}@example.invalid`],
+    );
+    await db.$client.query(
+      `insert into session (id, token, user_id, impersonated_by, expires_at, updated_at)
+       values ($1, $1, $2, $3, timezone('UTC', now()) + interval '4 minutes', timezone('UTC', now()))`,
+      [active, student, staff],
+    );
+    await db.$client.query(
+      `insert into support_impersonation_log (kind, session_id, action, created_at)
+       select events.kind, $1 || i, 'existing event',
+         '2000-01-01'::timestamp + i * interval '1 microsecond'
+       from generate_series(1, 4999) i cross join (values ('started'), ('ended')) events(kind)`,
+      [prefix],
+    );
+    await db.$client.query(
+      `insert into support_impersonation_log (kind, session_id, staff_id, student_id, action, created_at)
+       values ('started', $1, $6, $5, 'entrar como aluna', '2000-01-01'),
+              ('started', $2, $6, $5, 'entrar como aluna', '2000-01-01 00:00:00.005'),
+              ('started', $3, $6, $5, 'entrar como aluna', timezone('UTC', now())),
+              ('started', $4, $6, $5, 'entrar como aluna', '2000-01-01 00:00:00.006')`,
+      [beforeCursor, afterCursor, recent, active, student, staff],
+    );
+    // The foreign key clears deleted accounts but keeps the surviving attribution.
+    await db.$client.query('delete from "user" where id = $1', [staff]);
+    const readExits = async () =>
+      (
+        await db.$client.query(
+          `select session_id, action, staff_id, student_id from support_impersonation_log
+           where kind = 'ended' and session_id = any($1) order by session_id`,
+          [[beforeCursor, afterCursor, recent, active]],
+        )
+      ).rows;
+    const exit = (id: string) => ({
+      session_id: id,
+      action: 'sessão encerrada sem motivo registrado',
+      staff_id: null,
+      student_id: student,
+    });
+    const [cursor, concurrentCursor] = await Promise.all([
+      reconcileMissingVisitExits(null),
+      reconcileMissingVisitExits(null),
+    ]);
+    expect(cursor?.createdAt).toBe('2000-01-01 00:00:00.004999');
+    expect(concurrentCursor).toEqual(cursor);
+    expect(await readExits()).toEqual([exit(beforeCursor)]);
+
+    const last = await reconcileMissingVisitExits(cursor);
+    expect(last?.createdAt).toBe('2000-01-01 00:00:00.006');
+    expect(await readExits()).toEqual([exit(beforeCursor), exit(afterCursor)]);
+    expect(await reconcileMissingVisitExits(last)).toBeNull();
+  } finally {
+    await db.$client.query('delete from support_impersonation_log where session_id like $1', [
+      `${prefix}%`,
+    ]);
+    await db.$client.query('delete from "user" where id = any($1)', [[student, staff]]);
   }
 }, 15_000);
 

@@ -29,6 +29,9 @@ mock.module('@/features/auth/server/maintenance', () => ({
   pruneExpiredAuthRows: async () => {},
   pruneExpiredRateLimits: async () => {},
 }));
+mock.module('@/features/staff/server/visit-reconciliation', () => ({
+  reconcileMissingVisitExits: async () => null,
+}));
 mock.module('@/features/support/server/maintenance', () => ({
   runSupportMaintenance: async () => {},
 }));

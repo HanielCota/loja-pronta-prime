@@ -1696,6 +1696,29 @@ themes and viewport sizes, account blocking and disconnect, personal password ch
 administrator notes. The development server logged an aborted connection during navigation;
 the browser assertions passed. GitHub listed no open PRs.
 
+The visit exit reconciliation pass found a **medium-priority** historical accuracy and
+performance issue in `src/features/staff/server/visit-lock.ts:10`. A new visit scanned the same
+staff member's history and recorded expiry for missing sessions even when the deletion reason
+was unknown. A staff member who never returned could leave incomplete history indefinitely.
+The background worker now reconciles missing exits through `src/features/staff/server/visit-reconciliation.ts:12`.
+It checks at most 5,000 starts per cycle, skips starts within the session lifetime plus one minute,
+preserves existing exits, and copies surviving attribution and the ticket reference. When the
+session is absent it records that the reason is unknown. Opening another visit still closes
+existing session rows and distinguishes a replacement from expiry.
+
+Migration `0102_visit-exit-reconciliation` indexes the ordered start records. The worker holds
+its cursor in memory and wraps after the last batch. A restart can repeat work from the first
+batch, and multiple workers can inspect the same starts. The unique exit index makes repeated
+inserts safe. Reconciliation cannot recover the actual exit timestamp or the reason. Its event
+timestamp records when reconciliation ran. Measure the index build and batch latency with
+production-sized history.
+
+Typecheck, lint, the production build, 835 unit tests and 415 integration tests passed. One
+POSIX signal case was skipped on Windows. Five Chromium scenarios covered both themes and
+viewport sizes, native visit forms and administrator notes. The development server logged stream
+aborts during navigation, and the browser assertions passed. Drizzle found no further schema
+changes. GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

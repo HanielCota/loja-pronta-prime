@@ -23,6 +23,10 @@ import { processStoreChange } from '../src/features/assistant/server/store-chang
 import { getShopeeConfiguration } from '../src/features/shopee/server/client';
 import { renewExpiringShopeeConnections } from '../src/features/shopee/server/connection';
 import {
+  reconcileMissingVisitExits,
+  type VisitReconciliationCursor,
+} from '../src/features/staff/server/visit-reconciliation';
+import {
   claimAssistantJob,
   processAssistantJob,
 } from '../src/features/assistant/server/operations';
@@ -127,6 +131,7 @@ export async function runAssistantWorker(shutdown: AbortController, once: boolea
     let nextSupportRun = 0;
     let nextAuthCleanup = 0;
     let nextShopeeRenewal = 0;
+    let visitReconciliationCursor: VisitReconciliationCursor | null = null;
     let nextCollectionCleanup = 0;
     let nextRateLimitCleanup = 0;
     let failures = 0;
@@ -173,6 +178,13 @@ export async function runAssistantWorker(shutdown: AbortController, once: boolea
             `[auth] Expired authentication record cleanup failed (${describeError(error)}).`,
           ),
         );
+        if (!signal.aborted) {
+          try {
+            visitReconciliationCursor = await reconcileMissingVisitExits(visitReconciliationCursor);
+          } catch (error) {
+            console.error(`[staff] Visit reconciliation failed (${describeError(error)}).`);
+          }
+        }
       }
 
       if (!signal.aborted && Date.now() >= nextCollectionCleanup) {

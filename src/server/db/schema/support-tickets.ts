@@ -360,6 +360,9 @@ export const supportImpersonationLog = pgTable(
   (table) => [
     index('support_impersonation_log_student_idx').on(table.studentId, table.createdAt),
     index('support_impersonation_log_session_idx').on(table.sessionId),
+    index('support_impersonation_log_started_idx')
+      .on(table.createdAt, table.id)
+      .where(sql`${table.kind} = 'started' and ${table.sessionId} is not null`),
     // Keep a single exit event per visit even when the request is repeated.
     uniqueIndex('support_impersonation_log_ended_idx')
       .on(table.sessionId)
