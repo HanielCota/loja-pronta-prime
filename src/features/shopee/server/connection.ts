@@ -3,7 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { ExpertId } from '@/config/experts';
 import type { ProductId } from '@/config/products';
 import { effectiveProductAccess } from '@/features/products/server/eligibility';
-import { and, asc, eq, exists, gt, isNull, lt, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, gt, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { db } from '@/server/db';
 import {
@@ -361,11 +361,14 @@ export async function finishShopeeAuthorization(
 ) {
   const applicationId = shopeeApplicationId(config);
   const stateHash = hashShopeeAuthorizationState(input.state);
-  const pendingState = and(
+  const matchingState = and(
     eq(shopeeAuthorizationStates.stateHash, stateHash),
     eq(shopeeAuthorizationStates.userId, input.userId),
     eq(shopeeAuthorizationStates.sessionId, input.sessionId),
     eq(shopeeAuthorizationStates.applicationId, applicationId),
+  );
+  const pendingState = and(
+    matchingState,
     isNull(shopeeAuthorizationStates.consumedAt),
     gt(shopeeAuthorizationStates.expiresAt, sql`statement_timestamp()`),
   );
@@ -386,7 +389,8 @@ export async function finishShopeeAuthorization(
         const [pending] = await tx
           .select({ origin: shopeeAuthorizationStates.origin })
           .from(shopeeAuthorizationStates)
-          .where(pendingState);
+          .where(pendingState)
+          .for('update');
         if (!pending || !(await canFinishAuthorization(tx, input, pending.origin, config))) {
           return null;
         }
@@ -395,8 +399,9 @@ export async function finishShopeeAuthorization(
         // código, que só vale uma vez.
         const [claimed] = await tx
           .update(shopeeAuthorizationStates)
-          .set({ consumedAt: sql`statement_timestamp()` })
-          .where(pendingState)
+          .set({ consumedAt: sql`clock_timestamp()` })
+          // A espera pela trava pode passar do prazo: confere o relógio de agora, não o do início.
+          .where(and(pendingState, gt(shopeeAuthorizationStates.expiresAt, sql`clock_timestamp()`)))
           .returning({ origin: shopeeAuthorizationStates.origin });
         return claimed ?? null;
       });
@@ -453,6 +458,33 @@ export async function finishShopeeAuthorization(
         const saved = await connection.transaction(async (tx) => {
           // Acesso ou sessão encerrados durante a troca do código: nada é gravado.
           if (!(await canFinishAuthorization(tx, input, intent.origin, config))) {
+            return false;
+          }
+
+          // A tentativa precisa continuar lá e no prazo depois da resposta da Shopee: um retorno
+          // vencido não salva a loja, não avança a jornada nem pede coleta. O registro fica até a
+          // limpeza, pra página de volta saber pra onde ir.
+          const claimedState = and(
+            matchingState,
+            eq(shopeeAuthorizationStates.origin, intent.origin),
+            isNotNull(shopeeAuthorizationStates.consumedAt),
+          );
+          const [stillPresent] = await tx
+            .select({ stateHash: shopeeAuthorizationStates.stateHash })
+            .from(shopeeAuthorizationStates)
+            .where(claimedState)
+            .for('update');
+          if (!stillPresent) {
+            return false;
+          }
+
+          const [unexpired] = await tx
+            .select({ stateHash: shopeeAuthorizationStates.stateHash })
+            .from(shopeeAuthorizationStates)
+            .where(
+              and(claimedState, gt(shopeeAuthorizationStates.expiresAt, sql`clock_timestamp()`)),
+            );
+          if (!unexpired) {
             return false;
           }
 

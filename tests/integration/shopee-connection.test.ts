@@ -183,7 +183,7 @@ test('authorization maintenance removes expired states and preserves current ret
   }
 });
 
-test('an unknown callback state is refused without waiting for the shop lock', async () => {
+test('an unknown callback state is refused without waiting for the account or shop locks', async () => {
   const blocker = await db.$client.connect();
   let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -191,6 +191,7 @@ test('an unknown callback state is refused without waiting for the shop lock', a
     await blocker.query('select pg_advisory_xact_lock($1::bigint)', [
       shopeeLockKey(`shopee:shop:${callback('').shopId}`),
     ]);
+    await blocker.query('select pg_advisory_xact_lock(hashtext($1))', [`shopee:user:${userId}`]);
     let calls = 0;
     const result = finishShopeeAuthorization(
       callback('ef'.repeat(32)),
@@ -203,7 +204,7 @@ test('an unknown callback state is refused without waiting for the shop lock', a
     try {
       const deadline = new Promise<never>((_resolve, reject) => {
         timeout = setTimeout(
-          () => reject(new Error('The callback waited for the shop lock.')),
+          () => reject(new Error('The callback waited for an authorization lock.')),
           2000,
         );
       });
@@ -218,6 +219,55 @@ test('an unknown callback state is refused without waiting for the shop lock', a
     blocker.release();
   }
 });
+
+test.each(['expired', 'removed'] as const)(
+  'a callback whose claimed state is %s during the provider call cannot save the connection',
+  async (change) => {
+    const id = randomUUID();
+    await addAccount(id);
+    let pending: ReturnType<typeof finishShopeeAuthorization> | undefined;
+    const release = Promise.withResolvers<Response>();
+    try {
+      await db.insert(stores).values({ userId: id, phase: 4 });
+      await db.insert(studentProducts).values({ userId: id, product: 'loja-pronta' });
+      await db.insert(manualProductGrants).values({ userId: id, product: 'loja-pronta' });
+      const input = { ...callback(await state(id), id), shopId: 987123499 };
+      const started = Promise.withResolvers<void>();
+      pending = finishShopeeAuthorization(
+        input,
+        config,
+        transport(() => {
+          started.resolve();
+          return release.promise;
+        }),
+      );
+      void pending.catch(() => {});
+      expect(await Promise.race([started.promise.then(() => 'started'), pending])).toBe('started');
+      const scope = eq(shopeeAuthorizationStates.userId, id);
+      if (change === 'expired') {
+        await db
+          .update(shopeeAuthorizationStates)
+          .set({ expiresAt: new Date(0) })
+          .where(scope);
+      } else {
+        await db.delete(shopeeAuthorizationStates).where(scope);
+      }
+
+      release.resolve(tokens());
+      expect(await pending).toBe('expired');
+      expect(
+        await db.select().from(shopeeConnections).where(eq(shopeeConnections.userId, id)),
+      ).toEqual([]);
+      expect(await db.select().from(assistantJobs).where(eq(assistantJobs.userId, id))).toEqual([]);
+      expect((await db.select().from(stores).where(eq(stores.userId, id)))[0]?.phase).toBe(4);
+    } finally {
+      release.resolve(tokens());
+      await pending?.catch(() => {});
+      await db.delete(user).where(eq(user.id, id));
+    }
+  },
+  15_000,
+);
 
 test('store setup advances only for the current member and only from the expected phase', async () => {
   const id = randomUUID();

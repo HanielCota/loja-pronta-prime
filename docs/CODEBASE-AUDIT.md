@@ -1761,6 +1761,26 @@ POSIX signal case was skipped on Windows. Six Chromium scenarios covered the Bli
 administrator notes in both themes and viewport sizes, and access denial for students.
 GitHub listed no open PRs.
 
+The Shopee callback deadline pass found a **medium-priority** expiry and contention gap in
+`src/features/shopee/server/connection.ts` (`finishShopeeAuthorization`). An unknown or expired
+state could wait for the account lock. The callback could also save a connection when the state
+expired or was removed during provider I/O. The route now checks the state before the account
+lock, checks it again before acquiring the shop lock, and uses the database clock after acquiring
+the state row lock. The save transaction verifies the same consumed, unexpired state before
+writing the connection, enqueueing collection or advancing store setup. The original state row
+continues to provide the return destination until the expiry worker removes it.
+
+Shopee refresh already commits a revocation marker before using the old refresh token. This pass
+preserves that behavior and the provider call remains serialized by advisory locks. Integration
+tests verify that a state removed or expired during the call leaves the store phase, connection
+and collection queue untouched. Provider calls use isolated fixtures.
+
+Typecheck, lint, the production build, 835 unit tests and 422 integration tests passed. One
+POSIX signal case was skipped on Windows. Twenty-four Chromium Shopee scenarios covered desktop
+and mobile, both themes and native forms. One further Chromium scenario covered administrator
+notes. The development server logged an aborted request while the browser assertions passed.
+GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual
