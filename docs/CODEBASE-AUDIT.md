@@ -1956,6 +1956,28 @@ Windows skipped one POSIX signal test. Fourteen Chromium scenarios covered the p
 API, sign-in, recovery and administrative notes. The public API scenario passed again
 with explicit HEAD and POST coverage on the final route. GitHub listed no open PRs.
 
+The shared counter deadline pass found a **medium-priority** availability gap in
+`src/server/auth/rate-limit.ts`, `countInDatabase`. A query on a checked-out connection
+had no deadline, so a locked counter could keep authentication requests and pool slots
+waiting. The counter now uses the same transaction-local two-second PostgreSQL deadline
+as the worker heartbeat and a three-second client timeout per command. The shared
+helper in `src/server/db/deadline.ts` discards the connection after failures to prevent
+reuse with a possibly open transaction. Timeout and lock-cancellation errors deny the
+attempt. Other database errors retain the process-local fallback and log the decision
+with safe diagnostic fields.
+
+A PostgreSQL regression holds a counter row one point below its cap. It verifies that
+the timed-out request is denied with SQLSTATE `57014`, leaves the counter unchanged,
+and that the remaining attempt succeeds after the lock releases. The existing check
+for an already-full counter still avoids waiting on the row lock. The pool's five-second
+checkout timeout is separate, and the bounded transaction adds setup and commit round
+trips. Production latency and pool saturation remain unmeasured.
+
+Typecheck, lint, the production build, 841 unit tests, 440 integration tests and 14
+Chromium tests passed. One POSIX signal test was skipped on Windows. Three focused
+PostgreSQL regressions were repeated after the final timeout handling adjustment.
+GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from 'bun:test';
+import { afterAll, expect, spyOn, test } from 'bun:test';
 import { createHash, randomUUID } from 'node:crypto';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { RATE_LIMITS_PER_MINUTE } from '@/config/auth';
@@ -102,6 +102,46 @@ test('a full committed window rejects a request without waiting for the counter 
     } finally {
       blocker.release();
       await attempt;
+      await db.delete(rateLimits).where(eq(rateLimits.key, key));
+    }
+  }
+});
+
+test('a locked shared counter denies on timeout and leaves the remaining shared attempt intact', async () => {
+  const scope = 'loginPerEmailAndIp';
+  const identity = randomUUID();
+  const key = `auth:${scope}:${createHash('sha256').update(identity).digest('base64url')}`;
+  const max = RATE_LIMITS_PER_MINUTE[scope];
+  await db.insert(rateLimits).values({
+    key,
+    points: max - 1,
+    expire: new Date(Date.now() + 60_000),
+  });
+  const blocker = await db.$client.connect();
+  const log = spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    await blocker.query('begin');
+    await blocker.query('select key from rate_limits where key = $1 for update', [key]);
+    expect(await consumeAttempt(scope, identity)).toBe(false);
+    expect(log).toHaveBeenCalledWith('[rate-limit] Shared counter check failed.', {
+      scope,
+      decision: 'deny',
+      errorKind: 'error',
+      sqlState: '57014',
+    });
+    expect(await db.query.rateLimits.findFirst({ where: eq(rateLimits.key, key) })).toMatchObject({
+      points: max - 1,
+    });
+
+    await blocker.query('commit');
+    expect(await consumeAttempt(scope, identity)).toBe(true);
+    expect(await consumeAttempt(scope, identity)).toBe(false);
+  } finally {
+    log.mockRestore();
+    try {
+      await blocker.query('rollback');
+    } finally {
+      blocker.release();
       await db.delete(rateLimits).where(eq(rateLimits.key, key));
     }
   }

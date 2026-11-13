@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
-import { sql } from 'drizzle-orm';
 import { RATE_LIMITS_LONG, RATE_LIMITS_PER_MINUTE } from '@/config/auth';
 import { db } from '@/server/db';
+import { queryWithDeadline } from '@/server/db/deadline';
+import { databaseErrorMetadata } from '@/server/db/error';
+import { errorMetadata } from '@/lib/error-metadata';
 import { countMemoryAttempt, type MemoryAttempt } from '@/lib/rate-limit-memory';
 
 const MINUTE_SECONDS = 60;
@@ -27,12 +29,13 @@ function limitFor(scope: RateLimitScope): { max: number; windowSeconds: number }
  * requests that race for the last point and checks the clock again after acquiring the lock.
  */
 async function countInDatabase(key: string, max: number, windowSeconds: number): Promise<boolean> {
-  const result = await db.execute<{ points: number }>(sql`
+  const result = await queryWithDeadline(db.$client, {
+    text: `
     insert into rate_limits (key, points, expire)
-    select ${key}, 1, (clock_timestamp() at time zone 'UTC') + make_interval(secs => ${windowSeconds})
+    select $1, 1, (clock_timestamp() at time zone 'UTC') + make_interval(secs => $3)
     where not exists (
       select 1 from rate_limits
-      where key = ${key} and points >= ${max} and expire > (clock_timestamp() at time zone 'UTC')
+      where key = $1 and points >= $2 and expire > (clock_timestamp() at time zone 'UTC')
     )
     on conflict (key) do update set
       (points, expire) = (
@@ -40,7 +43,7 @@ async function countInDatabase(key: string, max: number, windowSeconds: number):
           select clock_timestamp() at time zone 'UTC' as at
         )
         select case when expired then 1 else rate_limits.points + 1 end,
-          case when expired then at + make_interval(secs => ${windowSeconds})
+          case when expired then at + make_interval(secs => $3)
             else rate_limits.expire end
         from checked
         cross join lateral (
@@ -48,9 +51,11 @@ async function countInDatabase(key: string, max: number, windowSeconds: number):
         ) as window_state
       )
     where rate_limits.expire is null or rate_limits.expire <= (clock_timestamp() at time zone 'UTC')
-      or rate_limits.points < ${max}
+      or rate_limits.points < $2
     returning points
-  `);
+    `,
+    values: [key, max, windowSeconds],
+  });
 
   return result.rows.length === 1;
 }
@@ -75,13 +80,24 @@ export async function consumeAttempt(scope: RateLimitScope, identity: string): P
   try {
     return await countInDatabase(key, max, windowSeconds);
   } catch (error) {
+    const database = databaseErrorMetadata(error);
+    const denied =
+      database?.sqlState === '57014' ||
+      database?.sqlState === '55P03' ||
+      (error instanceof Error && error.message === 'Query read timeout');
     const now = Date.now();
     if (now >= (globalForLimits.authRateLimitNextFallbackLog ?? 0)) {
       globalForLimits.authRateLimitNextFallbackLog = now + FALLBACK_LOG_INTERVAL_MS;
-      console.error('[rate-limit] Database unavailable. Using process-local limits.', {
+      console.error('[rate-limit] Shared counter check failed.', {
         scope,
-        errorKind: error instanceof Error ? error.name : typeof error,
+        decision: denied ? 'deny' : 'process-local',
+        errorKind: errorMetadata(error).kind,
+        ...database,
       });
+    }
+
+    if (denied) {
+      return false;
     }
 
     return countInMemory(key, windowSeconds, now) <= max;
