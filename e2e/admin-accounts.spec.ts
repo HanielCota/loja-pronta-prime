@@ -75,6 +75,7 @@ test('the online overview shows six accounts and the full view shows all seven',
   const suffix = randomUUID();
   const admin = await createAccount(`online-overview-admin-${suffix}`, true);
   const ids: string[] = [];
+  const offer = `overview-${suffix}`;
   try {
     for (let index = 0; index < 7; index += 1) {
       const id = randomUUID();
@@ -91,6 +92,22 @@ test('the online overview shows six accounts and the full view shows all seven',
       );
     }
 
+    await database().query(
+      "insert into hotmart_product_mappings (product_ucode, access) values ($1, 'sll'), ($1, 'loja-pronta')",
+      [offer],
+    );
+    await database().query(
+      "insert into student_products (user_id, product) values ($1, 'sll'), ($1, 'loja-pronta')",
+      [ids[0]],
+    );
+    await database().query(
+      `insert into hotmart_purchases
+       (transaction, buyer_email, product_ucode, user_id, active, purchased_at, expires_at, last_event_at)
+       values ($1, $3, $4, $5, true, now() - interval '1 day', now() + interval '1 day', now()),
+              ($2, $3, $4, $5, true, now() - interval '2 days', now() - interval '1 day', now())`,
+      [`current-${suffix}`, `expired-${suffix}`, `${ids[0]}@example.invalid`, offer, ids[0]],
+    );
+
     await signIn(page, admin.email, PASSWORD, '/admin');
     for (const mobile of [false, true]) {
       await page.setViewportSize(
@@ -103,6 +120,9 @@ test('the online overview shows six accounts and the full view shows all seven',
         const preview = page.getByRole('region', { name: 'Online agora (7)' });
         await expect(preview.getByRole('link', { name: /Online fixture/ })).toHaveCount(6);
         await expect(preview.getByText('Online fixture 6')).toHaveCount(0);
+        await expect(
+          page.getByRole('link', { name: '1 Compras ativas', exact: true }),
+        ).toBeVisible();
       }
     }
 
@@ -112,6 +132,10 @@ test('the online overview shows six accounts and the full view shows all seven',
       page.getByText('Online fixture 6', { exact: true }).filter({ visible: true }),
     ).toBeVisible();
   } finally {
+    await database().query('delete from hotmart_purchases where product_ucode = $1', [offer]);
+    await database().query('delete from hotmart_product_mappings where product_ucode = $1', [
+      offer,
+    ]);
     await database().query('delete from "user" where id = any($1::text[])', [[admin.id, ...ids]]);
   }
 });

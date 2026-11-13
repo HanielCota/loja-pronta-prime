@@ -1,11 +1,13 @@
 import { DATABASE_CACHE_SCOPE } from '@/server/cache-context';
 import { unstable_cache } from 'next/cache';
 import { ADMIN_OVERVIEW_TAG } from './overview-cache';
-import { desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, or, sql } from 'drizzle-orm';
 import { pendingHotmartCondition } from '@/features/hotmart/server/replay-events';
+import { mentorshipPurchaseGrantsAccess } from '@/features/hotmart/server/mentorship-purchase';
 import { db } from '@/server/db';
 import {
   hotmartEvents,
+  hotmartProductMappings,
   hotmartPurchases,
   productAccessEvents,
   studentProducts,
@@ -13,7 +15,11 @@ import {
 } from '@/server/db/schema';
 import type { AdminOverviewData } from '../components/admin-overview';
 import { requireAdmin } from './access';
-import { effectiveProductAccess } from '@/features/products/server/eligibility';
+import {
+  effectiveProductAccess,
+  hotmartAreaNotRevoked,
+  hotmartPurchaseInTerm,
+} from '@/features/products/server/eligibility';
 
 /** Os números e as listas curtas da visão geral do painel, lidos de uma vez. */
 const readAdminOverview = unstable_cache(
@@ -39,11 +45,44 @@ const readAdminOverview = unstable_cache(
       db
         .select({ product: studentProducts.product, total: sql<number>`count(*)::int` })
         .from(studentProducts)
-        .where(effectiveProductAccess())
+        .innerJoin(user, eq(user.id, studentProducts.userId))
+        .where(and(sql`${user.banned} is not true`, effectiveProductAccess()))
         .groupBy(studentProducts.product),
       db
-        .select({ active: sql<number>`count(*) filter (where ${hotmartPurchases.active})::int` })
-        .from(hotmartPurchases),
+        .select({ active: sql<number>`count(*)::int` })
+        .from(hotmartPurchases)
+        .innerJoin(user, eq(user.id, hotmartPurchases.userId))
+        .where(
+          and(
+            sql`${user.banned} is not true`,
+            // Conta a compra que libera hoje pelo menos uma área: SLL ou Loja Pronta pela oferta
+            // ligada, ou a mentoria (que não tem área em `student_products`).
+            or(
+              mentorshipPurchaseGrantsAccess(),
+              and(
+                hotmartPurchaseInTerm(),
+                exists(
+                  db
+                    .select({ one: sql`1` })
+                    .from(hotmartProductMappings)
+                    .innerJoin(
+                      studentProducts,
+                      and(
+                        eq(studentProducts.userId, hotmartPurchases.userId),
+                        eq(studentProducts.product, hotmartProductMappings.access),
+                      ),
+                    )
+                    .where(
+                      and(
+                        eq(hotmartProductMappings.productUcode, hotmartPurchases.productUcode),
+                        hotmartAreaNotRevoked(),
+                      ),
+                    ),
+                ),
+              ),
+            ),
+          ),
+        ),
       db
         .select({ id: user.id, name: user.name, email: user.email, createdAt: user.createdAt })
         .from(user)
@@ -95,7 +134,7 @@ const readAdminOverview = unstable_cache(
       recentHotmart: recentHotmart.map((row) => ({ ...row, receivedAt: row.receivedAt.getTime() })),
     };
   },
-  ['admin-overview', DATABASE_CACHE_SCOPE],
+  ['admin-overview-v2', DATABASE_CACHE_SCOPE],
   { revalidate: 60, tags: [ADMIN_OVERVIEW_TAG] },
 );
 

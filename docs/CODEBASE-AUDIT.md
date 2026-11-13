@@ -2038,6 +2038,26 @@ passed. Windows skipped one POSIX signal test. Two Chromium tests checked the
 overview and dedicated online list, and the administrative notes. The overview
 was checked at mobile and desktop widths in both themes. GitHub listed no open PRs.
 
+The administrative access totals pass found a **medium-priority** reporting issue in
+`src/features/admin/server/overview.ts`, `readAdminOverview`. The “Compras ativas” tile
+counted every Hotmart purchase flagged active, including expired terms and purchases
+whose areas had all been revoked. The per-product totals also counted blocked accounts
+with surviving entitlements. The overview now counts a Hotmart purchase once if it is
+in term, belongs to an unblocked account, and has a current membership for at least one
+mapped area without a purchase-specific revocation. The per-product totals exclude
+blocked accounts. The dashboard uses the same term and revocation predicates as the
+access checks. The cached overview retains its existing refresh policy and uses a new
+cache key for rollout.
+
+The regression covers an eligible two-area purchase, partial and full revocation,
+an unmapped offer, a blocked or missing account, an inactive purchase, and future,
+expired or missing term dates. The browser checks the tile with one eligible purchase
+and one expired purchase. Production query cost and cache freshness remain unmeasured.
+
+Typecheck, lint, the production build, 841 unit tests, 442 integration tests and two
+Chromium scenarios passed. The browser covered desktop and mobile, both themes and
+the administrative notes. Windows skipped one POSIX signal test. GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

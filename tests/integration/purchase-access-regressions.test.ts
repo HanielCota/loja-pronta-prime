@@ -30,9 +30,84 @@ const { processHotmartEvent } = await import('@/features/hotmart/server/process-
 const { changeStudentProductAccess } = await import('@/features/admin/server/actions');
 const { saveExpertOffer } = await import('@/features/sll/server/experience-actions');
 const { getStudentExperience } = await import('@/features/sll/server/experience');
+const { getAdminOverview } = await import('@/features/admin/server/overview');
 const { evaluatePublicationBatch } = await import('@/features/assistant/server/operations');
 const users = [adminId];
 const codes: string[] = [];
+const mentorshipProductIds: number[] = [];
+
+test('the dashboard counts eligible purchases once and excludes blocked accounts from access totals', async () => {
+  const before = (await getAdminOverview()).totals;
+  const buyer = await account();
+  const blocked = await account();
+  await db.update(s.user).set({ banned: true }).where(eq(s.user.id, blocked));
+
+  const code = randomUUID();
+  const unmapped = randomUUID();
+  const mentorship = randomUUID();
+  const mentorshipProductId = Math.floor(Math.random() * 1_000_000_000) + 9_000_000_000;
+  codes.push(code, unmapped, mentorship);
+  mentorshipProductIds.push(mentorshipProductId);
+  // A mentoria não tem área em student_products, mas a compra dela também libera acesso.
+  await db.insert(s.hotmartProductIds).values({
+    productId: mentorshipProductId,
+    productUcode: mentorship,
+    access: 'mentorship',
+    expert: 'pri',
+  });
+  await db.insert(s.hotmartProductMappings).values([
+    { productUcode: code, access: 'sll' },
+    { productUcode: code, access: 'loja-pronta' },
+  ]);
+  await db.insert(s.studentProducts).values([
+    { userId: buyer, product: 'sll' },
+    { userId: buyer, product: 'loja-pronta' },
+    { userId: blocked, product: 'sll' },
+    { userId: blocked, product: 'loja-pronta' },
+  ]);
+
+  const now = Date.now();
+  const template = {
+    buyerEmail: `${buyer}@example.invalid`,
+    productUcode: code,
+    userId: buyer,
+    active: true,
+    purchasedAt: new Date(now - 60_000),
+    expiresAt: new Date(now + 60_000),
+    lastEventAt: new Date(now),
+  };
+  const partial = randomUUID();
+  const revoked = randomUUID();
+  await db
+    .insert(s.hotmartPurchases)
+    .values(
+      [
+        {},
+        { transaction: partial },
+        { transaction: revoked },
+        { userId: blocked },
+        { userId: null },
+        { productUcode: unmapped },
+        { active: false },
+        { expiresAt: new Date(now) },
+        { purchasedAt: new Date(now + 30_000) },
+        { purchasedAt: null },
+        { expiresAt: null },
+        { productUcode: mentorship, productId: mentorshipProductId },
+      ].map((overrides) => ({ ...template, transaction: randomUUID(), ...overrides })),
+    );
+  await db.insert(s.hotmartPurchaseAccessRevocations).values([
+    { transaction: partial, product: 'sll' },
+    { transaction: revoked, product: 'sll' },
+    { transaction: revoked, product: 'loja-pronta' },
+  ]);
+
+  expect((await getAdminOverview()).totals).toMatchObject({
+    activePurchases: before.activePurchases + 3,
+    sll: before.sll + 1,
+    lojaPronta: before.lojaPronta + 1,
+  });
+});
 async function account() {
   const id = randomUUID();
   users.push(id);
@@ -63,6 +138,9 @@ afterAll(async () => {
   await db
     .delete(s.hotmartProductMappings)
     .where(inArray(s.hotmartProductMappings.productUcode, codes));
+  await db
+    .delete(s.hotmartProductIds)
+    .where(inArray(s.hotmartProductIds.productId, mentorshipProductIds));
   await db.delete(s.user).where(inArray(s.user.id, users));
   await db.$client.end();
 });
