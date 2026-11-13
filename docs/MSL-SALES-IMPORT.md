@@ -101,8 +101,11 @@ bun --env-file=.env.local scripts/import-sales-history.ts --input=/private/prepa
 ```
 
 The production build includes `build/runtime/import-sales-history.mjs` for execution with Node.
-The import takes an exclusive mapping lock, writes atomically, records source and prepared-file
-fingerprints, and can be repeated without restoring revoked access or extending expiry.
+Preview uses a consistent snapshot without locking application accounts. Apply stages the input
+before taking the exclusive mapping lock. It links purchases to reviewed account IDs, records source
+and prepared-file fingerprints, and writes atomically. If another process registers an email that
+the import was about to create, the apply rolls back. Retry to review the new account. Repeating
+an applied import preserves revoked access and original expiry dates.
 
 Access guards check the underlying manual grant or an active, unrevoked, unexpired purchase
 on each request. Membership cache rows cannot extend access. The same condition applies to

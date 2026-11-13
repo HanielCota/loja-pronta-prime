@@ -211,6 +211,72 @@ test('historical account creation counts distinct emails and breaks purchase tim
   });
 });
 
+test('historical previews avoid account locks and a concurrent email conflict rolls back the apply', async () => {
+  const existing = await account();
+  const email = `${randomUUID()}@example.invalid`;
+  const batch = input([existing.email, email]);
+  const blocker = await pool.connect();
+  let pending: ReturnType<typeof importSalesHistory> | undefined;
+  try {
+    await blocker.query('begin');
+    await blocker.query('select id from "user" where id = $1 for update', [existing.id]);
+    expect(await importSalesHistory(pool, batch)).toMatchObject({
+      applied: false,
+      candidate_purchases: 2,
+      newAccounts: 1,
+    });
+
+    pending = importSalesHistory(pool, batch, true);
+    void pending.catch(() => {});
+    const deadline = Date.now() + 5_000;
+    let waiting = false;
+    while (Date.now() < deadline) {
+      const result = await db.$client.query(
+        "select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query like 'CREATE TEMP TABLE sales_import_accounts%'",
+      );
+      if (result.rowCount) {
+        waiting = true;
+        break;
+      }
+
+      await Bun.sleep(20);
+    }
+
+    expect(waiting).toBe(true);
+    const id = randomUUID();
+    users.push(id);
+    await blocker.query(
+      `insert into "user" (id, name, email, role) values ($1, 'Concurrent administrator', $2, 'admin')`,
+      [id, email],
+    );
+    await blocker.query('commit');
+    expect(await rejectionMessage(pending)).toContain('duplicate key');
+    expect(
+      await db.query.salesHistoryImports.findFirst({
+        where: eq(s.salesHistoryImports.sourceSha256, batch.sourceSha256),
+      }),
+    ).toBeUndefined();
+    expect(
+      await db.query.historicalSllPurchases.findMany({
+        where: eq(s.historicalSllPurchases.sourceSha256, batch.sourceSha256),
+      }),
+    ).toHaveLength(0);
+
+    const results = await Promise.all([
+      importSalesHistory(pool, batch, true),
+      importSalesHistory(db.$client, batch, true),
+    ]);
+    expect(results).toContainEqual({ alreadyImported: true });
+    expect(results).toContainEqual(expect.objectContaining({ applied: true, newMemberships: 1 }));
+    expect(await getStudentProducts(id)).toMatchObject({ products: [] });
+    expect(await getStudentProducts(existing.id)).toMatchObject({ products: ['sll'] });
+  } finally {
+    await blocker.query('rollback');
+    blocker.release();
+    await pending?.catch(() => {});
+  }
+}, 15_000);
+
 test('the prepared sales reader compares timestamp values across fractional-second formats', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'loja-pronta-sales-test-'));
   try {

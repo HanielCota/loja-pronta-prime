@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { Pool } from 'pg';
+import { DatabaseError, Pool, type PoolClient } from 'pg';
 import { z } from 'zod';
 import { purchaseExpiresAt } from '../src/features/products/access-term';
 import { readBoundedFile } from './read-bounded-file';
@@ -86,59 +86,45 @@ export async function readSalesHistory(directory: string): Promise<SalesHistoryI
 /** Preview by default. One atomic import never overwrites purchases, credentials or grants. */
 export async function importSalesHistory(pool: Pool, input: SalesHistoryInput, apply = false) {
   const client = await pool.connect();
+  let discard = false;
   try {
-    await client.query('BEGIN');
-    // Exclusive mapping lock pauses webhook/admin access mutations while the preview is applied.
-    await client.query("SELECT pg_advisory_xact_lock(hashtext('hotmart-product-mappings'))");
-    const existing = await client.query<{ prepared_sha256: string }>(
-      'SELECT prepared_sha256 FROM sales_history_imports WHERE source_sha256=$1',
-      [input.sourceSha256],
-    );
-    if (existing.rows.length) {
-      if (existing.rows[0]!.prepared_sha256 !== input.preparedSha256) {
-        throw new Error('Source already imported with different prepared content.');
-      }
-
+    await client.query(apply ? 'BEGIN' : 'BEGIN ISOLATION LEVEL REPEATABLE READ');
+    await client.query("SET LOCAL lock_timeout = '30s'");
+    if (await hasSalesImportReceipt(client, input)) {
       await client.query('ROLLBACK');
       return { alreadyImported: true };
     }
-    await client.query(`CREATE TEMP TABLE sales_import_rows (
-      transaction text primary key, email text not null, name text not null,
-      product_id text not null, purchased_at timestamptz not null, expires_at timestamptz not null
-    ) ON COMMIT DROP`);
-    for (let offset = 0; offset < input.purchases.length; offset += 1000) {
-      const rows = input.purchases.slice(offset, offset + 1000).map((p) => ({
-        transaction: p.transaction,
-        email: p.email,
-        name: p.name,
-        product_id: p.sourceProductId,
-        purchased_at: p.purchasedAt,
-        expires_at: p.expiresAt,
-      }));
-      await client.query(
-        `INSERT INTO sales_import_rows SELECT * FROM jsonb_to_recordset($1::jsonb)
-        AS x(transaction text,email text,name text,product_id text,purchased_at timestamptz,expires_at timestamptz)`,
-        [JSON.stringify(rows)],
-      );
+
+    await stagePurchases(client, input.purchases);
+    if (apply) {
+      // Stage source rows before taking the mapping lock shared with live access changes.
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('hotmart-product-mappings'))");
+      if (await hasSalesImportReceipt(client, input)) {
+        await client.query('ROLLBACK');
+        return { alreadyImported: true };
+      }
     }
-    const duplicates = await client.query(`SELECT lower(btrim(email)) FROM "user"
+
+    // Keep the locked account IDs for subsequent writes, including after an email edit.
+    await client.query(`CREATE TEMP TABLE sales_import_accounts ON COMMIT DROP AS
+      SELECT id, lower(btrim(email)) AS email, role, banned FROM "user"
       WHERE lower(btrim(email)) IN (SELECT email FROM sales_import_rows)
-      GROUP BY lower(btrim(email)) HAVING count(*) > 1`);
-    if (duplicates.rows.length) {
+      ORDER BY id ${apply ? 'FOR NO KEY UPDATE' : ''}`);
+    const duplicates = await client.query(`SELECT 1 FROM sales_import_accounts
+      GROUP BY email HAVING count(*) > 1 LIMIT 1`);
+    if (duplicates.rows.length > 0) {
       throw new Error('Destination contains ambiguous normalized emails.');
     }
 
-    // Account locks follow the same order as account administration and protect role/password edits.
-    await client.query(`SELECT id FROM "user" WHERE lower(btrim(email)) IN
-      (SELECT email FROM sales_import_rows) ORDER BY id FOR UPDATE`);
     await client.query(`CREATE TEMP TABLE sales_import_candidates ON COMMIT DROP AS
       SELECT r.*, u.id AS user_id FROM sales_import_rows r
-      LEFT JOIN "user" u ON lower(btrim(u.email))=r.email
+      LEFT JOIN sales_import_accounts u ON u.email=r.email
       WHERE NOT EXISTS (SELECT 1 FROM hotmart_purchases p WHERE p.transaction=r.transaction)
         AND NOT EXISTS (SELECT 1 FROM historical_sll_purchases h WHERE h.transaction=r.transaction)
         AND (u.id IS NULL OR (coalesce(u.role,'user')='user' AND NOT coalesce(u.banned,false)))
         AND NOT EXISTS (SELECT 1 FROM product_access_events e WHERE e.target_user_id=u.id
-          AND e.product='sll' AND e.action='revoked' AND e.created_at >= r.purchased_at)`);
+          AND e.product='sll' AND e.action='revoked'
+          AND e.created_at AT TIME ZONE 'UTC' >= r.purchased_at)`);
     const {
       rows: [counts],
     } = await client.query<{
@@ -150,9 +136,9 @@ export async function importSalesHistory(pool: Pool, input: SalesHistoryInput, a
     }>(`SELECT
       (SELECT count(*)::int FROM sales_import_rows) AS source_purchases,
       count(*)::int AS candidate_purchases,
-      count(*) FILTER (WHERE purchased_at <= now() AND expires_at > now())::int AS unexpired_purchases,
-      count(DISTINCT email) FILTER (WHERE purchased_at <= now() AND expires_at > now())::int AS eligible_emails,
-      count(DISTINCT email) FILTER (WHERE user_id IS NULL AND purchased_at <= now() AND expires_at > now())::int AS new_accounts
+      count(*) FILTER (WHERE purchased_at <= statement_timestamp() AND expires_at > statement_timestamp())::int AS unexpired_purchases,
+      count(DISTINCT email) FILTER (WHERE purchased_at <= statement_timestamp() AND expires_at > statement_timestamp())::int AS eligible_emails,
+      count(DISTINCT email) FILTER (WHERE user_id IS NULL AND purchased_at <= statement_timestamp() AND expires_at > statement_timestamp())::int AS new_accounts
       FROM sales_import_candidates`);
     if (!counts) {
       throw new Error('Could not summarize the sales import.');
@@ -168,54 +154,103 @@ export async function importSalesHistory(pool: Pool, input: SalesHistoryInput, a
       'INSERT INTO sales_history_imports(source_sha256,prepared_sha256) VALUES($1,$2)',
       [input.sourceSha256, input.preparedSha256],
     );
-    const created = await client.query(`INSERT INTO "user"
-      (id,email,name,role,email_verified,must_change_password,updated_at)
-      SELECT gen_random_uuid()::text, email, name, 'user', true, false, now()
+    const created = await client.query(`WITH created AS (
+      INSERT INTO "user" (id,email,name,role,email_verified,must_change_password,updated_at)
+      SELECT gen_random_uuid()::text, email, name, 'user', true, false, statement_timestamp() AT TIME ZONE 'UTC'
       FROM (
         SELECT DISTINCT ON (email) email,name FROM sales_import_candidates
-        WHERE user_id IS NULL AND purchased_at <= now() AND expires_at > statement_timestamp()
+        WHERE user_id IS NULL AND purchased_at <= statement_timestamp() AND expires_at > statement_timestamp()
         ORDER BY email,purchased_at DESC,transaction
       ) eligible
-      ON CONFLICT(email) DO NOTHING`);
-    // An account can be created only for a purchase that is still valid at the actual import time.
+      RETURNING id,email,role,banned
+    ) INSERT INTO sales_import_accounts (id,email,role,banned)
+      SELECT id,email,role,banned FROM created`);
+    // A concurrent email conflict rolls back the import so a retry can lock and review that account.
     await client.query(
       `INSERT INTO historical_sll_purchases
       (transaction,source_sha256,source_product_id,buyer_email,user_id,purchased_at,expires_at)
       SELECT r.transaction,$1,r.product_id,r.email,u.id,r.purchased_at,r.expires_at
-      FROM sales_import_candidates r LEFT JOIN "user" u ON lower(btrim(u.email))=r.email
-      WHERE u.id IS NULL OR (coalesce(u.role,'user')='user' AND NOT coalesce(u.banned,false))
+      FROM sales_import_candidates r LEFT JOIN sales_import_accounts u ON u.email=r.email
       ON CONFLICT(transaction) DO NOTHING`,
       [input.sourceSha256],
     );
-    const granted = await client.query(
-      `INSERT INTO student_products(user_id,product)
-      SELECT DISTINCT h.user_id,'sll' FROM historical_sll_purchases h
-      WHERE h.source_sha256=$1 AND h.user_id IS NOT NULL AND h.active AND h.revoked_at IS NULL
-        AND h.purchased_at <= now() AND h.expires_at > clock_timestamp()
-      ON CONFLICT DO NOTHING RETURNING user_id`,
-      [input.sourceSha256],
-    );
-    await client.query(
-      `INSERT INTO product_access_events(id,target_user_id,product,action,reason)
-      SELECT 'sales-history:' || $1 || ':' || h.user_id,h.user_id,'sll','granted',$2
-      FROM historical_sll_purchases h WHERE h.source_sha256=$1 AND h.user_id IS NOT NULL
-        AND h.active AND h.revoked_at IS NULL AND h.purchased_at <= now() AND h.expires_at > clock_timestamp()
-      GROUP BY h.user_id ON CONFLICT DO NOTHING`,
+    const {
+      rows: [granted],
+    } = await client.query<{ memberships: number }>(
+      `WITH eligible AS MATERIALIZED (
+        SELECT DISTINCT h.user_id FROM historical_sll_purchases h
+        WHERE h.source_sha256=$1 AND h.user_id IS NOT NULL AND h.active AND h.revoked_at IS NULL
+          AND h.purchased_at <= statement_timestamp() AND h.expires_at > statement_timestamp()
+      ), memberships AS (
+        INSERT INTO student_products(user_id,product)
+        SELECT user_id,'sll' FROM eligible ON CONFLICT DO NOTHING RETURNING user_id
+      ), audit AS (
+        INSERT INTO product_access_events(id,target_user_id,product,action,reason)
+        SELECT 'sales-history:' || $1 || ':' || user_id,user_id,'sll','granted',$2
+        FROM eligible ON CONFLICT DO NOTHING
+      ) SELECT count(*)::int AS memberships FROM memberships`,
       [input.sourceSha256, `Historical SLL import ${input.sourceSha256}`],
     );
+    if (!granted) {
+      throw new Error('Could not summarize the imported memberships.');
+    }
+
     await client.query('COMMIT');
     return {
       applied: true,
       ...preview,
       newAccounts: created.rowCount ?? 0,
-      newMemberships: granted.rowCount,
+      newMemberships: granted.memberships,
     };
   } catch (error) {
-    await client.query('ROLLBACK');
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      discard = true;
+    }
+
     throw error;
   } finally {
-    client.release();
+    client.release(discard);
   }
+}
+
+async function hasSalesImportReceipt(client: PoolClient, input: SalesHistoryInput) {
+  const {
+    rows: [receipt],
+  } = await client.query<{ prepared_sha256: string }>(
+    'SELECT prepared_sha256 FROM sales_history_imports WHERE source_sha256=$1',
+    [input.sourceSha256],
+  );
+  if (receipt && receipt.prepared_sha256 !== input.preparedSha256) {
+    throw new Error('Source already imported with different prepared content.');
+  }
+
+  return receipt !== undefined;
+}
+
+async function stagePurchases(client: PoolClient, purchases: SalesHistoryInput['purchases']) {
+  await client.query(`CREATE TEMP TABLE sales_import_rows (
+    transaction text primary key, email text not null, name text not null,
+    product_id text not null, purchased_at timestamptz not null, expires_at timestamptz not null
+  ) ON COMMIT DROP`);
+  for (let offset = 0; offset < purchases.length; offset += 1_000) {
+    const rows = purchases.slice(offset, offset + 1_000).map((p) => ({
+      transaction: p.transaction,
+      email: p.email,
+      name: p.name,
+      product_id: p.sourceProductId,
+      purchased_at: p.purchasedAt,
+      expires_at: p.expiresAt,
+    }));
+    await client.query(
+      `INSERT INTO sales_import_rows SELECT * FROM jsonb_to_recordset($1::jsonb)
+      AS x(transaction text,email text,name text,product_id text,purchased_at timestamptz,expires_at timestamptz)`,
+      [JSON.stringify(rows)],
+    );
+  }
+
+  await client.query('ANALYZE sales_import_rows');
 }
 
 if (import.meta.main) {
@@ -241,7 +276,10 @@ if (import.meta.main) {
       ),
     );
   } catch (error) {
-    console.error(`Sales import failed: ${error instanceof Error ? error.name : 'UnknownError'}`);
+    console.error('[sales-import] Could not import historical sales.', {
+      errorKind: error instanceof Error ? error.name : typeof error,
+      databaseCode: error instanceof DatabaseError ? error.code : undefined,
+    });
     process.exitCode = 1;
   } finally {
     await pool.end();

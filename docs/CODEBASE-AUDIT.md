@@ -1492,6 +1492,27 @@ and mobile widths, both themes, the visit audit, restoration of the staff sessio
 The mobile light scenario used keyboard submission without JavaScript after pointer automation
 reported that the neighboring card intercepted the click. GitHub listed no open PRs.
 
+The historical sales apply pass found a **medium-priority** account binding race in
+`scripts/import-sales-history.ts` (`importSalesHistory`). It looked up normalized emails again
+after locking and reviewing accounts, so a newly visible account could receive a purchase without
+that review. Apply now materializes the locked account IDs and adds only the accounts it creates.
+A concurrent conflict on email aborts the import and a retry reviews the new account. Membership
+and audit writes use the same set of eligible accounts and the same database timestamp.
+
+Preview reads one repeatable snapshot and acquires no account or mapping locks. Apply stages and
+analyzes the temporary rows before taking the mapping lock, limits lock waits to 30 seconds, and
+rechecks the import receipt under the lock. A failed rollback removes the client from the pool.
+The integration test holds an account lock, verifies that preview completes, creates a conflicting
+administrator account, then verifies rollback and a concurrent retry with a single applied receipt.
+Existing application writers normalize email before creation. Independent database writers need
+to follow the same convention until a normalized uniqueness constraint is introduced.
+
+Typecheck, lint, the production build, 833 unit tests and 402 PostgreSQL integration tests
+passed. Windows skipped one POSIX signal test. The packaged Node.js 24 command passed preview,
+apply and replay on an isolated database. Chromium verified the administrator notes at both
+viewport sizes and in both themes. The production report and lock duration remain unverified.
+GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual
