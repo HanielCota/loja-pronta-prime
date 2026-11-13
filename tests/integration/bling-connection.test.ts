@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { db } from '@/server/db';
+import { pruneExpiredAuthRows } from '@/features/auth/server/maintenance';
 import { session, user } from '@/server/db/schema/auth';
 import { blingAuthorizationStates, blingConnections } from '@/server/db/schema/bling';
 import {
@@ -138,6 +139,81 @@ test('a wrong company, denial and transport failure preserve a valid connection'
   expect(connection?.companyId).toBe('company-test');
   expect(connection?.companyCnpj).toBe(config.BLING_EXPECTED_CNPJ);
 }, 15000);
+
+test('expired Bling returns bypass the pilot lock and cleanup preserves live or locked states', async () => {
+  const expired = await state();
+  await db.update(blingAuthorizationStates).set({ expiresAt: new Date(0) });
+  const blocker = await db.$client.connect();
+  const never = transport(() => {
+    throw new Error('Unexpected provider call.');
+  });
+  let pending: ReturnType<typeof finishBlingAuthorization> | undefined;
+  try {
+    await blocker.query('begin');
+    await blocker.query("select pg_advisory_xact_lock(hashtext('bling:main'))");
+    await blocker.query('select state_hash from bling_authorization_states for update');
+    pending = finishBlingAuthorization(callback(expired), config, never);
+    expect(await Promise.race([pending, Bun.sleep(1500).then(() => 'waiting')])).toBe('expired');
+    await pruneExpiredAuthRows();
+    expect(await db.select().from(blingAuthorizationStates)).toHaveLength(1);
+
+    await blocker.query('rollback');
+    await Promise.all([pruneExpiredAuthRows(), pruneExpiredAuthRows()]);
+    expect(await db.select().from(blingAuthorizationStates)).toHaveLength(0);
+
+    const active = await state();
+    await pruneExpiredAuthRows();
+    expect(
+      await finishBlingAuthorization({ ...callback(active), denied: true }, config, never),
+    ).toBe('denied');
+  } finally {
+    await blocker.query('rollback');
+    blocker.release();
+    await pending?.catch(() => {});
+  }
+}, 15_000);
+
+test('a Bling state that expires while the callback waits for its row is never exchanged', async () => {
+  const active = await state();
+  const blocker = await db.$client.connect();
+  let pending: ReturnType<typeof finishBlingAuthorization> | undefined;
+  let providerCalls = 0;
+  try {
+    await blocker.query('begin');
+    await blocker.query('update bling_authorization_states set expires_at = clock_timestamp()');
+    pending = finishBlingAuthorization(
+      callback(active),
+      config,
+      transport(() => {
+        providerCalls++;
+        return tokens();
+      }),
+    );
+    void pending.catch(() => {});
+    const deadline = Date.now() + 4000;
+    let waiting = false;
+    while (Date.now() < deadline) {
+      const { rowCount } = await db.$client.query(
+        "select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query like '%from \"bling_authorization_states\"%for update%'",
+      );
+      if (rowCount) {
+        waiting = true;
+        break;
+      }
+
+      await Bun.sleep(20);
+    }
+
+    expect(waiting).toBe(true);
+    await blocker.query('commit');
+    expect(await pending).toBe('expired');
+    expect(providerCalls).toBe(0);
+  } finally {
+    await blocker.query('rollback');
+    blocker.release();
+    await pending?.catch(() => {});
+  }
+}, 15_000);
 
 test('concurrent previews rotate once and persist both new tokens', async () => {
   await db

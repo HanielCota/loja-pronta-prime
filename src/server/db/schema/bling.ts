@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { check, index, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 import { user } from './auth';
 
 /** Shared company pilot, separate from student marketplace credentials. */
@@ -44,5 +44,6 @@ export const blingAuthorizationStates = pgTable(
   },
   (table) => [
     check('bling_authorization_states_hash_check', sql`${table.stateHash} ~ '^[a-f0-9]{64}$'`),
+    index('bling_authorization_states_expiry_idx').on(table.expiresAt, table.stateHash),
   ],
 );

@@ -1,0 +1,1 @@
+CREATE INDEX "bling_authorization_states_expiry_idx" ON "bling_authorization_states" USING btree ("expires_at","state_hash");

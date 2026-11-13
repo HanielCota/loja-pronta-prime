@@ -1719,6 +1719,26 @@ viewport sizes, native visit forms and administrator notes. The development serv
 aborts during navigation, and the browser assertions passed. Drizzle found no further schema
 changes. GitHub listed no open PRs.
 
+The Bling authorization lifecycle pass found a **medium-priority** contention and cleanup gap in
+`src/features/bling/server/connection.ts:62` and `src/features/auth/server/maintenance.ts:31`.
+Expired or already consumed callbacks waited for the shared pilot lock, and expired states
+remained until another pilot action. The callback now rejects stale states with an indexed
+lookup before taking the lock. The claim and save still recheck the administrator, ownership,
+and expiry after acquiring the relevant locks. The five-minute deadline uses the database clock
+at creation as well as validation. Migration `0103_bling-authorization-expiry` adds the index
+for bounded, skip-locked cleanup. Shopee state cleanup keeps its existing expiry and batch size.
+
+The regression verifies that expired requests bypass the pilot lock, that expiry after row lock
+contention prevents provider calls, and that two cleanup runs preserve active and locked states.
+The shared pilot still holds its transaction lock while refreshing provider credentials. Moving
+refresh outside that transaction requires a durable rotation claim and handling of ambiguous
+provider outcomes. No live Bling provider exchange was run.
+
+Typecheck, lint, the production build, 835 unit tests and 417 integration tests passed. One
+POSIX signal case was skipped on Windows. Six Chromium scenarios covered the Bling panel in
+both themes and viewport sizes, student access denial and administrator notes. Drizzle found
+no additional schema changes. GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

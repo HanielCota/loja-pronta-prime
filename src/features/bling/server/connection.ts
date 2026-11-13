@@ -52,7 +52,7 @@ export async function beginBlingAuthorization(
       ...actor,
       stateHash: stateHash(state),
       clientId: config.BLING_CLIENT_ID,
-      expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+      expiresAt: sql`statement_timestamp() + interval '5 minutes'`,
     });
   });
   return buildBlingAuthorizationUrl(config.BLING_CLIENT_ID, state);
@@ -69,17 +69,43 @@ export async function finishBlingAuthorization(
     eq(blingAuthorizationStates.userId, input.userId),
     eq(blingAuthorizationStates.sessionId, input.sessionId),
     eq(blingAuthorizationStates.clientId, config.BLING_CLIENT_ID),
-    gt(blingAuthorizationStates.expiresAt, sql`statement_timestamp()`),
   );
+  const unclaimedIntent = and(
+    matchingIntent,
+    gt(blingAuthorizationStates.expiresAt, sql`statement_timestamp()`),
+    isNull(blingAuthorizationStates.consumedAt),
+  );
+  const [candidate] = await db
+    .select({ stateHash: blingAuthorizationStates.stateHash })
+    .from(blingAuthorizationStates)
+    .where(unclaimedIntent);
+  if (!candidate) {
+    return 'expired';
+  }
+
+  const lockIntent = async (tx: Parameters<Parameters<typeof db.transaction>[0]>[0]) => {
+    const [intent] = await tx
+      .select({ stateHash: blingAuthorizationStates.stateHash })
+      .from(blingAuthorizationStates)
+      .where(matchingIntent)
+      .for('update');
+    return Boolean(intent);
+  };
   const claimed = await locked(async (tx) => {
-    if (!(await hasCurrentAdminSession(tx, input))) {
+    if (!(await hasCurrentAdminSession(tx, input)) || !(await lockIntent(tx))) {
       return false;
     }
 
     const [intent] = await tx
       .update(blingAuthorizationStates)
       .set({ consumedAt: sql`statement_timestamp()` })
-      .where(and(matchingIntent, isNull(blingAuthorizationStates.consumedAt)))
+      .where(
+        and(
+          matchingIntent,
+          isNull(blingAuthorizationStates.consumedAt),
+          gt(blingAuthorizationStates.expiresAt, sql`clock_timestamp()`),
+        ),
+      )
       .returning({ stateHash: blingAuthorizationStates.stateHash });
     return Boolean(intent);
   });
@@ -134,14 +160,20 @@ export async function finishBlingAuthorization(
       updatedAt: new Date(),
     };
     return await locked(async (tx) => {
-      if (!(await hasCurrentAdminSession(tx, input))) {
+      if (!(await hasCurrentAdminSession(tx, input)) || !(await lockIntent(tx))) {
         return 'expired';
       }
 
       const [intent] = await tx
         .select({ stateHash: blingAuthorizationStates.stateHash })
         .from(blingAuthorizationStates)
-        .where(and(matchingIntent, isNotNull(blingAuthorizationStates.consumedAt)));
+        .where(
+          and(
+            matchingIntent,
+            isNotNull(blingAuthorizationStates.consumedAt),
+            gt(blingAuthorizationStates.expiresAt, sql`clock_timestamp()`),
+          ),
+        );
       if (!intent) {
         return 'expired';
       }
