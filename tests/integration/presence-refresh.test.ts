@@ -69,6 +69,30 @@ test('a page change refreshes immediately', async () => {
   expect((await lastSeen()).path).toBe('/perfil');
 });
 
+test('a blocked heartbeat expires without changing presence and the next report can write', async () => {
+  await record('/sll');
+  const before = await lastSeen();
+  const blocker = await db.$client.connect();
+  try {
+    await blocker.query('begin');
+    await blocker.query('select user_id from user_presence where user_id = $1 for update', [
+      studentId,
+    ]);
+    const failure = await record('/perfil').catch((error: unknown) => error);
+    expect(failure).toMatchObject({ code: '57014' });
+    expect(await lastSeen()).toEqual(before);
+    await blocker.query('commit');
+    expect(await record('/perfil')).toBe('accepted');
+    expect((await lastSeen()).path).toBe('/perfil');
+  } finally {
+    try {
+      await blocker.query('rollback');
+    } finally {
+      blocker.release();
+    }
+  }
+});
+
 test('the heartbeat stores a canonical page without private path segments', async () => {
   expect(await record('/sll/cursos/private-slug')).toBe('accepted');
   expect((await lastSeen()).path).toBe('/sll/cursos/curso');

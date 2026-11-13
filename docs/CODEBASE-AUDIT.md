@@ -1978,6 +1978,29 @@ Chromium tests passed. One POSIX signal test was skipped on Windows. Three focus
 PostgreSQL regressions were repeated after the final timeout handling adjustment.
 GitHub listed no open PRs.
 
+The presence contention pass found a **medium-priority** availability gap in
+`src/features/presence/server/record.ts`, `recordPresence`, and
+`src/app/api/presence/route.ts`, `POST`. A checked-out database connection could
+wait on a locked presence row with no statement deadline. Concurrent reports can
+contend for the same row even when PostgreSQL ultimately skips the update. Presence
+writes now use the two-second PostgreSQL statement deadline and the per-command
+client timeout. The route returns a non-cacheable 503 on failure and logs only
+bounded error metadata and the PostgreSQL diagnostic code.
+
+The write still checks current session access in its statement and compares
+timestamps in the conflict handler. A precheck against only the previously committed
+presence row could discard a return to that page while a concurrent change to
+another page was still uncommitted. The integration test holds the row lock and
+checks for SQLSTATE `57014`, unchanged presence, and a successful update after
+release. The per-account pre-body budget remains process-local. Transaction setup
+and commit add round trips to valid reports. Production contention and throughput
+remain unmeasured.
+
+Typecheck, lint, the production build, 841 unit tests, 441 integration tests and seven
+Chromium tests passed. The integration suite passed on rerun after PostgreSQL terminated
+a migration-test connection during the first run. Windows skipped one POSIX signal test.
+The browser run covered API presence and administrative patch notes. GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

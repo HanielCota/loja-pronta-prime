@@ -5,6 +5,8 @@ import { visitForRoute } from '@/features/staff/server/impersonation';
 import { readLimitedBody, RequestBodyTooLargeError } from '@/lib/request-body';
 import { hasTrustedOrigin } from '@/server/request/origin';
 import { countMemoryAttempt, type MemoryAttempt } from '@/lib/rate-limit-memory';
+import { databaseErrorMetadata } from '@/server/db/error';
+import { errorMetadata } from '@/lib/error-metadata';
 
 const MAX_BYTES = 4 * 1024;
 const BODY_TIMEOUT_MS = 5_000;
@@ -70,7 +72,8 @@ export async function POST(request: Request) {
     return new NextResponse(null, { status: statusByResult[result], headers: noStore });
   } catch (error) {
     console.error('[presence] Could not record heartbeat.', {
-      errorKind: error instanceof Error ? error.name : typeof error,
+      errorKind: errorMetadata(error).kind,
+      ...databaseErrorMetadata(error),
     });
     return new NextResponse(null, { status: 503, headers: noStore });
   }
