@@ -1,5 +1,6 @@
-import OpenAI, { APIError } from 'openai';
+import OpenAI from 'openai';
 import { env } from '@/config/env';
+import { errorMetadata } from '@/lib/error-metadata';
 import { AiUnavailableError } from '@/server/ai/errors';
 
 /** The platform sends the audio for transcription without storing it. */
@@ -12,7 +13,12 @@ export async function transcribeSpeech(audio: File, signal: AbortSignal): Promis
   }
 
   signal.throwIfAborted();
-  client ??= new OpenAI({ apiKey: env.OPENAI_API_KEY, timeout: TIMEOUT_MS, maxRetries: 0 });
+  client ??= new OpenAI({
+    apiKey: env.OPENAI_API_KEY,
+    timeout: TIMEOUT_MS,
+    maxRetries: 0,
+    logLevel: 'off',
+  });
   try {
     const result = await client.audio.transcriptions.create(
       { file: audio, model: 'gpt-transcribe', languages: ['pt'] },
@@ -21,10 +27,7 @@ export async function transcribeSpeech(audio: File, signal: AbortSignal): Promis
     return result.text.trim();
   } catch (error) {
     if (!signal.aborted) {
-      console.error('[speech] OpenAI transcription failed.', {
-        errorKind: error instanceof Error ? error.name : typeof error,
-        status: error instanceof APIError ? error.status : undefined,
-      });
+      console.error('[speech] OpenAI transcription failed.', errorMetadata(error));
     }
 
     throw new AiUnavailableError('Transcription failed.', { cause: error });

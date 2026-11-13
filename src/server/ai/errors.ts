@@ -1,14 +1,12 @@
 import { APIError } from 'openai';
 
 /**
- * Falha de um serviço de IA (sem chave, fora do ar, demorou demais, resposta estranha). A tela
- * mostra uma mensagem simples e deixa tentar de novo; o detalhe fica só no log do servidor.
+ * A failed AI operation with billing information for quota reconciliation.
  */
 export class AiUnavailableError extends Error {
   /**
-   * Se o serviço pode ter cobrado mesmo assim. Uma resposta de erro da API (moderação, limite,
-   * fora do ar) não cobra; um tempo esgotado ou uma conexão caída podem ter gerado a imagem do
-   * lado de lá. Quem dá cota de volta só devolve quando é `false`.
+   * A timeout or interrupted connection can happen after the provider accepted the image request.
+   * Release the quota only when the operation knows that billing was impossible.
    */
   readonly mayHaveBilled: boolean;
 
@@ -19,15 +17,7 @@ export class AiUnavailableError extends Error {
   }
 }
 
-/** A API respondeu com um código de erro: o pedido foi recusado antes de gerar (sem cobrança). */
+/** Identify a refusal returned by the provider rather than a local or transport failure. */
 export function rejectedByApi(error: unknown): boolean {
   return error instanceof APIError && typeof error.status === 'number';
-}
-
-/** O erro do SDK em uma linha pro log (o status e a mensagem, quando a API respondeu). */
-export function describe(error: unknown): string {
-  if (error instanceof APIError && error.status) {
-    return `${error.status} ${error.message.slice(0, 300)}`;
-  }
-  return error instanceof Error ? error.message : String(error);
 }

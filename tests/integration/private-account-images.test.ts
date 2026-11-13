@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { profilePhotoId, profilePhotoKey } from '@/features/auth/profile-photo';
 import { needsFirstPassword } from '@/features/auth/first-password';
+import * as authErrorReporting from '@/server/auth/report-error';
 import { db } from '@/server/db';
 import { logoStudio, session, user } from '@/server/db/schema';
 import type { StoredStream } from '@/server/storage';
@@ -56,7 +57,10 @@ mock.module('@/features/staff/server/impersonation', () => ({
   runAsStudent: (_name: string, run: () => unknown) => run(),
 }));
 mock.module('@/server/auth/rate-limit', () => ({ consumeAttempt: async () => true }));
-mock.module('@/server/auth/report-error', () => ({ reportAuthError: () => {} }));
+mock.module('@/server/auth/report-error', () => ({
+  ...authErrorReporting,
+  reportAuthError: () => {},
+}));
 mock.module('next/cache', () => ({ refresh: () => {} }));
 mock.module('@/features/brand/server/brand', () => ({
   getOwnBrandForImage: async () =>

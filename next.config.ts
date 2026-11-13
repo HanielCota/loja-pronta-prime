@@ -22,9 +22,10 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   agentRules: false,
 
-  // Em dev o Next registra os argumentos das Server Actions no terminal;
-  // desligado pra nunca expor email ou senha digitados no login.
+  // Em dev o Next registra as URLs das requisições e os argumentos das Server Actions no terminal;
+  // desligado pra nunca expor tokens dos links, email ou senha digitados no login.
   logging: {
+    incomingRequests: false,
     serverFunctions: false,
   },
 

@@ -19,7 +19,7 @@ import { recordVisitStep } from '@/features/staff/server/visit-log';
 import { VISIT_SESSION_SECONDS } from '@/features/staff/visit-window';
 import { getMentorshipReviewExpiry } from '@/features/sll/server/mentorship-review-access';
 import { enqueueEmailVerification } from './account-email-queue';
-import { reportAuthError } from './report-error';
+import { logAuthLibraryError, reportAuthApiError, reportAuthError } from './report-error';
 import { verifyAccountPassword } from './verify-password';
 
 const ONE_MINUTE = 60;
@@ -36,6 +36,8 @@ const ONE_DAY = 24 * ONE_HOUR;
 
 export const auth = betterAuth({
   appName: 'Escala Shop',
+  logger: { level: 'error', log: logAuthLibraryError },
+  onAPIError: { onError: reportAuthApiError },
   baseURL: env.BETTER_AUTH_URL,
   // Trust only the two application origins and keep the session cookie host-only.
   trustedOrigins: [env.BETTER_AUTH_URL, LEADS_ORIGIN],

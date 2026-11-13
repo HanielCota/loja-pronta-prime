@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { auth } from '@/server/auth/auth';
+import { errorMetadata } from '@/lib/error-metadata';
 import { db } from '@/server/db';
 import { session } from '@/server/db/schema';
 import { getVisit, type Visit } from '@/features/auth/server/session';
@@ -72,7 +73,7 @@ export async function endVisit(): Promise<VisitEnd> {
   } catch (error) {
     console.error('[support] não foi possível devolver a sessão da equipe.', {
       sessionId: visit.sessionId,
-      error: error instanceof Error ? error.message : 'desconhecido',
+      ...errorMetadata(error),
     });
     await dropVisitSession(visit);
     end = 'signed_out';

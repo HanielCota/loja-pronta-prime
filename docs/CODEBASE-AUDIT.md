@@ -1287,6 +1287,30 @@ Delivery can race with revocation after the final check. The delivered link then
 fails verification if the credential change revoked the proof. Rotating the application
 secret or changing the sender, template or public origin can interrupt pending retries.
 
+The application log pass found a **high-priority** exposure in the installed Next.js
+development request logger and a **medium-priority** exposure in Better Auth and the
+logo image error path. `next.config.ts` disables default request logging because it
+includes complete query strings and paths containing password and OAuth tokens. The
+Better Auth hooks in `src/server/auth/report-error.ts` record a fixed operation and
+bounded error metadata in place of raw messages, database errors and arguments.
+Routine rejected credentials no longer generate library warning logs. Logo generation,
+upload and voice transcription log metadata without provider messages. The OpenAI
+clients suppress SDK diagnostics so a debug setting does not print prompts or audio.
+Staff visit exit failures retain the visit ID and omit the raw provider error.
+
+Typecheck, lint, the production build, 831 unit tests, nine isolated logo tests,
+387 PostgreSQL integration tests and 33 Chromium scenarios passed. One POSIX signal
+test was skipped on Windows. The integration test verified a wrapped database failure
+at the HTTP session endpoint and confirmed that its SQLSTATE remained available without
+the query argument. A local HTTP request to the email callback returned 303 and its
+synthetic query token was absent from the Next.js development log. GitHub listed no open PRs.
+
+Development email delivery intentionally prints links when it uses the local fallback.
+The Next.js configuration does not change reverse-proxy, CDN, tracing or database logs.
+Production ingress and log collection must be checked for query strings, credential-bearing
+path segments, request headers and bodies. The reviewed repository does not configure
+production access-log redaction.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual
