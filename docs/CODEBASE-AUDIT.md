@@ -1419,6 +1419,22 @@ Production snapshot size, lock duration and peak memory remain unmeasured. The o
 export was unavailable in this checkout. The importer retains the existing policy of
 linking accounts by normalized email and creating accounts without credentials or grants.
 
+The manual access maintenance pass found a **medium-priority** scalability and reporting issue
+in `scripts/reconcile-manual-access.ts` (`reconcileManualAccess`). Each report aggregated purchases
+for all buyers and the preview ran the query twice. An apply repeated the aggregation while
+holding the exclusive mapping lock shared by webhook processing and administrative access changes.
+The new query starts with undated grants and looks up purchase evidence by account and product.
+The apply derives both reports from one statement, commits deadline and audit changes together,
+and bounds lock waits to 30 seconds. If rollback fails, the client is removed from the pool.
+
+The PostgreSQL integration case verifies exact preview and apply counts, future and revoked
+purchases, product isolation, the later of two evidence sources, and concurrent applies that
+record each changed deadline once. A separate fixture with 10,000 purchases and two undated
+grants used `hotmart_purchases_user_idx` for two account lookups. The packaged Node.js 24 command
+passed preview, apply and replay against that fixture. Production query plans and lock duration
+remain unmeasured. Typecheck, lint, the production build, 833 unit tests, 394 integration tests,
+and the Chromium administrator notes scenario passed. One POSIX signal test was skipped on Windows.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

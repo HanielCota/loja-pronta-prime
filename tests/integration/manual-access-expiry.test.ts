@@ -171,13 +171,15 @@ test('manual expiry cannot end another valid purchase or the other product', asy
   expect((await getStudentProducts(target.id)).products).toEqual(['loja-pronta']);
 });
 
-test('legacy review is read-only by default, preserves exact evidence and never renews on reruns', async () => {
+test('legacy review previews one snapshot and concurrent applies preserve exact evidence', async () => {
   const backed = await account(),
     unknown = await account(),
     excluded = await account(),
     dated = await account();
-  for (const target of [backed, unknown, excluded])
+  for (const target of [backed, unknown, excluded]) {
     await db.insert(s.manualProductGrants).values({ userId: target.id, product: 'sll' });
+  }
+
   const fixed = new Date(Date.now() + DAY);
   await db
     .insert(s.manualProductGrants)
@@ -201,9 +203,20 @@ test('legacy review is read-only by default, preserves exact evidence and never 
     expiresAt: fixed,
   });
   await db.insert(s.manualProductGrants).values({ userId: historical.id, product: 'sll' });
+  await purchase(historical.id, 'sll', new Date(Date.now() + DAY / 2));
+  const futurePurchase = await purchase(unknown.id, 'sll', new Date(Date.now() + DAY * 20));
+  await db
+    .update(s.hotmartPurchases)
+    .set({ purchasedAt: new Date(Date.now() + DAY) })
+    .where(eq(s.hotmartPurchases.transaction, futurePurchase));
+
   const preview = await reconcileManualAccess(pool);
-  expect(preview.updated).toBe(0);
-  expect(preview.before.backed_by_purchase).toBeGreaterThan(0);
+  expect(preview).toEqual({
+    apply: false,
+    before: { undated: 4, backed_by_purchase: 2, expired_by_purchase: 1, needs_review: 2 },
+    updated: 0,
+    after: { undated: 4, backed_by_purchase: 2, expired_by_purchase: 1, needs_review: 2 },
+  });
   expect(
     (
       await db.query.manualProductGrants.findFirst({
@@ -211,7 +224,15 @@ test('legacy review is read-only by default, preserves exact evidence and never 
       })
     )?.expiresAt,
   ).toBeNull();
-  await reconcileManualAccess(pool, true);
+  const after = { undated: 2, backed_by_purchase: 0, expired_by_purchase: 0, needs_review: 2 };
+  const results = await Promise.all([
+    reconcileManualAccess(pool, true),
+    reconcileManualAccess(pool, true),
+  ]);
+  expect(results.toSorted((left, right) => right.updated - left.updated)).toEqual([
+    { apply: true, before: preview.before, updated: 2, after },
+    { apply: true, before: after, updated: 0, after },
+  ]);
   expect(
     (
       await db.query.manualProductGrants.findFirst({
@@ -219,7 +240,7 @@ test('legacy review is read-only by default, preserves exact evidence and never 
       })
     )?.expiresAt,
   ).toEqual(expired);
-  for (const target of [unknown, excluded])
+  for (const target of [unknown, excluded]) {
     expect(
       (
         await db.query.manualProductGrants.findFirst({
@@ -227,6 +248,8 @@ test('legacy review is read-only by default, preserves exact evidence and never 
         })
       )?.expiresAt,
     ).toBeNull();
+  }
+
   expect(
     (
       await db.query.manualProductGrants.findFirst({
@@ -242,11 +265,12 @@ test('legacy review is read-only by default, preserves exact evidence and never 
     )?.expiresAt,
   ).toEqual(fixed);
   expect((await reconcileManualAccess(pool, true)).updated).toBe(0);
-  const [audit] = await db
+  const audit = await db
     .select()
     .from(s.productAccessEvents)
     .where(and(eq(s.productAccessEvents.targetUserId, backed.id), sql`expires_at is not null`));
-  expect(audit?.expiresAt).toEqual(expired);
+  expect(audit).toHaveLength(1);
+  expect(audit[0]?.expiresAt).toEqual(expired);
 });
 
 test('administrative revocation reaches the source even when membership is missing', async () => {
