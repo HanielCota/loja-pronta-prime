@@ -27,10 +27,12 @@ const ONE_MINUTE = 60;
 const ONE_HOUR = 60 * 60;
 const ONE_DAY = 24 * ONE_HOUR;
 const IMPERSONATE_PATH = '/admin/impersonate-user';
+const STOP_IMPERSONATING_PATH = '/admin/stop-impersonating';
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 const visitAdapter = new AsyncLocalStorage<DBAdapter>();
 
-// A visita grava o próprio cookie só depois do commit: aqui o `nextCookies` ignora essa rota.
+// As ações da visita gravam os cookies só depois das próprias conferências de banco e de acesso:
+// nessas duas rotas o `nextCookies` não grava nada sozinho.
 const cookiePlugin = nextCookies();
 const serverCookies = {
   ...cookiePlugin,
@@ -39,7 +41,7 @@ const serverCookies = {
     after: cookiePlugin.hooks.after.map((hook) => ({
       ...hook,
       matcher: (ctx: Parameters<typeof hook.matcher>[0]) =>
-        ctx.path !== IMPERSONATE_PATH && hook.matcher(ctx),
+        ctx.path !== IMPERSONATE_PATH && ctx.path !== STOP_IMPERSONATING_PATH && hook.matcher(ctx),
     })),
   },
 };

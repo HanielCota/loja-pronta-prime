@@ -38,6 +38,7 @@ mock.module('@/features/products/server/access', () => ({
 mock.module('@/features/auth/server/session', () => ({
   // Sem visita da equipe ("Entrar como aluna"): a sessão é da própria pessoa.
   getVisit: async () => null,
+  invalidateSessionRead: async () => {},
   getSessionState: async () => ({
     status: 'active',
     session: { user: { id: userId, role: 'user' }, session: { id: sessionId } },

@@ -1630,6 +1630,30 @@ POSIX signal case was skipped on Windows. Eight Chromium scenarios verified desk
 in both themes, native pagination without JavaScript, the 30/31 boundary, account isolation,
 continuation and the administrator notes. GitHub listed no open PRs.
 
+The visit exit pass found a **medium-priority** session lifecycle gap in
+`src/features/staff/server/impersonation.ts:49` and `src/server/auth/auth.ts:30`. The installed
+Better Auth endpoint verified that the original session belonged to the staff member but did not
+check the session's expiry or current administrator eligibility before issuing its cookie.
+The panel still applied its own authorization guard, but the browser could regain a live account
+session after demotion or temporarily receive an expired cookie. The app now holds the cookie
+headers until the current account and session pass the existing locked admin check. An invalid
+return ends the visit and clears both cookies. A redundant fallback cleanup that finds the visit
+already removed leaves cookies alone so it cannot clear a concurrent successful return.
+
+The operational errors in `src/features/staff/server/impersonation.ts:85` and
+`src/features/staff/server/visit-log.ts:35` no longer include session identifiers. The database
+audit still uses the existing session IDs and event labels to preserve historical correlation.
+The administrator guard remains authoritative on the next request because eligibility can change
+after the return check commits. Audit writes for completed actions remain best effort and can
+fail independently of session closure.
+
+Typecheck, lint, the production build, 835 unit tests and 411 integration tests passed. One
+POSIX signal case was skipped on Windows. Integration tests cover lost return cookies, expired
+and revoked sessions, demotion, blocking, temporary credentials, and a role change that commits
+while return is waiting for a lock. Six Chromium scenarios verify return across both themes and
+viewport sizes, the no-JavaScript form, sign-out after demotion, and the administrator notes.
+GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

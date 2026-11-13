@@ -19,6 +19,7 @@ const adminId = randomUUID();
 const sessionId = randomUUID();
 mock.module('@/features/auth/server/session', () => ({
   getVisit: async () => null,
+  invalidateSessionRead: async () => {},
   getSessionState: async () => ({
     status: 'active',
     session: { user: { id: adminId, role: 'admin' }, session: { id: sessionId } },

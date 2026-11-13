@@ -477,18 +477,108 @@ test('a rota HTTP do plugin admin está desligada', async () => {
   expect(response.status).toBe(404);
 });
 
-test('se a sessão da equipe não volta, a visita é apagada e a pessoa entra de novo', async () => {
+test('a missing return cookie closes the visit and logs no session identifiers', async () => {
   await startVisit(visitForm(studentId));
   const visit = await getVisit();
-  // Cookie da volta perdido (outro aparelho, cookie apagado): o plugin não devolve a sessão.
   const context = await auth.$context;
   jar.delete(context.createAuthCookie('admin_session').name);
-  expect(await leaveVisit()).toEqual({ end: 'signed_out' });
+  const report = spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    expect(await leaveVisit()).toEqual({ end: 'signed_out' });
+    expect(report.mock.calls).toContainEqual([
+      '[support] Could not restore the staff session.',
+      { kind: 'APIError', status: 500 },
+    ]);
+    expect(JSON.stringify(report.mock.calls)).not.toContain(visit!.sessionId);
+  } finally {
+    report.mockRestore();
+  }
+
   expect(await getVisit()).toBeNull();
   expect(await db.select().from(session).where(eq(session.id, visit!.sessionId))).toEqual([]);
   const log = await logOf(studentId);
   expect(log.at(-1)?.action).toBe('saída sem devolver a sessão');
 });
+
+test('an expired, revoked or non-administrative session is never restored after a visit', async () => {
+  const context = await auth.$context;
+  const cookie = context.authCookies.sessionToken.name;
+  const returnCookie = context.createAuthCookie('admin_session').name;
+  for (const change of ['expired', 'revoked', 'role', 'blocked', 'temporary'] as const) {
+    const actor = await createAccount('admin');
+    await signInAs(actor);
+    const originalSession = await getActiveSession();
+    expect(originalSession?.user.id).toBe(actor);
+    expect((await startVisit(visitForm(studentId))).ok).toBe(true);
+    const visit = await getVisit();
+    if (change === 'expired') {
+      await db
+        .update(session)
+        .set({ expiresAt: new Date(0) })
+        .where(eq(session.id, originalSession!.session.id));
+    } else if (change === 'revoked') {
+      await db.delete(session).where(eq(session.id, originalSession!.session.id));
+    } else {
+      const update = {
+        role: { role: 'user' },
+        blocked: { banned: true },
+        temporary: { mustChangePassword: true },
+      }[change];
+      await db.update(user).set(update).where(eq(user.id, actor));
+    }
+
+    expect(await leaveVisit()).toEqual({ end: 'signed_out' });
+    expect(jar.has(cookie)).toBe(false);
+    expect(jar.has(returnCookie)).toBe(false);
+    expect(await getActiveSession()).toBeNull();
+    expect(
+      await db.query.session.findFirst({ where: eq(session.id, visit!.sessionId) }),
+    ).toBeUndefined();
+    const exit = (await logOf(studentId)).find(
+      (row) => row.sessionId === visit!.sessionId && row.kind === 'ended',
+    );
+    expect(exit?.action).toBe('saída sem devolver a sessão');
+  }
+});
+
+test('returning from a visit waits for an in-flight administrator role change', async () => {
+  const actor = await createAccount('admin');
+  await signInAs(actor);
+  expect((await startVisit(visitForm(studentId))).ok).toBe(true);
+  const visitCookies = [...jar];
+  const blocker = await db.$client.connect();
+  let pending: ReturnType<typeof leaveVisit> | undefined;
+  try {
+    await blocker.query('begin');
+    await blocker.query('update "user" set role = $2 where id = $1', [actor, 'user']);
+    pending = leaveVisit();
+    void pending.catch(() => {});
+
+    const deadline = Date.now() + 5_000;
+    let waiting = false;
+    while (Date.now() < deadline) {
+      const result = await db.$client.query(
+        "select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query like '%from \"user\"%for share%'",
+      );
+      if (result.rowCount) {
+        waiting = true;
+        break;
+      }
+
+      await Bun.sleep(20);
+    }
+
+    expect(waiting).toBe(true);
+    expect([...jar]).toEqual(visitCookies);
+    await blocker.query('commit');
+    expect(await pending).toEqual({ end: 'signed_out' });
+    expect(await getActiveSession()).toBeNull();
+  } finally {
+    await blocker.query('rollback');
+    blocker.release();
+    await pending?.catch(() => {});
+  }
+}, 15_000);
 
 test('visita abandonada que venceu sozinha ganha a saída "expirou" na próxima entrada', async () => {
   await startVisit(visitForm(studentId));

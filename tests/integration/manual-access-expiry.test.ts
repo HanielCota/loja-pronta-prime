@@ -18,6 +18,7 @@ mock.module('@/features/admin/server/access', () => ({
 }));
 mock.module('@/features/auth/server/session', () => ({
   getVisit: async () => null,
+  invalidateSessionRead: async () => {},
   getActiveSession: async () => ({ user: { id: currentUser } }),
   needsFirstPassword: () => false,
 }));

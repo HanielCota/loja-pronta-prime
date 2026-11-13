@@ -1,4 +1,5 @@
 import { db } from '@/server/db';
+import { errorMetadata } from '@/lib/error-metadata';
 import { supportImpersonationLog } from '@/server/db/schema';
 
 export type VisitLogEntry = {
@@ -32,10 +33,9 @@ export async function recordVisitStep(entry: VisitLogEntry): Promise<void> {
       .onConflictDoNothing();
   } catch (error) {
     console.error('[support] Could not record the staff visit event.', {
-      kind: entry.kind,
-      sessionId: entry.sessionId,
+      event: entry.kind,
       action: entry.action,
-      errorKind: error instanceof Error ? error.name : typeof error,
+      ...errorMetadata(error),
     });
   }
 }

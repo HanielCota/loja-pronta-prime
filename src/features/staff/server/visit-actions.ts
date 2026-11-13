@@ -4,6 +4,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { parseSetCookieHeader, toCookieOptions } from 'better-auth/cookies';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { errorMetadata } from '@/lib/error-metadata';
 import { db } from '@/server/db';
 import { supportImpersonationLog, supportTicketEvents, supportTickets } from '@/server/db/schema';
 import { createStaffVisitSession } from '@/server/auth/auth';
@@ -142,9 +143,7 @@ export async function startVisit(form: FormData): Promise<VisitStartResult> {
       cookieStore.set(name, attributes.value, toCookieOptions(attributes));
     }
   } catch (error) {
-    console.error('[staff] Failed to start the staff visit.', {
-      errorKind: error instanceof Error ? error.name : typeof error,
-    });
+    console.error('[staff] Failed to start the staff visit.', errorMetadata(error));
     return { ok: false, message: 'Não foi possível entrar na conta agora. Tente de novo.' };
   }
 

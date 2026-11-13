@@ -69,6 +69,30 @@ async function createAccount(kind: string, admin = false) {
   return { id: user.id, email };
 }
 
+test('returning from a visit after administrator access changes signs out the browser', async ({
+  page,
+}) => {
+  const suffix = randomUUID();
+  const admin = await createAccount(`revoked-visit-admin-${suffix}`, true);
+  const target = await createAccount(`revoked-visit-student-${suffix}`);
+  await signIn(page, admin.email, PASSWORD, `/admin/contas/${target.id}`);
+  await page.locator('summary').filter({ hasText: 'Entrar como aluna' }).click();
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  const banner = page.getByRole('complementary', { name: 'Acesso à conta da aluna' });
+  await expect(banner).toBeVisible();
+  await database().query('update "user" set role = $2 where id = $1', [admin.id, 'user']);
+
+  await banner.getByRole('button', { name: 'Voltar ao painel' }).click();
+  await expect(page).toHaveURL(/\/entrar$/);
+  const response = await page.request.get('/api/auth/get-session');
+  expect(await response.json()).toBeNull();
+  const ended = await database().query(
+    "select action from support_impersonation_log where staff_id = $1 and student_id = $2 and kind = 'ended'",
+    [admin.id, target.id],
+  );
+  expect(ended.rows).toEqual([{ action: 'saída sem devolver a sessão' }]);
+});
+
 for (const mobile of [false, true]) {
   for (const dark of [false, true]) {
     const kind = `admin-view-${mobile}-${dark}`;
