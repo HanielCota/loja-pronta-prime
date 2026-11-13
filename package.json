@@ -39,6 +39,7 @@
     "assistant:check": "bun --env-file=.env.local scripts/check-store-automation.ts"
   },
   "dependencies": {
+    "@better-auth/core": "^1.7.7",
     "@aws-sdk/client-s3": "^3.1146.0",
     "@conform-to/react": "^1.21.1",
     "@conform-to/zod": "^1.21.1",

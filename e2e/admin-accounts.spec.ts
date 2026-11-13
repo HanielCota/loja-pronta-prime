@@ -8,6 +8,53 @@ import { closeDatabase, database, PASSWORD, studentEmail } from './support/stude
 
 test.afterAll(closeDatabase);
 
+for (const mobile of [false, true]) {
+  for (const dark of [false, true]) {
+    const title = `staff visit on ${mobile ? 'mobile' : 'desktop'} in ${dark ? 'dark' : 'light'} mode`;
+    test(title, async ({ browser }) => {
+      test.setTimeout(90_000);
+      const suffix = randomUUID();
+      const admin = await createAccount(`staff-visit-admin-${suffix}`, true);
+      const target = await createAccount(`staff-visit-student-${suffix}`);
+      const context = await browser.newContext({
+        javaScriptEnabled: !mobile || dark,
+        colorScheme: dark ? 'dark' : 'light',
+        viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 1000 },
+      });
+      try {
+        const page = await context.newPage();
+        await signIn(page, admin.email, PASSWORD, `/admin/contas/${target.id}`);
+        await page.locator('summary').filter({ hasText: 'Entrar como aluna' }).click();
+        const enter = page.getByRole('button', { name: 'Entrar', exact: true });
+        if (mobile && !dark) {
+          await enter.press('Enter');
+        } else {
+          await enter.click();
+        }
+
+        const banner = page.getByRole('complementary', { name: 'Acesso à conta da aluna' });
+        await expect(banner).toContainText(`Ana staff-visit-student-${suffix}`);
+        const { rows } = await database().query(
+          'select kind from support_impersonation_log where staff_id = $1 and student_id = $2',
+          [admin.id, target.id],
+        );
+        expect(rows).toEqual([{ kind: 'started' }]);
+        await banner.getByRole('button', { name: 'Voltar ao painel' }).click();
+        await expect(page).toHaveURL(/\/admin\/suporte\/configuracoes/);
+        await page.goto(`/admin/contas/${target.id}`);
+        await expect(page.getByRole('heading', { name: 'Resumo', exact: true })).toBeVisible();
+        const ended = await database().query(
+          "select kind from support_impersonation_log where staff_id = $1 and student_id = $2 and kind = 'ended'",
+          [admin.id, target.id],
+        );
+        expect(ended.rows).toEqual([{ kind: 'ended' }]);
+      } finally {
+        await context.close();
+      }
+    });
+  }
+}
+
 async function createAccount(kind: string, admin = false) {
   const email = studentEmail(kind);
   const { user } = await auth.api.createUser({

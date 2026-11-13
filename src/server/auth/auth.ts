@@ -1,4 +1,6 @@
-import { betterAuth } from 'better-auth';
+import { betterAuth, getCurrentAdapter, type DBAdapter } from 'better-auth';
+import { runWithAdapter } from '@better-auth/core/context';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { nextCookies } from 'better-auth/next-js';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
@@ -15,7 +17,6 @@ import {
   authAccessControl,
   authRoles,
 } from '@/features/auth/auth-roles';
-import { recordVisitStep } from '@/features/staff/server/visit-log';
 import { VISIT_SESSION_SECONDS } from '@/features/staff/visit-window';
 import { getMentorshipReviewExpiry } from '@/features/sll/server/mentorship-review-access';
 import { enqueueEmailVerification } from './account-email-queue';
@@ -23,16 +24,38 @@ import { logAuthLibraryError, reportAuthApiError, reportAuthError } from './repo
 import { verifyAccountPassword } from './verify-password';
 
 const ONE_MINUTE = 60;
-
-/** Return the staff member who opened the visit, or null for a regular session. */
-function impersonatorOf(session: object): string | null {
-  if (!('impersonatedBy' in session)) return null;
-  const { impersonatedBy } = session;
-  if (typeof impersonatedBy !== 'string' || impersonatedBy.length === 0) return null;
-  return impersonatedBy;
-}
 const ONE_HOUR = 60 * 60;
 const ONE_DAY = 24 * ONE_HOUR;
+const IMPERSONATE_PATH = '/admin/impersonate-user';
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+const visitAdapter = new AsyncLocalStorage<DBAdapter>();
+
+// A visita grava o próprio cookie só depois do commit: aqui o `nextCookies` ignora essa rota.
+const cookiePlugin = nextCookies();
+const serverCookies = {
+  ...cookiePlugin,
+  hooks: {
+    ...cookiePlugin.hooks,
+    after: cookiePlugin.hooks.after.map((hook) => ({
+      ...hook,
+      matcher: (ctx: Parameters<typeof hook.matcher>[0]) =>
+        ctx.path !== IMPERSONATE_PATH && hook.matcher(ctx),
+    })),
+  },
+};
+
+/**
+ * Cria a sessão da visita e os cookies assinados pelo mesmo adaptador da transação de quem chama,
+ * pra que a sessão, a conferência de acesso e o registro sejam gravados (ou desfeitos) juntos.
+ */
+export function createStaffVisitSession(tx: Transaction, studentId: string, headers: Headers) {
+  const adapter = drizzleAdapter(tx, { provider: 'pg', schema })(auth.options);
+  return visitAdapter.run(adapter, () =>
+    runWithAdapter(adapter, () =>
+      auth.api.impersonateUser({ body: { userId: studentId }, headers, returnHeaders: true }),
+    ),
+  );
+}
 
 export const auth = betterAuth({
   appName: 'Escala Shop',
@@ -135,6 +158,15 @@ export const auth = betterAuth({
   },
 
   hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path === IMPERSONATE_PATH) {
+        // Visita só pelo `createStaffVisitSession`: uma chamada direta à rota fica sem registro.
+        const adapter = visitAdapter.getStore();
+        if (!adapter || (await getCurrentAdapter(ctx.context.adapter)) !== adapter) {
+          throw APIError.fromStatus('FORBIDDEN');
+        }
+      }
+    }),
     after: createAuthMiddleware(async (ctx) => {
       const signedIn = ctx.path === '/sign-in/email' ? ctx.context.newSession : null;
       if (!signedIn) return;
@@ -179,18 +211,6 @@ export const auth = betterAuth({
 
           return undefined;
         },
-        // "Entrar como aluna": a entrada vai pro registro da visita com o nome de quem entrou.
-        after: async (session) => {
-          const staffId = impersonatorOf(session);
-          if (!staffId) return;
-          await recordVisitStep({
-            kind: 'started',
-            sessionId: session.id,
-            staffId,
-            studentId: session.userId,
-            action: 'entrar como aluna',
-          });
-        },
       },
     },
   },
@@ -204,6 +224,6 @@ export const auth = betterAuth({
       impersonationSessionDuration: VISIT_SESSION_SECONDS,
       allowImpersonatingAdmins: false,
     }),
-    nextCookies(),
+    serverCookies,
   ],
 });

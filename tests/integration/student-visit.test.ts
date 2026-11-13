@@ -388,6 +388,84 @@ test('quem não é admin não entra como aluna', async () => {
   expect(started).toEqual([]);
 });
 
+test.each(['staff session', 'student account'])(
+  'starting a visit rechecks the %s after waiting for the account lock',
+  async (changed) => {
+    const student = await createAccount('user');
+    const staff = await getActiveSession();
+    expect(staff?.user.id).toBe(adminId);
+    const originalCookies = [...jar];
+    const blocker = await db.$client.connect();
+    let pending: ReturnType<typeof startVisit> | undefined;
+    try {
+      await blocker.query('begin');
+      await blocker.query('select id from "user" where id = $1 for update', [student]);
+      pending = startVisit(visitForm(student));
+      void pending.catch(() => {});
+      const deadline = Date.now() + 5_000;
+      let waiting = false;
+      while (Date.now() < deadline) {
+        const result = await db.$client.query(
+          "select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query like '%for no key update%'",
+        );
+        if (result.rowCount) {
+          waiting = true;
+          break;
+        }
+
+        await Bun.sleep(20);
+      }
+
+      expect(waiting).toBe(true);
+      if (changed === 'staff session') {
+        await blocker.query('delete from session where id = $1', [staff?.session.id]);
+      } else {
+        await blocker.query('update "user" set banned = true where id = $1', [student]);
+      }
+
+      await blocker.query('commit');
+      expect(await pending).toEqual({
+        ok: false,
+        message:
+          changed === 'staff session' ? 'Você não tem acesso a isso.' : 'A conta está bloqueada.',
+      });
+      expect([...jar]).toEqual(originalCookies);
+      expect(await db.query.session.findMany({ where: eq(session.userId, student) })).toEqual([]);
+      expect(await logOf(student)).toEqual([]);
+    } finally {
+      await blocker.query('rollback');
+      blocker.release();
+      await pending?.catch(() => {});
+    }
+  },
+  15_000,
+);
+
+test('failed visit auditing rolls back session creation and leaves the staff cookies intact', async () => {
+  const student = await createAccount('user');
+  const originalCookies = [...jar];
+  // The constraint applies only to this fixture and fails after Better Auth creates the session.
+  await db.$client.query(
+    `alter table support_impersonation_log add constraint fixture_visit_audit_failure
+      check (student_id <> '${student}')`,
+  );
+  const report = spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    expect(await startVisit(visitForm(student))).toEqual({
+      ok: false,
+      message: 'Não foi possível entrar na conta agora. Tente de novo.',
+    });
+    expect([...jar]).toEqual(originalCookies);
+    expect(await db.query.session.findMany({ where: eq(session.userId, student) })).toEqual([]);
+    expect(await logOf(student)).toEqual([]);
+  } finally {
+    report.mockRestore();
+    await db.$client.query(
+      'alter table support_impersonation_log drop constraint fixture_visit_audit_failure',
+    );
+  }
+});
+
 test('a rota HTTP do plugin admin está desligada', async () => {
   const response = await auth.handler(
     new Request(`${origin}/api/auth/admin/impersonate-user`, {

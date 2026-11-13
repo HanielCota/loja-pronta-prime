@@ -1470,6 +1470,28 @@ management, temporary passwords, notes, both viewport sizes, both themes and nat
 The development server logged two response stream errors during the parallel run. Five affected
 scenarios passed in a serial rerun without those errors. GitHub listed no open PRs.
 
+The staff visit pass found a **high-priority** authorization race in
+`src/features/staff/server/visit-actions.ts` (`startVisit`). The former flow could create a
+visit after a concurrent block, staff session revocation or target account change. The
+visit audit ran separately and could fail after the session was written. The action now locks
+the staff and student accounts in ID order and validates the live initiating session. Better Auth
+uses the same transaction for session creation, and the visit, its audit and any ticket link
+commit together. The action applies signed cookies after commit. It retains the previous
+per-staff advisory lock key for overlapping versions and no longer needs a dedicated connection.
+The Better Auth endpoint requires the transaction adapter context when called by server code.
+
+PostgreSQL tests held the account lock while revoking the staff session or blocking the student.
+Both requests returned a refusal and left the original cookies in place. An injected audit write
+failure rolled back the newly inserted visit. The concurrency suite also covers many visitors
+on one account and repeated start and exit requests. An older application replica still uses
+its previous authorization path until replaced.
+
+Typecheck, lint, the production build, 833 unit tests, 401 PostgreSQL integration tests and
+five Chromium scenarios passed. Windows skipped one POSIX signal test. Chromium covered desktop
+and mobile widths, both themes, the visit audit, restoration of the staff session and notes.
+The mobile light scenario used keyboard submission without JavaScript after pointer automation
+reported that the neighboring card intercepted the click. GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual
