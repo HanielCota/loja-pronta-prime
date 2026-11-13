@@ -52,8 +52,9 @@ const presenceColumns = {
   device: userPresence.device,
 };
 
-/** The list is capped independently of the total. */
+/** Cada tela tem o próprio teto de linhas; o total continua sem teto. */
 export const ONLINE_LIST_LIMIT = 500;
+const ONLINE_PREVIEW_LIMIT = 6;
 
 function onlineCondition(now: Date) {
   return and(
@@ -79,7 +80,7 @@ export async function countOnlineStudents(now: Date): Promise<number> {
  * Return the most recent accounts within the online window and the uncapped total.
  * The same reference time is used for the list, count and relative timestamps.
  */
-export async function getOnlineStudents(): Promise<{
+export async function getOnlineStudents(view: 'full' | 'preview' = 'full'): Promise<{
   now: Date;
   rows: PresenceRow[];
   total: number;
@@ -97,7 +98,7 @@ export async function getOnlineStudents(): Promise<{
     .crossJoin(count)
     .where(condition)
     .orderBy(desc(userPresence.lastSeenAt), userPresence.userId)
-    .limit(ONLINE_LIST_LIMIT);
+    .limit(view === 'preview' ? ONLINE_PREVIEW_LIMIT : ONLINE_LIST_LIMIT);
   return { now, rows: await withLessonTitles(rows), total: rows[0]?.total ?? 0 };
 }
 

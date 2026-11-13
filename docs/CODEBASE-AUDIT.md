@@ -2019,6 +2019,25 @@ resolved device model. Typecheck, lint, the production build, 841 unit tests,
 administrative patch notes on desktop and mobile in both themes. Windows skipped
 one POSIX signal test. GitHub listed no open PRs.
 
+The administrative presence overview pass found a **medium-priority** scalability and
+data minimization gap in `src/features/admin/server/online.ts`, `getOnlineStudents`.
+Both the overview page and its 30-second refresh fetched up to 500 people, formatted
+device details and looked up lesson titles before sending the rows to a component
+that showed six. Both entry points now limit the SQL result to six rows before
+formatting and serialization. The same statement still counts all visible online
+accounts. The dedicated online view retains its 500-row limit and full total.
+
+The PostgreSQL test seeds more than 500 active rows with tied timestamps and a
+hidden account. It checks the six dashboard rows, their deterministic order,
+the full list cap and the uncapped total. The count still reads the eligible
+presence window, so its cost grows with the number of active accounts. The
+deployed query plan and response sizes remain unmeasured.
+
+Typecheck, lint, the production build, 841 unit tests and 441 integration tests
+passed. Windows skipped one POSIX signal test. Two Chromium tests checked the
+overview and dedicated online list, and the administrative notes. The overview
+was checked at mobile and desktop widths in both themes. GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

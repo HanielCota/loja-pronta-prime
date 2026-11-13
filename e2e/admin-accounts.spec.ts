@@ -69,6 +69,53 @@ async function createAccount(kind: string, admin = false) {
   return { id: user.id, email };
 }
 
+test('the online overview shows six accounts and the full view shows all seven', async ({
+  page,
+}) => {
+  const suffix = randomUUID();
+  const admin = await createAccount(`online-overview-admin-${suffix}`, true);
+  const ids: string[] = [];
+  try {
+    for (let index = 0; index < 7; index += 1) {
+      const id = randomUUID();
+      ids.push(id);
+      await database().query('insert into "user" (id, name, email) values ($1, $2, $3)', [
+        id,
+        `Online fixture ${index}`,
+        `${id}@example.invalid`,
+      ]);
+      await database().query(
+        `insert into user_presence (user_id, path, last_seen_at)
+         values ($1, '/perfil', (statement_timestamp() at time zone 'UTC') - $2::int * interval '1 second')`,
+        [id, index + 1],
+      );
+    }
+
+    await signIn(page, admin.email, PASSWORD, '/admin');
+    for (const mobile of [false, true]) {
+      await page.setViewportSize(
+        mobile ? { width: 390, height: 844 } : { width: 1440, height: 1000 },
+      );
+      for (const theme of ['light', 'dark']) {
+        await page.goto('/admin');
+        await page.evaluate((value) => localStorage.setItem('theme', value), theme);
+        await page.reload();
+        const preview = page.getByRole('region', { name: 'Online agora (7)' });
+        await expect(preview.getByRole('link', { name: /Online fixture/ })).toHaveCount(6);
+        await expect(preview.getByText('Online fixture 6')).toHaveCount(0);
+      }
+    }
+
+    await page.getByRole('link', { name: 'Ver quem está online', exact: true }).click();
+    await expect(page.getByRole('heading', { name: '7 pessoas online' })).toBeVisible();
+    await expect(
+      page.getByText('Online fixture 6', { exact: true }).filter({ visible: true }),
+    ).toBeVisible();
+  } finally {
+    await database().query('delete from "user" where id = any($1::text[])', [[admin.id, ...ids]]);
+  }
+});
+
 test('returning from a visit after administrator access changes signs out the browser', async ({
   page,
 }) => {

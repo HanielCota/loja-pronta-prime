@@ -40,7 +40,7 @@ const { changePresenceVisibility } =
 const { getHiddenPresenceAccounts } = await import('@/features/admin/server/presence-visibility');
 const { countOnlineStudents, getOnlineStudents, getLastPresence, ONLINE_LIST_LIMIT } =
   await import('@/features/admin/server/online');
-const { getOnlineCount } = await import('@/features/admin/server/actions');
+const { getAdminDashboard, getOnlineCount } = await import('@/features/admin/server/actions');
 const { recordPresence } = await import('@/features/presence/server/record');
 
 beforeAll(async () => {
@@ -191,6 +191,10 @@ test('the capped online list includes the uncapped total and excludes hidden acc
     const { rows, total } = await getOnlineStudents();
     expect(rows.map((row) => row.userId)).toEqual(ids.slice(1, ONLINE_LIST_LIMIT + 1));
     expect(total).toBe(ONLINE_LIST_LIMIT + 1);
+
+    const { online, onlineTotal } = await getAdminDashboard();
+    expect(online.map((row) => row.userId)).toEqual(ids.slice(1, 7));
+    expect(onlineTotal).toBe(total);
   } finally {
     await db.delete(user).where(inArray(user.id, ids));
   }

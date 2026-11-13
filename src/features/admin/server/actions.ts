@@ -836,7 +836,7 @@ export async function getOnlineCount(): Promise<number> {
 export async function getAdminDashboard() {
   const [overview, { now, rows: online, total: onlineTotal }] = await Promise.all([
     getAdminOverview(),
-    getOnlineStudents(),
+    getOnlineStudents('preview'),
   ]);
   return { overview, now, online, onlineTotal };
 }
