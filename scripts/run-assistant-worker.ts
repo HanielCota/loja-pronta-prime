@@ -1,5 +1,8 @@
 import { runSupportMaintenance } from '../src/features/support/server/maintenance';
-import { pruneExpiredAuthRows } from '../src/features/auth/server/maintenance';
+import {
+  pruneExpiredAuthRows,
+  pruneExpiredRateLimits,
+} from '../src/features/auth/server/maintenance';
 import { processHotmartFirstAccessEmail } from '../src/features/hotmart/server/first-access-email';
 import { setTimeout as delay } from 'node:timers/promises';
 import { db } from '../src/server/db';
@@ -54,6 +57,7 @@ async function run() {
   let feedSync: Promise<void> | null = null;
   let supportRetention: Promise<void> | null = null;
   let firstAccessEmail: Promise<void> | null = null;
+  let rateLimitCleanup: Promise<void> | null = null;
   const pollFirstAccessEmails = () => {
     if (stopping || firstAccessEmail) {
       return;
@@ -102,6 +106,7 @@ async function run() {
     let nextSupportRun = 0;
     let nextAuthCleanup = 0;
     let nextShopeeRenewal = 0;
+    let nextRateLimitCleanup = 0;
     let failures = 0;
     for (;;) {
       if (stopping) {
@@ -129,6 +134,19 @@ async function run() {
             supportRetention = null;
           });
       }
+
+      // Limpa os contadores vencidos em lotes, fora das requisições de login.
+      if (!rateLimitCleanup && Date.now() >= nextRateLimitCleanup) {
+        nextRateLimitCleanup = Date.now() + 60_000;
+        rateLimitCleanup = pruneExpiredRateLimits()
+          .catch((error: unknown) =>
+            console.warn(`[rate-limit] Expired counter cleanup failed (${describeError(error)}).`),
+          )
+          .finally(() => {
+            rateLimitCleanup = null;
+          });
+      }
+
       // One hourly cleanup is sufficient for expired sessions.
       if (Date.now() >= nextAuthCleanup) {
         nextAuthCleanup = Date.now() + 60 * 60_000;
@@ -214,7 +232,13 @@ async function run() {
         );
       }
 
-      await Promise.all([feedSync, firstAccessEmail, supportRetention, brandScan]);
+      await Promise.all([
+        feedSync,
+        firstAccessEmail,
+        supportRetention,
+        brandScan,
+        rateLimitCleanup,
+      ]);
     } finally {
       await db.$client.end();
     }

@@ -1168,6 +1168,25 @@ purchase and event effects after administrator revocation, recovery of an unmapp
 refund and expiry during a session row lock wait. One POSIX signal test was skipped on
 Windows. GitHub listed no open pull requests.
 
+The rate limit follow-up found a **medium-priority** contention issue in
+`src/server/auth/rate-limit.ts`. Rejected requests still competed for the counter row
+lock, and request-triggered cleanup could delete an unbounded number of rows. A committed
+full window now skips the upsert. The conflict path still serializes the remaining points
+and uses the database clock for expiry. The worker prunes at most 5,000 expired counters
+per minute per process, skips locked rows and retains a one-hour grace period. Migration
+`0096_rate-limit-expiry-index` supports the expiry scan. Process-local fallback logs are
+limited to one per minute per process.
+
+The application still needs a trusted ingress for reliable client IP limits. The fallback
+budget is process-local. Counter cleanup throughput and migration lock time on the
+production table remain unmeasured.
+
+Typecheck, lint, the production build, 827 unit tests, 378 PostgreSQL integration tests
+and 12 Chromium scenarios passed. The database tests verified that a full window rejects
+while another transaction holds its row lock, that concurrent attempts still stop at the
+threshold, and that cleanup skips locked rows while preserving active and recently expired
+windows. One POSIX signal test was skipped on Windows. GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

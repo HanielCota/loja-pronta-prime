@@ -4,6 +4,21 @@ import { session, verification } from '@/server/db/schema';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** Delete one bounded batch of expired counters without waiting for in-flight attempts. */
+export async function pruneExpiredRateLimits(): Promise<void> {
+  await db.execute(sql`
+    with expired as (
+      select key from rate_limits
+      where expire < (statement_timestamp() at time zone 'UTC') - interval '1 hour'
+      order by expire, key
+      limit 5000
+      for update skip locked
+    )
+    delete from rate_limits as counters
+    using expired where counters.key = expired.key
+  `);
+}
+
 /**
  * Prune old auth records and expired Shopee authorization states outside request handling.
  */

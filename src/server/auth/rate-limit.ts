@@ -5,7 +5,7 @@ import { db } from '@/server/db';
 import { countMemoryAttempt, type MemoryAttempt } from '@/lib/rate-limit-memory';
 
 const MINUTE_SECONDS = 60;
-const CLEANUP_INTERVAL_MS = 5 * 60_000;
+const FALLBACK_LOG_INTERVAL_MS = 60_000;
 /** Limit memory use during a database outage, even with many distinct identities. */
 const MEMORY_MAX_ENTRIES = 10_000;
 
@@ -23,45 +23,47 @@ function limitFor(scope: RateLimitScope): { max: number; windowSeconds: number }
 }
 
 /**
- * PostgreSQL serializes attempts on the same key. Stop rewriting the row once the current window
- * is full, and restart at one when it expires.
+ * Skip the write and row lock for committed, full windows. The conflict handler still serializes
+ * requests that race for the last point and checks the clock again after acquiring the lock.
  */
 async function countInDatabase(key: string, max: number, windowSeconds: number): Promise<boolean> {
   const result = await db.execute<{ points: number }>(sql`
     insert into rate_limits (key, points, expire)
-    values (${key}, 1, now() + make_interval(secs => ${windowSeconds}))
+    select ${key}, 1, (clock_timestamp() at time zone 'UTC') + make_interval(secs => ${windowSeconds})
+    where not exists (
+      select 1 from rate_limits
+      where key = ${key} and points >= ${max} and expire > (clock_timestamp() at time zone 'UTC')
+    )
     on conflict (key) do update set
-      points = case when rate_limits.expire is null or rate_limits.expire <= now()
-        then 1 else rate_limits.points + 1 end,
-      expire = case when rate_limits.expire is null or rate_limits.expire <= now()
-        then excluded.expire else rate_limits.expire end
-    where rate_limits.expire is null or rate_limits.expire <= now() or rate_limits.points < ${max}
+      (points, expire) = (
+        with checked as materialized (
+          select clock_timestamp() at time zone 'UTC' as at
+        )
+        select case when expired then 1 else rate_limits.points + 1 end,
+          case when expired then at + make_interval(secs => ${windowSeconds})
+            else rate_limits.expire end
+        from checked
+        cross join lateral (
+          select rate_limits.expire is null or rate_limits.expire <= at as expired
+        ) as window_state
+      )
+    where rate_limits.expire is null or rate_limits.expire <= (clock_timestamp() at time zone 'UTC')
+      or rate_limits.points < ${max}
     returning points
   `);
-  const now = Date.now();
-  if (now >= (globalForLimits.authRateLimitNextCleanup ?? 0)) {
-    globalForLimits.authRateLimitNextCleanup = now + CLEANUP_INTERVAL_MS;
-    void db
-      .execute(sql`delete from rate_limits where expire < now() - interval '1 hour'`)
-      .catch((error: unknown) => {
-        console.warn('[rate-limit] Expired counter cleanup failed.', {
-          errorKind: error instanceof Error ? error.name : typeof error,
-        });
-      });
-  }
 
   return result.rows.length === 1;
 }
 
-// Share process-local limits and the cleanup schedule across development reloads.
+// Share process-local limits and log throttling across development reloads.
 const globalForLimits = globalThis as unknown as {
   authRateLimitMemory?: Map<string, MemoryAttempt>;
-  authRateLimitNextCleanup?: number;
+  authRateLimitNextFallbackLog?: number;
 };
 
-function countInMemory(key: string, windowSeconds: number): number {
+function countInMemory(key: string, windowSeconds: number, now: number): number {
   const memory = (globalForLimits.authRateLimitMemory ??= new Map());
-  return countMemoryAttempt(memory, key, windowSeconds, MEMORY_MAX_ENTRIES, Date.now());
+  return countMemoryAttempt(memory, key, windowSeconds, MEMORY_MAX_ENTRIES, now);
 }
 
 /** Count an attempt against the given identity and report whether it is within the limit. */
@@ -73,11 +75,16 @@ export async function consumeAttempt(scope: RateLimitScope, identity: string): P
   try {
     return await countInDatabase(key, max, windowSeconds);
   } catch (error) {
-    console.error('[rate-limit] Database unavailable. Using process-local limits.', {
-      scope,
-      errorKind: error instanceof Error ? error.name : typeof error,
-    });
-    return countInMemory(key, windowSeconds) <= max;
+    const now = Date.now();
+    if (now >= (globalForLimits.authRateLimitNextFallbackLog ?? 0)) {
+      globalForLimits.authRateLimitNextFallbackLog = now + FALLBACK_LOG_INTERVAL_MS;
+      console.error('[rate-limit] Database unavailable. Using process-local limits.', {
+        scope,
+        errorKind: error instanceof Error ? error.name : typeof error,
+      });
+    }
+
+    return countInMemory(key, windowSeconds, now) <= max;
   }
 }
 

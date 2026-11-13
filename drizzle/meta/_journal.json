@@ -701,6 +701,13 @@
       "when": 1796675745499,
       "tag": "0099_codebase-audit-checkpoint",
       "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1796676565834,
+      "tag": "0100_rate-limit-expiry-index",
+      "breakpoints": true
     }
   ]
 }
