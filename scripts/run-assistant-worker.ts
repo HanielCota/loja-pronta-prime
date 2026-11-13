@@ -8,6 +8,7 @@ import { processAccountEmail } from '../src/server/auth/account-email-queue';
 import { setTimeout as delay } from 'node:timers/promises';
 import { db } from '../src/server/db';
 import { randomUUID } from 'node:crypto';
+import { errorMetadata } from '../src/lib/error-metadata';
 import {
   ASSISTANT_HEARTBEAT_INTERVAL_MS,
   pruneStaleAssistantHeartbeats,
@@ -26,14 +27,6 @@ import {
   processAssistantJob,
 } from '../src/features/assistant/server/operations';
 
-let stopping = false;
-process.on('SIGINT', () => {
-  stopping = true;
-});
-process.on('SIGTERM', () => {
-  stopping = true;
-});
-const once = process.argv.includes('--once');
 /**
  * The production supervisor restarts the site if the worker exits. Tolerate short database
  * outages before signaling a persistent failure.
@@ -42,13 +35,22 @@ const MAX_CONSECUTIVE_FAILURES = 5;
 
 /** Report the error type and code because raw messages can contain SQL, tokens or student data. */
 function describeError(error: unknown) {
-  const kind = error instanceof Error ? error.name : typeof error;
-  const code =
-    typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : '';
+  const { kind, code } = errorMetadata(error);
   return code ? `${kind} ${code}` : kind;
 }
 
-async function run() {
+async function waitForNextCycle(signal: AbortSignal) {
+  try {
+    await delay(5_000, undefined, { signal });
+  } catch (error) {
+    if (!signal.aborted) {
+      throw error;
+    }
+  }
+}
+
+export async function runAssistantWorker(shutdown: AbortController, once: boolean) {
+  const { signal } = shutdown;
   const id = randomUUID();
   let timer: ReturnType<typeof setInterval> | undefined;
   let heartbeat: Promise<void> | undefined;
@@ -61,8 +63,9 @@ async function run() {
   let firstAccessEmail: Promise<void> | null = null;
   let accountEmail: Promise<void> | null = null;
   let rateLimitCleanup: Promise<void> | null = null;
+  let heartbeatExhausted = false;
   const pollFirstAccessEmails = () => {
-    if (stopping || firstAccessEmail) {
+    if (signal.aborted || firstAccessEmail) {
       return;
     }
 
@@ -75,7 +78,7 @@ async function run() {
       });
   };
   const pollAccountEmails = () => {
-    if (stopping || accountEmail) {
+    if (signal.aborted || accountEmail) {
       return;
     }
 
@@ -89,10 +92,10 @@ async function run() {
   };
   try {
     let heartbeatFailures = 0;
-    if (!once) {
+    if (!once && !signal.aborted) {
       await writeAssistantHeartbeat(id);
       timer = setInterval(() => {
-        if (stopping || heartbeat) {
+        if (signal.aborted || heartbeat) {
           return;
         }
 
@@ -104,8 +107,8 @@ async function run() {
             heartbeatFailures += 1;
             console.error(`[assistant] Heartbeat failed (${describeError(error)}).`);
             if (heartbeatFailures >= MAX_CONSECUTIVE_FAILURES) {
-              stopping = true;
-              process.exitCode = 1;
+              heartbeatExhausted = true;
+              shutdown.abort();
             }
           })
           .finally(() => {
@@ -116,7 +119,7 @@ async function run() {
 
     pollFirstAccessEmails();
     pollAccountEmails();
-    if (!once) {
+    if (!once && !signal.aborted) {
       firstAccessTimer = setInterval(pollFirstAccessEmails, 5000);
       accountEmailTimer = setInterval(pollAccountEmails, 1000);
     }
@@ -126,11 +129,7 @@ async function run() {
     let nextShopeeRenewal = 0;
     let nextRateLimitCleanup = 0;
     let failures = 0;
-    for (;;) {
-      if (stopping) {
-        break;
-      }
-
+    while (!signal.aborted) {
       if (!feedSync) {
         feedSync = syncSupplierFeeds()
           .catch((error: unknown) => {
@@ -168,16 +167,29 @@ async function run() {
       // One hourly cleanup is sufficient for expired sessions.
       if (Date.now() >= nextAuthCleanup) {
         nextAuthCleanup = Date.now() + 60 * 60_000;
-        await pruneExpiredAuthRows().catch(() =>
-          console.error('[auth] Expired session cleanup unavailable.'),
+        await pruneExpiredAuthRows().catch((error: unknown) =>
+          console.error(`[auth] Expired session cleanup unavailable (${describeError(error)}).`),
         );
+        if (signal.aborted) {
+          break;
+        }
+
         await pruneStaleAssistantHeartbeats().catch((error: unknown) =>
           console.warn(`[assistant] Heartbeat cleanup failed (${describeError(error)}).`),
         );
+        if (signal.aborted) {
+          break;
+        }
+
         await discardAbandonedCollections().catch((error: unknown) =>
           console.warn(`[assistant] Collection cleanup failed (${describeError(error)}).`),
         );
       }
+
+      if (signal.aborted) {
+        break;
+      }
+
       // O refresh da Shopee vale 30 dias: renova antes quem ficou sem usar a loja aqui.
       if (Date.now() >= nextShopeeRenewal) {
         nextShopeeRenewal = Date.now() + 60 * 60_000;
@@ -187,9 +199,14 @@ async function run() {
             console.error('[shopee] Renovação agendada indisponível.'),
           );
       }
+
+      if (signal.aborted) {
+        break;
+      }
+
       if (!brandScan && Date.now() >= nextBrandScan) {
         nextBrandScan = Date.now() + 60_000;
-        brandScan = queueAutomaticBrands(fetch, undefined, () => !stopping)
+        brandScan = queueAutomaticBrands(fetch, undefined, () => !signal.aborted)
           .then(() => {})
           .catch((error: unknown) =>
             console.error(`[brand] Automatic preparation unavailable (${describeError(error)}).`),
@@ -201,18 +218,24 @@ async function run() {
           await brandScan;
         }
       }
+
+      if (signal.aborted) {
+        break;
+      }
+
       try {
         const recovered = await processRecoveredPublication();
-        if (once && recovered) {
+        if (signal.aborted || (once && recovered)) {
           break;
         }
 
         const changed = await processStoreChange();
-        if (once && changed) {
+        if (signal.aborted || (once && changed)) {
           break;
         }
 
         const job = await claimAssistantJob();
+        // Finish a job if the claim committed while the worker was receiving the stop signal.
         if (job) {
           const status = await processAssistantJob(job);
           console.log(`[assistant] ${job.kind} ${job.id}: ${status}`);
@@ -220,7 +243,7 @@ async function run() {
 
         failures = 0;
         if (!job && !recovered && !once) {
-          await delay(5000);
+          await waitForNextCycle(signal);
         }
       } catch (error) {
         failures += 1;
@@ -231,14 +254,15 @@ async function run() {
           throw error;
         }
 
-        await delay(5000);
+        await waitForNextCycle(signal);
       }
 
-      if (once || stopping) {
+      if (once) {
         break;
       }
     }
   } finally {
+    shutdown.abort();
     clearInterval(timer);
     clearInterval(firstAccessTimer);
     clearInterval(accountEmailTimer);
@@ -263,10 +287,26 @@ async function run() {
       await db.$client.end();
     }
   }
+
+  if (heartbeatExhausted) {
+    throw new Error('Worker heartbeat failed repeatedly.');
+  }
 }
-void run().catch((error: unknown) => {
-  console.error(
-    `[assistant] Worker stopped (${describeError(error)}). Check the database connection and runtime configuration.`,
-  );
-  process.exitCode = 1;
-});
+
+if (import.meta.main) {
+  const shutdown = new AbortController();
+  const stop = () => shutdown.abort();
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+  void runAssistantWorker(shutdown, process.argv.includes('--once'))
+    .catch((error: unknown) => {
+      console.error(
+        `[assistant] Worker stopped (${describeError(error)}). Check the database connection and runtime configuration.`,
+      );
+      process.exitCode = 1;
+    })
+    .finally(() => {
+      process.off('SIGINT', stop);
+      process.off('SIGTERM', stop);
+    });
+}

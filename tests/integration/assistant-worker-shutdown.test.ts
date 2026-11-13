@@ -1,0 +1,111 @@
+import { expect, mock, test } from 'bun:test';
+
+const endPool = mock(async () => {});
+const processRecoveredPublication = mock(async () => false);
+const processStoreChange = mock(async () => false);
+const claimAssistantJob = mock(
+  async (): Promise<{ id: string; kind: string } | undefined> => undefined,
+);
+const processAssistantJob = mock(async () => 'done');
+const writeAssistantHeartbeat = mock(async () => {});
+const removeAssistantHeartbeat = mock(async () => {});
+
+mock.module('@/server/db', () => ({ db: { $client: { end: endPool } } }));
+mock.module('@/features/legacy-stores/server/publication-runtime', () => ({
+  processRecoveredPublication,
+}));
+mock.module('@/features/assistant/server/store-changes', () => ({ processStoreChange }));
+mock.module('@/features/assistant/server/operations', () => ({
+  claimAssistantJob,
+  processAssistantJob,
+}));
+mock.module('@/server/runtime-health', () => ({
+  ASSISTANT_HEARTBEAT_INTERVAL_MS: 30_000,
+  writeAssistantHeartbeat,
+  removeAssistantHeartbeat,
+  pruneStaleAssistantHeartbeats: async () => {},
+}));
+mock.module('@/features/auth/server/maintenance', () => ({
+  pruneExpiredAuthRows: async () => {},
+  pruneExpiredRateLimits: async () => {},
+}));
+mock.module('@/features/support/server/maintenance', () => ({
+  runSupportMaintenance: async () => {},
+}));
+mock.module('@/features/hotmart/server/first-access-email', () => ({
+  processHotmartFirstAccessEmail: async () => {},
+}));
+mock.module('@/server/auth/account-email-queue', () => ({ processAccountEmail: async () => {} }));
+mock.module('@/features/brand/server/publication', () => ({ queueAutomaticBrands: async () => 0 }));
+mock.module('@/features/assistant/server/supplier-sync', () => ({
+  syncSupplierFeeds: async () => {},
+}));
+mock.module('@/features/assistant/server/collection-maintenance', () => ({
+  discardAbandonedCollections: async () => 0,
+}));
+mock.module('@/features/shopee/server/client', () => ({ getShopeeConfiguration: () => null }));
+mock.module('@/features/shopee/server/connection', () => ({
+  renewExpiringShopeeConnections: async () => {},
+}));
+
+const { runAssistantWorker } = await import('../../scripts/run-assistant-worker');
+
+test('a stop during recovered publication drains that task and skips the other queues', async () => {
+  const stop = new AbortController();
+  const taskStarted = Promise.withResolvers<void>();
+  const taskFinished = Promise.withResolvers<void>();
+  processRecoveredPublication.mockImplementationOnce(async () => {
+    taskStarted.resolve();
+    await taskFinished.promise;
+    return true;
+  });
+
+  const running = runAssistantWorker(stop, true);
+  await taskStarted.promise;
+  stop.abort();
+  expect(endPool).not.toHaveBeenCalled();
+  taskFinished.resolve();
+  await running;
+
+  expect(processStoreChange).not.toHaveBeenCalled();
+  expect(claimAssistantJob).not.toHaveBeenCalled();
+  expect(endPool).toHaveBeenCalledTimes(1);
+});
+
+test('a stop during an assistant claim still processes the committed job', async () => {
+  const stop = new AbortController();
+  const job = { id: 'fixture-job', kind: 'collect' };
+  claimAssistantJob.mockImplementationOnce(async () => {
+    stop.abort();
+    return job;
+  });
+
+  await runAssistantWorker(stop, true);
+
+  expect(processAssistantJob).toHaveBeenCalledTimes(1);
+  expect(processAssistantJob).toHaveBeenCalledWith(job);
+});
+
+test('a stop interrupts the idle wait and removes the heartbeat before closing the pool', async () => {
+  const stop = new AbortController();
+  const idle = Promise.withResolvers<void>();
+  const previousClosures = endPool.mock.calls.length;
+  claimAssistantJob.mockImplementationOnce(async () => {
+    setImmediate(idle.resolve);
+    return undefined;
+  });
+
+  const running = runAssistantWorker(stop, false);
+  await idle.promise;
+  stop.abort();
+  const idleTimeout = Promise.withResolvers<never>();
+  const timeout = setTimeout(() => idleTimeout.reject(new Error('Worker remained idle.')), 1_000);
+  try {
+    await Promise.race([running, idleTimeout.promise]);
+    expect(removeAssistantHeartbeat.mock.calls).toEqual(writeAssistantHeartbeat.mock.calls);
+    expect(endPool).toHaveBeenCalledTimes(previousClosures + 1);
+  } finally {
+    clearTimeout(timeout);
+    await running;
+  }
+});

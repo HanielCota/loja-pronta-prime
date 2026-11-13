@@ -1513,6 +1513,22 @@ apply and replay on an isolated database. Chromium verified the administrator no
 viewport sizes and in both themes. The production report and lock duration remain unverified.
 GitHub listed no open PRs.
 
+The worker shutdown pass found a **medium-priority** scheduling gap in
+`scripts/run-assistant-worker.ts`. A stop during maintenance or an earlier queue operation
+could leave the worker claiming from a later queue. An idle or retry wait could consume five
+seconds of the supervisor's shutdown budget. The worker now checks the stop signal before
+each new queue operation, interrupts idle waits and completes jobs whose claims are already
+in progress. The shutdown drains background tasks and removes the heartbeat before closing
+the database pool. Worker logs use bounded error metadata.
+
+Three integration scenarios exercise a stop during work, a stop during a claim and an idle
+stop. The packaged worker ran in a Linux container with Node.js 24 and removed its heartbeat
+before exiting with status 0 on SIGTERM. The local idle run took 347 ms from signal delivery
+command to verification. Typecheck, lint, the production build, 833 unit tests, 405 integration
+tests and the Chromium administrator notes scenario passed. Windows skipped one migration
+signal test. The supervisor still has a 30-second grace period, so longer operations can be
+interrupted and rely on their queue recovery rules. GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual
