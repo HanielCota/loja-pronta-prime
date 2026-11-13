@@ -3,7 +3,7 @@
 import { parseManualAccessTerm } from '@/features/products/manual-access-term';
 import { grantProductAccess, revokeProductAccess } from '@/features/products/server/manual-access';
 
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { effectiveProductAccess } from '@/features/products/server/eligibility';
 import { desc } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
@@ -16,6 +16,7 @@ import { changePresenceVisibility } from './presence-visibility-actions';
 import { revalidateSllContent } from '@/features/sll/server/content-cache';
 import { z } from 'zod';
 import { requireAdmin } from './access';
+import { hasCurrentAdminSession } from './current-session';
 import { parseLessonEdit, type LessonEditInput } from '../lesson-edit';
 import { getEditableLessonBlocks, saveNodeDraft, withNodeDraftLock } from './node-drafts';
 import { removeStorageKeyIfUnused } from './storage-references';
@@ -168,6 +169,7 @@ export async function changeStudentProductAccess(
   formData: FormData,
 ): Promise<ProductAccessState> {
   const session = await requireAdmin('/admin/acessos');
+  const actor = { userId: session.user.id, sessionId: session.session.id };
   const emailValue = formData.get('email');
   const productValue = formData.get('product');
   const actionValue = formData.get('action');
@@ -217,14 +219,19 @@ export async function changeStudentProductAccess(
     await tx.execute(
       sql`select pg_advisory_xact_lock_shared(hashtext('hotmart-product-mappings'))`,
     );
-    // Use the same account lock as the webhook, then recheck the address under the row lock.
+    // Mesma trava do webhook; depois trava as duas contas em ordem de ID para edições cruzadas.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${target.id}))`);
-    const [current] = await tx
-      .select({ id: user.id })
+    const accounts = await tx
+      .select({ id: user.id, email: user.email })
       .from(user)
-      .where(and(eq(user.id, target.id), eq(user.email, email)))
-      .for('update');
-    if (!current) {
+      .where(inArray(user.id, [actor.userId, target.id]))
+      .orderBy(asc(user.id))
+      .for('no key update');
+    if (!(await hasCurrentAdminSession(tx, actor))) {
+      return 'admin_changed';
+    }
+
+    if (!accounts.some((account) => account.id === target.id && account.email === email)) {
       return 'account_changed';
     }
 
@@ -232,19 +239,28 @@ export async function changeStudentProductAccess(
       action === 'granted'
         ? await grantProductAccess(tx, target.id, product, expiresAt!)
         : await revokeProductAccess(tx, target.id, product);
-    if (result === 'unchanged') return 'unchanged';
+    if (result === 'changed') {
+      await tx.insert(productAccessEvents).values({
+        id: randomUUID(),
+        targetUserId: target.id,
+        actorUserId: actor.userId,
+        product,
+        action,
+        reason,
+        expiresAt,
+      });
+    }
 
-    await tx.insert(productAccessEvents).values({
-      id: randomUUID(),
-      targetUserId: target.id,
-      actorUserId: session.user.id,
-      product,
-      action,
-      reason,
-      expiresAt,
-    });
-    return result;
+    const access = await tx
+      .select({ product: studentProducts.product })
+      .from(studentProducts)
+      .where(and(eq(studentProducts.userId, target.id), effectiveProductAccess()));
+    return { changed: result === 'changed', currentAccess: access.map((item) => item.product) };
   });
+
+  if (outcome === 'admin_changed') {
+    return { message: 'Seu acesso mudou. Entre novamente para continuar.', saved: false };
+  }
 
   if (outcome === 'account_changed') {
     return productAccessFailure(
@@ -253,29 +269,23 @@ export async function changeStudentProductAccess(
     );
   }
 
-  // Use the same entitlement predicate as the account details page.
-  const access = await db
-    .select({ product: studentProducts.product })
-    .from(studentProducts)
-    .where(and(eq(studentProducts.userId, target.id), effectiveProductAccess()));
   revalidateAdminOverview();
   revalidatePath('/admin/acessos');
   revalidatePath(`/admin/contas/${target.id}`);
   revalidatePath('/perfil');
   revalidatePath('/');
   return {
-    message:
-      outcome === 'changed'
-        ? action === 'granted'
-          ? expiresAt! <= new Date()
-            ? 'Prazo vencido registrado. Esta liberação não dá acesso. Outras compras válidas continuam sendo respeitadas.'
-            : 'Prazo do acesso salvo e alteração registrada. Outras compras válidas continuam sendo respeitadas.'
-          : 'Acesso removido e alteração registrada.'
-        : action === 'granted'
-          ? 'Essa conta já tinha esse acesso. Nenhuma alteração foi feita.'
-          : 'Essa conta já não tinha esse acesso. Nenhuma alteração foi feita.',
-    saved: outcome !== 'unchanged',
-    currentAccess: access.map((item) => item.product),
+    message: outcome.changed
+      ? action === 'granted'
+        ? expiresAt! <= new Date()
+          ? 'Prazo vencido registrado. Esta liberação não dá acesso. Outras compras válidas continuam sendo respeitadas.'
+          : 'Prazo do acesso salvo e alteração registrada. Outras compras válidas continuam sendo respeitadas.'
+        : 'Acesso removido e alteração registrada.'
+      : action === 'granted'
+        ? 'Essa conta já tinha esse acesso. Nenhuma alteração foi feita.'
+        : 'Essa conta já não tinha esse acesso. Nenhuma alteração foi feita.',
+    saved: outcome.changed,
+    currentAccess: outcome.currentAccess,
   };
 }
 

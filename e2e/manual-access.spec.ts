@@ -37,7 +37,10 @@ test('access deadlines and legacy review work across themes, sizes and without J
       target.id,
     ]);
     await signIn(page, admin.email, PASSWORD, '/admin/acessos');
-    await expect(page.getByRole('heading', { name: /Acessos antigos para revisar/ })).toBeVisible();
+    const reviewHeading = page.getByRole('heading', { name: /Acessos antigos para revisar/ });
+    await expect(reviewHeading).toBeVisible();
+    const pendingCount = Number((await reviewHeading.innerText()).match(/\((\d+)\)$/)?.[1]);
+    expect(pendingCount).toBeGreaterThan(0);
     await expect(
       page.getByRole('link', {
         name: new RegExp(target.email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
@@ -123,7 +126,7 @@ test('access deadlines and legacy review work across themes, sizes and without J
       expect(grant.expires_at.getTime()).toBeGreaterThan(Date.now());
       await reader.goto('/admin/acessos');
       await expect(
-        reader.getByRole('heading', { name: 'Acessos antigos para revisar (0)' }),
+        reader.getByRole('heading', { name: `Acessos antigos para revisar (${pendingCount - 1})` }),
       ).toBeVisible();
 
       const revokeAccess = reader.getByRole('radio', { name: 'Remover acesso', exact: true });

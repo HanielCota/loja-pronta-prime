@@ -1435,6 +1435,20 @@ passed preview, apply and replay against that fixture. Production query plans an
 remain unmeasured. Typecheck, lint, the production build, 833 unit tests, 394 integration tests,
 and the Chromium administrator notes scenario passed. One POSIX signal test was skipped on Windows.
 
+The administrative access write pass found a **medium-priority** authorization race in
+`src/features/admin/server/actions.ts` (`changeStudentProductAccess`). The initiating session
+could be revoked while the action waited for the target's entitlement lock. The action now
+locks both accounts in ID order and uses the current administrator session check before any
+grant, revocation or audit write. It reads the resulting access in the same transaction.
+The integration tests revoke the initiating session or change the target's email while the
+write waits and verify that neither a grant nor an audit event is created.
+
+Typecheck, lint, the production build, 833 unit tests and 395 integration tests passed. The
+Windows runner skipped one POSIX signal test. Two Chromium scenarios passed, covering mobile
+and desktop widths, both themes, administrator notes and access changes with JavaScript disabled.
+The browser test now verifies that the review count drops by one alongside other seeded grants.
+GitHub listed no open PRs at the end of the pass.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual

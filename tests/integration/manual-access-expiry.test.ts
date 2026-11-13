@@ -1,4 +1,4 @@
-import { afterAll, expect, mock, test } from 'bun:test';
+import { afterAll, beforeAll, expect, mock, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { and, eq, sql } from 'drizzle-orm';
@@ -11,9 +11,10 @@ import { getStudentProducts, requireProductAction } from '@/features/products/se
 import { rejectionMessage } from '../support/rejection';
 
 let adminId = '';
+const adminSessionId = randomUUID();
 let currentUser = '';
 mock.module('@/features/admin/server/access', () => ({
-  requireAdmin: async () => ({ user: { id: adminId } }),
+  requireAdmin: async () => ({ user: { id: adminId }, session: { id: adminSessionId } }),
 }));
 mock.module('@/features/auth/server/session', () => ({
   getVisit: async () => null,
@@ -87,6 +88,20 @@ function form(email: string, date: string) {
     result.set(key, value);
   return result;
 }
+beforeAll(async () => {
+  adminId = (await account()).id;
+  await db
+    .update(s.user)
+    .set({ role: 'admin', mustChangePassword: false })
+    .where(eq(s.user.id, adminId));
+  await db.insert(s.session).values({
+    id: adminSessionId,
+    userId: adminId,
+    token: randomUUID(),
+    expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+  });
+});
+
 afterAll(async () => {
   await pool.query('delete from "user" where id=any($1::text[])', [users]);
   await pool.query('delete from hotmart_product_mappings where product_ucode=any($1::text[])', [
@@ -104,7 +119,6 @@ afterAll(async () => {
 });
 
 test('admin grants require a deadline, permit correction, audit it and do not reset membership', async () => {
-  adminId = (await account()).id;
   const target = await account();
   const future = new Date(Date.now() + 45 * DAY).toISOString().slice(0, 10);
   const data = form(target.email, '');
@@ -332,48 +346,77 @@ test('administrative revocation reaches the source even when membership is missi
   ).toHaveLength(1);
 });
 
-test('a manual grant waiting for a lock rechecks the account email', async () => {
-  const target = await account();
-  const replacementEmail = `${randomUUID()}@example.invalid`;
-  const data = form(target.email, '2090-01-01');
-  const blocker = await pool.connect();
-  let pending: ReturnType<typeof changeStudentProductAccess> | undefined;
-  try {
-    await blocker.query('begin');
-    await blocker.query('select pg_advisory_xact_lock(hashtext($1))', [target.id]);
-    pending = changeStudentProductAccess({ message: '', saved: false }, data);
-    const deadline = Date.now() + 5000;
-    let waiting = false;
-    while (Date.now() < deadline) {
-      const result = await pool.query(
-        "select 1 from pg_stat_activity where datname = current_database() and wait_event = 'advisory' and query like 'select pg_advisory_xact_lock(hashtext(%'",
-      );
-      if (result.rowCount) {
-        waiting = true;
-        break;
+test.each(['account email', 'admin session'])(
+  'a manual grant waiting for a lock rechecks the %s',
+  async (changed) => {
+    const target = await account();
+    const replacementEmail = `${randomUUID()}@example.invalid`;
+    const data = form(target.email, '2090-01-01');
+    const blocker = await pool.connect();
+    let pending: ReturnType<typeof changeStudentProductAccess> | undefined;
+    try {
+      await blocker.query('begin');
+      await blocker.query('select pg_advisory_xact_lock(hashtext($1))', [target.id]);
+      pending = changeStudentProductAccess({ message: '', saved: false }, data);
+      void pending.catch(() => {});
+      const deadline = Date.now() + 5000;
+      let waiting = false;
+      while (Date.now() < deadline) {
+        const result = await pool.query(
+          "select 1 from pg_stat_activity where datname = current_database() and wait_event = 'advisory' and query like 'select pg_advisory_xact_lock(hashtext(%'",
+        );
+        if (result.rowCount) {
+          waiting = true;
+          break;
+        }
+
+        await Bun.sleep(20);
       }
 
-      await Bun.sleep(20);
-    }
+      expect(waiting).toBe(true);
+      if (changed === 'account email') {
+        await blocker.query('update "user" set email = $1 where id = $2', [
+          replacementEmail,
+          target.id,
+        ]);
+      } else {
+        await blocker.query('delete from "session" where id = $1', [adminSessionId]);
+      }
 
-    expect(waiting).toBe(true);
-    await blocker.query('update "user" set email = $1 where id = $2', [
-      replacementEmail,
-      target.id,
-    ]);
-    await blocker.query('commit');
-    expect(await pending).toEqual({
-      message: 'O email da conta mudou. Confira o endereço e tente de novo.',
-      saved: false,
-    });
-    expect(
-      await db.query.manualProductGrants.findFirst({
-        where: eq(s.manualProductGrants.userId, target.id),
-      }),
-    ).toBeUndefined();
-  } finally {
-    await blocker.query('rollback');
-    blocker.release();
-    await pending?.catch(() => {});
-  }
-}, 15_000);
+      await blocker.query('commit');
+      expect(await pending).toEqual({
+        message:
+          changed === 'account email'
+            ? 'O email da conta mudou. Confira o endereço e tente de novo.'
+            : 'Seu acesso mudou. Entre novamente para continuar.',
+        saved: false,
+      });
+      expect(
+        await db.query.manualProductGrants.findFirst({
+          where: eq(s.manualProductGrants.userId, target.id),
+        }),
+      ).toBeUndefined();
+      expect(
+        await db.query.productAccessEvents.findMany({
+          where: eq(s.productAccessEvents.targetUserId, target.id),
+        }),
+      ).toHaveLength(0);
+    } finally {
+      await blocker.query('rollback');
+      blocker.release();
+      await pending?.catch(() => {});
+      if (changed === 'admin session') {
+        await db
+          .insert(s.session)
+          .values({
+            id: adminSessionId,
+            userId: adminId,
+            token: randomUUID(),
+            expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+          })
+          .onConflictDoNothing();
+      }
+    }
+  },
+  15_000,
+);
