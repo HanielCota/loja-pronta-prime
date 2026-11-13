@@ -6,35 +6,38 @@ type UserAgentData = {
   getHighEntropyValues?: (hints: string[]) => Promise<{ platformVersion?: string; model?: string }>;
 };
 
-let highEntropy: Promise<Pick<DeviceClient, 'platformVersion' | 'model'>> | null = null;
+let requestedHighEntropy = false;
+let highEntropy: Pick<DeviceClient, 'platformVersion' | 'model'> = {};
 
 /**
  * As dicas detalhadas do Chrome e do Edge (versão do sistema e modelo do Android). Pedidas uma vez
- * só por página aberta; nos outros navegadores, ficam vazias.
+ * só por página aberta e sem segurar o aviso: o primeiro aviso vai sem elas, os próximos já levam.
  */
-function readHighEntropy(data: UserAgentData | undefined) {
-  highEntropy ??= (async () => {
-    if (!data?.getHighEntropyValues) return {};
-    try {
-      const values = await data.getHighEntropyValues(['platformVersion', 'model']);
-      return {
-        ...(values.platformVersion ? { platformVersion: values.platformVersion.slice(0, 32) } : {}),
-        ...(values.model ? { model: values.model.slice(0, 64) } : {}),
-      };
-    } catch {
-      return {};
-    }
-  })();
-  return highEntropy;
+async function cacheHighEntropy(data: UserAgentData | undefined) {
+  if (requestedHighEntropy || !data?.getHighEntropyValues) {
+    return;
+  }
+
+  requestedHighEntropy = true;
+  try {
+    const values = await data.getHighEntropyValues(['platformVersion', 'model']);
+    highEntropy = {
+      ...(values.platformVersion ? { platformVersion: values.platformVersion.slice(0, 32) } : {}),
+      ...(values.model ? { model: values.model.slice(0, 64) } : {}),
+    };
+  } catch {
+    // As dicas são opcionais: o básico do navegador continua indo.
+  }
 }
 
 /** O que o navegador conta sobre o aparelho agora (a janela e o tema podem mudar entre avisos). */
-export async function collectDevice(): Promise<DeviceClient> {
+export function collectDevice(): DeviceClient {
   const nav = navigator as Navigator & {
     userAgentData?: UserAgentData;
     connection?: { effectiveType?: string };
   };
   const data = nav.userAgentData;
+  void cacheHighEntropy(data);
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return {
     screenWidth: Math.round(screen.width),
@@ -54,6 +57,6 @@ export async function collectDevice(): Promise<DeviceClient> {
       : {}),
     ...(data?.platform ? { platform: data.platform.slice(0, 32) } : {}),
     ...(data?.mobile === undefined ? {} : { mobile: data.mobile }),
-    ...(await readHighEntropy(data)),
+    ...highEntropy,
   };
 }

@@ -84,6 +84,36 @@ test('o aviso de presença guarda a página e recusa caminhos de fora', async ({
   expect((await send('https://outro-site.example/x')).status()).toBe(400);
 });
 
+test('presence reports the visible page while optional device hints are pending', async ({
+  page,
+}) => {
+  const reports: { path: string; device?: { model?: string } }[] = [];
+  await page.addInitScript(() => {
+    const { promise, resolve } = Promise.withResolvers<{ model: string }>();
+    Object.defineProperty(navigator, 'userAgentData', {
+      value: { getHighEntropyValues: () => promise },
+    });
+    window.addEventListener('resolve-presence-hints', () => {
+      resolve({ model: 'Test browser device' });
+    });
+  });
+  await page.route('**/api/presence', async (route) => {
+    reports.push(route.request().postDataJSON());
+    await route.continue();
+  });
+
+  await signIn(page, studentEmail('aluna'), PASSWORD, '/perfil');
+  await expect(page).toHaveURL(/\/perfil$/);
+  await expect.poll(() => reports.some((report) => report.path === '/perfil')).toBe(true);
+  expect(reports.find((report) => report.path === '/perfil')?.device?.model).toBeUndefined();
+
+  await page.evaluate(() => window.dispatchEvent(new Event('resolve-presence-hints')));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect
+    .poll(() => reports.some((report) => report.device?.model === 'Test browser device'))
+    .toBe(true);
+});
+
 test('registro de aula exige origem, sessão, acesso SLL e identificadores válidos', async ({
   page,
   request,

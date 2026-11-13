@@ -2001,6 +2001,24 @@ Chromium tests passed. The integration suite passed on rerun after PostgreSQL te
 a migration-test connection during the first run. Windows skipped one POSIX signal test.
 The browser run covered API presence and administrative patch notes. GitHub listed no open PRs.
 
+The browser presence pass found a **medium-priority** ordering and availability issue in
+`src/features/presence/collect-device.ts` and
+`src/features/presence/components/presence-heartbeat.tsx`. Every heartbeat waited on
+the same optional browser hints promise. A pending promise suppressed reports, and
+callbacks already awaiting hints could still send a previous page after navigation or
+send from a tab that had become hidden. Collection now returns immediately with the
+basic device details, caches optional hints when they arrive, and includes them in
+later reports. The request uses low fetch priority where the browser supports it.
+Server ordering still follows PostgreSQL statement time if separate requests already
+in flight arrive out of order.
+
+The Chromium regression defers the optional hints, observes a request for the
+current profile page and then verifies that a subsequent request includes the
+resolved device model. Typecheck, lint, the production build, 841 unit tests,
+441 integration tests and eight Chromium tests passed. The browser run included
+administrative patch notes on desktop and mobile in both themes. Windows skipped
+one POSIX signal test. GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual
