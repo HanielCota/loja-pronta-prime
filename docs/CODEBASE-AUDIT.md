@@ -1795,6 +1795,24 @@ Typecheck, lint, the production build, 836 unit tests and 424 integration tests 
 POSIX signal case was skipped on Windows. The regression checked the public 503 response and
 recovery after a database error. GitHub listed no open PRs.
 
+The heartbeat deadline pass found a **medium-priority** resource control gap in
+`src/server/runtime-health.ts`. The pg client read timeout stopped the caller from waiting but
+did not set a PostgreSQL statement deadline. The heartbeat paths now use a transaction-local
+two-second statement timeout, a three-second client fallback and discard the checked-out
+connection after a failure. The public route retains its four-second outer deadline and shares
+one pending check per process. Heartbeat cleanup now deletes at most 5,000 stale assistant rows
+per pass, skips locked rows, and leaves other services' rows untouched.
+
+The PostgreSQL test holds the table lock while the server returns SQLSTATE `57014`. It checks
+that no readiness statement remains active, that the public response contains only its health
+status, and that the route recovers once the lock is released. A second fixture checks the batch
+boundary and concurrent cleanup. The change adds transaction setup and commit round trips to
+heartbeat operations. Verify latency on the deployed database and pool before changing budgets.
+
+Typecheck, lint, the production build, 836 unit tests and 425 integration tests passed. One
+POSIX signal case was skipped on Windows. Chromium verified the administrative note on mobile
+and desktop, in both themes and without JavaScript. GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual
