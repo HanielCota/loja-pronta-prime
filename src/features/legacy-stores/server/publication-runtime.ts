@@ -1,5 +1,5 @@
 import { db } from '@/server/db';
-import { storage } from '@/server/storage';
+import { readStorageObject } from '@/server/storage/read-object';
 import { assertAssistantAccess } from '@/features/assistant/server/metrics';
 import { readShopeeAccess } from '@/features/shopee/server/connection';
 import { claimRecoveredPublication } from './publication-data';
@@ -16,7 +16,7 @@ export async function processRecoveredPublication() {
     assertAccess: (userId) => assertAssistantAccess(userId, 'loja-pronta'),
     readAccess: (userId, config, authorizationId) =>
       readShopeeAccess(userId, config, fetch, authorizationId),
-    readImage: (key) => storage().get(key),
+    readImage: readStorageObject,
   });
   return true;
 }

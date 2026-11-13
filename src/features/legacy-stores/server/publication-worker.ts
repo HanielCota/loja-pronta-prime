@@ -37,7 +37,7 @@ type Dependencies = {
     config: ShopeeConfiguration,
     authorizationId: string,
   ): Promise<{ shopId: number; accessToken: string; authorizationId: string }>;
-  readImage(key: string): Promise<Uint8Array | null>;
+  readImage(key: string, maxBytes: number): Promise<Uint8Array | null>;
   fetcher?: typeof fetch;
   waitForItem?: () => Promise<void>;
 };
@@ -272,14 +272,25 @@ export async function executeRecoveredPublication(
         await guard();
         const asset = assets.get(url);
         const key = asset && recoveredImageKey(asset);
-        if (!asset || !key || asset.bytes > limit) throw new Error('image');
-        const bytes = await deps.readImage(key);
+        if (
+          !asset ||
+          !key ||
+          !Number.isSafeInteger(asset.bytes) ||
+          asset.bytes <= 0 ||
+          asset.bytes > limit
+        ) {
+          throw new Error('image');
+        }
+
+        const bytes = await deps.readImage(key, asset.bytes);
         if (
           !bytes ||
           bytes.byteLength !== asset.bytes ||
           createHash('sha256').update(bytes).digest('hex') !== asset.sha256
-        )
+        ) {
           throw new Error('image');
+        }
+
         return {
           bytes: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
           contentType: asset.contentType,

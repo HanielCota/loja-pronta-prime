@@ -548,12 +548,17 @@ test('recovered publication blocks duplicate SKUs, altered source records and co
   expect((await recoveredPublication(pool, owner, duplicate.id))?.failure).toBe('duplicate');
   const corrupt = await confirmed(10),
     corruptApi = api();
+  const imageLimits: number[] = [];
   expect(
     await executeRecoveredPublication(pool, corrupt.job, {
       ...deps(corruptApi),
-      readImage: async () => new Uint8Array([1, 2, 3]),
+      readImage: async (_key, maxBytes) => {
+        imageLimits.push(maxBytes);
+        return new Uint8Array(fixtureImage.length);
+      },
     }),
   ).toBe('blocked');
+  expect(imageLimits).toEqual([fixtureImage.length]);
   expect(
     corruptApi.calls.some(
       (call) => call.path.endsWith('/upload_image') || call.path.endsWith('/add_item'),

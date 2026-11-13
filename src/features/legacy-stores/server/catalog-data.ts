@@ -13,7 +13,14 @@ import {
 import { readRecoveredLegacyCatalog } from './recovery';
 import type { RecoveredPublicationStatus } from '../publication';
 import { effectiveProductAccess } from '@/features/products/server/eligibility';
-import { session, studentProducts, user } from '@/server/db/schema';
+import {
+  legacyCustomers,
+  legacyStoreProducts,
+  legacyStores,
+  session,
+  studentProducts,
+  user,
+} from '@/server/db/schema';
 import { databaseErrorMetadata } from '@/server/db/error';
 import { VISIT_MINUTES } from '@/features/staff/visit-window';
 
@@ -205,18 +212,59 @@ export async function importedProduct(
   return row && legacyRecordHash(row.original) === row.source_hash ? row : null;
 }
 
-export async function recoveredProduct(client: Client, userId: string, productId: string) {
-  if (!z.guid().safeParse(productId).success) return null;
-  const {
-    rows: [scope],
-  } = await client.query<{ store_id: string }>(
-    `SELECT p.store_id FROM legacy_store_products p
-    JOIN legacy_stores s ON s.id=p.store_id JOIN legacy_customers c ON c.id=s.customer_id AND c.user_id=$1
-    WHERE p.id=$2::uuid`,
-    [userId, productId],
-  );
-  if (!scope) return null;
-  const [row] = await readRecoveredLegacyCatalog(client, userId, scope.store_id, {
+/** Com `sessionId`, confere sessão viva e acesso à Loja Pronta na mesma consulta: a imagem é privada. */
+export async function recoveredProduct(
+  client: Pool | PoolClient,
+  userId: string,
+  productId: string,
+  sessionId?: string,
+) {
+  if (!z.guid().safeParse(productId).success) {
+    return null;
+  }
+
+  const database = drizzle(client);
+  const now = sql`statement_timestamp()`;
+  const utcNow = sql`${now} at time zone 'UTC'`;
+  const currentAccess = database
+    .select({ id: session.id })
+    .from(session)
+    .innerJoin(user, eq(user.id, session.userId))
+    .innerJoin(
+      studentProducts,
+      and(eq(studentProducts.userId, user.id), eq(studentProducts.product, 'loja-pronta')),
+    )
+    .where(
+      and(
+        eq(session.id, sessionId ?? ''),
+        eq(session.userId, userId),
+        sql`${session.expiresAt} > ${utcNow}`,
+        sql`${user.banned} is not true`,
+        eq(user.mustChangePassword, false),
+        or(
+          isNull(session.impersonatedBy),
+          sql`${session.createdAt} + make_interval(mins => ${VISIT_MINUTES}) > ${utcNow}`,
+        ),
+        effectiveProductAccess(studentProducts.userId, studentProducts.product, now),
+      ),
+    );
+  const [scope] = await database
+    .select({ storeId: legacyStoreProducts.storeId })
+    .from(legacyStoreProducts)
+    .innerJoin(legacyStores, eq(legacyStores.id, legacyStoreProducts.storeId))
+    .innerJoin(legacyCustomers, eq(legacyCustomers.id, legacyStores.customerId))
+    .where(
+      and(
+        eq(legacyStoreProducts.id, productId),
+        eq(legacyCustomers.userId, userId),
+        sessionId === undefined ? undefined : exists(currentAccess),
+      ),
+    );
+  if (!scope) {
+    return null;
+  }
+
+  const [row] = await readRecoveredLegacyCatalog(client, userId, scope.storeId, {
     runId: LEGACY_CATALOG_RUN,
     productIds: [productId],
     recoveredOnly: true,

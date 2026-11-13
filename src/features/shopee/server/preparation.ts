@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import sharp from 'sharp';
+import { SHOPEE_PRODUCT_IMAGE_MAX_BYTES } from '@/config/shopee';
 import { publicationPayloadSchema, type PublicationPayload } from '@/features/assistant/model';
 import { buildProductVariations } from '@/features/assistant/supplier-offer';
 import { prepareSupplierProduct, type SupplierProduct } from '../catalog';
@@ -177,7 +178,7 @@ export async function uploadShopeeProductImages(
   const reusable = JSON.stringify(previous?.sourceImages) === JSON.stringify(images.slice(0, 9));
   const imageIds: string[] = reusable ? [...previous!.image.image_id_list] : [];
   for (const image of reusable ? [] : images.slice(0, 9)) {
-    const remote = await downloader(image, imageHosts, 10_000_000);
+    const remote = await downloader(image, imageHosts, SHOPEE_PRODUCT_IMAGE_MAX_BYTES);
     if (!/^image\/(jpeg|png|webp)(;|$)/i.test(remote.contentType))
       throw new Error('Formato de imagem indisponível.');
     const bytes = await sharp(remote.bytes, { limitInputPixels: 40_000_000 })

@@ -1830,6 +1830,29 @@ Typecheck, lint, the production build, 836 unit tests and 426 integration tests 
 POSIX signal case was skipped on Windows. Chromium verified the administrative note across both
 themes and viewport sizes and without JavaScript. GitHub listed no open PRs.
 
+The recovered catalog image pass found a **medium-priority** availability and authorization
+gap in `src/app/(member)/loja-pronta/(painel)/produtos/recovered/[id]/images/[index]/route.ts`
+and `src/features/legacy-stores/server/publication-runtime.ts`. Both read complete storage
+objects before checking integrity. Preview requests also relied on an access decision made
+before the read. Both paths now cap reads at the archived byte count, use the storage read
+deadline, and verify the exact byte count and SHA-256 digest. Previews use the existing
+10,000,000-byte Shopee image limit, return private no-store responses, and reread the current
+session, entitlement, ownership and image metadata after storage finishes.
+
+The preview regression covers a valid image, a same-size checksum mismatch, an oversized body
+without a reported length, invalid indexes and a session revoked during the read. The worker
+test checks the byte limit passed to storage and verifies that a corrupt image prevents upload
+and publication. The preview now needs a second catalog read. Production archive sizes,
+storage latency and per-account concurrency remain unmeasured. An archived object over the
+preview limit returns 404.
+
+Typecheck, lint, the production build, 836 unit tests, 428 integration tests and eight Chromium
+tests passed. The Windows run skipped one POSIX signal test. Chromium covered previous stores
+and administrative
+notes on desktop and mobile, in both themes and without JavaScript. The recovered image
+endpoint used a storage fixture in integration tests, and the browser test intercepted its
+image request. GitHub listed no open PRs.
+
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.
 Production ingress topology, query plans and runtime telemetry require evidence from the actual
