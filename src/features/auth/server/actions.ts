@@ -4,16 +4,15 @@ import { runAsStudent } from '@/features/staff/server/impersonation';
 import { parseWithZod } from '@conform-to/zod/v4';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { after } from 'next/server';
+import { enqueuePasswordRecovery } from '@/server/auth/account-email-queue';
 import { auth } from '@/server/auth/auth';
 import { consumeAttempt, consumeAttempts } from '@/server/auth/rate-limit';
 import { reportAuthError } from '@/server/auth/report-error';
-import { completePasswordRecovery, sendRecoveryLink } from '@/server/auth/password-recovery';
+import { completePasswordRecovery } from '@/server/auth/password-recovery';
 import { isRetiredStudentPassword } from '@/server/auth/student-password';
 import { getClientIp } from '@/server/request/client-ip';
 import { ENHANCED_SUBMIT_FIELD } from '@/lib/forms';
 import { staffLandingPath } from '@/features/staff/server/staff-landing';
-import { sanitizeRedirect } from '../redirect';
 import { EMAIL_CONFIRMED_REASON } from '../login-reason';
 import { loginSchema, recoverSchema, resetPasswordSchema } from '../schemas';
 import { toAuthErrorCode } from './better-auth-errors';
@@ -94,12 +93,7 @@ export async function requestPasswordReset(
     if (submission.status !== 'success') return { submission: submission.reply() };
 
     const { email } = submission.value;
-    const next = sanitizeRedirect(submission.value.next);
-    // Preserve the destination through password recovery and the subsequent sign-in.
-    const redirectTo = next
-      ? `/redefinir-senha?${new URLSearchParams({ next })}`
-      : '/redefinir-senha';
-
+    const next = submission.value.next;
     // Apply the IP budget first so a blocked request cannot consume the recipient's budget.
     // The email budgets limit repeated requests against the same inbox.
     const ip = await getClientIp();
@@ -113,14 +107,12 @@ export async function requestPasswordReset(
     }
     if (exceeded) return { submission: reject(submission, 'rate_limited') };
 
-    // Issue and deliver the link after responding to keep account lookup and email timing private.
-    after(async () => {
-      try {
-        await sendRecoveryLink(email, redirectTo);
-      } catch (error) {
-        reportAuthError('password recovery', error);
-      }
-    });
+    try {
+      await enqueuePasswordRecovery(email, next);
+    } catch (error) {
+      reportAuthError('password recovery enqueue', error);
+      return { submission: reject(submission, 'unknown') };
+    }
 
     return { sentTo: email };
   });

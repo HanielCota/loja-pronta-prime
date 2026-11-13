@@ -715,6 +715,13 @@
       "when": 1796676622032,
       "tag": "0101_hotmart-first-access-link-nonce",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1796676781172,
+      "tag": "0102_account-email-queue",
+      "breakpoints": true
     }
   ]
 }

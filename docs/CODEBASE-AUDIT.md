@@ -1226,8 +1226,7 @@ Apply the additive migration and coordinate web and worker cutover. Earlier vers
 cannot verify new digests or retry invitations created by the new worker. Rotating the
 application secret interrupts reconstruction of queued invitations, though previously
 delivered links still verify by digest. Legacy bearer tokens can remain in historical
-database copies. Development-only delivery logs can contain links. Password recovery email
-is sent after the request and still has no durable outbox across web-process restarts.
+database copies. Development-only delivery logs can contain links.
 
 The email confirmation pass found a **medium-priority** issue in
 `src/app/api/auth/verify-email/route.ts`. An automated email link check could mark an
@@ -1255,6 +1254,38 @@ An automated client capable of obtaining and submitting a valid proof can still 
 verification. The token remains in the confirmation URL until submission, so ingress
 access logs must redact sensitive query strings. Production deployment and ingress
 behavior remain unverified.
+
+The account email delivery pass found a **medium-priority** reliability gap in
+`src/features/auth/server/actions.ts` and `src/server/auth/auth.ts`. The web process
+could acknowledge password recovery or report an unverified address before the email
+request became durable. Migration `0098_account-email-queue` adds a PostgreSQL queue
+for both flows. Recovery inserts one request for either outcome and drops unknown
+addresses and their destinations before persistence. Verification enqueues only for
+the account, address and credential version checked at sign-in. The worker claims
+jobs with `SKIP LOCKED`, rechecks account state before issuing a proof, and sends
+outside the transaction. Credential changes revoke queued resets as well as issued
+links. The attempt number fences queue cleanup by late workers.
+
+Jobs expire after 30 minutes and have at most three delivery cycles. A UUID and the
+application secret derive the same token for every attempt; the verification record
+contains only its digest. Resend receives the same idempotency key when the URL and
+recipient are stable. The transport retries Resend's in-progress request conflict
+and treats a changed-payload conflict as terminal. Administrative invitations still
+use the synchronous path because the admin screen reports immediate delivery status.
+
+Typecheck, lint, the production build, 829 unit tests, 386 PostgreSQL integration tests
+and 33 Chromium scenarios passed. One POSIX signal test was skipped on Windows. The
+integration tests used a disposable database and stubbed delivery, checking concurrent
+claims, late completion, proof revocation, and identical retry requests. Browser tests
+verified persisted requests and exercised the sign-in and recovery flows using test
+proofs. GitHub listed no open PRs.
+
+The queue adds a database write to recovery, and existing accounts can still have
+different lock timing from unknown addresses under contention. Queue throughput,
+provider delivery, and production startup with the migration remain unverified.
+Delivery can race with revocation after the final check. The delivered link then
+fails verification if the credential change revoked the proof. Rotating the application
+secret or changing the sender, template or public origin can interrupt pending retries.
 
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.

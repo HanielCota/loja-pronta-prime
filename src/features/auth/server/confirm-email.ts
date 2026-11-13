@@ -2,10 +2,8 @@
 
 import { redirect } from 'next/navigation';
 import { runAsStudent } from '@/features/staff/server/impersonation';
-import {
-  confirmAccountEmail,
-  EMAIL_VERIFICATION_TOKEN_PATTERN,
-} from '@/server/auth/email-verification';
+import { confirmAccountEmail } from '@/server/auth/email-verification';
+import { EMAIL_VERIFICATION_TOKEN_PATTERN } from '@/server/auth/email-verification-token';
 import { consumeAttempt } from '@/server/auth/rate-limit';
 import { reportAuthError } from '@/server/auth/report-error';
 import { getClientIp } from '@/server/request/client-ip';

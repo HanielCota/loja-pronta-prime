@@ -1,10 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
 import { Pool } from 'pg';
-import {
-  HASHED_RESET_PASSWORD_PREFIX,
-  passwordResetIdentifier,
-} from '@/server/auth/password-reset-token';
+import { passwordResetIdentifier } from '@/server/auth/password-reset-token';
 
 /** Senha de todas as alunas criadas pelos testes. */
 export const PASSWORD = 'senha-teste-123';
@@ -98,11 +95,10 @@ export async function closeDatabase(): Promise<void> {
 
 async function pendingResetAccount(email: string): Promise<string | undefined> {
   const { rows } = await database().query<{ value: string }>(
-    `select v.value from verification v
-       join "user" u on u.id = v.value
-      where u.email = $1 and v.identifier like $2
+    `select jobs.user_id as value from account_email_jobs jobs
+      where jobs.email = $1 and jobs.kind = 'password-reset'
       limit 1`,
-    [email, `${HASHED_RESET_PASSWORD_PREFIX}%`],
+    [email],
   );
   return rows[0]?.value;
 }

@@ -5,7 +5,10 @@ import { completePasswordRecovery, sendRecoveryLink } from '@/server/auth/passwo
 import { RETIRED_STUDENT_PASSWORD } from '@/server/auth/student-password';
 import { db } from '@/server/db';
 import { encryptHottok } from '@/features/hotmart/server/secret';
-import { HASHED_RESET_PASSWORD_PREFIX } from '@/server/auth/password-reset-token';
+import {
+  HASHED_RESET_PASSWORD_PREFIX,
+  passwordResetIdentifier,
+} from '@/server/auth/password-reset-token';
 import { expectNoA11yViolations, signIn, studentIp } from './support/auth';
 import { closeDatabase, seedBrowserResetToken } from './support/students';
 
@@ -265,8 +268,14 @@ for (const javaScriptEnabled of [true, false]) {
       [email, `${HASHED_RESET_PASSWORD_PREFIX}%`],
     );
     expect(invitations).toHaveLength(1);
-    // O link guardado é só o hash: emite outro conhecido, que a troca de senha também revoga.
-    const invitationToken = await seedBrowserResetToken(email);
+    // O link guardado é só o hash: grava outro, conhecido, que a troca de senha também revoga.
+    const invitationToken = randomUUID().replaceAll('-', '');
+    await db.$client.query(
+      `insert into verification (id, identifier, value, expires_at)
+       select $1, $2, id, (clock_timestamp() at time zone 'UTC') + interval '1 hour'
+       from "user" where email = $3`,
+      [randomUUID(), passwordResetIdentifier(invitationToken), email],
+    );
     const context = await browser.newContext({ baseURL: baseURL!, javaScriptEnabled });
     try {
       const page = await context.newPage();

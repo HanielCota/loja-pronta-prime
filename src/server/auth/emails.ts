@@ -11,6 +11,7 @@ type AuthEmail = {
 
 const MAX_ATTEMPTS = 3;
 const TIMEOUT_MS = 10_000;
+const CONCURRENT_REQUEST = 'concurrent_idempotent_requests';
 
 /** Classify delivery failures without exposing recipients, links or raw provider messages. */
 export class EmailDeliveryError extends Error {
@@ -43,7 +44,12 @@ async function deliver(
     return;
   }
 
-  const message = authEmailMessage(kind, url, legacyInvitation);
+  const body = JSON.stringify({
+    from: `Escala Shop <${env.EMAIL_FROM}>`,
+    to: [to],
+    ...authEmailMessage(kind, url, legacyInvitation),
+    ...(env.EMAIL_REPLY_TO ? { reply_to: env.EMAIL_REPLY_TO } : {}),
+  });
   // O mesmo link tem a mesma chave em todas as tentativas, sem carregar dados da aluna.
   const idempotencyKey = createHash('sha256').update(`${kind}\n${to}\n${url}`).digest('hex');
 
@@ -58,12 +64,7 @@ async function deliver(
           'Content-Type': 'application/json',
           'Idempotency-Key': idempotencyKey,
         },
-        body: JSON.stringify({
-          from: `Escala Shop <${env.EMAIL_FROM}>`,
-          to: [to],
-          ...message,
-          ...(env.EMAIL_REPLY_TO ? { reply_to: env.EMAIL_REPLY_TO } : {}),
-        }),
+        body,
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch {
@@ -88,8 +89,16 @@ async function deliver(
       throw new EmailDeliveryError('missing_id', true);
     }
 
-    await response.body?.cancel();
-    const retryable = response.status === 429 || response.status >= 500;
+    let retryable = response.status === 429 || response.status >= 500;
+    if (response.status === 409) {
+      const error: unknown = await response.json().catch(() => null);
+      retryable = Boolean(
+        error && typeof error === 'object' && 'name' in error && error.name === CONCURRENT_REQUEST,
+      );
+    } else {
+      await response.body?.cancel().catch(() => {});
+    }
+
     if (!retryable || attempt === MAX_ATTEMPTS - 1) {
       throw new EmailDeliveryError(`http_${response.status}`, retryable);
     }

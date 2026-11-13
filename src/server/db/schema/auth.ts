@@ -1,5 +1,15 @@
-import { relations } from 'drizzle-orm';
-import { pgTable, text, timestamp, boolean, index, uuid } from 'drizzle-orm/pg-core';
+import { relations, sql } from 'drizzle-orm';
+import {
+  pgTable,
+  pgEnum,
+  text,
+  timestamp,
+  boolean,
+  check,
+  index,
+  integer,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 export const user = pgTable('user', {
   id: text('id').primaryKey(),
@@ -80,6 +90,32 @@ export const verification = pgTable(
       .notNull(),
   },
   (table) => [index('verification_identifier_idx').on(table.identifier)],
+);
+
+export const accountEmailKind = pgEnum('account_email_kind', ['password-reset', 'verification']);
+
+export const accountEmailJobs = pgTable(
+  'account_email_jobs',
+  {
+    id: uuid('id').primaryKey(),
+    kind: accountEmailKind('kind').notNull(),
+    userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
+    email: text('email'),
+    credentialVersion: uuid('credential_version'),
+    nextPath: text('next_path'),
+    attempts: integer('attempts').notNull().default(0),
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    index('account_email_jobs_ready_idx').on(table.nextAttemptAt, table.id),
+    index('account_email_jobs_user_idx').on(table.userId),
+    check(
+      'account_email_jobs_recipient_check',
+      sql`(${table.userId} is null) = (${table.email} is null)`,
+    ),
+    check('account_email_jobs_attempts_check', sql`${table.attempts} >= 0`),
+  ],
 );
 
 export const userRelations = relations(user, ({ many }) => ({

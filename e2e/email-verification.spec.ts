@@ -45,7 +45,7 @@ test('an unverified account can request a fresh link and sign in after confirmat
     await expect
       .poll(async () => {
         const result = await database().query(
-          "select 1 from verification where value = $1 and identifier like 'verify-email:%'",
+          "select 1 from account_email_jobs where user_id = $1 and kind = 'verification'",
           [user.id],
         );
         return result.rowCount;

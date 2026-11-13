@@ -18,7 +18,7 @@ import {
 import { recordVisitStep } from '@/features/staff/server/visit-log';
 import { VISIT_SESSION_SECONDS } from '@/features/staff/visit-window';
 import { getMentorshipReviewExpiry } from '@/features/sll/server/mentorship-review-access';
-import { sendAccountVerification } from './email-verification';
+import { enqueueEmailVerification } from './account-email-queue';
 import { reportAuthError } from './report-error';
 import { verifyAccountPassword } from './verify-password';
 
@@ -62,12 +62,12 @@ export const auth = betterAuth({
         env.BETTER_AUTH_URL,
       );
       const version = 'credentialVersion' in user ? user.credentialVersion : null;
-      void sendAccountVerification(
+      await enqueueEmailVerification(
         user.id,
         user.email,
         typeof version === 'string' ? version : null,
         callback.searchParams.get('next') ?? undefined,
-      ).catch((error: unknown) => reportAuthError('verification email delivery', error));
+      ).catch((error: unknown) => reportAuthError('verification email enqueue', error));
     },
   },
 

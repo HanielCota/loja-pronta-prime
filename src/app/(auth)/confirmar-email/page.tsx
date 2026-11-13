@@ -8,7 +8,7 @@ import { emailVerificationResultHref } from '@/features/auth/links';
 import { sanitizeRedirect } from '@/features/auth/redirect';
 import { submitEmailConfirmation } from '@/features/auth/server/confirm-email';
 import { getParam, type SearchParams } from '@/lib/search-params';
-import { EMAIL_VERIFICATION_TOKEN_PATTERN } from '@/server/auth/email-verification';
+import { EMAIL_VERIFICATION_TOKEN_PATTERN } from '@/server/auth/email-verification-token';
 
 export const metadata: Metadata = {
   title: 'Confirmar email',

@@ -1,13 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, like } from 'drizzle-orm';
 import type { db } from '@/server/db';
-import { account, session, user, verification } from '@/server/db/schema';
+import { account, accountEmailJobs, session, user, verification } from '@/server/db/schema';
+import { VERIFY_EMAIL_PREFIX } from './email-verification-token';
 import { RESET_PASSWORD_PREFIX } from './password-reset-token';
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
-export const VERIFY_EMAIL_PREFIX = 'verify-email:';
 
 export async function revokeEmailVerificationLinks(tx: Transaction, userId: string) {
+  await tx
+    .delete(accountEmailJobs)
+    .where(and(eq(accountEmailJobs.userId, userId), eq(accountEmailJobs.kind, 'verification')));
   await tx
     .delete(verification)
     .where(
@@ -16,6 +19,9 @@ export async function revokeEmailVerificationLinks(tx: Transaction, userId: stri
 }
 
 export async function revokePasswordResetLinks(tx: Transaction, userId: string) {
+  await tx
+    .delete(accountEmailJobs)
+    .where(and(eq(accountEmailJobs.userId, userId), eq(accountEmailJobs.kind, 'password-reset')));
   await tx
     .delete(verification)
     .where(

@@ -4,6 +4,7 @@ import {
   pruneExpiredRateLimits,
 } from '../src/features/auth/server/maintenance';
 import { processHotmartFirstAccessEmail } from '../src/features/hotmart/server/first-access-email';
+import { processAccountEmail } from '../src/server/auth/account-email-queue';
 import { setTimeout as delay } from 'node:timers/promises';
 import { db } from '../src/server/db';
 import { randomUUID } from 'node:crypto';
@@ -52,11 +53,13 @@ async function run() {
   let timer: ReturnType<typeof setInterval> | undefined;
   let heartbeat: Promise<void> | undefined;
   let firstAccessTimer: ReturnType<typeof setInterval> | undefined;
+  let accountEmailTimer: ReturnType<typeof setInterval> | undefined;
   let nextBrandScan = 0;
   let brandScan: Promise<void> | null = null;
   let feedSync: Promise<void> | null = null;
   let supportRetention: Promise<void> | null = null;
   let firstAccessEmail: Promise<void> | null = null;
+  let accountEmail: Promise<void> | null = null;
   let rateLimitCleanup: Promise<void> | null = null;
   const pollFirstAccessEmails = () => {
     if (stopping || firstAccessEmail) {
@@ -69,6 +72,19 @@ async function run() {
       })
       .finally(() => {
         firstAccessEmail = null;
+      });
+  };
+  const pollAccountEmails = () => {
+    if (stopping || accountEmail) {
+      return;
+    }
+
+    accountEmail = processAccountEmail()
+      .catch((error: unknown) => {
+        console.error(`[auth] Account email queue unavailable (${describeError(error)}).`);
+      })
+      .finally(() => {
+        accountEmail = null;
       });
   };
   try {
@@ -99,8 +115,10 @@ async function run() {
     }
 
     pollFirstAccessEmails();
+    pollAccountEmails();
     if (!once) {
       firstAccessTimer = setInterval(pollFirstAccessEmails, 5000);
+      accountEmailTimer = setInterval(pollAccountEmails, 1000);
     }
 
     let nextSupportRun = 0;
@@ -223,6 +241,7 @@ async function run() {
   } finally {
     clearInterval(timer);
     clearInterval(firstAccessTimer);
+    clearInterval(accountEmailTimer);
     try {
       // Let an in-flight upsert finish before removing this worker's row.
       await heartbeat;
@@ -235,6 +254,7 @@ async function run() {
       await Promise.all([
         feedSync,
         firstAccessEmail,
+        accountEmail,
         supportRetention,
         brandScan,
         rateLimitCleanup,

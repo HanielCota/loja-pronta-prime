@@ -36,7 +36,7 @@ export const AUTH_ERROR_MESSAGES: Record<AuthErrorCode, AuthMessage> = {
   },
   email_not_confirmed: {
     title: 'Confirme seu email primeiro',
-    hint: 'Enviamos um link de confirmação pro seu email. Abra a mensagem e toque no botão. Se não encontrar, olhe no spam.',
+    hint: 'O link de confirmação pode levar alguns minutos para chegar. Abra a mensagem e toque no botão. Se não encontrar, olhe no spam.',
   },
   rate_limited: {
     title: 'Aguarde 1 minuto pra tentar novamente',
@@ -61,7 +61,7 @@ export const AUTH_ERROR_MESSAGES: Record<AuthErrorCode, AuthMessage> = {
   },
   verification_link_invalid: {
     title: 'Esse link de confirmação não vale mais',
-    hint: 'Entre com seu email e sua senha. Se o email ainda não estiver confirmado, um link novo chega na hora.',
+    hint: 'Entre com seu email e sua senha para pedir um link novo, caso ainda precise confirmar o email.',
   },
   same_password: {
     title: 'Escolha uma senha diferente da temporária',

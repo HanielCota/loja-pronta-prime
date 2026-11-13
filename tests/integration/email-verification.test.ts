@@ -4,7 +4,7 @@ import { eq, inArray } from 'drizzle-orm';
 import * as emailDelivery from '@/server/auth/emails';
 import { auth } from '@/server/auth/auth';
 import { db } from '@/server/db';
-import { user, verification } from '@/server/db/schema';
+import { accountEmailJobs, user, verification } from '@/server/db/schema';
 import { rejection } from '../support/rejection';
 
 const deliver = mock(async (_message: { to: string; url: string }) => {});
@@ -15,8 +15,9 @@ mock.module('@/features/admin/server/access', () => ({
 mock.module('next/cache', () => ({ revalidateTag: () => {}, revalidatePath: () => {} }));
 
 const { saveAccount } = await import('@/features/admin/server/account-actions');
-const { confirmAccountEmail, sendAccountVerification } =
-  await import('@/server/auth/email-verification');
+const { confirmAccountEmail } = await import('@/server/auth/email-verification');
+const { enqueueEmailVerification, processAccountEmail } =
+  await import('@/server/auth/account-email-queue');
 
 const users: string[] = [];
 const password = 'Verification-test-password!';
@@ -45,7 +46,8 @@ async function createUnverifiedAccount(email = `${randomUUID()}@example.invalid`
 
 async function sendLink(owner: { id: string; email: string; credentialVersion: string | null }) {
   const before = deliver.mock.calls.length;
-  await sendAccountVerification(owner.id, owner.email, owner.credentialVersion, '/sll');
+  await enqueueEmailVerification(owner.id, owner.email, owner.credentialVersion, '/sll');
+  await processAccountEmail();
   expect(deliver.mock.calls).toHaveLength(before + 1);
   return new URL(deliver.mock.calls[before]![0].url).searchParams.get('token')!;
 }
@@ -69,9 +71,11 @@ test('sign-in sends a link whose stored proof is single-use and whose destinatio
     }),
   );
   expect(failure).toMatchObject({ body: { code: 'EMAIL_NOT_VERIFIED' } });
-  for (let tries = 0; tries < 100 && deliver.mock.calls.length === before; tries++) {
-    await Bun.sleep(10);
-  }
+  expect(deliver.mock.calls).toHaveLength(before);
+  expect(
+    await db.query.accountEmailJobs.findFirst({ where: eq(accountEmailJobs.userId, owner.id) }),
+  ).toMatchObject({ kind: 'verification', attempts: 0 });
+  await processAccountEmail();
 
   expect(deliver.mock.calls).toHaveLength(before + 1);
   const [message] = deliver.mock.calls[before]!;
@@ -112,7 +116,8 @@ test('changing the email invalidates earlier links even if the address is reused
     emailVerified: false,
   });
   const count = deliver.mock.calls.length;
-  await sendAccountVerification(owner.id, owner.email, owner.credentialVersion, '/sll');
+  await enqueueEmailVerification(owner.id, owner.email, owner.credentialVersion, '/sll');
+  await processAccountEmail();
   expect(deliver.mock.calls).toHaveLength(count);
 
   await changeEmail(recipient.id, `${randomUUID()}@example.invalid`);
@@ -121,7 +126,8 @@ test('changing the email invalidates earlier links even if the address is reused
   expect(await db.query.user.findFirst({ where: eq(user.id, owner.id) })).toMatchObject({
     emailVerified: false,
   });
-  await sendAccountVerification(owner.id, owner.email, owner.credentialVersion, '/sll');
+  await enqueueEmailVerification(owner.id, owner.email, owner.credentialVersion, '/sll');
+  await processAccountEmail();
   expect(deliver.mock.calls).toHaveLength(count);
   const current = await db.query.user.findFirst({ where: eq(user.id, owner.id) });
   expect(await confirmAccountEmail(await sendLink(current!))).toBe(true);
