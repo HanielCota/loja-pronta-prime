@@ -53,6 +53,6 @@ describe('emails de acesso', () => {
     expect(email.subject).toContain('Confirme seu email');
     expect(email.text).toContain(verificationUrl);
     expect(email.text).toContain(`vale por ${VERIFICATION_LINK_TTL_HOURS} horas`);
-    expect(email.text).toContain('confirmar seu email');
+    expect(email.text).toContain('toque em “Confirmar meu email”');
   });
 });

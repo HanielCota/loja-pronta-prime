@@ -1,5 +1,9 @@
 # Escala Shop design system
 
+Email confirmation uses the access layout (`PageShell` and `BrandCard`), `CardHeading`
+and one primary `Button`. The email link opens the card and the form submits with or without
+JavaScript. Sign-in displays the result and preserves the requested destination.
+
 ## WhatsApp support (October 28, 2026)
 
 The owner requested retiring the internal ticket inbox to consolidate support on WhatsApp.

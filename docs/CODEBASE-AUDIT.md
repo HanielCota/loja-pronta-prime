@@ -1203,8 +1203,7 @@ password changes, and the Hotmart pending-purchase flow on desktop and mobile in
 themes. That suite now runs its Hotmart recovery tests in one worker because parallel
 fixtures had overwritten the shared webhook secret. GitHub listed no open PRs.
 
-Reset links still depend on a trusted ingress for IP limits. Email confirmation still
-consumes a valid link on GET, which can be triggered by mail scanners.
+Reset links still depend on a trusted ingress for IP limits.
 
 The recovery token storage pass found a **high-priority** exposure in
 `src/server/auth/password-recovery.ts` and `src/server/auth/first-password-link.ts`.
@@ -1229,6 +1228,33 @@ application secret interrupts reconstruction of queued invitations, though previ
 delivered links still verify by digest. Legacy bearer tokens can remain in historical
 database copies. Development-only delivery logs can contain links. Password recovery email
 is sent after the request and still has no durable outbox across web-process restarts.
+
+The email confirmation pass found a **medium-priority** issue in
+`src/app/api/auth/verify-email/route.ts`. An automated email link check could mark an
+address verified and consume the proof before the recipient opened the message. The
+existing URL now redirects without querying verification state. `/confirmar-email`
+uses the access layout and submits a Server Action with the original token. The action
+retains the per-IP limit and applies the staff visit guard before changing account state.
+The original account lock and single-use database check still govern concurrent submissions.
+
+Chromium exposed a related regression in the password reset form. `no-referrer` on an
+HTML page caused a native POST to send `Origin: null`, which the Server Action rejected.
+Both form pages now use `strict-origin` and `no-store`. The email callback redirects
+retain `no-referrer`. Neither form page sends the token in its referrer, and the native
+submission retains the browser origin for Next.js's cross-origin checks. The shared
+network recovery instructions are in Brazilian Portuguese, and its browser log records
+the error class without including the raw message.
+
+Typecheck, lint, the production build, 829 unit tests, 379 PostgreSQL integration tests
+and 33 Chromium scenarios passed. One POSIX signal test was skipped on Windows. Browser
+coverage included repeated GETs, one-time use, a blocked attempt and successful retry,
+the original sign-in destination, native confirmation and reset submissions, and axe
+checks on desktop and mobile in both themes. GitHub listed no open PRs.
+
+An automated client capable of obtaining and submitting a valid proof can still complete
+verification. The token remains in the confirmation URL until submission, so ingress
+access logs must redact sensitive query strings. Production deployment and ingress
+behavior remain unverified.
 
 The remaining audit includes each route and Server Action, their authorization and storage effects,
 schema and migration checks, development dependency updates, React/browser behavior, scripts and video code.

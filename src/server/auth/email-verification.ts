@@ -8,6 +8,8 @@ import { user, verification } from '@/server/db/schema';
 import { revokeEmailVerificationLinks, VERIFY_EMAIL_PREFIX } from './credential-lifecycle';
 import { sendVerificationEmail } from './emails';
 
+export const EMAIL_VERIFICATION_TOKEN_PATTERN = /^[A-Za-z0-9_-]{32}$/;
+
 function verificationIdentifier(token: string): string {
   const digest = createHash('sha256').update(token).digest('base64url');
   return `${VERIFY_EMAIL_PREFIX}${digest}`;
@@ -64,7 +66,7 @@ export async function sendAccountVerification(
 
 /** Confirm the original account only while its link is still valid under the account lock. */
 export async function confirmAccountEmail(token: string): Promise<boolean> {
-  if (!/^[A-Za-z0-9_-]{32}$/.test(token)) {
+  if (!EMAIL_VERIFICATION_TOKEN_PATTERN.test(token)) {
     return false;
   }
 

@@ -59,7 +59,7 @@ test('ciclo completo: link, senha nova, link usado e login', async ({ page, requ
   expect(new URL(internal.headers().location!).searchParams.get('next')).toBe(next);
 
   const pageResponse = await page.goto(link);
-  expect(pageResponse?.headers()['referrer-policy']).toBe('no-referrer');
+  expect(pageResponse?.headers()['referrer-policy']).toBe('strict-origin');
   expect(pageResponse?.headers()['cache-control']).toBe('no-store');
   await expect(page).toHaveURL(/\/redefinir-senha\?token=/);
   await page.getByLabel('Senha nova').fill(newPassword);
@@ -98,6 +98,22 @@ test('opening recovery links uses an independent per-IP limit', async ({ request
   expect(limited.headers()['retry-after']).toBe('60');
   expect(limited.headers()['cache-control']).toBe('no-store');
   expect(limited.headers()['referrer-policy']).toBe('no-referrer');
+});
+
+test('password recovery submits without JavaScript', async ({ browser, baseURL, page }) => {
+  const email = studentEmail('recover-native');
+  await requestLink(page, email);
+  const token = await seedBrowserResetToken(email);
+  const context = await browser.newContext({ baseURL: baseURL!, javaScriptEnabled: false });
+  try {
+    const nativePage = await context.newPage();
+    await nativePage.goto(`/api/auth/reset-password/${token}`);
+    await nativePage.getByLabel('Senha nova').fill('minha nova senha sem javascript');
+    await nativePage.getByRole('button', { name: 'Salvar senha' }).click();
+    await expect(nativePage.getByRole('heading', { name: 'Senha criada!' })).toBeVisible();
+  } finally {
+    await context.close();
+  }
 });
 
 test('link inválido oferece pedir um novo', async ({ page }) => {

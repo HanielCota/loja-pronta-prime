@@ -117,6 +117,7 @@ test('falha de rede no login: a tela volta com o aviso e o email digitado', asyn
   );
   await fillLogin(page, studentEmail('falharede'), PASSWORD);
   await expect(page.getByText('Não deu pra falar com o servidor')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Recarregar página' })).toBeVisible();
   await expect(page.getByLabel('Email da compra')).toHaveValue(studentEmail('falharede'));
 
   // Voltou a internet: entra normalmente.

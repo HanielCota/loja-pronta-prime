@@ -40,6 +40,7 @@ export const BLOCKED_DURING_VISIT: Readonly<Record<string, BlockedAction>> = {
   login: { what: 'entrar em outra conta', why: 'Volte ao painel antes.' },
   requestPasswordReset: { what: 'pedir troca de senha' },
   resetPassword: { what: 'trocar a senha dela' },
+  submitEmailConfirmation: { what: 'confirmar o email dela' },
   requestTicketAccess: { what: 'pedir o link de acesso ao chamado' },
   // Identidade dela.
   updateName: { what: 'mudar o nome dela' },

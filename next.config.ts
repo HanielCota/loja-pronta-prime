@@ -94,11 +94,18 @@ const nextConfig: NextConfig = {
         '/api/bling/callback',
         '/api/auth/verify-email',
         '/api/auth/reset-password/:token',
-        '/redefinir-senha',
       ].map((source) => ({
         source,
         headers: [
           { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'Cache-Control', value: 'no-store' },
+        ],
+      })),
+      ...['/confirmar-email', '/redefinir-senha'].map((source) => ({
+        source,
+        headers: [
+          // Keep the token out of the Referer and retain Origin for native Server Action posts.
+          { key: 'Referrer-Policy', value: 'strict-origin' },
           { key: 'Cache-Control', value: 'no-store' },
         ],
       })),

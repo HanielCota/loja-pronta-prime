@@ -65,6 +65,7 @@ const STUDENTS: Student[] = [
   { kind: 'naoconfirmada', emailVerified: false, banned: false },
   { kind: 'desativada', emailVerified: true, banned: true },
   { kind: 'redefinir', emailVerified: true, banned: false },
+  { kind: 'recover-native', emailVerified: true, banned: false },
   { kind: 'comemora', emailVerified: true, banned: false },
   // Própria dos testes do início (cada email tem limite de 5 logins por minuto).
   { kind: 'inicio', emailVerified: true, banned: false },

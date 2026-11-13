@@ -14,6 +14,7 @@ export type StudentKind =
   | 'naoconfirmada'
   | 'desativada'
   | 'redefinir'
+  | 'recover-native'
   | 'comemora'
   | 'primeiroacesso'
   | 'primeiroacessosenha'
