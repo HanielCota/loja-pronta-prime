@@ -93,9 +93,7 @@ export default async function ReviewRecoveredProductPage({
         </form>
         <RecoveredProductVariations product={product} />
         {publication ? (
-          <output className="text-body">
-            {recoveredPublicationMessages[publication.status]}
-          </output>
+          <output className="text-body">{recoveredPublicationMessages[publication.status]}</output>
         ) : null}
         <Button asChild>
           <Link href={`${path}/publish`}>
