@@ -64,34 +64,60 @@ test.beforeAll(async () => {
   priLessonId = rows.find((row) => row.expert === 'pri' && row.video_id)!.id;
 });
 
-test('Zé course support shows Michel and his WhatsApp on desktop and mobile', async ({ page }) => {
-  await signIn(page, emails[0]!, PASSWORD, '/ze-mauro');
+test('Zé course support shows Michael and opens his WhatsApp on desktop and mobile', async ({
+  page,
+  context,
+}) => {
+  await context.route('https://wa.me/**', (route) => route.fulfill({ body: 'WhatsApp' }));
+  await signIn(page, emails[0]!, PASSWORD);
+  await page.setExtraHTTPHeaders({});
+  await expect(page).toHaveURL('/ze-mauro');
 
-  for (const width of [1440, 390]) {
-    await page.setViewportSize({ width, height: 900 });
+  const menuLink = page
+    .getByRole('navigation', { name: 'Seções do curso do Zé Mauro' })
+    .getByRole('link', { name: 'Suporte', exact: true });
+  const support = page.getByRole('region', { name: 'Suporte do curso' });
+  const whatsapp = support.getByRole('link', {
+    name: 'WhatsApp (27) 99968-3343 (abre em outra aba)',
+  });
+  const destination = /^https:\/\/wa\.me\/5527999683343\?text=Oi%2C%20Michael!/;
+  for (const viewport of [
+    { width: 1440, height: 1000 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
     for (const theme of ['light', 'dark']) {
       await page.evaluate((value) => localStorage.setItem('theme', value), theme);
       await page.goto('/ze-mauro');
       await expect(page.locator('html')).toHaveClass(new RegExp(theme));
 
-      if (width === 390) {
+      if (viewport.width === 390) {
         await page.getByText('Seções do curso', { exact: true }).click();
       }
 
-      await page.getByRole('link', { name: 'Suporte', exact: true }).click();
+      await menuLink.press('Enter');
       await expect(page).toHaveURL('/ze-mauro#suporte');
-      const support = page.getByRole('region', { name: 'Suporte do curso' });
       await expect(support).toBeInViewport();
-      await expect(support.getByText('Michel', { exact: true })).toBeVisible();
-      await expect(support.getByRole('link', { name: 'WhatsApp (27) 99968-3343' })).toHaveAttribute(
-        'href',
-        /^https:\/\/wa\.me\/5527999683343\?text=/,
-      );
+      await expect(support.getByText('Michael', { exact: true })).toBeVisible();
       await expect(support).not.toContainText('@');
       await expect(support.getByRole('link')).toHaveCount(1);
+      await expect(whatsapp).toHaveAttribute('href', destination);
       await expectNoA11yViolations(page);
+
+      if (viewport.width === 1440 && theme === 'light') {
+        const [popup] = await Promise.all([page.waitForEvent('popup'), whatsapp.press('Enter')]);
+        await expect(popup).toHaveURL(destination);
+        await popup.close();
+        await expect(page).toHaveURL('/ze-mauro#suporte');
+      }
     }
   }
+
+  await page.goto(`/ze-mauro/aula/${pendingId}`);
+  await page.getByText('Seções do curso', { exact: true }).click();
+  await menuLink.press('Enter');
+  await expect(page).toHaveURL('/ze-mauro#suporte');
+  await expect(support).toBeInViewport();
 });
 
 test('administrators can preview the entire course without buying it or saving progress', async ({

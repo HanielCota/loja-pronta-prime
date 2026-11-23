@@ -28,6 +28,8 @@ The independent Zé Mauro course at `/ze-mauro` reuses `SllAreaFrame`, `SllPage`
 `Button`, the Panda lesson player and the existing progress component. Its sidebar lists its
 own modules. Mobile navigation uses the existing disclosure pattern. Colors, typography,
 spacing, themes and card shapes follow the current design; course access is separate from Pri's SLL.
+The “Suporte” link in the desktop sidebar and the mobile disclosure leads to a course card that
+shows Michael and his support WhatsApp number. The WhatsApp conversation opens in a new tab.
 
 On October 26, 2026, the owner requested the platform name **Escala Shop** and the member address
 `membros.escalashop.com.br`. This changes brand text only; the existing mascot, colors, typography,
@@ -376,6 +378,9 @@ o tema escuro e o alto contraste.
 
 ### Painel admin
 
+- The Hotmart settings form keeps both token fields masked and uses a shared instruction to
+  explain that leaving them blank preserves their saved values.
+
 - Hotmart recovery uses the existing `AdminShell`, `panelCard`, `FloatingLabelInput`,
   `Button` and disclosure patterns. Pending events appear before integration settings,
   with product identity, buyer email, written status, search and pagination. The overview
@@ -551,12 +556,15 @@ o tema escuro e o alto contraste.
 
 ## Assistente e experts (17/10/2026)
 
-### SLL support, mentorship and representative conversations (November 13, 2026)
+### SLL mentorship and representative conversations
 
-The SLL navigation links to the existing Profile support section immediately after complementary
-courses. Mentorship uses the existing SLL page and panel cards for lessons, upcoming events and
-recordings. The admin uses the existing form fields and buttons to edit the schedule and links.
-Representative conversations use the same cards, textarea and file field as other member pages.
+The SLL navigation links to the existing profile support section after complementary courses,
+followed by Mentorship. The mentorship page shows the lesson, calendar and recording cards to
+buyers of the separate mentorship product. SLL students without the purchase see an informational
+card. Mentorship buyers without SLL use the existing member page frame at the same address. The
+admin uses the existing form fields and buttons to edit the schedule and links. The Hotmart
+history search accepts product names, product codes or transactions. Representative conversations
+use the same cards, textarea and file field as other member pages.
 
 ### Previous store records (October 21, 2026)
 
@@ -633,6 +641,10 @@ recovered catalog. Store selection, import and review are separate pages. Protec
 photos and variation photos use the existing rounded image treatment; variation combinations
 are disclosed with native details. The interface distinguishes an internal draft import from
 marketplace publication and keeps the current visual system unchanged.
+
+While publication details load, the existing submit button shows a spinner and the action in
+progress. Timeouts use the existing inline feedback. If navigation stalls, the panel restores the
+previous page and shows a status message and a `Button` link to open the destination directly.
 
 ### Assisted delivery access (November 10, 2026)
 

@@ -20,7 +20,7 @@ Recursos existentes também são preservados. O processo pode ser repetido sem d
 não copia IDs, contas, progresso, capas ou arquivos do banco local. Banners sem imagem continuam
 pendentes, e recursos sem destino continuam como “em breve”.
 
-Migration `0083_archive-sll-category-test-lesson` archives the library lesson “Teste de categoria”.
+Migration `0086_archive-sll-category-test-lesson` archives the library lesson “Teste de categoria”.
 The original source listing below retains its historical entry.
 
 Em **7 de outubro de 2026**, a conferência do primeiro deploy encontrou o site saudável, mas

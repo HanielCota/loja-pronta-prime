@@ -9,6 +9,9 @@ import { cn } from '@/lib/utils';
 
 type Section = { slug: string; title: string };
 
+const courseLinkClass =
+  'flex min-h-11 items-center gap-3 rounded-2xl px-3 py-2 text-sm font-medium outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
+
 function CourseNavigation({
   stages,
   hasPri,
@@ -24,16 +27,13 @@ function CourseNavigation({
         <Link
           key={stage.slug}
           href={`/ze-mauro${stage.slug ? `#${stage.slug}` : ''}`}
-          className="flex min-h-11 items-center gap-3 rounded-2xl px-3 py-2 text-sm font-medium outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className={courseLinkClass}
         >
           <BookOpen aria-hidden="true" className="size-5 shrink-0 text-link" />
           {stage.title}
         </Link>
       ))}
-      <Link
-        href="/ze-mauro#suporte"
-        className="flex min-h-11 items-center gap-3 rounded-2xl px-3 py-2 text-sm font-medium outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-      >
+      <Link href="/ze-mauro#suporte" className={courseLinkClass}>
         <Headset aria-hidden="true" className="size-5 shrink-0 text-link" />
         Suporte
       </Link>

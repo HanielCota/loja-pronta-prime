@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import sharp from 'sharp';
+import { mentorshipLiveInput } from '@/features/sll/mentorship';
+import { encryptHottok } from '@/features/hotmart/server/secret';
 import { auth } from '@/server/auth/auth';
 import { importInitialSllContent } from '@/features/sll/server/import-initial-content';
 import { assertTestDatabase } from './support/cleanup';
@@ -8,13 +10,36 @@ import { closeDatabase, database, PASSWORD } from './support/students';
 import { expectNoA11yViolations, signIn } from './support/auth';
 
 const run = randomUUID();
-const emails = ['admin', 'student', 'second', 'ze'].map((role) => `${role}-${run}@example.invalid`);
-const chat = '/sll/recursos/assistentes/anuncio-lucrativo';
+const emails = ['admin', 'student', 'ze', 'both', 'mentorship'].map(
+  (role) => `${role}-${run}@example.invalid`,
+);
+const hottok = randomUUID();
+const product = { ucode: 'mentorship-browser-fixture', name: 'Mentoria C/ Zé Mauro' };
+const checkoutDate = Date.now() - 60_000;
+const bothPurchase = `HP-${randomUUID()}`;
+const mentorshipPurchase = `HP-${randomUUID()}`;
+const representativePath = '/sll/recursos/assistentes/anuncio-lucrativo';
+function futureLiveTime() {
+  return mentorshipLiveInput(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000));
+}
+
 test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async () => {
   assertTestDatabase();
   await importInitialSllContent(database());
+  await database().query(
+    "insert into hotmart_settings (id, encrypted_hottok) values ('main', $1)",
+    [encryptHottok(hottok)],
+  );
+  await database().query(
+    `insert into hotmart_events
+      (id, event, transaction, buyer_email, product_ucode, product_name, event_version,
+       event_created_at, ordered_at, result)
+      values ($1, 'PURCHASE_APPROVED', $2, $3, $4, $5, '2.0.0', $6, $6,
+              'Produto sem acesso configurado.')`,
+    [randomUUID(), bothPurchase, emails[3], product.ucode, product.name, new Date(checkoutDate)],
+  );
   for (const [index, email] of emails.entries()) {
     const { user } = await auth.api.createUser({
       body: {
@@ -25,7 +50,7 @@ test.beforeAll(async () => {
         data: { emailVerified: true, mustChangePassword: false },
       },
     });
-    if (index > 0) {
+    if (index > 0 && index < 4) {
       await database().query("insert into student_products (user_id, product) values ($1, 'sll')", [
         user.id,
       ]);
@@ -35,7 +60,7 @@ test.beforeAll(async () => {
       );
     }
 
-    if (index === 3) {
+    if (index === 2) {
       await database().query(
         "insert into student_experiences (user_id, expert, manual_expert) values ($1, 'ze', 'ze')",
         [user.id],
@@ -58,30 +83,57 @@ test('administrator publishes lessons and updates upcoming events and recordings
   await expect(page.getByText('Mentoria atualizada.')).toBeVisible();
   const live = page.getByRole('form', { name: 'Agendar live' });
   await live.getByLabel('Título da live').fill('Live agendada');
-  await live.getByLabel('Data e hora (Brasília)').fill('2027-11-20T19:00');
+  await live.getByLabel('Data e hora (Brasília)').fill(futureLiveTime());
   await live.getByLabel('Link da live no YouTube').fill('https://youtube.com/live/abcdefghijk');
   await live.getByRole('button', { name: 'Agendar live' }).click();
   await expect(page.getByRole('form', { name: 'Live agendada' })).toBeVisible();
   await live.getByLabel('Título da live').fill('Live anterior');
-  await live.getByLabel('Data e hora (Brasília)').fill('2026-11-01T19:00');
+  await live.getByLabel('Data e hora (Brasília)').fill('2026-01-01T19:00');
   await live.getByLabel('Link da gravação no YouTube').fill('https://youtu.be/lmnopqrstuv');
   await live.getByRole('button', { name: 'Agendar live' }).click();
   await expect(page.getByRole('form', { name: 'Live anterior' })).toBeVisible();
   await expectNoA11yViolations(page);
 });
 
-test('student reaches support, sees the calendar and resumes an image conversation', async ({
+test('the history identifies a pending purchase and lets an administrator recover it', async ({
+  page,
+}) => {
+  await signIn(page, emails[0]!, PASSWORD, '/admin/hotmart');
+
+  const history = page.getByRole('region', { name: 'Histórico de avisos' });
+  await history.getByLabel('Produto, ID Hotmart ou transação').fill(bothPurchase);
+  await history.getByRole('button', { name: 'Buscar no histórico' }).click();
+  await expect(history.getByRole('heading', { name: product.name })).toBeVisible();
+  await expect(history.getByText('Produto sem acesso configurado.')).toBeVisible();
+  await page.getByRole('button', { name: 'Tentar recuperar compras' }).click();
+  await expect(history.getByText('Compra aprovada; acesso à mentoria liberado.')).toBeVisible();
+});
+
+test('SLL students without the mentorship purchase never receive the protected links', async ({
   page,
 }) => {
   await signIn(page, emails[1]!, PASSWORD, '/sll/mentoria');
-  const png = await sharp({ create: { width: 32, height: 20, channels: 3, background: '#3285f2' } })
-    .png()
-    .toBuffer();
+  await expect(page.getByRole('link', { name: product.name })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await expect(
+    page.getByText('As aulas e as lives são exclusivas de quem comprou a mentoria.'),
+  ).toBeVisible();
+  const response = await page.request.get('/sll/mentoria');
+  expect(await response.text()).not.toMatch(/abcdefghijk|lmnopqrstuv/);
+});
+
+test('mentorship buyers reach published content on desktop and mobile', async ({ page }) => {
+  await signIn(page, emails[3]!, PASSWORD, '/sll/mentoria');
+
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 950 });
+
     for (const theme of ['light', 'dark']) {
       await page.evaluate((value) => localStorage.setItem('theme', value), theme);
       await page.goto('/sll/mentoria');
+
       if (width === 390) {
         await page.locator('summary').filter({ hasText: 'Seções do SLL' }).click();
       }
@@ -95,6 +147,10 @@ test('student reaches support, sees the calendar and resumes an image conversati
         '/perfil#suporte',
       );
       await expect(
+        page.getByRole('link', { name: /Assistir aula · Aula de boas-vindas/ }),
+      ).toHaveAttribute('href', 'https://www.youtube.com/watch?v=abcdefghijk');
+      await expect(page.getByText('Em breve', { exact: true })).toHaveCount(6);
+      await expect(
         page
           .getByRole('region', { name: 'Calendário das lives' })
           .getByRole('heading', { name: 'Live agendada' }),
@@ -103,33 +159,103 @@ test('student reaches support, sees the calendar and resumes an image conversati
         'href',
         'https://www.youtube.com/watch?v=lmnopqrstuv',
       );
-      await expect(page.getByText('19:00')).toHaveCount(2);
-      await expectNoA11yViolations(page);
-      await page.goto(chat);
-      await expect(page.getByRole('button', { name: 'Enviar mensagem' })).toBeVisible();
+      const lessons = page.getByRole('region', { name: 'Aulas gravadas' });
+      const calendar = page.getByRole('region', { name: 'Calendário das lives' });
+      const lessonsBox = await lessons.boundingBox();
+      const calendarBox = await calendar.boundingBox();
+      expect(lessonsBox).not.toBeNull();
+      expect(calendarBox).not.toBeNull();
+      if (width === 390) {
+        expect(calendarBox!.y).toBeGreaterThanOrEqual(lessonsBox!.y + lessonsBox!.height);
+      } else {
+        expect(calendarBox!.x).toBeGreaterThanOrEqual(lessonsBox!.x + lessonsBox!.width);
+      }
+
       await expectNoA11yViolations(page);
     }
   }
+});
 
-  await page.goto('/sll/recursos');
+test('the webhook unlocks the mentorship alone and a refund removes access', async ({
+  page,
+  request,
+}) => {
+  const notify = (event: 'PURCHASE_APPROVED' | 'PURCHASE_REFUNDED', createdAt: number) =>
+    request.post('/api/hotmart/webhook', {
+      headers: { 'x-hotmart-hottok': hottok },
+      data: {
+        id: randomUUID(),
+        event,
+        version: '2.0.0',
+        creation_date: createdAt,
+        data: {
+          buyer: { email: emails[4] },
+          product,
+          purchase: { transaction: mentorshipPurchase, order_date: checkoutDate },
+        },
+      },
+    });
+
+  const approved = await notify('PURCHASE_APPROVED', Date.now());
+  expect(await approved.json()).toEqual({ result: 'Compra aprovada; acesso à mentoria liberado.' });
+  await signIn(page, emails[4]!, PASSWORD);
+  await page.goto('/');
+  await expect(page).toHaveURL('/sll/mentoria');
+  await expect(page.getByRole('link', { name: /Ver gravação no YouTube/ })).toBeVisible();
+  await page.goto('/sll/metodo');
+  await expect(page).toHaveURL('/sll/mentoria');
+
+  const refundedAt = Date.now();
+  await database().query(
+    `insert into hotmart_events
+      (id, event, transaction, buyer_email, product_ucode, event_version, event_created_at, result)
+      values ($1, 'PURCHASE_REFUNDED', $2, $3, $4, '2.0.0', $5, 'Produto sem acesso configurado.')`,
+    [randomUUID(), mentorshipPurchase, emails[4], product.ucode, new Date(refundedAt)],
+  );
+  await page.goto('/sll/mentoria');
+  await expect(
+    page.getByRole('heading', { name: 'Seu acesso ainda não foi liberado' }),
+  ).toBeVisible();
+
+  const refunded = await notify('PURCHASE_REFUNDED', refundedAt);
+  expect(await refunded.json()).toEqual({ result: 'Reembolso recebido; acesso recalculado.' });
+  await page.goto('/sll/mentoria');
+  await expect(
+    page.getByRole('heading', { name: 'Seu acesso ainda não foi liberado' }),
+  ).toBeVisible();
+});
+
+test('Zé-only course access redirects to its own area', async ({ page }) => {
+  await signIn(page, emails[2]!, PASSWORD, '/sll/mentoria');
+  await expect(page).toHaveURL('/ze-mauro');
+});
+
+test('SLL students can send a screenshot and reopen their own representative history', async ({
+  browser,
+  page,
+}) => {
+  await signIn(page, emails[1]!, PASSWORD, '/sll/recursos');
   await page.getByRole('link', { name: /Anúncio Lucrativo/ }).click();
-  await expect(page).toHaveURL(chat);
+  await expect(page).toHaveURL(representativePath);
+  await expectNoA11yViolations(page);
   await page.getByLabel('Sua mensagem').fill('Pode conferir este print?');
-  await page
-    .locator('input[type=file]')
-    .setInputFiles({ name: 'produto.png', mimeType: 'image/png', buffer: png });
+  await page.locator('input[type=file]').setInputFiles(await productScreenshot());
   await page.getByRole('button', { name: 'Enviar mensagem' }).click();
   await expect(page.getByText('Confirmei o print enviado.')).toBeVisible();
-  await page.goto('/sll/mentoria');
-  await page.goto(chat);
+
+  await page.reload();
   await expect(page.getByText('Pode conferir este print?')).toBeVisible();
   await expect(page.getByText('Confirmei o print enviado.')).toBeVisible();
   await expect(page.getByText('Print do produto enviado')).toBeVisible();
-  await page.goto('/sll/mentoria');
-  await page.locator('summary').filter({ hasText: 'Seções do SLL' }).click();
-  await page.getByRole('link', { name: 'Suporte', exact: true }).click();
-  await expect(page).toHaveURL('/perfil#suporte');
-  await expect(page.locator('#suporte')).toBeVisible();
+
+  const second = await browser.newPage();
+  try {
+    await signIn(second, emails[3]!, PASSWORD, representativePath);
+    await expect(second.getByRole('heading', { name: 'Sua conversa' })).toBeVisible();
+    await expect(second.getByText('Pode conferir este print?')).toHaveCount(0);
+  } finally {
+    await second.close();
+  }
 });
 
 test('representative accepts an attachment with JavaScript disabled', async ({ browser }) => {
@@ -137,14 +263,7 @@ test('representative accepts an attachment with JavaScript disabled', async ({ b
   try {
     const page = await context.newPage();
     await signIn(page, emails[1]!, PASSWORD, '/sll/recursos/assistentes/fotografo-profissional');
-    const png = await sharp({
-      create: { width: 32, height: 20, channels: 3, background: '#3285f2' },
-    })
-      .png()
-      .toBuffer();
-    await page
-      .locator('input[type=file]')
-      .setInputFiles({ name: 'produto.png', mimeType: 'image/png', buffer: png });
+    await page.locator('input[type=file]').setInputFiles(await productScreenshot());
     await page.getByRole('button', { name: 'Enviar mensagem' }).click();
     await expect(page.getByText('Confirmei o print enviado.')).toBeVisible();
     await expect(page.getByText('Print do produto enviado')).toBeVisible();
@@ -153,15 +272,11 @@ test('representative accepts an attachment with JavaScript disabled', async ({ b
   }
 });
 
-test('history stays private and Zé-only accounts cannot open SLL mentorship', async ({
-  page,
-  browser,
-}) => {
-  await signIn(page, emails[2]!, PASSWORD, chat);
-  await expect(page.getByRole('heading', { name: 'Sua conversa' })).toBeVisible();
-  await expect(page.getByText('Pode conferir este print?')).toHaveCount(0);
-  const other = await browser.newPage();
-  await signIn(other, emails[3]!, PASSWORD, '/sll/mentoria');
-  await expect(other).toHaveURL('/ze-mauro');
-  await other.close();
-});
+async function productScreenshot() {
+  const buffer = await sharp({
+    create: { width: 32, height: 20, channels: 3, background: '#3285f2' },
+  })
+    .png()
+    .toBuffer();
+  return { name: 'produto.png', mimeType: 'image/png', buffer };
+}

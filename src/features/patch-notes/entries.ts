@@ -108,15 +108,21 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-11-17',
     changes: [
       {
-        kind: 'Novo',
-        title: 'Suporte do curso do Zé Mauro',
+        kind: 'Melhoria',
+        title: 'Teste de publicação de produtos em uma loja',
         description:
-          'Após a atualização, abra Suporte no menu do curso do Zé Mauro para falar com Michel pelo WhatsApp.',
+          'Após a atualização, será possível testar o catálogo do fornecedor e a publicação em uma única loja, sem interromper a conexão das demais com a Shopee. O teste depende do catálogo e da loja piloto configurados.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Contato do Michael no curso do Zé Mauro',
+        description:
+          'Após a atualização, abra Suporte no menu do curso do Zé Mauro para falar com Michael pelo WhatsApp.',
       },
     ],
   },
   {
-    date: '2026-11-13',
+    date: '2026-11-16',
     changes: [
       {
         kind: 'Novo',
@@ -126,15 +132,50 @@ export const patchNotes: readonly PatchNoteDay[] = [
       },
       {
         kind: 'Novo',
-        title: 'Mentoria com Zé Mauro no SLL',
+        title: 'Suporte no WhatsApp do curso do Zé Mauro',
         description:
-          'Após a atualização, a mentoria terá uma guia com aulas, calendário e gravações. Os conteúdos ficam em breve até a publicação dos links e das datas no painel administrativo.',
+          'Após a atualização, o menu do curso do Zé Mauro terá um atalho para falar diretamente com o suporte dele no WhatsApp. O contato da Pri continua separado.',
       },
+    ],
+  },
+  {
+    date: '2026-11-13',
+    changes: [
       {
         kind: 'Melhoria',
         title: 'Prints e conversas salvas nas representantes digitais',
         description:
           'Após a atualização, com a conversa no SLL disponível, você poderá enviar prints e retomar suas mensagens recentes ao voltar à mesma representante.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Compras de duas contas da Hotmart',
+        description:
+          'Após a atualização, o painel poderá guardar um segundo token da Hotmart sem substituir o atual. Depois de configurado, os novos produtos da Loja Pronta e do SLL poderão liberar acesso junto com os produtos anteriores. O histórico aceita busca por ID da Hotmart.',
+      },
+      {
+        kind: 'Novo',
+        title: 'Mentoria com Zé Mauro no SLL',
+        description:
+          'Após a atualização, a aba Mentoria C/ Zé Mauro aparece no menu do SLL. Aulas, lives e gravações ficam disponíveis para quem tem uma compra válida da mentoria, depois que o produto for configurado e os conteúdos forem publicados.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Reembolsos da mentoria',
+        description:
+          'Após a atualização, a Escala Shop vai conferir o código e o ID do produto ao associar um reembolso à compra. Um reembolso da mesma compra bloqueia a mentoria mesmo se o produto estiver temporariamente sem configuração.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Busca no histórico da Hotmart',
+        description:
+          'Após a atualização, será possível buscar avisos da Hotmart pelo nome ou código do produto ou pela transação. Isso ajuda a conferir compras que já chegaram à Escala Shop.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Salvamento da agenda da mentoria',
+        description:
+          'Após a atualização, o painel vai conferir o acesso antes de salvar uma alteração e informar quando uma live já tiver sido removida.',
       },
     ],
   },
@@ -152,6 +193,24 @@ export const patchNotes: readonly PatchNoteDay[] = [
         title: 'Recuperação de acesso sem esperar pelo email',
         description:
           'Após a atualização, uma admin poderá gerar uma senha temporária para uma aluna com conta ativa e email confirmado. A aluna poderá entrar com essa senha e precisará criar a própria na hora.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Mais clareza ao abrir páginas e preparar anúncios da Shopee',
+        description:
+          'Após a atualização, se uma página demorar para abrir, aparecerá um botão para tentar de novo. Em Produtos recuperados, a autorização funcionará mesmo sem JavaScript. A preparação do anúncio vai mostrar quando estiver consultando a Shopee e avisar se a consulta demorar demais.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Desconexão durante a publicação de produtos recuperados',
+        description:
+          'Após a atualização, se você desconectar a loja durante uma publicação, o sistema impedirá novos envios daquela publicação. Se algo já tiver sido enviado, confira a situação do anúncio na Shopee.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Nova confirmação ao reconectar a loja da Shopee',
+        description:
+          'Após a atualização, se você desconectar e reconectar a mesma loja, prepare e confirme novamente os anúncios recuperados que ainda aguardavam envio. A fila não usa a confirmação anterior.',
       },
     ],
   },

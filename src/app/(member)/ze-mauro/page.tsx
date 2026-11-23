@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
+import { ZE_COURSE_SUPPORT } from '@/config/support';
 import { formatWhatsapp, whatsappLink } from '@/features/loja-pronta/whatsapp';
 import { panelCard } from '@/features/member/components/area-shell';
 import { SllProgress } from '@/features/sll/components/sll-progress';
@@ -10,8 +11,6 @@ import { getZeCourse } from '@/features/ze-mauro/server/catalog';
 import { zeLessonVideo } from '@/features/ze-mauro/course';
 
 export const metadata: Metadata = { title: 'Curso Zé Mauro' };
-
-const supportContact = { name: 'Michel', phone: '27999683343' };
 
 export default async function ZeCoursePage() {
   const { session, products, course, completed, hasPri, preview } = await getZeCourse();
@@ -103,15 +102,18 @@ export default async function ZeCoursePage() {
         <h2 id="support-title" className="text-title font-semibold">
           Suporte do curso
         </h2>
-        <p className="text-body font-medium">{supportContact.name}</p>
+        <p className="text-body font-medium">{ZE_COURSE_SUPPORT.name}</p>
         <Button asChild className="sm:w-fit">
           <a
             href={whatsappLink(
-              supportContact.phone,
-              `Oi, ${supportContact.name}! Preciso de ajuda com o curso do Zé Mauro.`,
+              ZE_COURSE_SUPPORT.phone,
+              `Oi, ${ZE_COURSE_SUPPORT.name}! Preciso de ajuda com o curso do Zé Mauro.`,
             )}
+            target="_blank"
+            rel="noreferrer"
           >
-            WhatsApp {formatWhatsapp(supportContact.phone)}
+            WhatsApp {formatWhatsapp(ZE_COURSE_SUPPORT.phone)}
+            <span className="sr-only"> (abre em outra aba)</span>
           </a>
         </Button>
       </section>

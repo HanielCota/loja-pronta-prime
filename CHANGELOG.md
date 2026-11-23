@@ -5,16 +5,68 @@ recorded separately from code integration.
 
 ## 2026-11-23
 
-- Archive the SLL category test lesson via migration `0083_archive-sll-category-test-lesson`,
-  preserving its content and student completion records. Fresh imports omit the lesson.
+- Migration `0085_sll-representative-chat` adds authenticated representative conversations backed
+  by the OpenAI Responses API. It retains the latest 30 turns per account and representative.
+  Native chat requires `OPENAI_API_KEY`.
+- Migration `0086_archive-sll-category-test-lesson` archives the SLL category test lesson and
+  preserves student completion records. Fresh imports omit the lesson.
+- Migration `0087_replace-envio-velox-with-sellbridge` replaces the featured supplier resource
+  and preserves an existing SellBridge entry.
+
+## 2026-11-17
+
+- Add an optional supplier catalog and publication pilot scoped to one Escala Shop account and
+  one Shopee shop. See `docs/ASSISTENTE-SLL-OPERACAO.md` for setup and rollout verification.
+- Show Michael and the updated WhatsApp number in the Zé Mauro course support card.
+
+## 2026-11-16
+
+- Add a direct WhatsApp support link to Zé Mauro's course navigation on desktop and mobile.
+  The course-specific number is configured in `src/config/support.ts` and is separate from Pri's
+  existing profile contacts.
 
 ## 2026-11-13
 
-- Added SLL support navigation and an administrator-managed mentorship schedule, lesson links and recordings.
-- Added authenticated representative conversations backed by the OpenAI Responses API. Screenshots are normalized before submission. The database retains the latest 30 turns per account and representative.
-- Apply the mentorship and representative chat migration before starting the updated application. Native chat is available when `OPENAI_API_KEY` is configured.
+### Hotmart second account
+
+- Accept two independently encrypted verification tokens on the existing webhook. Add the
+  second token in `/admin/hotmart` and leave the primary token field blank to preserve it.
+- Register numeric Hotmart products `8954689` (Loja Pronta) and `8954196` (SLL, Pri).
+  Authenticated notifications bind the numeric IDs to their provider ucodes. Search the admin
+  history by numeric ID and confirm original purchase notifications after activation.
+
+### SLL mentorship
+
+- Add the SLL mentorship page and administrator editor for seven lesson slots, live dates in
+  Brasília time, and recording links. Unpublished lessons show a coming-soon state.
+- Migration `0083_sll-mentorship` creates the content tables. An active purchase of the exact
+  configured mentorship product unlocks the content. Buyers can enter with their purchase email
+  even if they have no SLL course purchase.
+- Search authenticated Hotmart notices by product name, product ucode or transaction in
+  `/admin/hotmart`. Set `HOTMART_MENTORSHIP_PRODUCT_UCODE` to the ucode confirmed for a
+  standalone mentorship product, then use the pending purchase recovery action for notices
+  already received with complete original data. The configured code must be distinct from any
+  existing SLL or Loja Pronta product. An unset ucode keeps student content locked. Refunds
+  still update existing purchases while a product is unconfigured, and pending refunds block
+  mentorship access until reconciliation. Pending refunds for a conflicting product ID do not
+  block approvals, and events that omit the ID preserve the known purchase identity.
+- Recheck the initiating administrator session inside mentorship writes and report database
+  failures or a live session removed by another administrator.
 
 ## 2026-11-12
+
+### Recovered Shopee connection and publication
+
+- Embed a unique deployment ID in each Next.js production build. A stalled in-app navigation
+  restores the previous page and offers a direct link to reload the destination.
+- Allow the recovered catalog's native authorization form to follow its redirect to Shopee.
+- Read independent marketplace metadata concurrently and cancel the interactive lookup after
+  25 seconds. Show progress and retry messages, and log only the failed stage, reason, and timing.
+- Serialize recovered listing writes with disconnect and check the exact connection authorization
+  before sending each write. A listing with an uncertain result still requires reconciliation.
+- Bind each recovered listing review and confirmation to the active Shopee authorization. The
+  worker rejects older approvals after reconnecting the same store. Migration
+  `0082_shopee-recovered-authorization` blocks pending and preparing rows without that binding.
 
 ### Student account recovery
 
@@ -65,7 +117,7 @@ recorded separately from code integration.
   only, since it can stay on a shared device after sign-out.
 - Add indexes for `store_automation_jobs (user_id, kind, created_at)`,
   `assistant_publication_items (batch_id)` and `assistant_category_experiments (user_id,
-  created_at)` in migration `0078_performance-indexes`.
+created_at)` in migration `0078_performance-indexes`.
 - Read store observations once per request and skip the write-only `traffic_report` column.
 - Skip presence upserts for the same page within 55 seconds, comparing against the database clock,
   and widen the online window from 90 to 120 seconds so two lost heartbeats are still tolerated.
