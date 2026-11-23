@@ -105,6 +105,17 @@ export const patchNotes: readonly PatchNoteDay[] = [
     ],
   },
   {
+    date: '2026-11-17',
+    changes: [
+      {
+        kind: 'Novo',
+        title: 'Suporte do curso do Zé Mauro',
+        description:
+          'Após a atualização, abra Suporte no menu do curso do Zé Mauro para falar com Michel pelo WhatsApp.',
+      },
+    ],
+  },
+  {
     date: '2026-11-13',
     changes: [
       {

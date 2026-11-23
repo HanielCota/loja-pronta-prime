@@ -64,6 +64,36 @@ test.beforeAll(async () => {
   priLessonId = rows.find((row) => row.expert === 'pri' && row.video_id)!.id;
 });
 
+test('Zé course support shows Michel and his WhatsApp on desktop and mobile', async ({ page }) => {
+  await signIn(page, emails[0]!, PASSWORD, '/ze-mauro');
+
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((value) => localStorage.setItem('theme', value), theme);
+      await page.goto('/ze-mauro');
+      await expect(page.locator('html')).toHaveClass(new RegExp(theme));
+
+      if (width === 390) {
+        await page.getByText('Seções do curso', { exact: true }).click();
+      }
+
+      await page.getByRole('link', { name: 'Suporte', exact: true }).click();
+      await expect(page).toHaveURL('/ze-mauro#suporte');
+      const support = page.getByRole('region', { name: 'Suporte do curso' });
+      await expect(support).toBeInViewport();
+      await expect(support.getByText('Michel', { exact: true })).toBeVisible();
+      await expect(support.getByRole('link', { name: 'WhatsApp (27) 99968-3343' })).toHaveAttribute(
+        'href',
+        /^https:\/\/wa\.me\/5527999683343\?text=/,
+      );
+      await expect(support).not.toContainText('@');
+      await expect(support.getByRole('link')).toHaveCount(1);
+      await expectNoA11yViolations(page);
+    }
+  }
+});
+
 test('administrators can preview the entire course without buying it or saving progress', async ({
   page,
 }, testInfo) => {

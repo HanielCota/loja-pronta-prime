@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
+import { formatWhatsapp, whatsappLink } from '@/features/loja-pronta/whatsapp';
 import { panelCard } from '@/features/member/components/area-shell';
 import { SllProgress } from '@/features/sll/components/sll-progress';
 import { ZeCourseShell } from '@/features/ze-mauro/components/course-shell';
@@ -9,6 +10,8 @@ import { getZeCourse } from '@/features/ze-mauro/server/catalog';
 import { zeLessonVideo } from '@/features/ze-mauro/course';
 
 export const metadata: Metadata = { title: 'Curso Zé Mauro' };
+
+const supportContact = { name: 'Michel', phone: '27999683343' };
 
 export default async function ZeCoursePage() {
   const { session, products, course, completed, hasPri, preview } = await getZeCourse();
@@ -96,6 +99,22 @@ export default async function ZeCoursePage() {
           </p>
         </section>
       )}
+      <section id="suporte" className={`${panelCard} scroll-mt-6`} aria-labelledby="support-title">
+        <h2 id="support-title" className="text-title font-semibold">
+          Suporte do curso
+        </h2>
+        <p className="text-body font-medium">{supportContact.name}</p>
+        <Button asChild className="sm:w-fit">
+          <a
+            href={whatsappLink(
+              supportContact.phone,
+              `Oi, ${supportContact.name}! Preciso de ajuda com o curso do Zé Mauro.`,
+            )}
+          >
+            WhatsApp {formatWhatsapp(supportContact.phone)}
+          </a>
+        </Button>
+      </section>
     </ZeCourseShell>
   );
 }
