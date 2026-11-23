@@ -10,6 +10,23 @@ type PatchNoteDay = {
 /** Curated daily notes, newest first. Dates follow America/Sao_Paulo. */
 export const patchNotes: readonly PatchNoteDay[] = [
   {
+    date: '2026-11-13',
+    changes: [
+      {
+        kind: 'Novo',
+        title: 'Mentoria com Zé Mauro no SLL',
+        description:
+          'Após a atualização, a mentoria terá uma guia com aulas, calendário e gravações. Os conteúdos ficam em breve até a publicação dos links e das datas no painel administrativo.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Prints e conversas salvas nas representantes digitais',
+        description:
+          'Após a atualização, com a conversa no SLL disponível, você poderá enviar prints e retomar suas mensagens recentes ao voltar à mesma representante.',
+      },
+    ],
+  },
+  {
     date: '2026-11-12',
     changes: [
       {

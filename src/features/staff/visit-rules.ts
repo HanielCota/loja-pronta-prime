@@ -51,6 +51,10 @@ export const BLOCKED_DURING_VISIT: Readonly<Record<string, BlockedAction>> = {
     what: 'pedir conselho ao assistente',
     why: 'Isso gastaria um dos pedidos da aluna.',
   },
+  sendRepresentativeMessage: {
+    what: 'enviar mensagens às representantes digitais',
+    why: 'Isso gastaria um dos pedidos da aluna.',
+  },
   // Vínculo com a conta da Shopee dela.
   confirmShopeeAccount: SHOPEE_LINK,
   connectShopee: SHOPEE_LINK,

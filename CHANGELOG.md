@@ -3,6 +3,12 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-11-13
+
+- Added SLL support navigation and an administrator-managed mentorship schedule, lesson links and recordings.
+- Added authenticated representative conversations backed by the OpenAI Responses API. Screenshots are normalized before submission. The database retains the latest 30 turns per account and representative.
+- Apply the mentorship and representative chat migration before starting the updated application. Native chat is available when `OPENAI_API_KEY` is configured.
+
 ## 2026-11-12
 
 ### Student account recovery
