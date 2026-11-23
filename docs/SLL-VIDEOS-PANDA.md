@@ -13,12 +13,15 @@ antes de o servidor iniciar. Ela usa o histórico normal do Drizzle e preserva r
 vídeos escolhidos no admin, materiais, publicação e progresso.
 
 Depois das migrações, o servidor importa o inventário conferido de `data/sll/initial-content.json`
-e os IDs deste catálogo quando uma das cinco trilhas ainda não existe. São 84 aulas e ações,
-71 blocos de vídeo, 12 referências da Etapa 2 e 8 recursos. As novas trilhas são publicadas juntas,
+e os IDs do catálogo JSON quando uma das cinco trilhas ainda não existe. São 83 aulas e ações,
+70 blocos de vídeo, 12 referências da Etapa 2 e 8 recursos. As novas trilhas são publicadas juntas,
 em uma transação. Uma trilha já cadastrada, inclusive em rascunho ou arquivada, não é alterada.
 Recursos existentes também são preservados. O processo pode ser repetido sem duplicar conteúdo;
 não copia IDs, contas, progresso, capas ou arquivos do banco local. Banners sem imagem continuam
 pendentes, e recursos sem destino continuam como “em breve”.
+
+Migration `0083_archive-sll-category-test-lesson` archives the library lesson “Teste de categoria”.
+The original source listing below retains its historical entry.
 
 Em **7 de outubro de 2026**, a conferência do primeiro deploy encontrou o site saudável, mas
 sem trilhas cadastradas no admin e com zero aulas vinculadas. O importador automático corrige

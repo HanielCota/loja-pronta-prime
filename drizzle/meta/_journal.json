@@ -582,6 +582,20 @@
       "when": 1794578900278,
       "tag": "0082_sll-mentorship-representatives",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1795451454496,
+      "tag": "0083_archive-sll-category-test-lesson",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1795458456036,
+      "tag": "0084_replace-envio-velox-with-sellbridge",
+      "breakpoints": true
     }
   ]
 }

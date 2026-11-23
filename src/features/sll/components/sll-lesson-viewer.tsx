@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState, type MouseEvent } from 're
 import Link from 'next/link';
 import {
   Check,
+  Clock3,
   ArrowLeft,
   ArrowRight,
   Download,
@@ -24,6 +25,7 @@ import { SllLessonVideo } from './sll-lesson-video';
 import { sllLessonHref, sllLibraryReturnHref } from '../lesson-navigation';
 import { describeSllMaterial } from '../material-format';
 import { formatDuration } from '../duration';
+import { pandaVideoEmbedUrl } from '../panda-video';
 import type { SllExpectedMaterial } from '../material-catalog';
 import { setSllLessonCompletionForm } from '../server/actions';
 
@@ -37,10 +39,11 @@ export type SllLessonViewerData = {
   };
   stage: {
     id: string;
+    slug: string;
     title: string;
     access: { isUnlocked: boolean; lockMessage: string | null };
   };
-  module: { id: string; title: string };
+  module: { id: string; title: string; number: number };
   lesson: {
     id: string;
     title: string;
@@ -84,6 +87,7 @@ type SllLessonViewerProps = {
   data: SllLessonViewerData;
   progress?: { completedCount: number; totalCount: number };
   completedHref?: string | null;
+  trackIntro?: string | undefined;
 };
 
 const INITIAL_ACTION_STATE: { saved: boolean; message: string; completed?: boolean } = {
@@ -105,7 +109,12 @@ const openLesson = (lessonId: string) => (event: MouseEvent<HTMLAnchorElement>) 
 };
 
 /** Tela comum de aula: vídeo em destaque, aulas do módulo e conclusão acessível. */
-export function SllLessonViewer({ data, progress, completedHref }: SllLessonViewerProps) {
+export function SllLessonViewer({
+  data,
+  progress,
+  completedHref,
+  trackIntro,
+}: SllLessonViewerProps) {
   const [completion, completeAction, isCompleting] = useActionState(
     setSllLessonCompletionForm,
     INITIAL_ACTION_STATE,
@@ -114,7 +123,23 @@ export function SllLessonViewer({ data, progress, completedHref }: SllLessonView
   const statusMessage = completion.message || viewMessage;
   const lessonList = useRef<HTMLOListElement>(null);
   const isLocked = !data.stage.access.isUnlocked;
+  const isMethodLesson = data.track.kind === 'method';
+  const isWelcome = data.track.kind === 'welcome';
+  const sequenceTitle = isWelcome
+    ? 'Trilha de boas-vindas'
+    : isMethodLesson
+      ? data.stage.slug === 'etapa-3'
+        ? 'Aulas da categoria'
+        : 'Aulas do passo'
+      : data.module.title;
   const firstVideo = data.blocks.find((block) => block.kind === 'video');
+  const hasPrimaryPlayer = Boolean(firstVideo && pandaVideoEmbedUrl(firstVideo.data));
+  const description = data.lesson.description || trackIntro;
+  const hasSupplementaryContent = Boolean(
+    data.lesson.unavailableMaterial ||
+    data.blocks.some((block) => block.id !== firstVideo?.id || block.data.note),
+  );
+  const hasLessonResources = hasSupplementaryContent || data.resources.length > 0;
   const isCompleted = completion.completed ?? data.lesson.completed;
   // A contagem que vem do servidor (Comece aqui) só inclui aulas que contam no progresso:
   // concluir uma aula de apoio não pode virar "4 de 3 aulas concluídas".
@@ -126,12 +151,16 @@ export function SllLessonViewer({ data, progress, completedHref }: SllLessonView
     (progress?.completedCount ?? data.lessons.filter((lesson) => lesson.completed).length) +
     completionChange;
   const totalCount = progress?.totalCount ?? data.lessons.length;
-  const listHref =
-    data.track.kind === 'method'
-      ? `/sll/metodo/etapa/${data.stage.id}`
-      : data.track.kind === 'welcome'
-        ? '/sll/comece-aqui'
-        : `/sll/cursos/${data.track.slug}`;
+  const listHref = isMethodLesson
+    ? `/sll/metodo/etapa/${data.stage.id}`
+    : isWelcome
+      ? '/sll/comece-aqui'
+      : `/sll/cursos/${data.track.slug}`;
+  const sequenceReturnHref = isWelcome
+    ? totalCount > 0 && completedCount === totalCount
+      ? completedHref
+      : null
+    : listHref;
 
   useEffect(() => {
     const list = lessonList.current;
@@ -182,13 +211,33 @@ export function SllLessonViewer({ data, progress, completedHref }: SllLessonView
     window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'instant' : 'smooth' });
   }, [data.lesson.id, isLocked]);
 
-  return (
-    <div className="flex flex-col gap-6">
-      {data.track.kind === 'method' ? (
-        <p className="text-sm text-pretty wrap-anywhere text-muted-foreground">
-          {data.stage.title} <span aria-hidden="true">·</span> {data.module.title}
+  const lessonHeading = (
+    <div className="flex flex-col gap-2">
+      <p className="text-sm text-muted-foreground">
+        {data.lesson.sourceNumber
+          ? `Aula ${data.lesson.sourceNumber}`
+          : `Aula ${data.lesson.number} de ${data.lesson.total}`}
+        {data.lesson.durationMinutes ? ` · ${formatDuration(data.lesson.durationMinutes)}` : ''}
+      </p>
+      <h2
+        id="lesson-title"
+        tabIndex={-1}
+        className="text-title font-semibold text-balance wrap-anywhere text-foreground outline-none"
+      >
+        {data.lesson.title}
+      </h2>
+      {isMethodLesson ? (
+        <p className="text-sm text-muted-foreground">
+          {data.stage.slug === 'etapa-3'
+            ? data.stage.title
+            : `Passo ${data.module.number} · ${data.stage.title}`}
         </p>
       ) : null}
+    </div>
+  );
+
+  return (
+    <div className="@container flex flex-col gap-6">
       {isLocked ? (
         <section className={cn(panelCard, 'gap-4')} aria-labelledby="locked-lesson-title">
           <h2
@@ -206,36 +255,202 @@ export function SllLessonViewer({ data, progress, completedHref }: SllLessonView
           </Button>
         </section>
       ) : (
-        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
-          <div className="flex min-w-0 flex-col gap-5">
+        <div className="grid items-start gap-5 @2xl:grid-cols-[minmax(0,3fr)_minmax(14rem,1fr)] @2xl:grid-rows-[auto_1fr]">
+          <section
+            className="flex min-w-0 flex-col gap-4 @2xl:col-start-1 @2xl:row-start-1"
+            aria-labelledby="lesson-title"
+          >
+            {hasPrimaryPlayer ? null : lessonHeading}
             {firstVideo ? (
               <SllLessonVideo data={firstVideo.data} main title={data.lesson.title} />
             ) : null}
-
-            <section className={cn(panelCard, 'gap-4')} aria-labelledby="lesson-title">
-              <p className="text-body text-muted-foreground">
-                {data.lesson.sourceNumber
-                  ? `Aula ${data.lesson.sourceNumber}`
-                  : `Aula ${data.lesson.number} de ${data.lesson.total}`}
-                {data.lesson.durationMinutes
-                  ? ` · ${formatDuration(data.lesson.durationMinutes)}`
-                  : ''}
-              </p>
-              <h2
-                id="lesson-title"
-                tabIndex={-1}
-                className="text-title font-semibold text-balance text-foreground outline-none"
+            {hasPrimaryPlayer ? lessonHeading : null}
+            {description ? (
+              <section
+                aria-labelledby="lesson-details-title"
+                className="flex max-w-[65ch] flex-col gap-2"
               >
-                {data.lesson.title}
-              </h2>
-              {data.lesson.description ? (
-                <p className="text-body text-pretty text-foreground">{data.lesson.description}</p>
+                <h2 id="lesson-details-title" className="text-headline font-semibold">
+                  Sobre a aula
+                </h2>
+                <p className="text-body text-pretty text-muted-foreground">{description}</p>
+              </section>
+            ) : null}
+            <div className="flex flex-wrap items-start gap-3 border-t border-border pt-4 forced-colors:border-[CanvasText]">
+              <nav aria-label="Navegação da aula" className="flex min-w-0 flex-wrap gap-2">
+                {data.lesson.previousId ? (
+                  <Button asChild size="inline" variant="ghost" className="px-3 whitespace-normal">
+                    <Link
+                      href={sllLessonHref(
+                        data.track.kind,
+                        data.lesson.previousId,
+                        data.returnHref
+                          ? sllLibraryReturnHref(
+                              data.returnHref,
+                              data.lesson.previousModuleId ?? data.module.id,
+                              data.lesson.previousId,
+                            )
+                          : undefined,
+                      )}
+                      onClick={openLesson(data.lesson.previousId)}
+                      scroll={false}
+                    >
+                      <ArrowLeft aria-hidden="true" /> Aula anterior
+                    </Link>
+                  </Button>
+                ) : null}
+                {data.lesson.nextId ? (
+                  <Button asChild size="inline" variant="soft" className="px-3 whitespace-normal">
+                    <Link
+                      href={sllLessonHref(
+                        data.track.kind,
+                        data.lesson.nextId,
+                        data.returnHref
+                          ? sllLibraryReturnHref(
+                              data.returnHref,
+                              data.lesson.nextModuleId ?? data.module.id,
+                              data.lesson.nextId,
+                            )
+                          : undefined,
+                      )}
+                      onClick={openLesson(data.lesson.nextId)}
+                      scroll={false}
+                    >
+                      Próxima aula <ArrowRight aria-hidden="true" />
+                    </Link>
+                  </Button>
+                ) : (
+                  <Button asChild size="inline" variant="soft" className="px-3 whitespace-normal">
+                    <Link href={listHref}>
+                      Voltar às aulas <ArrowRight aria-hidden="true" />
+                    </Link>
+                  </Button>
+                )}
+              </nav>
+              <form action={completeAction} className="min-w-0 @3xl:ms-auto">
+                <input type="hidden" name="trackId" value={data.track.id} />
+                <input type="hidden" name="lessonId" value={data.lesson.id} />
+                <input type="hidden" name="completed" value={isCompleted ? 'false' : 'true'} />
+                <Button
+                  size="inline"
+                  className="max-w-full px-4 whitespace-normal"
+                  loading={isCompleting}
+                  loadingText="Salvando…"
+                  variant={isCompleted ? 'soft' : 'default'}
+                >
+                  {isCompleted ? <RotateCcw aria-hidden="true" /> : <Check aria-hidden="true" />}
+                  {isCompleted ? 'Desmarcar como concluída' : 'Marcar como concluída'}
+                </Button>
+              </form>
+              {statusMessage ? (
+                <p className="basis-full text-body text-muted-foreground">{statusMessage}</p>
               ) : null}
-              <LessonBlocks
-                blocks={data.blocks}
-                primaryVideoId={firstVideo?.id ?? null}
-                title={data.lesson.title}
+              <LiveRegion>{statusMessage}</LiveRegion>
+            </div>
+          </section>
+
+          <aside
+            className={cn(
+              panelCard,
+              'min-w-0 gap-3 p-3 sm:p-3 @2xl:sticky @2xl:top-6 @2xl:col-start-2 @2xl:row-span-2 @2xl:row-start-1 @2xl:max-h-[calc(100dvh-3rem)]',
+            )}
+            aria-label="Aulas deste módulo"
+          >
+            <div className="flex shrink-0 flex-col gap-2 border-b border-border px-1 pb-3 forced-colors:border-[CanvasText]">
+              <h2 className="text-body font-semibold text-foreground">{sequenceTitle}</h2>
+              {isMethodLesson ? (
+                <p className="text-sm wrap-anywhere text-muted-foreground">{data.module.title}</p>
+              ) : null}
+              <p className="text-sm text-muted-foreground">
+                {completedCount} de {totalCount} aulas concluídas
+              </p>
+              <SllProgress
+                label="Progresso das aulas"
+                total={totalCount}
+                completed={completedCount}
               />
+            </div>
+            <ol
+              ref={lessonList}
+              className="relative flex min-h-0 flex-col gap-1 p-1 @2xl:overflow-y-auto"
+            >
+              {data.lessons.map((lesson) => (
+                <li key={lesson.id}>
+                  {lesson.current ? (
+                    <div
+                      aria-current="step"
+                      className="relative flex min-h-12 items-start gap-2 rounded-xl bg-primary-soft px-2 py-2 text-sm font-semibold wrap-anywhere text-link before:absolute before:inset-y-2 before:start-0 before:w-0.5 before:rounded-full before:bg-link forced-colors:before:bg-[Highlight]"
+                    >
+                      <LessonNumber lesson={lesson} completed={isCompleted} />
+                      <LessonListLabel lesson={lesson} />
+                    </div>
+                  ) : (
+                    <Link
+                      aria-label={`Abrir aula ${lesson.sourceNumber ?? lesson.number}: ${lesson.title}`}
+                      aria-describedby={
+                        [
+                          lesson.durationMinutes ? `lesson-duration-${lesson.id}` : null,
+                          lesson.completed ? `lesson-completion-${lesson.id}` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' ') || undefined
+                      }
+                      className="flex min-h-12 items-start gap-2 rounded-xl px-2 py-2 text-sm wrap-anywhere text-foreground outline-none hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid motion-safe:transition-colors forced-colors:border forced-colors:border-[CanvasText]"
+                      href={sllLessonHref(
+                        data.track.kind,
+                        lesson.id,
+                        data.returnHref
+                          ? sllLibraryReturnHref(data.returnHref, data.module.id, lesson.id)
+                          : undefined,
+                      )}
+                      onClick={openLesson(lesson.id)}
+                      scroll={false}
+                    >
+                      <LessonNumber lesson={lesson} completed={lesson.completed} />
+                      <LessonListLabel lesson={lesson} />
+                    </Link>
+                  )}
+                </li>
+              ))}
+            </ol>
+            {sequenceReturnHref ? (
+              <div className="shrink-0 border-t border-border pt-2 forced-colors:border-[CanvasText]">
+                <Button
+                  asChild
+                  size={isWelcome ? 'default' : 'inline'}
+                  variant={isWelcome ? 'soft' : 'ghost'}
+                  className={isWelcome ? undefined : 'px-2 whitespace-normal'}
+                >
+                  <Link href={sequenceReturnHref}>
+                    {isWelcome ? null : <ArrowLeft aria-hidden="true" />}
+                    {isWelcome
+                      ? 'Ver etapas do método'
+                      : isMethodLesson
+                        ? 'Voltar à etapa'
+                        : 'Voltar ao curso'}
+                  </Link>
+                </Button>
+              </div>
+            ) : null}
+          </aside>
+          {hasLessonResources ? (
+            <section
+              aria-labelledby="lesson-resources-title"
+              className={cn(
+                panelCard,
+                'min-w-0 gap-4 p-5 sm:p-6 @2xl:col-start-1 @2xl:row-start-2',
+              )}
+            >
+              <h2 id="lesson-resources-title" className="text-headline font-semibold">
+                {hasSupplementaryContent ? 'Materiais e recursos' : 'Recursos desta aula'}
+              </h2>
+              {hasSupplementaryContent ? (
+                <LessonBlocks
+                  blocks={data.blocks}
+                  primaryVideoId={firstVideo?.id ?? null}
+                  title={data.lesson.title}
+                />
+              ) : null}
               {data.lesson.unavailableMaterial ? (
                 <p className="text-body text-muted-foreground">
                   {data.lesson.unavailableMaterial.title} (
@@ -243,11 +458,20 @@ export function SllLessonViewer({ data, progress, completedHref }: SllLessonView
                 </p>
               ) : null}
               {data.resources.length ? (
-                <section aria-label="Recursos desta aula" className="border-t border-border pt-5">
-                  <h3 className="text-body font-semibold text-foreground">Recursos desta aula</h3>
+                <section
+                  aria-label={hasSupplementaryContent ? 'Recursos desta aula' : undefined}
+                  className={
+                    hasSupplementaryContent
+                      ? 'border-t border-border pt-4 forced-colors:border-[CanvasText]'
+                      : undefined
+                  }
+                >
+                  {hasSupplementaryContent ? (
+                    <h3 className="text-body font-semibold text-foreground">Recursos desta aula</h3>
+                  ) : null}
                   {/* A linha inteira é o link, com folga dos dois lados: o botão dentro de uma
                       faixa cinza encostava nas bordas. */}
-                  <ul className="mt-3 flex flex-col gap-3">
+                  <ul className={cn('flex flex-col gap-3', hasSupplementaryContent && 'mt-3')}>
                     {data.resources.map((resource) => {
                       const external = Boolean(
                         resource.destination && !resource.destination.startsWith('/'),
@@ -316,184 +540,58 @@ export function SllLessonViewer({ data, progress, completedHref }: SllLessonView
                   </ul>
                 </section>
               ) : null}
-
-              <div className="flex flex-col gap-4 border-t border-border pt-5">
-                <div className="flex flex-col gap-4">
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {data.lesson.previousId ? (
-                      <Button asChild variant="soft" className="px-4">
-                        <Link
-                          href={sllLessonHref(
-                            data.track.kind,
-                            data.lesson.previousId,
-                            data.returnHref
-                              ? sllLibraryReturnHref(
-                                  data.returnHref,
-                                  data.lesson.previousModuleId ?? data.module.id,
-                                  data.lesson.previousId,
-                                )
-                              : undefined,
-                          )}
-                          onClick={openLesson(data.lesson.previousId)}
-                          scroll={false}
-                        >
-                          <ArrowLeft aria-hidden="true" /> Aula anterior
-                        </Link>
-                      </Button>
-                    ) : (
-                      <span className="inline-flex min-h-11 items-center text-body text-muted-foreground">
-                        Esta é a primeira aula
-                      </span>
-                    )}
-                    {data.lesson.nextId ? (
-                      <Button asChild variant="soft" className="px-4">
-                        <Link
-                          href={sllLessonHref(
-                            data.track.kind,
-                            data.lesson.nextId,
-                            data.returnHref
-                              ? sllLibraryReturnHref(
-                                  data.returnHref,
-                                  data.lesson.nextModuleId ?? data.module.id,
-                                  data.lesson.nextId,
-                                )
-                              : undefined,
-                          )}
-                          onClick={openLesson(data.lesson.nextId)}
-                          scroll={false}
-                        >
-                          Próxima aula <ArrowRight aria-hidden="true" />
-                        </Link>
-                      </Button>
-                    ) : (
-                      <Button asChild variant="soft" className="px-4">
-                        <Link href={listHref}>
-                          Voltar às aulas <ArrowRight aria-hidden="true" />
-                        </Link>
-                      </Button>
-                    )}
-                  </div>
-                  <form action={completeAction}>
-                    <input type="hidden" name="trackId" value={data.track.id} />
-                    <input type="hidden" name="lessonId" value={data.lesson.id} />
-                    <input type="hidden" name="completed" value={isCompleted ? 'false' : 'true'} />
-                    <Button
-                      loading={isCompleting}
-                      loadingText="Salvando…"
-                      variant={isCompleted ? 'soft' : 'default'}
-                    >
-                      {isCompleted ? (
-                        <RotateCcw aria-hidden="true" />
-                      ) : (
-                        <Check aria-hidden="true" />
-                      )}
-                      {isCompleted ? 'Desmarcar como concluída' : 'Marcar como concluída'}
-                    </Button>
-                  </form>
-                </div>
-                {statusMessage ? (
-                  <p className="text-body text-muted-foreground">{statusMessage}</p>
-                ) : null}
-              </div>
-              <LiveRegion>{statusMessage}</LiveRegion>
             </section>
-          </div>
-
-          <aside
-            className={cn(
-              panelCard,
-              'gap-4 p-5 sm:p-6 xl:sticky xl:top-6 xl:max-h-[calc(100dvh-3rem)]',
-            )}
-            aria-label="Aulas deste módulo"
-          >
-            <div className="shrink-0">
-              <h2 className="text-body font-semibold text-foreground">
-                {data.track.kind === 'welcome' ? 'Trilha de boas-vindas' : data.module.title}
-              </h2>
-              <p className="mt-1 text-body text-muted-foreground">
-                {data.lessons.length} {data.lessons.length === 1 ? 'aula' : 'aulas'}
-              </p>
-            </div>
-            <div className="flex shrink-0 flex-col gap-3 border-b border-border pb-4">
-              <p className="text-body text-foreground">
-                {completedCount} de {totalCount} aulas concluídas
-              </p>
-              <SllProgress
-                label="Progresso das aulas"
-                total={totalCount}
-                completed={completedCount}
-              />
-              {completedHref && totalCount > 0 && completedCount === totalCount ? (
-                <Button asChild variant="soft">
-                  <Link href={completedHref}>Ver etapas do método</Link>
-                </Button>
-              ) : null}
-            </div>
-            <ol
-              ref={lessonList}
-              className="relative flex min-h-0 flex-col gap-1 p-1 xl:overflow-y-auto"
-            >
-              {data.lessons.map((lesson) => (
-                <li key={lesson.id}>
-                  {lesson.current ? (
-                    <div
-                      aria-current="step"
-                      className="flex min-h-12 items-center gap-3 rounded-2xl bg-primary-soft px-2 py-2 text-sm font-semibold wrap-anywhere text-link forced-colors:border forced-colors:border-[Highlight]"
-                    >
-                      <LessonNumber lesson={lesson} />
-                      <span className="min-w-0 flex-1">{lesson.title}</span>
-                      {isCompleted ? (
-                        <Check aria-label="Concluída" className="size-5 text-progress-text" />
-                      ) : null}
-                    </div>
-                  ) : (
-                    <Link
-                      aria-label={`Abrir aula ${lesson.sourceNumber ?? lesson.number}: ${lesson.title}`}
-                      className={cn(
-                        'flex min-h-12 items-center gap-3 rounded-2xl px-2 py-2 text-sm wrap-anywhere text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid motion-safe:transition-colors forced-colors:border forced-colors:border-[CanvasText]',
-                        // Highlight completed lessons so students can scan their progress.
-                        lesson.completed ? 'bg-progress/10 hover:bg-progress/20' : 'hover:bg-muted',
-                      )}
-                      href={sllLessonHref(
-                        data.track.kind,
-                        lesson.id,
-                        data.returnHref
-                          ? sllLibraryReturnHref(data.returnHref, data.module.id, lesson.id)
-                          : undefined,
-                      )}
-                      onClick={openLesson(lesson.id)}
-                      scroll={false}
-                    >
-                      <LessonNumber lesson={lesson} />
-                      <span className="min-w-0 flex-1">{lesson.title}</span>
-                      {lesson.completed ? (
-                        <Check aria-label="Concluída" className="size-5 text-progress-text" />
-                      ) : null}
-                    </Link>
-                  )}
-                </li>
-              ))}
-            </ol>
-          </aside>
+          ) : null}
         </div>
       )}
     </div>
   );
 }
 
-function LessonNumber({ lesson }: { lesson: SllLessonViewerData['lessons'][number] }) {
+function LessonListLabel({ lesson }: { lesson: SllLessonViewerData['lessons'][number] }) {
+  return (
+    <span className="flex min-h-8 min-w-0 flex-1 flex-col justify-center gap-1">
+      <span>{lesson.title}</span>
+      {lesson.durationMinutes ? (
+        <span
+          id={`lesson-duration-${lesson.id}`}
+          className="flex items-center gap-1.5 text-sm font-normal text-muted-foreground"
+        >
+          <Clock3 aria-hidden="true" className="size-4 shrink-0" />
+          {formatDuration(lesson.durationMinutes)}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+function LessonNumber({
+  lesson,
+  completed,
+}: {
+  lesson: SllLessonViewerData['lessons'][number];
+  completed: boolean;
+}) {
   return (
     <span
       className={cn(
-        'flex size-8 shrink-0 items-center justify-center rounded-full text-sm',
+        'relative flex size-8 shrink-0 items-center justify-center self-start rounded-full text-sm tabular-nums',
         lesson.current
           ? 'bg-primary text-primary-foreground forced-colors:border forced-colors:border-[Highlight]'
-          : lesson.completed
+          : completed
             ? 'border border-progress font-semibold text-progress-text'
             : 'border border-border text-muted-foreground',
       )}
     >
       {lesson.sourceNumber ?? lesson.number}
+      {completed ? (
+        <span className="absolute -end-1 -bottom-1 rounded-full bg-card p-0.5 text-progress-text forced-colors:border forced-colors:border-[CanvasText]">
+          <Check aria-hidden="true" className="size-3" />
+          <span id={`lesson-completion-${lesson.id}`} className="sr-only">
+            Concluída
+          </span>
+        </span>
+      ) : null}
     </span>
   );
 }

@@ -29,7 +29,10 @@ export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
   // Só anuncia a troca que ela pediu (nada ao abrir a página). A região fica sempre montada: a
   // parte do banner é recriada a cada troca, e região recriada junto com o texto não é anunciada.
   const [announcement, setAnnouncement] = useState('');
-  if (!banners.length) return null;
+  if (!banners.length) {
+    return null;
+  }
+
   const banner = banners[active] ?? banners[0]!;
   const show = (index: number) => {
     setActive(index);
@@ -39,14 +42,14 @@ export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
   const previous = (active - 1 + banners.length) % banners.length;
   // Claro, não roxo: no painel, o roxo é do próximo passo.
   const button = banner.destination.startsWith('/') ? (
-    <Button asChild className="mt-2 w-full sm:w-auto" variant="soft">
+    <Button asChild className="mt-2 max-w-full wrap-anywhere sm:w-auto" variant="soft">
       <Link href={banner.destination}>
         {banner.buttonLabel}
         <ArrowRight aria-hidden="true" />
       </Link>
     </Button>
   ) : (
-    <Button asChild className="mt-2 w-full sm:w-auto" variant="soft">
+    <Button asChild className="mt-2 max-w-full wrap-anywhere sm:w-auto" variant="soft">
       <a href={banner.destination} rel="noopener noreferrer" target="_blank">
         {banner.buttonLabel}
         <ArrowRight aria-hidden="true" />
@@ -59,36 +62,39 @@ export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
     <section
       aria-label="Destaques do SLL"
       aria-roledescription="carrossel"
-      className={`${panelCard} gap-5`}
+      className={cn(panelCard, '@container gap-4 p-4 sm:p-5')}
     >
       <div
-        className="grid items-center gap-6 motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in md:min-h-64 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
+        className="grid gap-4 motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in"
         key={banner.id}
       >
-        <div className="flex flex-col items-start gap-3">
+        <div className="relative aspect-video @xl:col-start-1 @xl:row-start-1 @xl:aspect-auto @xl:min-h-64">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            alt={banner.imageAlt ?? ''}
+            className="absolute inset-0 size-full rounded-2xl object-cover @xl:object-right"
+            width={1280}
+            height={720}
+            fetchPriority="high"
+            src={versionedSrc(`/api/sll/banner/${banner.id}`, banner.imageVersion)}
+          />
+        </div>
+        <div className="relative flex min-w-0 flex-col items-start gap-3 px-1 @xl:col-start-1 @xl:row-start-1 @xl:m-4 @xl:w-1/2 @xl:self-center @xl:rounded-2xl @xl:bg-card @xl:p-5 forced-colors:@xl:border forced-colors:@xl:border-[CanvasText]">
           {banner.label ? (
-            <p className="rounded-full bg-primary-soft px-3 py-1 text-sm font-medium text-link">
+            <p className="rounded-full bg-primary-soft px-3 py-1 text-sm font-medium wrap-anywhere text-link">
               {banner.label}
             </p>
           ) : null}
           {/* Fica antes do título da página: um parágrafo, não h2, pra não abrir a página com um
               subtítulo antes do h1. A seção já tem nome ("Destaques do SLL"). */}
-          <p className="text-title font-semibold text-balance text-foreground sm:text-title-lg">
+          <p className="text-title font-semibold text-balance wrap-anywhere text-foreground @3xl:text-title-lg">
             {banner.title}
           </p>
-          <p className="text-body text-pretty text-muted-foreground">{banner.description}</p>
+          <p className="text-body text-pretty wrap-anywhere text-muted-foreground">
+            {banner.description}
+          </p>
           {button}
         </div>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          alt={banner.imageAlt ?? ''}
-          className="aspect-[2/1] w-full rounded-2xl object-cover md:aspect-[4/3]"
-          width={1280}
-          height={720}
-          // O banner é a primeira imagem grande do painel: o navegador busca antes das outras.
-          fetchPriority="high"
-          src={versionedSrc(`/api/sll/banner/${banner.id}`, banner.imageVersion)}
-        />
       </div>
       {banners.length > 1 ? (
         <div className="flex flex-wrap items-center justify-center gap-3">

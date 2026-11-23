@@ -1,13 +1,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import {
-  ArrowRightIcon,
-  CheckIcon,
-  CircleAlertIcon,
-  ShoppingBagIcon,
-  StoreIcon,
-} from 'lucide-react';
+import { ArrowRightIcon, CheckIcon, CircleAlertIcon, PlusIcon, StoreIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { panelCard, statusBadge } from '@/features/member/components/area-shell';
@@ -15,12 +9,9 @@ import { SllPage } from '@/features/sll/sll-area-shell';
 import { getSllStoreSummary } from '@/features/sll/server/store-overview';
 import type { SllStoreSummary } from '@/features/sll/store-overview';
 import { requireProduct } from '@/features/products/server/access';
-import {
-  SllGroupTitle,
-  SllGroupedList,
-  SllListRow,
-  SllRowIcon,
-} from '@/features/sll/components/sll-grouped-list';
+import { SllListRow, SllRowIcon } from '@/features/sll/components/sll-grouped-list';
+import { SllBrandLogo } from '@/features/sll/components/sll-brand-logo';
+import { SllPlatforms } from '@/features/sll/components/sll-platforms';
 import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Minhas Lojas · SLL' };
@@ -100,21 +91,29 @@ export default async function SllStoresPage() {
       hasChoice={products.length > 1}
       title="Minhas Lojas"
       intro="Sua loja e o que falta pra ela vender."
+      backLink={{ href: '/sll', label: 'Voltar ao painel' }}
     >
-      {summary.failed ? (
-        <StoreLoadFailure />
-      ) : (
-        <StoreCard summary={summary} hasLojaPronta={hasLojaPronta} />
-      )}
-
-      <section aria-labelledby="future-platforms-title" className="flex flex-col gap-3">
-        <SllGroupTitle id="future-platforms-title">Outras plataformas</SllGroupTitle>
-        <SllGroupedList>
-          {['TikTok Shop', 'Mercado Livre'].map((platform) => (
-            <SllListRow key={platform} icon={<StoreIcon />} title={platform} badge="Em breve" />
-          ))}
-        </SllGroupedList>
-      </section>
+      <div className="flex max-w-4xl flex-col gap-4">
+        <SllPlatforms />
+        {summary.failed ? (
+          <StoreLoadFailure />
+        ) : (
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] gap-4">
+            <StoreCard summary={summary} hasLojaPronta={hasLojaPronta} />
+            {!summary.connected ? (
+              <Link
+                href="/sll/minhas-lojas/adicionar"
+                className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-card border border-dashed border-border p-5 text-body font-semibold text-link outline-none hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring forced-colors:border-[CanvasText]"
+              >
+                <SllRowIcon>
+                  <PlusIcon />
+                </SllRowIcon>
+                Adicionar loja
+              </Link>
+            ) : null}
+          </div>
+        )}
+      </div>
     </SllPage>
   );
 }
@@ -126,14 +125,14 @@ function StoreCard({
   summary: SllStoreSummary;
   hasLojaPronta: boolean;
 }) {
-  const steps = storeSteps(summary, hasLojaPronta);
+  const steps = hasLojaPronta ? storeSteps(summary, hasLojaPronta) : [];
   const action = mainAction(summary);
 
   return (
-    <section aria-labelledby="store-title" className={cn(panelCard, 'gap-6')}>
-      <div className="flex flex-wrap items-center gap-4">
-        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-shopee text-primary-foreground forced-colors:border forced-colors:border-[CanvasText]">
-          <ShoppingBagIcon aria-hidden="true" className="size-6" />
+    <section aria-labelledby="store-title" className={cn(panelCard, '@container gap-4 p-5 sm:p-5')}>
+      <header className="flex flex-wrap items-center gap-4 border-b border-border pb-4 forced-colors:border-[CanvasText]">
+        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-muted">
+          <SllBrandLogo brand="shopee" className="size-7" />
         </span>
         <div className="min-w-0 flex-1">
           <h2
@@ -142,42 +141,44 @@ function StoreCard({
           >
             {summary.assembly?.name ?? 'Sua loja na Shopee'}
           </h2>
-          <p className="text-body text-muted-foreground">
-            {summary.assembly ? 'Montada pela Loja Pronta' : 'Loja na Shopee'}
-          </p>
+          {summary.assembly ? (
+            <p className="text-body text-muted-foreground">Montagem pela Loja Pronta</p>
+          ) : null}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex w-full flex-wrap gap-2">
           {summary.assembly ? <span className={statusBadge}>Em montagem</span> : null}
           <span className={statusBadge}>
             {summary.connected ? 'Shopee conectada' : 'Shopee não conectada'}
           </span>
         </div>
-      </div>
+      </header>
 
-      <div className="flex flex-col gap-2">
-        <h3 className="text-body font-semibold text-muted-foreground">O que falta</h3>
-        <ol className="-mx-4 flex flex-col">
-          {steps.map((step, index) => (
-            <SllListRow
-              key={step.title}
-              href={step.href}
-              icon={
-                step.state === 'done' ? (
-                  <CheckIcon />
-                ) : (
-                  <span className="text-body font-semibold tabular-nums">{index + 1}</span>
-                )
-              }
-              iconTone={step.state === 'now' ? 'brand' : 'muted'}
-              title={step.title}
-              detail={step.detail}
-              badge={STATE_LABEL[step.state]}
-            />
-          ))}
-        </ol>
-      </div>
+      {steps.length ? (
+        <div className="flex flex-col gap-2 border-b border-border pb-4 forced-colors:border-[CanvasText]">
+          <h3 className="text-body font-semibold text-muted-foreground">O que falta</h3>
+          <ol className="-mx-4 flex flex-col">
+            {steps.map((step, index) => (
+              <SllListRow
+                key={step.title}
+                href={step.href}
+                icon={
+                  step.state === 'done' ? (
+                    <CheckIcon />
+                  ) : (
+                    <span className="text-body font-semibold tabular-nums">{index + 1}</span>
+                  )
+                }
+                iconTone={step.state === 'now' ? 'brand' : 'muted'}
+                title={step.title}
+                detail={step.detail}
+                badge={STATE_LABEL[step.state]}
+              />
+            ))}
+          </ol>
+        </div>
+      ) : null}
 
-      <Button asChild className="w-full sm:w-fit">
+      <Button asChild className="w-full @xs:w-fit">
         <Link href={action.href}>
           {action.label} <ArrowRightIcon aria-hidden="true" />
         </Link>
@@ -185,7 +186,7 @@ function StoreCard({
 
       {summary.connected ? null : (
         <p className="text-sm text-pretty text-muted-foreground">
-          Sem conexão, os números de vendas ficam vazios. Isso não quer dizer zero vendas.
+          Conecte a Shopee para ver seus dados de vendas.
           {hasLojaPronta ? ' A conexão vale pro SLL e pra Loja Pronta.' : ''}
         </p>
       )}

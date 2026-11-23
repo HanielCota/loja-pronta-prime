@@ -14,6 +14,11 @@ describe('sllSidebarSection', () => {
     );
   });
 
+  test('keeps the original paths for category comparisons and listing edits', () => {
+    expect(sllSidebarSection('/sll/comparar-categorias', stages)).toBe('/sll/comparar-categorias');
+    expect(sllSidebarSection('/sll/anuncios', stages)).toBe('/sll/anuncios');
+  });
+
   test('aula do Método marca a etapa que tem a aula', () => {
     expect(sllSidebarSection('/sll/aula/lesson-c', stages)).toBe('/sll/metodo/etapa/stage-2');
   });

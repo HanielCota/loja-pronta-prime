@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SelectMenu } from '@/components/ui/select-menu';
 import { cn } from '@/lib/utils';
@@ -17,6 +18,7 @@ import { STRATEGIES, STRATEGY_LABELS, planNeedsHistory } from '@/features/assist
 import { getStudentExperience } from '@/features/sll/server/experience';
 import { chooseExpert } from '@/features/sll/server/experience-actions';
 import { EXPERT_LABELS } from '@/config/experts';
+import { SllProgress } from '@/features/sll/components/sll-progress';
 import { SllFlashMessage } from '@/features/sll/components/sll-flash-message';
 import { readAssistantAdvice } from '@/features/assistant/server/advice';
 import { requestAssistantAdvice } from '@/features/assistant/server/advice-actions';
@@ -84,7 +86,8 @@ export default async function AssistantPlanPage({
     <SllPage
       hasChoice={products.length > 1}
       title="Meu plano"
-      intro="Um caminho de cada vez, com ações práticas e aulas para ajudar você a executar."
+      intro="Escolha o próximo passo para sua loja e acompanhe suas ações."
+      backLink={{ href: '/sll', label: 'Voltar ao painel' }}
     >
       {message ? (
         <SllFlashMessage
@@ -95,39 +98,17 @@ export default async function AssistantPlanPage({
           }
         />
       ) : null}
-      <section className={cn(panelCard, 'gap-3')} aria-labelledby="plan-expert">
-        <h2 id="plan-expert" className="text-title font-semibold">
-          Seu conteúdo com {EXPERT_LABELS[experience.expert]}
-        </h2>
-        <p className="text-body text-muted-foreground">
-          As aulas seguem o conteúdo que veio com a sua compra. Seu progresso continua salvo.
-        </p>
-        {experience.allowed.length > 1 ? (
-          <form action={chooseExpert} className="flex flex-col gap-3">
-            <label htmlFor="plan-expert-choice" className="text-body">
-              Conteúdo disponível na sua conta
-            </label>
-            <SelectMenu id="plan-expert-choice" name="expert" defaultValue={experience.expert}>
-              {experience.allowed.map((expert) => (
-                <option value={expert} key={expert}>
-                  {EXPERT_LABELS[expert]}
-                </option>
-              ))}
-            </SelectMenu>
-            <Button variant="soft">Usar este conteúdo</Button>
-          </form>
-        ) : null}
-      </section>
+
       {!plan && !history ? (
         <section className={cn(panelCard, 'gap-3')} aria-labelledby="plan-start">
-          <h2 id="plan-start" className="text-title font-semibold">
+          <h2 id="plan-start" className="text-headline font-semibold text-balance">
             Vamos organizar seu próximo passo
           </h2>
-          <p className="text-body text-muted-foreground">
+          <p className="border-b border-border pb-4 text-body text-muted-foreground forced-colors:border-[CanvasText]">
             Para uma loja nova, escolha um roteiro de sete dias. Com sete dias ou mais, começamos
             pela leitura dos dados da loja.
           </p>
-          <form action={startAssistantPlan} className="mt-3 flex flex-col gap-6">
+          <form action={startAssistantPlan} className="mt-3 flex max-w-xl flex-col gap-6">
             <fieldset className="flex flex-col gap-1">
               <legend className="mb-3 text-body font-semibold">
                 Há quanto tempo sua loja está aberta?
@@ -139,7 +120,13 @@ export default async function AssistantPlanPage({
                 ['over_7_days', 'Mais de 7 dias'],
               ].map(([value, label]) => (
                 <label key={value} className="flex min-h-12 items-center gap-3 text-body">
-                  <input type="radio" name="storeAge" value={value} required className="size-5" />
+                  <input
+                    type="radio"
+                    name="storeAge"
+                    value={value}
+                    required
+                    className="size-5 shrink-0"
+                  />
                   {label}
                 </label>
               ))}
@@ -160,19 +147,24 @@ export default async function AssistantPlanPage({
                 </option>
               ))}
             </SelectMenu>
-            <Button>Organizar meu plano</Button>
+            <Button className="sm:w-fit">Organizar meu plano</Button>
           </form>
         </section>
       ) : null}
       {plan ? (
         <section className={cn(panelCard, 'gap-3')} aria-labelledby="active-plan">
-          <h2 id="active-plan" className="text-title font-semibold">
+          <h2 id="active-plan" className="text-headline font-semibold text-balance">
             Sete dias · {STRATEGY_LABELS[plan.strategy]}
           </h2>
           <p className="text-body text-muted-foreground">
             {completedIds.length} de {plan.actions.length} ações concluídas. Siga no seu ritmo.
           </p>
-          <ol className="space-y-5">
+          <SllProgress
+            label="Progresso do plano"
+            completed={completedIds.length}
+            total={plan.actions.length}
+          />
+          <ol className="space-y-5 border-t border-border pt-4 forced-colors:border-[CanvasText]">
             {plan.actions.map((action) => {
               const completed = completedIds.includes(action.id);
               return (
@@ -206,7 +198,7 @@ export default async function AssistantPlanPage({
       ) : null}
       {history ? (
         <section className={cn(panelCard, 'gap-3')} aria-labelledby="history-plan">
-          <h2 id="history-plan" className="text-title font-semibold">
+          <h2 id="history-plan" className="text-headline font-semibold text-balance">
             Seu próximo passo começa pelos dados
           </h2>
           <p className="text-body text-muted-foreground">
@@ -219,7 +211,10 @@ export default async function AssistantPlanPage({
         </section>
       ) : null}
       <section className={cn(panelCard, 'gap-3')} aria-labelledby="store-data">
-        <h2 id="store-data" className="text-title font-semibold">
+        <h2
+          id="store-data"
+          className="border-b border-border pb-3 text-headline font-semibold text-balance forced-colors:border-[CanvasText]"
+        >
           O que sua loja mostra
         </h2>
         {data.status === 'unavailable' ? (
@@ -227,7 +222,7 @@ export default async function AssistantPlanPage({
             <p className="text-body text-muted-foreground">
               Conecte a loja para começar a acompanhar os dados disponíveis.
             </p>
-            <Button asChild variant="soft">
+            <Button asChild className="sm:w-fit" variant="soft">
               <Link href="/sll/minhas-lojas/conectar">Conectar minha loja</Link>
             </Button>
           </>
@@ -287,7 +282,7 @@ export default async function AssistantPlanPage({
       </section>
       {history && data.status === 'ready' && data.items.length ? (
         <section className={cn(panelCard, 'gap-3')} aria-labelledby="store-guidance">
-          <h2 id="store-guidance" className="text-title font-semibold">
+          <h2 id="store-guidance" className="text-headline font-semibold text-balance">
             Próximos passos com os dados disponíveis
           </h2>
           <p className="text-body text-muted-foreground">
@@ -325,10 +320,37 @@ export default async function AssistantPlanPage({
           ) : null}
         </section>
       ) : null}
+      <section className={cn(panelCard, 'gap-3 p-5 sm:p-6')} aria-labelledby="plan-expert">
+        <h2 id="plan-expert" className="text-headline font-semibold text-balance">
+          Seu conteúdo com {EXPERT_LABELS[experience.expert]}
+        </h2>
+        <p className="text-body text-muted-foreground">
+          As aulas seguem o conteúdo que veio com a sua compra. Seu progresso continua salvo.
+        </p>
+        {experience.allowed.length > 1 ? (
+          <form action={chooseExpert} className="flex flex-col gap-3">
+            <label htmlFor="plan-expert-choice" className="text-body">
+              Conteúdo disponível na sua conta
+            </label>
+            <SelectMenu id="plan-expert-choice" name="expert" defaultValue={experience.expert}>
+              {experience.allowed.map((expert) => (
+                <option value={expert} key={expert}>
+                  {EXPERT_LABELS[expert]}
+                </option>
+              ))}
+            </SelectMenu>
+            <Button variant="soft">Usar este conteúdo</Button>
+          </form>
+        ) : null}
+      </section>
       {plan || history ? (
-        <details className={cn(panelCard, 'gap-3')}>
-          <summary className="min-h-11 cursor-pointer text-body font-semibold">
+        <details className={cn(panelCard, 'group gap-3')}>
+          <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-field text-body font-semibold outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
             Reorganizar meu plano
+            <ChevronDown
+              aria-hidden="true"
+              className="size-5 shrink-0 text-link group-open:rotate-180 motion-safe:transition-transform"
+            />
           </summary>
           <p className="text-body text-muted-foreground">
             O plano atual ficará no histórico. As aulas concluídas continuam salvas.

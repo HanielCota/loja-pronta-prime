@@ -3,6 +3,11 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-11-23
+
+- Archive the SLL category test lesson via migration `0083_archive-sll-category-test-lesson`,
+  preserving its content and student completion records. Fresh imports omit the lesson.
+
 ## 2026-11-13
 
 - Added SLL support navigation and an administrator-managed mentorship schedule, lesson links and recordings.

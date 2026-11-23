@@ -6,8 +6,8 @@
   "verification": {
     "method": "iframe-src",
     "playbackVerified": false,
-    "lessonCount": 71,
-    "uniqueVideoCount": 70
+    "lessonCount": 70,
+    "uniqueVideoCount": 69
   },
   "sections": [
     {
@@ -354,14 +354,6 @@
               "sourceUrl": "https://membros.escalashop.com.br/sll/metodo/aula/duplicando-anuncios-do-jeito-certo",
               "videoId": "85eff1db-bb6e-42e7-878c-8460063c96b5",
               "embedUrl": "https://player-vz-dbb97dad-52b.tv.pandavideo.com.br/embed/?v=85eff1db-bb6e-42e7-878c-8460063c96b5"
-            },
-            {
-              "order": 2,
-              "title": "Teste de categoria",
-              "projectLessonSlug": "teste-de-categoria",
-              "sourceUrl": "https://membros.escalashop.com.br/sll/metodo/aula/teste-de-categoria",
-              "videoId": "2252af34-236a-4d03-b6f8-8e3b5dba3d6b",
-              "embedUrl": "https://player-vz-dbb97dad-52b.tv.pandavideo.com.br/embed/?v=2252af34-236a-4d03-b6f8-8e3b5dba3d6b"
             },
             {
               "order": 3,

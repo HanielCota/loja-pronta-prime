@@ -145,7 +145,7 @@ export function initialSllContent(): InitialSllContent {
           slug: 'etapa-3',
           title: 'Biblioteca de Conhecimento',
           description:
-            'Sua biblioteca de referência — 19 aulas cobrindo tudo dentro da Central do Vendedor. Aqui não tem ordem: use a busca ou navegue por categoria.',
+            'Consulte as aulas sobre a Central do Vendedor. Use a busca ou navegue por categoria.',
           modules: inventory.stage3Categories.map((category) => ({
             slug: category.slug,
             title: category.title,
@@ -237,8 +237,10 @@ export function validateInitialSllContent(content: InitialSllContent): void {
           if (item.videoId) videos++;
         }
   }
-  if (content.tracks.length !== 5 || lessons !== 84 || videos !== 71)
-    throw new Error('O inventário inicial precisa de 5 trilhas, 84 aulas e 71 vídeos.');
+  if (content.tracks.length !== 5 || lessons !== 83 || videos !== 70) {
+    throw new Error('The initial inventory requires 5 tracks, 83 lessons, and 70 videos.');
+  }
+
   if (content.resources.length !== 8)
     throw new Error('O inventário inicial precisa de 8 recursos.');
   for (const resource of content.resources)

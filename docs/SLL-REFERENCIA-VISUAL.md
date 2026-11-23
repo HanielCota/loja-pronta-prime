@@ -5,6 +5,22 @@ autorizada pelo dono. A conta já estava conectada. Foram visitadas apenas as p�
 nenhuma aula, loja ou preferência da conta original foi alterada. Credenciais não fazem parte
 deste documento.
 
+## November 23, 2026 recording review
+
+“Boas-vindas ao SLL” shows the dashboard at 4:51, store platform strip and cards at 5:17,
+Method grid at 5:27, step progress at 5:33, lesson layout at 5:48, Resources at 6:44,
+and the complementary course catalog at 8:39. At 5:48–5:51, the wider player starts beneath the Method step title. The right-hand lesson
+sequence stays compact, with numbered rows, durations, and a return link to the stage. The lesson
+title appears beneath the player, followed directly by “Sobre a aula”. At 5:27 the Method
+overview uses compact stage cards with icons beside the stage numbers and a tools row beneath
+the grid. At 5:38 the step cards keep the title and progress together in a horizontal row. The course catalog shows the link back to
+the Method and the featured course again in the complete library.
+
+The review sampled 15 videos from Welcome, the Method and complementary courses. The
+welcome walkthrough supplied the member-area composition. Existing application patterns
+were used for sections outside that walkthrough, including Meu plano, Comparar categorias,
+Mentoria, and Support.
+
 ## Composição observada e adaptação
 
 | Página       | Referência                                                                                               | Adaptação na Loja Pronta Prime                                                                                                                                 |
