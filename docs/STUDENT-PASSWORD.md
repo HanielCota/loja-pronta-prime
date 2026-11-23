@@ -1,10 +1,11 @@
 # Student password and account recovery
 
-New Hotmart and historical import accounts start without a password. When Hotmart approval creates
-an account and grants access, the worker sends a one-time link to the purchase email. The link is
-valid for one hour. Students can request another link from the login page with the purchase email.
-Historical imports use that self-service flow. Repeated purchases preserve existing credentials and
-product access.
+New Hotmart and historical import accounts start without a password. When a new Hotmart purchase
+grants access to an eligible account without a password, the worker sends a one-time link to the
+purchase email. New invitations are valid for 24 hours. Students can request another link from the
+login page with the purchase email. Recovery links are valid for one hour. Historical imports use
+that self-service flow until a new purchase triggers an invitation. Repeated purchases preserve
+existing credentials and product access.
 
 The administrative student recovery action disables the current password and revokes sessions and
 existing recovery links. Ask the student to request a fresh link from the login page. Admin promotion

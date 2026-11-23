@@ -3,6 +3,12 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-11-23
+
+- Send the Hotmart first-access invitation when a new purchase unlocks an eligible passwordless
+  account. Add a direct link in the HTML email and allow 24 hours to create the first password.
+  Keep the original one-hour lifetime and message body for invitations already in flight.
+
 ## 2026-11-17
 
 - Add an optional supplier catalog and publication pilot scoped to one Escala Shop account and

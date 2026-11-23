@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { revalidateAdminOverview } from '@/features/admin/server/overview-cache';
-import { and, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, ne, notExists, or, sql } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { purchaseExpiresAt } from '@/features/products/access-term';
 import {
+  account,
   historicalSllPurchases,
   hotmartEvents,
   hotmartFirstAccessEmails,
@@ -33,7 +34,6 @@ type ProductIdentity = Awaited<ReturnType<typeof resolveProductIdentity>>;
 type PreviousPurchase = typeof hotmartPurchases.$inferSelect | undefined;
 
 async function findOrCreateBuyer(tx: Transaction, email: string, name: string) {
-  // A conta sem credencial e o convite só existem se a compra for gravada com sucesso.
   const [created] = await tx
     .insert(user)
     .values({
@@ -47,7 +47,6 @@ async function findOrCreateBuyer(tx: Transaction, email: string, name: string) {
     .onConflictDoNothing({ target: user.email })
     .returning({ id: user.id });
   if (created) {
-    await tx.insert(hotmartFirstAccessEmails).values({ userId: created.id, email });
     return created.id;
   }
 
@@ -60,6 +59,42 @@ async function findOrCreateBuyer(tx: Transaction, email: string, name: string) {
   }
 
   return concurrent.id;
+}
+
+async function queueFirstAccessEmail(tx: Transaction, userId: string, purchaseEmail: string) {
+  await tx
+    .insert(hotmartFirstAccessEmails)
+    .select(
+      tx
+        .select({
+          userId: user.id,
+          email: user.email,
+          attempts: sql<number>`0`.as('attempts'),
+          nextAttemptAt: sql<Date>`now()`.as('next_attempt_at'),
+        })
+        .from(user)
+        .where(
+          and(
+            eq(user.id, userId),
+            eq(user.email, purchaseEmail),
+            eq(user.role, 'user'),
+            eq(user.banned, false),
+            notExists(
+              tx
+                .select({ id: account.id })
+                .from(account)
+                .where(
+                  and(
+                    eq(account.userId, userId),
+                    eq(account.providerId, 'credential'),
+                    isNotNull(account.password),
+                  ),
+                ),
+            ),
+          ),
+        ),
+    )
+    .onConflictDoNothing({ target: hotmartFirstAccessEmails.userId });
 }
 
 /** O que o aviso trouxe, já normalizado, para as funções que decidem o resultado. */
@@ -250,6 +285,11 @@ async function applyPurchaseEvent(
   if (linkedUserId) {
     for (const { access } of mapping) {
       await reconcileProductAccess(tx, linkedUserId, access);
+    }
+
+    // A new valid purchase can also be the first login for an existing passwordless account.
+    if (accessGranted && (!previous?.purchasedAt || previous.purchasedAt > now)) {
+      await queueFirstAccessEmail(tx, linkedUserId, email);
     }
   }
   if (!active) {

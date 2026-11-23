@@ -10,6 +10,17 @@ type PatchNoteDay = {
 /** Curated daily notes, newest first. Dates follow America/Sao_Paulo. */
 export const patchNotes: readonly PatchNoteDay[] = [
   {
+    date: '2026-11-23',
+    changes: [
+      {
+        kind: 'Correção',
+        title: 'Primeiro acesso após a compra',
+        description:
+          'Após a atualização, o e-mail de primeiro acesso terá o botão “Criar minha senha”, válido por 24 horas. O convite também será enviado quando uma nova compra da Hotmart liberar acesso para uma conta que já existe e ainda não tem senha.',
+      },
+    ],
+  },
+  {
     date: '2026-11-17',
     changes: [
       {

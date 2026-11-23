@@ -1,4 +1,4 @@
-import { and, eq, exists, lte, notExists, or } from 'drizzle-orm';
+import { and, eq, exists, isNotNull, lte, notExists, or } from 'drizzle-orm';
 import { mentorshipPurchaseExists } from './mentorship-purchase';
 import { EmailDeliveryError, sendFirstPasswordEmail } from '@/server/auth/emails';
 import { getFirstPasswordLink } from '@/server/auth/first-password-link';
@@ -51,13 +51,19 @@ async function claimFirstAccessEmail() {
             tx
               .select({ id: account.id })
               .from(account)
-              .where(and(eq(account.userId, userId), eq(account.providerId, 'credential'))),
+              .where(
+                and(
+                  eq(account.userId, userId),
+                  eq(account.providerId, 'credential'),
+                  isNotNull(account.password),
+                ),
+              ),
           ),
         ),
       )
       .for('update');
-    const url = student ? await getFirstPasswordLink(tx, userId, attempts === 0) : null;
-    if (!url) {
+    const invitation = student ? await getFirstPasswordLink(tx, userId, attempts === 0) : null;
+    if (!invitation) {
       await tx.delete(hotmartFirstAccessEmails).where(target);
       return null;
     }
@@ -71,7 +77,7 @@ async function claimFirstAccessEmail() {
         nextAttemptAt: new Date(Date.now() + retryDelay),
       })
       .where(target);
-    return { userId, email, url, attempt };
+    return { userId, email, invitation, attempt };
   });
 }
 
@@ -81,10 +87,10 @@ export async function processHotmartFirstAccessEmail(): Promise<void> {
     return;
   }
 
-  const { userId, email, url, attempt } = claimed;
+  const { userId, email, invitation, attempt } = claimed;
   const target = eq(hotmartFirstAccessEmails.userId, userId);
   try {
-    await sendFirstPasswordEmail({ to: email, url });
+    await sendFirstPasswordEmail({ to: email, ...invitation });
   } catch (error) {
     const kind = error instanceof Error ? error.name : typeof error;
     console.error(`[hotmart] First-access email attempt ${attempt} failed (${kind}).`);
