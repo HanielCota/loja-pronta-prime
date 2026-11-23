@@ -3,6 +3,21 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-11-12
+
+### Student account recovery
+
+- Let administrators generate an individual temporary password for active student accounts with
+  verified email addresses. Issuing it revokes previous credentials, sessions, and reset links.
+  The student must create a new password before entering the member area.
+
+### Hotmart first access
+
+- Queue one password-creation email when an approved Hotmart purchase creates a new student account
+  and grants access. The existing worker delivers it through Resend with bounded retries.
+- Migration `0081_hotmart-first-access-email` adds the pending email table. No earlier purchases are
+  backfilled. The rollout requires the existing authentication email configuration and worker.
+
 ## 2026-11-11
 
 ### Shopee connection lifecycle
