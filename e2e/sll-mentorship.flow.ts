@@ -235,7 +235,7 @@ test('SLL students can send a screenshot and reopen their own representative his
   page,
 }) => {
   await signIn(page, emails[1]!, PASSWORD, '/sll/recursos');
-  await page.getByRole('link', { name: /Anúncio Lucrativo/ }).click();
+  await page.getByRole('link', { name: 'Montar meu anúncio', exact: true }).click();
   await expect(page).toHaveURL(representativePath);
   await expectNoA11yViolations(page);
   await page.getByLabel('Sua mensagem').fill('Pode conferir este print?');
