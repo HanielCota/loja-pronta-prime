@@ -10,6 +10,8 @@ recorded separately from code integration.
   changing existing credentials. Require a personal password before member access and retain the
   alternative first-password email. Password creation, recovery and staff promotion clear the
   exception; legacy shared credentials remain denied. Production rollout requires a new deployment.
+- Upgrade Next.js from 16.4.1 to 16.4.6 to apply the upstream security fixes. The fixes take
+  effect when the new application build is deployed.
 - Migration `0085_sll-representative-chat` adds authenticated representative conversations backed
   by the OpenAI Responses API. It retains the latest 30 turns per account and representative.
   Native chat requires `OPENAI_API_KEY`.
