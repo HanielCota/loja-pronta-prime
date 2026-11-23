@@ -38,21 +38,42 @@ describe('mensagem da aluna', () => {
   });
 
   test('reabre o encerrado e limpa a avaliação', () => {
-    const closed: TicketState = { ...open, status: 'closed', awaitingSince: null, rating: 4, closedAt: earlier };
+    const closed: TicketState = {
+      ...open,
+      status: 'closed',
+      awaitingSince: null,
+      rating: 4,
+      closedAt: earlier,
+    };
     const result = afterRequesterMessage(closed, now);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.patch).toMatchObject({ status: 'open', awaitingSince: now, rating: null, closedAt: null });
+    expect(result.patch).toMatchObject({
+      status: 'open',
+      awaitingSince: now,
+      rating: null,
+      closedAt: null,
+    });
     expect(result.events).toEqual([{ type: 'status_changed', from: 'closed', to: 'open' }]);
   });
 });
 
 describe('resposta da equipe', () => {
   test('zera o relógio, grava a primeira resposta e assume o chamado sem responsável', () => {
-    const result = afterStaffReply(open, { actorId: 'ana', assigneeActive: false, statusAfter: 'answered', now });
+    const result = afterStaffReply(open, {
+      actorId: 'ana',
+      assigneeActive: false,
+      statusAfter: 'answered',
+      now,
+    });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.patch).toMatchObject({ status: 'answered', awaitingSince: null, firstResponseAt: now, assigneeId: 'ana' });
+    expect(result.patch).toMatchObject({
+      status: 'answered',
+      awaitingSince: null,
+      firstResponseAt: now,
+      assigneeId: 'ana',
+    });
     expect(result.events).toEqual([
       { type: 'assigned', from: null, to: 'ana' },
       { type: 'status_changed', from: 'open', to: 'answered' },
@@ -85,7 +106,12 @@ describe('resposta da equipe', () => {
   });
 
   test('responder e encerrar grava o motivo', () => {
-    const result = afterStaffReply(open, { actorId: 'ana', assigneeActive: false, statusAfter: 'closed', now });
+    const result = afterStaffReply(open, {
+      actorId: 'ana',
+      assigneeActive: false,
+      statusAfter: 'closed',
+      now,
+    });
     expect(result.ok && result.patch).toMatchObject({ closedAt: now, closedReason: 'staff' });
   });
 
@@ -94,7 +120,11 @@ describe('resposta da equipe', () => {
       { ...open, status: 'closed' },
       { actorId: 'ana', assigneeActive: false, statusAfter: 'answered', now },
     );
-    expect(result).toEqual({ ok: false, status: 409, message: 'Reabra o chamado antes de responder.' });
+    expect(result).toEqual({
+      ok: false,
+      status: 409,
+      message: 'Reabra o chamado antes de responder.',
+    });
   });
 });
 
@@ -143,24 +173,47 @@ describe('aluna encerra e avalia', () => {
 
 describe('responsável', () => {
   test('atendente assume chamado livre e devolve o próprio', () => {
-    expect(canAssign({ actorId: 'ana', canAssignOthers: false, activeAssigneeId: null, targetId: 'ana' }).ok).toBe(true);
-    expect(canAssign({ actorId: 'ana', canAssignOthers: false, activeAssigneeId: 'ana', targetId: null }).ok).toBe(true);
+    expect(
+      canAssign({ actorId: 'ana', canAssignOthers: false, activeAssigneeId: null, targetId: 'ana' })
+        .ok,
+    ).toBe(true);
+    expect(
+      canAssign({ actorId: 'ana', canAssignOthers: false, activeAssigneeId: 'ana', targetId: null })
+        .ok,
+    ).toBe(true);
   });
 
   test('atendente não passa chamado de outra pessoa', () => {
-    expect(canAssign({ actorId: 'ana', canAssignOthers: false, activeAssigneeId: 'bia', targetId: 'ana' })).toEqual({
+    expect(
+      canAssign({
+        actorId: 'ana',
+        canAssignOthers: false,
+        activeAssigneeId: 'bia',
+        targetId: 'ana',
+      }),
+    ).toEqual({
       ok: false,
       message: 'Só supervisores podem passar chamados de outra pessoa.',
     });
-    expect(canAssign({ actorId: 'ana', canAssignOthers: false, activeAssigneeId: null, targetId: 'bia' }).ok).toBe(false);
+    expect(
+      canAssign({ actorId: 'ana', canAssignOthers: false, activeAssigneeId: null, targetId: 'bia' })
+        .ok,
+    ).toBe(false);
   });
 
   test('supervisor passa pra qualquer pessoa', () => {
-    expect(canAssign({ actorId: 'sup', canAssignOthers: true, activeAssigneeId: 'bia', targetId: 'ana' }).ok).toBe(true);
+    expect(
+      canAssign({ actorId: 'sup', canAssignOthers: true, activeAssigneeId: 'bia', targetId: 'ana' })
+        .ok,
+    ).toBe(true);
   });
 });
 
-const waiting = (dueAt: Date | null) => ({ status: 'open' as const, awaitingSince: earlier, dueAt });
+const waiting = (dueAt: Date | null) => ({
+  status: 'open' as const,
+  awaitingSince: earlier,
+  dueAt,
+});
 
 describe('prazo', () => {
   test('atrasado só aguardando e depois do prazo', () => {
@@ -170,13 +223,23 @@ describe('prazo', () => {
   });
 
   test('"manter aguardando" para o relógio: aberto, mas sem prazo correndo', () => {
-    expect(responseTiming({ status: 'open', awaitingSince: null, dueAt: earlier }, now)).toEqual({ state: 'none' });
+    expect(responseTiming({ status: 'open', awaitingSince: null, dueAt: earlier }, now)).toEqual({
+      state: 'none',
+    });
   });
 
   test('no prazo diz quanto falta; atrasado diz quanto passou', () => {
-    expect(responseTiming(waiting(new Date(now.getTime() + 60_000)), now)).toEqual({ state: 'on_time', remainingMs: 60_000 });
-    expect(responseTiming(waiting(new Date(now.getTime() - 60_000)), now)).toEqual({ state: 'overdue', lateMs: 60_000 });
-    expect(responseTiming({ ...waiting(earlier), status: 'closed' }, now)).toEqual({ state: 'none' });
+    expect(responseTiming(waiting(new Date(now.getTime() + 60_000)), now)).toEqual({
+      state: 'on_time',
+      remainingMs: 60_000,
+    });
+    expect(responseTiming(waiting(new Date(now.getTime() - 60_000)), now)).toEqual({
+      state: 'overdue',
+      lateMs: 60_000,
+    });
+    expect(responseTiming({ ...waiting(earlier), status: 'closed' }, now)).toEqual({
+      state: 'none',
+    });
   });
 
   test('selo do prazo', () => {
@@ -197,10 +260,18 @@ describe('prazo', () => {
 });
 
 describe('barra do tempo usado', () => {
-  const schedule: SupportSchedule = { weekly: DEFAULT_WEEKLY_HOURS, holidays: [], pausedUntil: null };
+  const schedule: SupportSchedule = {
+    weekly: DEFAULT_WEEKLY_HOURS,
+    holidays: [],
+    pausedUntil: null,
+  };
   // Segunda 26/10, 10h em Brasília, com prazo de 4 horas de atendimento: 14h.
   const since = new Date('2026-10-26T13:00:00Z');
-  const ticket = { status: 'open' as const, awaitingSince: since, dueAt: new Date('2026-10-26T17:00:00Z') };
+  const ticket = {
+    status: 'open' as const,
+    awaitingSince: since,
+    dueAt: new Date('2026-10-26T17:00:00Z'),
+  };
 
   test('metade do prazo é metade da barra', () => {
     expect(responseWindowUsed(ticket, new Date('2026-10-26T15:00:00Z'), schedule)).toBe(0.5);
@@ -233,19 +304,28 @@ describe('encerramento automático', () => {
   const reply = new Date('2026-10-20T15:00:00Z');
 
   test('conta os dias a partir da última resposta pública', () => {
-    expect(autoCloseDate({ status: 'answered', awaitingSince: null, lastStaffReplyAt: reply }, 7)).toEqual(
-      new Date('2026-10-27T15:00:00Z'),
-    );
+    expect(
+      autoCloseDate({ status: 'answered', awaitingSince: null, lastStaffReplyAt: reply }, 7),
+    ).toEqual(new Date('2026-10-27T15:00:00Z'));
   });
 
   test('só respondido e sem nada devido encerra sozinho', () => {
-    expect(autoCloseDate({ status: 'open', awaitingSince: null, lastStaffReplyAt: reply }, 7)).toBeNull();
-    expect(autoCloseDate({ status: 'answered', awaitingSince: reply, lastStaffReplyAt: reply }, 7)).toBeNull();
-    expect(autoCloseDate({ status: 'answered', awaitingSince: null, lastStaffReplyAt: null }, 7)).toBeNull();
+    expect(
+      autoCloseDate({ status: 'open', awaitingSince: null, lastStaffReplyAt: reply }, 7),
+    ).toBeNull();
+    expect(
+      autoCloseDate({ status: 'answered', awaitingSince: reply, lastStaffReplyAt: reply }, 7),
+    ).toBeNull();
+    expect(
+      autoCloseDate({ status: 'answered', awaitingSince: null, lastStaffReplyAt: null }, 7),
+    ).toBeNull();
   });
 
   test('o corte do job bate com a data prometida', () => {
-    const closesAt = autoCloseDate({ status: 'answered', awaitingSince: null, lastStaffReplyAt: reply }, 7);
+    const closesAt = autoCloseDate(
+      { status: 'answered', awaitingSince: null, lastStaffReplyAt: reply },
+      7,
+    );
     expect(autoCloseCutoff(closesAt ?? now, 7)).toEqual(reply);
   });
 });

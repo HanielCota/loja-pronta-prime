@@ -81,7 +81,10 @@ export type StaffReply = {
 export function afterStaffReply(state: TicketState, reply: StaffReply): RuleResult {
   if (state.status === 'closed')
     return { ok: false, status: 409, message: 'Reabra o chamado antes de responder.' };
-  const takesOver = !(state.assigneeId === reply.actorId || (state.assigneeId && reply.assigneeActive));
+  const takesOver = !(
+    state.assigneeId === reply.actorId ||
+    (state.assigneeId && reply.assigneeActive)
+  );
   const closing = reply.statusAfter === 'closed';
   const events: TicketEventDraft[] = [];
   if (takesOver) events.push({ type: 'assigned', from: state.assigneeId, to: reply.actorId });
@@ -180,9 +183,9 @@ export type AssignRequest = {
 export function canAssign(request: AssignRequest): { ok: true } | { ok: false; message: string } {
   if (request.canAssignOthers) return { ok: true };
   const takingFree = request.targetId === request.actorId && request.activeAssigneeId === null;
-  const givingBack =
-    request.targetId === null && request.activeAssigneeId === request.actorId;
-  const keeping = request.targetId === request.actorId && request.activeAssigneeId === request.actorId;
+  const givingBack = request.targetId === null && request.activeAssigneeId === request.actorId;
+  const keeping =
+    request.targetId === request.actorId && request.activeAssigneeId === request.actorId;
   if (takingFree || givingBack || keeping) return { ok: true };
   return { ok: false, message: 'Só supervisores podem passar chamados de outra pessoa.' };
 }
@@ -209,8 +212,13 @@ export function responseTiming(ticket: DeadlineView, now: Date): ResponseTiming 
  * Quanto do prazo já foi usado, de 0 a 1, pra barra do tempo. Conta só o horário de atendimento:
  * de madrugada a barra não anda, igual ao prazo. Sem prazo correndo, 0.
  */
-export function responseWindowUsed(ticket: DeadlineView, now: Date, schedule: SupportSchedule): number {
-  if (responseTiming(ticket, now).state === 'none' || !ticket.awaitingSince || !ticket.dueAt) return 0;
+export function responseWindowUsed(
+  ticket: DeadlineView,
+  now: Date,
+  schedule: SupportSchedule,
+): number {
+  if (responseTiming(ticket, now).state === 'none' || !ticket.awaitingSince || !ticket.dueAt)
+    return 0;
   const window = supportMinutesBetween(ticket.awaitingSince, ticket.dueAt, schedule);
   if (window <= 0) return 1;
   const used = supportMinutesBetween(ticket.awaitingSince, now, schedule);
@@ -256,7 +264,10 @@ export function deadlineBadge(
   const timing = responseTiming(ticket, now);
   if (timing.state === 'none') return null;
   if (timing.state === 'overdue')
-    return { label: `Atrasado ${describeDuration(Math.round(timing.lateMs / 60_000))}`, tone: 'late' };
+    return {
+      label: `Atrasado ${describeDuration(Math.round(timing.lateMs / 60_000))}`,
+      tone: 'late',
+    };
   const minutes = Math.round(timing.remainingMs / 60_000);
   return { label: `Vence em ${describeDuration(minutes)}`, tone: minutes < 60 ? 'soon' : 'calm' };
 }

@@ -23,7 +23,9 @@ const args = process.argv.slice(2);
 const [email, password] = args.filter((arg) => !arg.startsWith('--'));
 const cargoFlag = args.find((arg) => arg.startsWith('--cargo='));
 const nameFlag = args.find((arg) => arg.startsWith('--nome='));
-const cargo = (cargoFlag ? cargoFlag.slice('--cargo='.length) : 'atendente') as keyof typeof ROLE_BY_CARGO;
+const cargo = (
+  cargoFlag ? cargoFlag.slice('--cargo='.length) : 'atendente'
+) as keyof typeof ROLE_BY_CARGO;
 const role = ROLE_BY_CARGO[cargo];
 
 if (!email || !password || !role) {
