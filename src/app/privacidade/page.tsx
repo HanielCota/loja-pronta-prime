@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 };
 
 /** Update the displayed revision date whenever the policy text changes. */
-const UPDATED_AT = '28 de outubro de 2026';
+const UPDATED_AT = '13 de novembro de 2026';
 
 const contactLinkClass =
   'inline-flex min-h-11 items-center font-medium wrap-anywhere text-link underline underline-offset-4 hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
@@ -98,6 +98,7 @@ export default async function PrivacyPage() {
                 'Da compra: nome, email, produto comprado e data. Eles chegam da Hotmart, onde você pagou. Não recebemos dados do seu cartão.',
                 'Da sua conta: senha (guardada embaralhada, nem nós conseguimos ler), apelido e foto de perfil, se você colocar.',
                 'Do que você faz aqui: respostas da conversa inicial, WhatsApp que você informar, marca e logo da sua loja, aulas vistas e progresso.',
+                'Das representantes digitais: guardamos as 30 mensagens mais recentes de cada conversa, com os prints enviados e as respostas, para você poder voltar a elas.',
                 'Da sua loja na Shopee, só se você conectar: o número da loja, a autorização da Shopee (guardada cifrada) e os números dos seus produtos, como visualizações e cliques. Não acessamos dados dos seus compradores.',
                 'Do acesso: endereço IP, navegador, horário de entrada e a página aberta no momento. Servem para manter você conectada, proteger a conta e mostrar quem está online para a administração.',
                 'Do suporte anterior: mensagens, arquivos, aula ou fase e avaliações dos chamados já enviados ficam no histórico. Novos atendimentos são pelo WhatsApp.',
@@ -127,7 +128,7 @@ export default async function PrivacyPage() {
               items={[
                 'Hotmart: onde a compra é feita e de onde vem a liberação do acesso.',
                 'Shopee: quando você conecta sua loja, para ler e atualizar os seus próprios anúncios.',
-                'OpenAI: para criar o logo e transformar em texto o que você fala no microfone. Mandamos só as respostas e o áudio dessa etapa.',
+                'OpenAI: recebe as informações para criar seu logo, o áudio que você grava para transcrição e as mensagens e os prints usados para responder às suas dúvidas nas representantes digitais.',
                 'Panda Video: onde ficam os vídeos das aulas.',
                 'Resend: envio dos emails da conta.',
                 'Hospedagem e proteção do site: servidor na Contabo, Cloudflare e um armazenamento privado de arquivos (logos e fotos).',

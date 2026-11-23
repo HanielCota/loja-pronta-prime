@@ -30,6 +30,10 @@ test.beforeAll(async () => {
     'sll',
   ]);
   await database().query(
+    "insert into manual_product_grants (user_id, product) values ($1, 'sll')",
+    [userId],
+  );
+  await database().query(
     `insert into learning_tracks (id,kind,slug,title,description,status)
      values ($1,'method',$2,'Método SLL de teste','Consulte as aulas por assunto.','published')`,
     [trackId, `e2e-sll-library-${run}`],

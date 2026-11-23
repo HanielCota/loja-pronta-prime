@@ -7,6 +7,8 @@ import { SllPage } from '@/features/sll/sll-area-shell';
 import { getSllPublishedCourse } from '@/features/sll/server/catalog';
 import { requireProduct } from '@/features/products/server/access';
 import { SllProgress } from '@/features/sll/components/sll-progress';
+import { courseCoverSrc } from '@/features/sll/course-cover';
+import { cn } from '@/lib/utils';
 import { formatDuration } from '@/features/sll/duration';
 
 export const metadata: Metadata = { title: 'Curso complementar · SLL' };
@@ -35,15 +37,40 @@ export default async function ComplementaryCoursePage({
       backLink={{ href: '/sll/cursos', label: 'Voltar aos cursos' }}
     >
       {lessons.length ? (
-        <section className={`${panelCard} gap-4`} aria-label="Aulas do curso">
-          <p className="text-body text-muted-foreground">
-            {completedCount} de {lessons.length} aulas concluídas
-          </p>
-          <SllProgress
-            label="Progresso do curso"
-            completed={completedCount}
-            total={lessons.length}
-          />
+        <section
+          className={cn(panelCard, '@container gap-4')}
+          aria-labelledby="course-lessons-title"
+        >
+          <div
+            className={cn(
+              'grid items-center gap-4',
+              course.coverStorageKey && '@xl:grid-cols-[16rem_minmax(0,1fr)]',
+            )}
+          >
+            {course.coverStorageKey ? (
+              // oxlint-disable-next-line next/no-img-element
+              <img
+                alt={course.coverAlt ?? ''}
+                className="aspect-video w-full rounded-2xl object-cover"
+                height={720}
+                src={courseCoverSrc(course.id, course.coverStorageKey)}
+                width={1280}
+              />
+            ) : null}
+            <div className="flex min-w-0 flex-col gap-2">
+              <h2 id="course-lessons-title" className="text-headline font-semibold text-foreground">
+                Aulas do curso
+              </h2>
+              <p className="text-body text-muted-foreground">
+                {completedCount} de {lessons.length} aulas concluídas
+              </p>
+              <SllProgress
+                label="Progresso do curso"
+                completed={completedCount}
+                total={lessons.length}
+              />
+            </div>
+          </div>
           <ol className="flex flex-col divide-y divide-border border-t border-border">
             {lessons.map((lesson, index) => (
               <li key={lesson.id}>

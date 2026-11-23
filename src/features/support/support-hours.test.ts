@@ -96,7 +96,11 @@ describe('próxima abertura e prazos', () => {
       ),
     ).toBe(150);
     expect(
-      supportMinutesBetween(brasilia('2026-10-27T09:00:00'), brasilia('2026-10-26T09:00:00'), schedule),
+      supportMinutesBetween(
+        brasilia('2026-10-27T09:00:00'),
+        brasilia('2026-10-26T09:00:00'),
+        schedule,
+      ),
     ).toBe(0);
   });
 });

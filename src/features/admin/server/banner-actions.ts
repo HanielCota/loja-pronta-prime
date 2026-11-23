@@ -87,7 +87,7 @@ export async function saveSllBanner(
     description: parsed.data.description,
     buttonLabel: parsed.data.buttonLabel,
     destination: parsed.data.destination,
-    imageAlt: parsed.data.imageAlt || null,
+    ...(formData.has('imageAlt') ? { imageAlt: parsed.data.imageAlt || null } : {}),
   };
   // Banner novo: acha um endereço livre a partir do título e entra como rascunho.
   const createDraftBanner = async () => {

@@ -66,32 +66,32 @@
 
 ## 2. Decisões tomadas (não perguntar de novo)
 
-| # | Tema | Decisão |
-|---|---|---|
-| 1 | WhatsApp | **Os dois canais convivem.** O chamado é o canal principal dentro da plataforma; o WhatsApp por assunto **continua** onde já está e ganha lugar nas telas novas (seção 7.6). Nada do WhatsApp atual é removido nem muda de comportamento. |
-| 2 | Responsável por tema | Cada tema pode ter uma **responsável padrão** (configurável; começa com Mylena, Rackel, Nabila e Dani se as contas existirem como equipe, senão vazio). Sem responsável padrão, o chamado cai em "Sem responsável". Ouvidoria sempre vai para a fila restrita (seção 9). |
-| 3 | Cargos | "Atendente", "Supervisor" e "Administrador". |
-| 4 | Prazo | Conta **só horas de atendimento** (horário e feriados configuráveis). Padrão: segunda a sexta das 8h às 18h e sábado das 8h às 12h, horário de Brasília. Prazos padrão: urgente 2 h, alta 4 h, normal 8 h, baixa 16 h de atendimento. A promessa na tela é calculada a partir disso ("Respondemos em até 8 horas de atendimento"); nunca prometa "1 dia útil" fixo. |
-| 5 | Entrar como aluna | Entra nesta entrega, com as regras do SellBridge (seção 11). |
-| 6 | Catálogo | O da seção 6, guardado no banco e editável em Configurações. |
-| 7 | Quem não consegue entrar | Formulário público "Não consegue entrar?" na tela de login, com link mágico para acompanhar o chamado (seção 7.5). |
-| 8 | Assistente | Respostas prontas curadas antes de abrir chamado (FAQ), com ponto de troca para IA no futuro. Sem IA nesta entrega. |
-| 9 | Distribuição | Manual por padrão. Opção em Configurações: "Distribuir automaticamente" entre atendentes disponíveis do tema, com limite de chamados por pessoa. |
-| 10 | LGPD | Anexos apagados 180 dias depois do encerramento; chamados guardados por 5 anos. Ambos configuráveis. |
+| #   | Tema                     | Decisão                                                                                                                                                                                                                                                                                                                                                             |
+| --- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | WhatsApp                 | **Os dois canais convivem.** O chamado é o canal principal dentro da plataforma; o WhatsApp por assunto **continua** onde já está e ganha lugar nas telas novas (seção 7.6). Nada do WhatsApp atual é removido nem muda de comportamento.                                                                                                                           |
+| 2   | Responsável por tema     | Cada tema pode ter uma **responsável padrão** (configurável; começa com Mylena, Rackel, Nabila e Dani se as contas existirem como equipe, senão vazio). Sem responsável padrão, o chamado cai em "Sem responsável". Ouvidoria sempre vai para a fila restrita (seção 9).                                                                                            |
+| 3   | Cargos                   | "Atendente", "Supervisor" e "Administrador".                                                                                                                                                                                                                                                                                                                        |
+| 4   | Prazo                    | Conta **só horas de atendimento** (horário e feriados configuráveis). Padrão: segunda a sexta das 8h às 18h e sábado das 8h às 12h, horário de Brasília. Prazos padrão: urgente 2 h, alta 4 h, normal 8 h, baixa 16 h de atendimento. A promessa na tela é calculada a partir disso ("Respondemos em até 8 horas de atendimento"); nunca prometa "1 dia útil" fixo. |
+| 5   | Entrar como aluna        | Entra nesta entrega, com as regras do SellBridge (seção 11).                                                                                                                                                                                                                                                                                                        |
+| 6   | Catálogo                 | O da seção 6, guardado no banco e editável em Configurações.                                                                                                                                                                                                                                                                                                        |
+| 7   | Quem não consegue entrar | Formulário público "Não consegue entrar?" na tela de login, com link mágico para acompanhar o chamado (seção 7.5).                                                                                                                                                                                                                                                  |
+| 8   | Assistente               | Respostas prontas curadas antes de abrir chamado (FAQ), com ponto de troca para IA no futuro. Sem IA nesta entrega.                                                                                                                                                                                                                                                 |
+| 9   | Distribuição             | Manual por padrão. Opção em Configurações: "Distribuir automaticamente" entre atendentes disponíveis do tema, com limite de chamados por pessoa.                                                                                                                                                                                                                    |
+| 10  | LGPD                     | Anexos apagados 180 dias depois do encerramento; chamados guardados por 5 anos. Ambos configuráveis.                                                                                                                                                                                                                                                                |
 
 ## 3. Cargos e permissões
 
-| Permissão | Atendente | Supervisor | Administrador |
-|---|---|---|---|
-| `support.answer`: ver fila, conversas, responder, nota interna | ✓ | ✓ | ✓ |
-| `support.triage`: assumir, devolver, status, prioridade, tema | ✓ | ✓ | ✓ |
-| `support.assign_others`: passar chamado de outra pessoa | | ✓ | ✓ |
-| `support.ombudsman`: ver e responder a Ouvidoria | | ✓ | ✓ |
-| `support.metrics`: Desempenho | | ✓ | ✓ |
-| `support.settings`: Configurações do suporte | | | ✓ |
-| `support.impersonate`: entrar como aluna | | | ✓ |
-| `team.manage`: Equipe | | | ✓ |
-| todo o resto do admin de hoje | | | ✓ |
+| Permissão                                                      | Atendente | Supervisor | Administrador |
+| -------------------------------------------------------------- | --------- | ---------- | ------------- |
+| `support.answer`: ver fila, conversas, responder, nota interna | ✓         | ✓          | ✓             |
+| `support.triage`: assumir, devolver, status, prioridade, tema  | ✓         | ✓          | ✓             |
+| `support.assign_others`: passar chamado de outra pessoa        |           | ✓          | ✓             |
+| `support.ombudsman`: ver e responder a Ouvidoria               |           | ✓          | ✓             |
+| `support.metrics`: Desempenho                                  |           | ✓          | ✓             |
+| `support.settings`: Configurações do suporte                   |           |            | ✓             |
+| `support.impersonate`: entrar como aluna                       |           |            | ✓             |
+| `team.manage`: Equipe                                          |           |            | ✓             |
+| todo o resto do admin de hoje                                  |           |            | ✓             |
 
 - Papéis novos em `user.role`: `support_agent` e `support_supervisor` (o `admin` continua). Leia e
   escreva só pelas funções de `src/features/admin/access.ts` (o campo aceita vários papéis). Equipe
@@ -253,7 +253,7 @@ Rotas no grupo `(member)` com `AreaShell` como o `/perfil` (comum aos dois produ
 - Aviso de problema conhecido ativo, no topo, com o texto do admin.
 - Lista: Assunto / Situação / Última atualização, busca "Buscar pelo assunto", filtro de status, 10
   por página, mais recentes primeiro, marca "Nova resposta". Vazio: "Você ainda não abriu chamados"
-  + "Abrir chamado".
+  - "Abrir chamado".
 
 ### 7.2 `/suporte/novo`
 
@@ -582,7 +582,7 @@ Funções puras testadas em `src/features/support/ticket-rules.ts` e `support-ho
 - Recusas no navegador, uma frase por arquivo: repetido, HEIC, tipo errado, grande demais, já tem 3.
 - Download por rota privada: dona do chamado (ou link mágico válido) ou equipe com acesso à fila;
   anexo de nota interna nunca para a aluna; `?inline=1` só para imagem; `nosniff`, `private,
-  no-store`.
+no-store`.
 - Aviso discreto no campo de anexo: "Não envie foto de documento nem dados de cartão."
 
 ## 14. Avisos e tarefas automáticas
@@ -605,7 +605,7 @@ testados. Falha no envio é registrada e nunca derruba a ação.
 - **Tarefas no worker** que já existe (`scripts/run-assistant-worker.ts`), como tarefas periódicas no
   mesmo loop e heartbeat, com trava para rodar uma vez só mesmo com dois processos:
   - a cada hora: encerrar respondidos parados há N dias **de calendário** (`closed_reason =
-    automatic`, evento sem autor, em lotes);
+automatic`, evento sem autor, em lotes);
   - a cada 5 minutos: marcar prazos perdidos e mandar os avisos;
   - todo dia: resumo das 8h, apagar anexos vencidos (`purged_at`), anonimizar chamados vencidos,
     expirar links mágicos.
@@ -656,7 +656,7 @@ testados. Falha no envio é registrada e nunca derruba a ação.
 12. **Fechamento:** e2e do fluxo inteiro (aluna abre → FAQ → envia → atendente assume → nota →
     responde → aluna "Ainda não" → volta à fila → responde → "Sim, resolveu" → avalia → aparece no
     Desempenho), axe em todas as telas novas nos dois temas e tamanhos, script `bun run dev:equipe
-    <email> <senha> --cargo=atendente|supervisor` para teste local, `docs/SUPORTE.md`, revisão final
+<email> <senha> --cargo=atendente|supervisor` para teste local, `docs/SUPORTE.md`, revisão final
     do próprio diff e lista do que ficou de fora (se algo ficou). Confira também que o WhatsApp
     continua igual em todos os lugares de antes (seção 7.6) e que a Política de Privacidade cita os
     dados do suporte (mensagens, anexos e prazos de guarda); se não citar, ajuste o texto.

@@ -10,6 +10,101 @@ type PatchNoteDay = {
 /** Curated daily notes, newest first. Dates follow America/Sao_Paulo. */
 export const patchNotes: readonly PatchNoteDay[] = [
   {
+    date: '2026-11-23',
+    changes: [
+      {
+        kind: 'Melhoria',
+        title: 'Aula Teste de categoria arquivada',
+        description:
+          'Após a atualização, a aula sai da Biblioteca do SLL e deixa de contar para o progresso da etapa.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Visual do SLL mais próximo da versão anterior',
+        description:
+          'Após a atualização, o painel do SLL terá um cartão para conectar a Shopee logo abaixo da saudação. Minhas Lojas terá um cartão para adicionar loja, o Método mostrará o progresso acima das etapas, e Recursos terá cartões com ações próprias. No computador, os banners ficam mais largos e a lista de aulas aparece ao lado do vídeo quando há espaço.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Próximos passos mais visíveis nas abas do SLL',
+        description:
+          'Após a atualização, Meu plano mostra a próxima ação primeiro. Comparar categorias leva direto à conexão quando falta conectar a Shopee. Na Mentoria, aulas, calendário e gravações ficam em cartões separados. Mais abas terão um atalho de volta ao painel.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Passos do Método e catálogo mais parecidos com o SLL anterior',
+        description:
+          'Após a atualização, cada passo mostra o progresso mesmo fechado. Nas aulas do Método, o nome do passo fica acima do vídeo. A Biblioteca ganha atalhos para as categorias, e Cursos complementares mostra todos os cursos na grade e um atalho de volta ao Método.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Divisórias nas abas do SLL',
+        description:
+          'Após a atualização, linhas ajudam a distinguir os blocos de cada aba do SLL e a separar Minha operação de Aprender no menu lateral.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Barra lateral do SLL reorganizada',
+        description:
+          'Após a atualização, Recursos ficará sempre no mesmo lugar no menu. Toque na seta ao lado de Método SLL para abrir ou recolher as etapas. Ao entrar no Método, as etapas já aparecem abertas.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Atalho removido do menu lateral do SLL',
+        description:
+          'Após a atualização, Comparar categorias sai do menu lateral e continua disponível pelo bloco de dados da loja em Meu plano.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Divisória mais leve no menu do SLL',
+        description:
+          'Após a atualização, uma linha discreta ao lado do título Aprender ajudará a separar os grupos do menu.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Cartões alinhados no SLL',
+        description:
+          'Após a atualização, os cartões de Recursos, Cursos, Biblioteca, Materiais e opções de loja ficarão alinhados nas grades. Os textos continuam aparecendo por inteiro quando a tela fica menor.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Logos das plataformas nos cartões do SLL',
+        description:
+          'Após a atualização, os símbolos das plataformas aparecerão ao lado dos nomes nas abas do SLL e na escolha da loja. Recursos também mostrará os logos dos serviços externos.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Envio de imagens nos banners do SLL',
+        description:
+          'Após a atualização, envie e confira a imagem do banner no painel admin. A nova arte só aparece para as alunas depois de publicar.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'SellBridge nos Recursos do SLL',
+        description:
+          'Após a atualização, o cartão de fornecedores em Recursos leva ao site da SellBridge.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Suporte à mão no painel do SLL',
+        description:
+          'Após a atualização, toque no balão no canto inferior direito do painel do SLL para abrir os contatos de suporte.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Aulas do SLL mais próximas do visual anterior',
+        description:
+          'Após a atualização, o vídeo ganhará mais espaço no computador, com a lista de aulas ao lado. O título e os botões ficam logo abaixo do vídeo. No celular, a lista aparece antes das descrições e dos materiais.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Método e aulas mais próximos do visual anterior',
+        description:
+          'Após a atualização, as etapas do Método aparecem em cartões mais compactos. Na aula, a descrição fica logo abaixo do título, antes da navegação e da conclusão.',
+      },
+    ],
+  },
+  {
     date: '2026-11-17',
     changes: [
       {
@@ -46,6 +141,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
   {
     date: '2026-11-13',
     changes: [
+      {
+        kind: 'Melhoria',
+        title: 'Prints e conversas salvas nas representantes digitais',
+        description:
+          'Após a atualização, com a conversa no SLL disponível, você poderá enviar prints e retomar suas mensagens recentes ao voltar à mesma representante.',
+      },
       {
         kind: 'Melhoria',
         title: 'Compras de duas contas da Hotmart',

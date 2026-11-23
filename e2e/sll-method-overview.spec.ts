@@ -37,6 +37,10 @@ test.beforeAll(async () => {
     'sll',
   ]);
   await database().query(
+    "insert into manual_product_grants (user_id, product) values ($1, 'sll')",
+    [userId],
+  );
+  await database().query(
     `insert into learning_tracks (id,kind,slug,title,description,status) values
       ($1,'method',$2,'Método SLL de teste','Um caminho simples em três etapas.','published')`,
     [trackId, `e2e-method-${run}`],
@@ -85,7 +89,7 @@ test('mostra estados corretos e mantém cartão, menu e URL direta coerentes', a
   });
   await expect(stage1).toContainText('0 de 1 ações obrigatórias concluídas.');
   await expect(stage1.getByRole('link', { name: 'Começar etapa', exact: true })).toBeVisible();
-  await expect(stage2).toContainText('Conclua Sua loja no ar em 7 dias');
+  await expect(stage2).toContainText('Abre depois da Etapa 1');
   await expect(stage2.getByRole('link')).toHaveCount(0);
   await expect(stage3).toContainText('Esta etapa ainda está em preparação.');
   await expect(stage3.getByRole('link')).toHaveCount(0);

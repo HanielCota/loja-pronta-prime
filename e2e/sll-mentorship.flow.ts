@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
+import sharp from 'sharp';
 import { mentorshipLiveInput } from '@/features/sll/mentorship';
 import { encryptHottok } from '@/features/hotmart/server/secret';
 import { auth } from '@/server/auth/auth';
@@ -17,6 +18,7 @@ const product = { ucode: 'mentorship-browser-fixture', name: 'Mentoria C/ Zé Ma
 const checkoutDate = Date.now() - 60_000;
 const bothPurchase = `HP-${randomUUID()}`;
 const mentorshipPurchase = `HP-${randomUUID()}`;
+const representativePath = '/sll/recursos/assistentes/anuncio-lucrativo';
 function futureLiveTime() {
   return mentorshipLiveInput(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000));
 }
@@ -140,6 +142,10 @@ test('mentorship buyers reach published content on desktop and mobile', async ({
         'aria-current',
         'page',
       );
+      await expect(page.getByRole('link', { name: 'Suporte', exact: true })).toHaveAttribute(
+        'href',
+        '/perfil#suporte',
+      );
       await expect(
         page.getByRole('link', { name: /Assistir aula · Aula de boas-vindas/ }),
       ).toHaveAttribute('href', 'https://www.youtube.com/watch?v=abcdefghijk');
@@ -153,6 +159,18 @@ test('mentorship buyers reach published content on desktop and mobile', async ({
         'href',
         'https://www.youtube.com/watch?v=lmnopqrstuv',
       );
+      const lessons = page.getByRole('region', { name: 'Aulas gravadas' });
+      const calendar = page.getByRole('region', { name: 'Calendário das lives' });
+      const lessonsBox = await lessons.boundingBox();
+      const calendarBox = await calendar.boundingBox();
+      expect(lessonsBox).not.toBeNull();
+      expect(calendarBox).not.toBeNull();
+      if (width === 390) {
+        expect(calendarBox!.y).toBeGreaterThanOrEqual(lessonsBox!.y + lessonsBox!.height);
+      } else {
+        expect(calendarBox!.x).toBeGreaterThanOrEqual(lessonsBox!.x + lessonsBox!.width);
+      }
+
       await expectNoA11yViolations(page);
     }
   }
@@ -211,3 +229,54 @@ test('Zé-only course access redirects to its own area', async ({ page }) => {
   await signIn(page, emails[2]!, PASSWORD, '/sll/mentoria');
   await expect(page).toHaveURL('/ze-mauro');
 });
+
+test('SLL students can send a screenshot and reopen their own representative history', async ({
+  browser,
+  page,
+}) => {
+  await signIn(page, emails[1]!, PASSWORD, '/sll/recursos');
+  await page.getByRole('link', { name: 'Montar meu anúncio', exact: true }).click();
+  await expect(page).toHaveURL(representativePath);
+  await expectNoA11yViolations(page);
+  await page.getByLabel('Sua mensagem').fill('Pode conferir este print?');
+  await page.locator('input[type=file]').setInputFiles(await productScreenshot());
+  await page.getByRole('button', { name: 'Enviar mensagem' }).click();
+  await expect(page.getByText('Confirmei o print enviado.')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByText('Pode conferir este print?')).toBeVisible();
+  await expect(page.getByText('Confirmei o print enviado.')).toBeVisible();
+  await expect(page.getByText('Print do produto enviado')).toBeVisible();
+
+  const second = await browser.newPage();
+  try {
+    await signIn(second, emails[3]!, PASSWORD, representativePath);
+    await expect(second.getByRole('heading', { name: 'Sua conversa' })).toBeVisible();
+    await expect(second.getByText('Pode conferir este print?')).toHaveCount(0);
+  } finally {
+    await second.close();
+  }
+});
+
+test('representative accepts an attachment with JavaScript disabled', async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    const page = await context.newPage();
+    await signIn(page, emails[1]!, PASSWORD, '/sll/recursos/assistentes/fotografo-profissional');
+    await page.locator('input[type=file]').setInputFiles(await productScreenshot());
+    await page.getByRole('button', { name: 'Enviar mensagem' }).click();
+    await expect(page.getByText('Confirmei o print enviado.')).toBeVisible();
+    await expect(page.getByText('Print do produto enviado')).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+async function productScreenshot() {
+  const buffer = await sharp({
+    create: { width: 32, height: 20, channels: 3, background: '#3285f2' },
+  })
+    .png()
+    .toBuffer();
+  return { name: 'produto.png', mimeType: 'image/png', buffer };
+}

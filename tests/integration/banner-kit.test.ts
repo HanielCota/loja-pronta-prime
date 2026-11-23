@@ -22,15 +22,13 @@ async function account() {
   const id = randomUUID();
   ids.push(id);
   await db.insert(user).values({ id, name: 'Banner owner', email: `${id}@example.invalid` });
-  await db
-    .insert(storeBrand)
-    .values({
-      userId: id,
-      name: 'Minha loja',
-      description: 'Descrição',
-      logoImage: `logos/${id}/one.png`,
-      completedAt: new Date(),
-    });
+  await db.insert(storeBrand).values({
+    userId: id,
+    name: 'Minha loja',
+    description: 'Descrição',
+    logoImage: `logos/${id}/one.png`,
+    completedAt: new Date(),
+  });
   return id;
 }
 const draft = {

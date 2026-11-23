@@ -204,10 +204,7 @@ export async function importLegacyStores(
       'SELECT id FROM legacy_store_imports WHERE source_project=$1',
       [manifest.project],
     );
-    if (prior.length)
-      throw new Error(
-        'Another import completed; run the preview again.',
-      );
+    if (prior.length) throw new Error('Another import completed; run the preview again.');
     existing = await existingAccounts(client, emails);
     let created = 0;
     const createdIds = new Set<string>();

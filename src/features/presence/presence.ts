@@ -42,6 +42,7 @@ const SLL_PAGES: [RegExp, string][] = [
   [/^\/sll\/metodo/, 'Método'],
   [/^\/sll\/cursos\/[^/]+/, 'Um curso complementar'],
   [/^\/sll\/cursos/, 'Cursos complementares'],
+  [/^\/sll\/mentoria/, 'Mentoria C/ Zé Mauro'],
   [/^\/sll\/minhas-lojas\/adicionar/, 'Adicionando uma loja'],
   [/^\/sll\/minhas-lojas/, 'Minhas lojas'],
   [/^\/sll\/recursos\/materiais/, 'Materiais'],

@@ -266,15 +266,18 @@ o tema escuro e o alto contraste.
 - Toque: resposta no instante (`active:scale-[0.97]`, 100 a 150ms). Escolher uma opção só marca a
   resposta; a pessoa confirma no botão principal, também pelo teclado.
 - Larguras: acesso 480 a 640px; passo a passo 560 a 680px (mais largo no estúdio do logo); áreas
-  1040px; SLL: menu lateral de 288px e conteúdo até 1200px.
+  1040px; SLL: menu lateral de 240px e conteúdo até 1200px.
 
 ### Área SLL
 
 - The visual reference reviewed on October 6, 2026 is in `docs/SLL-REFERENCIA-VISUAL.md`.
   The composition follows the earlier SLL; colors, typography, shells and components retain
   the Escala Shop design system. This adaptation is limited to SLL.
+- The November 23, 2026 visual update follows the dashboard (4:51), stores (5:15), method (5:27),
+  lesson (5:51), resources (6:15), and course catalog (8:33) shown in “Boas-vindas ao SLL”. It uses
+  the current theme tokens, typography, and published media. Main sections link back to the panel.
 - O SLL tem moldura própria (`SllAreaFrame`, no `layout.tsx`), separada da Loja Pronta: um painel (dashboard). No
-  computador, **sem barra no topo**: um menu lateral fixo de 288px, de ponta a ponta na altura da
+  computador, **sem barra no topo**: um menu lateral fixo de 240px, de ponta a ponta na altura da
   tela (`bg-card` com linha à direita), com a marca e o tema no topo, as seções no meio e, no pé,
   "Ir pra Minha loja" (quem tem os dois produtos) e a conta (foto, nome e email; o menu abre pra
   cima). O conteúdo começa no alto, à direita, até 1200px. No celular, volta a barra do topo de
@@ -282,57 +285,93 @@ o tema escuro e o alto contraste.
   O conteúdo usa os tokens, a fonte, os cartões e os botões deste projeto.
 - O menu mostra Painel, Minhas Lojas, Comece aqui, Método, etapas publicadas, Recursos e Cursos
   complementares. A seção atual fica identificada; etapas em rascunho não viram links para alunas.
-- The SLL navigation places Support immediately after Complementary Courses in both layouts.
-  It links to the existing WhatsApp support section in the student profile.
-- No computador, o menu lateral fica parado enquanto o conteúdo rola. As etapas aparecem quando
-  a aluna está no Método; se as seções não couberem na altura, só a lista do meio rola. Rótulos de 16px e alvos de 44px deixam os destinos à vista em telas comuns.
+- The SLL sidebar uses compact link rows grouped under Minha operação and Aprender. Spacing and
+  a fine line beside the Aprender label separate the groups. Dividers frame the brand and account
+  areas. The selected row uses a purple marker and tint. Resources always follows the Method as a
+  top-level link. A separate chevron expands or collapses published Method stages in an indented
+  list. The stages open by default on the Method overview, stage, and lesson pages. On desktop,
+  only the link list scrolls if the fixed sidebar runs out of height. The mobile disclosure
+  separates its heading from the menu groups. Links and controls use at least 16px text and 44px
+  targets.
   No celular, o controle mostra a seção atual e volta fechado ao navegar, para deixar
   o conteúdo à vista.
-- A aula usa vídeo em proporção 16:9 à esquerda e sequência à direita a partir de 1280px;
-  em larguras menores, as colunas se empilham para manter a leitura. A aula atual fica numerada
-  em roxo e visível na lista, que acompanha a rolagem no computador. Anterior/próxima ficam acima do botão
-  de conclusão, que ocupa a largura do cartão. Sem vídeo disponível, um aviso compacto diz
-  “Vídeo em breve”, sem reservar uma área vazia de player.
+- The layout shown at 5:48–5:51 puts the 16:9 player in the wider left column and the compact
+  lesson sequence beside it from 42rem of content width. The Method header shows the stage and
+  step above the player. In welcome, Method, and complementary lessons, the lesson number and
+  title sit directly below the video. “Sobre a aula” follows on the page surface, above the compact
+  navigation and completion controls. On narrow screens, the sequence follows those controls,
+  then the separate materials and resources card. The current lesson
+  uses a purple number and edge marker; durations, completion, and return links stay visible in
+  the sequence. An unavailable video uses the compact “Vídeo em breve” notice.
 - O vídeo usa o player Panda da conta conferida, com início apenas ao tocar em reproduzir.
   O mesmo player aparece nas prévias do admin. O campo “Link ou ID do vídeo Panda” aceita o
   endereço do player ou seu ID; o servidor confere o endereço e salva somente o ID.
-- As etapas têm cartões com altura determinada pelo conteúdo e progresso real. Um passo da Etapa 1 abre a lista
-  de aulas; o passo da aula a retomar começa aberto. Prioridades da Etapa 2 usam seta para baixo,
-  que vira ao abrir as instruções. A Biblioteca usa busca e cartões por categoria, em uma coluna
-  no celular e até três no computador, com conclusão e ação visíveis.
-- Cartões de etapas, cursos e biblioteca usam largura mínima de 18rem quando há espaço;
-  no celular, cabem na largura disponível. Seus títulos usam `text-headline` (20px, o token de título de cartão), abaixo do título
-  da página, e o preenchimento é de 20px. As classes de preenchimento são combinadas com `cn`
-  para substituir as da moldura. Os cartões não esticam para igualar alturas nem empurram ações
-  com margens automáticas. Nada de cortar títulos ou descrições para caber na grade.
+- Stage 1 uses compact disclosures with a step title, lesson count, and real progress visible
+  even when closed. The resume lesson determines the step initially open. Stage 2 keeps its
+  disclosure-based priorities. The library offers category shortcuts above the results and
+  groups lesson cards by category, with completion and the lesson link visible.
+- The Method displays three compact stage cards when the grid has room for three 13rem columns.
+  Each card starts with the stage icon and number, followed by the title and summary. Standard
+  descriptions have shorter overview copy. The stage detail shows the full description, and
+  edited descriptions also appear on the overview. The method's actual progress appears next to
+  the section heading and a separate tools card follows the stages. Course cards use up to three
+  columns and library lesson cards retain their 18rem
+  minimum where space permits. Stage, course, library, material, and store option cards stretch
+  to the tallest card in their row and keep action and status blocks at the bottom. When the
+  cards stack, each takes the height its content needs. Dashboard shortcut tiles keep the same
+  size across their grid. Stage card titles use `text-body`. Course and library card titles use
+  `text-headline` or the existing emphasis of their card. Descriptions wrap to fit.
 - O caminho de retorno fica antes do título nas etapas, cursos e aulas. A última aula oferece
   “Voltar às aulas”. O teclado tem o atalho “Pular para o conteúdo”, exclusivo do SLL.
 - A busca da Biblioteca ignora acentos e maiúsculas, oferece contagem e limpeza e mantém a
   busca confirmada no endereço. O formulário GET também funciona sem JavaScript.
-- No painel, o próximo passo vem num cartão grande (“Seu caminho no curso”): título do passo,
-  uma frase, o progresso real das boas-vindas e o único botão roxo da tela (Começar, Continuar,
-  Ver o método). Ao lado (embaixo no celular), “Também no seu caminho” lista os outros passos.
-  Abaixo, “Sua loja” mostra a loja numa linha (nome, etapa da montagem e se a Shopee está
-  conectada) e “Ferramentas mais usadas” traz até quatro atalhos publicados, com “Ver todas”.
-- Listas agrupadas (`SllGroupedList`/`SllListRow`): a linha inteira é o link, com ícone, nome,
-  uma frase e seta (pra fora quando abre outra aba); sem endereço, “Em breve”. Recursos mostra
-  as ferramentas assim, por categoria, sem botão por item. Minhas Lojas mostra um cartão da loja
-  com “O que falta” (montar, conectar) e um botão roxo só, o do primeiro passo que falta.
-- O laranja da Shopee (`bg-shopee`) só aparece no quadradinho que representa a plataforma,
-  com ícone branco; nunca em botão, texto ou fundo de cartão. Em Recursos, os cartões
-  usam sua altura natural; links externos anunciam a abertura em outra aba.
-- Cursos complementares têm destaque amplo e biblioteca em cartões com contagem e progresso
-  individuais. Sem o arquivo da capa, aparece uma etiqueta neutra pequena “Capa em breve” (pílula,
-  não uma faixa), sem imagem inventada nem coluna reservada. Durações aparecem como se fala ("45
-  min", "2 h 47 min", `formatDuration`). Capas reais mantêm proporção 16:9. A lista do curso mantém
-  numeração, duração e progresso.
+- The dashboard places the store card immediately below the greeting. A student without a store
+  assembly or connection gets a link to the existing Shopee connection flow. “Seu caminho no curso”,
+  other steps and the shortcuts to published resources follow the store card. A floating support
+  link sits in the lower-right corner of the SLL dashboard and opens the existing help contacts.
+  It uses a compact icon on phones, keeps its accessible label, and leaves scroll clearance for
+  the content underneath.
+- Minhas Lojas, Resources, and Complementary Courses put a platform strip below the page
+  heading. The strip and the add-store picker pair official marks with readable platform names
+  and label unavailable platforms “em breve”. The strip ends with a divider. Use the existing border token for dividers at meaningful section changes
+  and a system border color in forced-colors mode.
+- Minhas Lojas uses a compact status card and an “Adicionar loja” tile for accounts without a
+  connection. When space is available, they sit side by side. Accounts with Loja Pronta can still
+  see their assembly steps. Horizontal dividers separate the platform strip from the cards
+  and the card's status and steps from its actions. Store cards and the dashboard use the Shopee
+  mark. Brand colors stay in the original marks.
+- Meu plano leads with the current plan action, then store data and the content preference.
+  Active plans have a progress bar. The restart disclosure uses the established chevron and
+  a visible keyboard focus ring.
+- Comparar categorias leads with the requirements or the selection form. Its primary action
+  opens the existing connection page when the store is disconnected and the store data when
+  the connection exists. Meu plano links to Comparar categorias in the store data section.
+  Ajustar anúncios links back to Comparar categorias.
+- Mentorship places recorded lessons next to the live calendar and recordings from 48rem of
+  content width. The same cards stack in reading order on narrow screens. Unpublished lessons
+  and empty schedules show their existing availability notices.
+- Resources shows calculators first, then assistant cards, partner cards, and materials.
+  Calculators and materials use full-width cards, with matching action columns and row heights
+  when the cards are wide enough. Assistant cards use two equal columns and matching heights
+  when space allows. Partner cards stretch within each row. Each resource uses its published
+  action or shows “Em breve”. External links announce that they open a new tab. The marks next to
+  partner and platform names are decorative and served locally from `public/brand/sll`.
+  [Shopee](https://shopee.com.br/), [TikTok Shop](https://seller-br.tiktok.com/),
+  [Mercado Livre](https://www.mercadolivre.com.br/), [SellBridge](https://sellbridge.com.br/),
+  [ChatGPT](https://chatgpt.com/pt-BR/pricing/), and [Bling](https://www.bling.com.br/).
+- The complementary course catalog places an optional route back to the Method above the
+  featured course. The full library below includes the featured course. It uses the same card
+  width and cover-first layout, with each course's own counts and progress. A missing cover keeps
+  the same 16:9 area with a “Capa em breve” label. Published covers keep their ratio and appear
+  above the course's numbered lesson list, alongside progress when space allows. Durations
+  use `formatDuration` (“45 min”, “2 h 47 min”).
 - No catálogo e na lista de um curso, a contagem considera todas as aulas publicadas, inclusive
   as opcionais. A regra de progresso principal continua controlando o desbloqueio das etapas.
   Mensagens de conclusão e erro usam `LiveRegion` sempre acessível; o texto visível só aparece
   quando há mensagem, sem reservar espaço vazio nem esconder o anúncio com `display: none`.
-- O banner tem chamada grande e imagem ao lado no computador; no celular, os elementos se
-  empilham. A troca é manual, com setas e marcadores que têm alvos de 44px e nomes acessíveis.
-  Banners em rascunho continuam fora do painel da aluna.
+- The published dashboard banner uses a wide image with the call to action on an opaque card
+  aligned left from 36rem of available space. In narrow containers, the artwork appears above the
+  copy at 16:9. The carousel changes manually, with named controls and 44px targets.
 - Em Recursos, a calculadora sem fórmula validada aparece como aviso compacto “Em breve”. As
   ferramentas externas dizem o que fazem e mostram uma ação específica, com cartões de altura
   determinada pelo conteúdo.
@@ -418,6 +457,10 @@ o tema escuro e o alto contraste.
 - Textos fixos da área Aprender ficam em grupos recolhíveis no admin. Títulos e descrições de
   aulas, etapas e cursos continuam nos próprios itens. Capas de cursos e imagens dos banners são
   enviadas pelo admin e ficam vazias até receber o arquivo original.
+- Banner editing puts the artwork upload above the copy fields. The editor previews a selected
+  file immediately and the saved artwork after upload. It accepts PNG, JPG, or WebP up to 20 MB
+  and recommends a 2400 × 1200 image. Create a draft to upload an image for a new banner. A
+  published banner keeps its current artwork until the admin publishes the changes.
 - Movimento breve apenas para orientar: mudança do banner, progresso e realce dos itens do menu.
   Use `motion-safe:` para respeitar o aparelho e o ajuste da aluna; nenhum conteúdo depende da
   animação para ser entendido.
@@ -513,14 +556,15 @@ o tema escuro e o alto contraste.
 
 ## Assistente e experts (17/10/2026)
 
-### SLL mentorship (November 13, 2026)
+### SLL mentorship and representative conversations
 
-The SLL navigation lists Mentorship after complementary courses. The member page uses the existing
-SLL page and panel cards for lessons, upcoming live sessions and recordings. The administrator page
-uses the existing form fields and buttons to edit the schedule and video links. SLL students
-without the purchase see an informational card. Buyers without the SLL course use the existing
-member page frame at the same address. The Hotmart history uses the existing search field and
-button to look up product names, product codes or transactions.
+The SLL navigation links to the existing profile support section after complementary courses,
+followed by Mentorship. The mentorship page shows the lesson, calendar and recording cards to
+buyers of the separate mentorship product. SLL students without the purchase see an informational
+card. Mentorship buyers without SLL use the existing member page frame at the same address. The
+admin uses the existing form fields and buttons to edit the schedule and links. The Hotmart
+history search accepts product names, product codes or transactions. Representative conversations
+use the same cards, textarea and file field as other member pages.
 
 ### Previous store records (October 21, 2026)
 

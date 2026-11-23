@@ -3,6 +3,16 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-11-23
+
+- Migration `0085_sll-representative-chat` adds authenticated representative conversations backed
+  by the OpenAI Responses API. It retains the latest 30 turns per account and representative.
+  Native chat requires `OPENAI_API_KEY`.
+- Migration `0086_archive-sll-category-test-lesson` archives the SLL category test lesson and
+  preserves student completion records. Fresh imports omit the lesson.
+- Migration `0087_replace-envio-velox-with-sellbridge` replaces the featured supplier resource
+  and preserves an existing SellBridge entry.
+
 ## 2026-11-17
 
 - Add an optional supplier catalog and publication pilot scoped to one Escala Shop account and
@@ -107,7 +117,7 @@ recorded separately from code integration.
   only, since it can stay on a shared device after sign-out.
 - Add indexes for `store_automation_jobs (user_id, kind, created_at)`,
   `assistant_publication_items (batch_id)` and `assistant_category_experiments (user_id,
-  created_at)` in migration `0078_performance-indexes`.
+created_at)` in migration `0078_performance-indexes`.
 - Read store observations once per request and skip the write-only `traffic_report` column.
 - Skip presence upserts for the same page within 55 seconds, comparing against the database clock,
   and widen the online window from 90 to 120 seconds so two lost heartbeats are still tolerated.

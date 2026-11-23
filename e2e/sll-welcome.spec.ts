@@ -64,6 +64,10 @@ test.beforeAll(async () => {
       user.id,
       'sll',
     ]);
+    await database().query(
+      "insert into manual_product_grants (user_id, product) values ($1, 'sll')",
+      [user.id],
+    );
   }
   await database().query(
     `insert into learning_tracks (id,kind,slug,title,description,status) values
@@ -381,9 +385,7 @@ test('matriz visual, teclado, texto maior, contraste e movimento reduzido', asyn
     }
     for (const width of [320, 390, 768, 1024, 1280, 1440]) {
       await page.setViewportSize({ width, height: 960 });
-      await expect(
-        page.getByRole('link', { name: 'Escala Shop', exact: true }),
-      ).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Escala Shop', exact: true })).toBeVisible();
       await expectNoA11yViolations(page);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
@@ -394,8 +396,11 @@ test('matriz visual, teclado, texto maior, contraste e movimento reduzido', asyn
         .boundingBox();
       expect(heading).not.toBeNull();
       expect(list).not.toBeNull();
-      if (width >= 1280) expect(list!.x).toBeGreaterThan(heading!.x);
-      else expect(list!.y).toBeGreaterThan(heading!.y);
+      if (width >= 768) {
+        expect(list!.x).toBeGreaterThan(heading!.x);
+      } else {
+        expect(list!.y).toBeGreaterThan(heading!.y);
+      }
       const targets = await page
         .locator('#sll-content a, #sll-content button')
         .evaluateAll((nodes) =>
