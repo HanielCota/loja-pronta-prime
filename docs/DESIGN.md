@@ -411,6 +411,10 @@ o tema escuro e o alto contraste.
 - Textos fixos da área Aprender ficam em grupos recolhíveis no admin. Títulos e descrições de
   aulas, etapas e cursos continuam nos próprios itens. Capas de cursos e imagens dos banners são
   enviadas pelo admin e ficam vazias até receber o arquivo original.
+- Banner editing puts the artwork upload above the copy fields. The editor previews a selected
+  file immediately and the saved artwork after upload. It accepts PNG, JPG, or WebP up to 20 MB
+  and recommends a 2400 × 1200 image. Create a draft to upload an image for a new banner. A
+  published banner keeps its current artwork until the admin publishes the changes.
 - Movimento breve apenas para orientar: mudança do banner, progresso e realce dos itens do menu.
   Use `motion-safe:` para respeitar o aparelho e o ajuste da aluna; nenhum conteúdo depende da
   animação para ser entendido.

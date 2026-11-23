@@ -7,6 +7,7 @@ import { effectiveProductAccess } from '@/features/products/server/eligibility';
 import { desc } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { revalidateAdminOverview } from './overview-cache';
 import { getAdminOverview } from './overview';
 import { countOnlineStudents, getOnlineStudents } from './online';
@@ -726,7 +727,12 @@ export async function saveSllBannerForm(
   previous: BannerActionState,
   data: FormData,
 ): Promise<BannerActionState> {
-  return saveSllBanner(previous, data);
+  const result = await saveSllBanner(previous, data);
+  if (result.saved && result.bannerId && !data.get('id')) {
+    redirect(`/admin/banners?banner=${result.bannerId}#banner-editor`);
+  }
+
+  return result;
 }
 
 export async function runSllBannerActionForm(

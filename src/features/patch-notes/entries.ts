@@ -10,6 +10,17 @@ type PatchNoteDay = {
 /** Curated daily notes, newest first. Dates follow America/Sao_Paulo. */
 export const patchNotes: readonly PatchNoteDay[] = [
   {
+    date: '2026-11-23',
+    changes: [
+      {
+        kind: 'Melhoria',
+        title: 'Envio de imagens nos banners do SLL',
+        description:
+          'Após a atualização, envie e confira a imagem do banner no painel admin. A nova arte só aparece para as alunas depois de publicar.',
+      },
+    ],
+  },
+  {
     date: '2026-11-13',
     changes: [
       {
