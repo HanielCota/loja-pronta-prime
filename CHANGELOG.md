@@ -3,6 +3,12 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-11-23
+
+- Use the purchased course for course access and sign-in routing when an account also has an
+  unassigned legacy SLL grant. Preserve explicit course assignments and access to both courses
+  when both were purchased.
+
 ## 2026-11-17
 
 - Add an optional supplier catalog and publication pilot scoped to one Escala Shop account and

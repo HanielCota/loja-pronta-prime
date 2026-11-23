@@ -10,6 +10,17 @@ type PatchNoteDay = {
 /** Curated daily notes, newest first. Dates follow America/Sao_Paulo. */
 export const patchNotes: readonly PatchNoteDay[] = [
   {
+    date: '2026-11-23',
+    changes: [
+      {
+        kind: 'Correção',
+        title: 'Entrada no curso comprado',
+        description:
+          'Após a atualização, ao entrar com o email da compra, você verá o curso da Pri ou do Zé Mauro conforme seu acesso. Isso também vale depois de redefinir a senha.',
+      },
+    ],
+  },
+  {
     date: '2026-11-17',
     changes: [
       {
