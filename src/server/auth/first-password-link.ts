@@ -19,6 +19,7 @@ export async function getFirstPasswordLink(tx: Transaction, userId: string, firs
   const now = new Date();
   let token: string;
   let legacyInvitation = false;
+
   if (firstAttempt) {
     token = randomBytes(24).toString('base64url');
     const values = {
@@ -41,6 +42,7 @@ export async function getFirstPasswordLink(tx: Transaction, userId: string, firs
     }
   } else {
     const saved = await tx.query.verification.findFirst({ where: eq(verification.id, id) });
+
     if (!saved || saved.expiresAt <= now) {
       return null;
     }

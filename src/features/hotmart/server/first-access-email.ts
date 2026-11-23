@@ -63,6 +63,7 @@ async function claimFirstAccessEmail() {
       )
       .for('update');
     const invitation = student ? await getFirstPasswordLink(tx, userId, attempts === 0) : null;
+
     if (!invitation) {
       await tx.delete(hotmartFirstAccessEmails).where(target);
       return null;

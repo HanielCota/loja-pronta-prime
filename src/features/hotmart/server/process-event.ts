@@ -46,6 +46,7 @@ async function findOrCreateBuyer(tx: Transaction, email: string, name: string) {
     })
     .onConflictDoNothing({ target: user.email })
     .returning({ id: user.id });
+
   if (created) {
     return created.id;
   }
@@ -54,6 +55,7 @@ async function findOrCreateBuyer(tx: Transaction, email: string, name: string) {
     columns: { id: true },
     where: eq(user.email, email),
   });
+
   if (!concurrent) {
     throw new Error('The buyer account changed during purchase processing.');
   }
@@ -292,6 +294,7 @@ async function applyPurchaseEvent(
       await queueFirstAccessEmail(tx, linkedUserId, email);
     }
   }
+
   if (!active) {
     return 'Reembolso recebido; acesso recalculado.';
   }
