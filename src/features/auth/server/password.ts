@@ -58,7 +58,10 @@ export async function changeOwnPassword(
       )
       .returning({ id: account.id });
     if (!changed) return 'wrong_current_password';
-    await tx.update(user).set({ credentialVersion: randomUUID() }).where(eq(user.id, userId));
+    await tx
+      .update(user)
+      .set({ credentialVersion: randomUUID(), usesDefaultStudentPassword: false })
+      .where(eq(user.id, userId));
     await tx.delete(session).where(and(eq(session.userId, userId), ne(session.token, keepToken)));
     return null;
   });

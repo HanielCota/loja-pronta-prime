@@ -1,10 +1,20 @@
 # Student password and account recovery
 
-New Hotmart and historical import accounts start without a password. When Hotmart approval creates
-an account and grants access, the worker sends a one-time link to the purchase email. The link is
-valid for one hour. Students can request another link from the login page with the purchase email.
-Historical imports use that self-service flow. Repeated purchases preserve existing credentials and
-product access.
+After deployment, newly created Hotmart student accounts start with the owner-requested temporary
+password `loja1234`. The account and its salted password hash are created in the purchase transaction.
+Students must choose a different personal password at `/primeiro-acesso` before opening any member
+area. The shared password is less secure than an individual password: anyone who knows the purchase
+email and the shared password can try to claim an account before the student does.
+
+The worker also sends the existing one-time password-creation link to the purchase email. It remains
+an alternative to the temporary login, is valid for one hour, and can be requested again from the
+login page. Choosing a personal password removes default-password eligibility. Completing the
+temporary-login flow also revokes outstanding password reset links and other sessions.
+
+Migration `0088_new-student-default-password` adds a server-only eligibility flag defaulting to false.
+It does not reset or opt in any existing account. Repeated purchases preserve existing credentials
+and access. Historical imports retain the passwordless self-service flow, and manually created
+accounts retain the administrator's chosen access method. Staff never qualify for the shared login.
 
 The administrative student recovery action disables the current password and revokes sessions and
 existing recovery links. Ask the student to request a fresh link from the login page. Admin promotion
@@ -19,6 +29,15 @@ administrator can copy it from the confirmation result and share it privately af
 student's identity. The student must choose a personal password before opening the member area.
 
 ## Rollout
+
+Deploy the new application and worker together. The normal startup applies migration `0088` before
+serving traffic. Confirm a real new purchase requires a password change, the email alternative still
+works, and existing accounts keep their credentials. Do not run a bulk password reset.
+
+### Historical shared-password retirement
+
+The retirement of old shared credentials remains in place; only explicitly opted-in new students
+qualify for the temporary exception above.
 
 1. Verify that the authentication email sender is configured and that students receive recovery
    emails. After the first-access migration, verify that the worker sends the invitation for a new

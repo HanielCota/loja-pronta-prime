@@ -617,6 +617,13 @@
       "when": 1795466226670,
       "tag": "0087_replace-envio-velox-with-sellbridge",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1795480162920,
+      "tag": "0088_new-student-default-password",
+      "breakpoints": true
     }
   ]
 }

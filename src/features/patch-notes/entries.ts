@@ -13,6 +13,18 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-11-23',
     changes: [
       {
+        kind: 'Correção',
+        title: 'Atualização de segurança da plataforma',
+        description:
+          'Após a publicação, a plataforma passará a usar uma versão do Next.js com correções de segurança.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Senha temporária para novas alunas',
+        description:
+          'Após a publicação, novas contas criadas pela Hotmart poderão entrar com a senha padrão e deverão criar uma senha pessoal antes de acessar os cursos. O link por email continua disponível. As contas existentes e as senhas da equipe não mudam.',
+      },
+      {
         kind: 'Melhoria',
         title: 'Aula Teste de categoria arquivada',
         description:
