@@ -23,17 +23,20 @@ export default async function SllLessonPage({
   if (!data) notFound();
   // Links antigos continuam abrindo a mesma aula, agora dentro da trilha de boas-vindas.
   if (data.track.kind === 'welcome') redirect(sllLessonHref('welcome', data.lesson.id));
-  const defaultBackLink =
-    data.track.kind === 'method'
-      ? { href: `/sll/metodo/etapa/${data.stage.id}`, label: 'Voltar às aulas da etapa' }
-      : { href: `/sll/cursos/${data.track.slug}`, label: 'Voltar às aulas do curso' };
+  const isMethodLesson = data.track.kind === 'method';
+  const context = isMethodLesson
+    ? `Método SLL › Etapa ${data.stage.number}${data.stage.slug === 'etapa-3' ? '' : ` › Passo ${data.module.number}`}`
+    : 'Cursos complementares';
+  const defaultBackLink = isMethodLesson
+    ? { href: `/sll/metodo/etapa/${data.stage.id}`, label: 'Voltar às aulas da etapa' }
+    : { href: `/sll/cursos/${data.track.slug}`, label: 'Voltar às aulas do curso' };
   const isLibraryReturn = Boolean(returnHref?.includes('#library-lesson-'));
 
   return (
     <SllPage
       hasChoice={data.hasChoice}
-      title={data.track.title}
-      // Sem frase genérica embaixo do título: a trilha da aula e o vídeo já dizem onde ela está.
+      title={isMethodLesson ? data.module.title : data.track.title}
+      context={context}
       backLink={
         returnHref
           ? {

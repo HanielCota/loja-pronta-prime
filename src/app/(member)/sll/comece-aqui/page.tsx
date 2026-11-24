@@ -43,17 +43,20 @@ export default async function WelcomePage({
     redirect(sllLessonHref('welcome', firstLessonId));
   }
   const lesson = firstLessonId ? await getSllLessonViewer(firstLessonId) : null;
+  const intro = welcome?.description ?? WELCOME_MESSAGE;
 
   return (
     <SllPage
       hasChoice={products.length > 1}
       title={welcome?.title ?? 'Comece aqui'}
-      intro={welcome?.description ?? WELCOME_MESSAGE}
+      intro={lesson ? undefined : intro}
+      backLink={{ href: '/sll', label: 'Voltar ao painel' }}
     >
       {lesson && welcome ? (
         <SllLessonViewer
           key={lesson.lesson.id}
           data={lesson}
+          trackIntro={lesson.lesson.id === lessonIds[0] ? intro : undefined}
           progress={{ completedCount: welcome.completedCount, totalCount: welcome.totalCount }}
           completedHref={method?.totalCount ? '/sll/metodo' : null}
         />

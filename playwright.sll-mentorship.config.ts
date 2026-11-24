@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 import base from './playwright.config';
 
@@ -14,7 +15,12 @@ export default defineConfig({
   retries: 0,
   webServer: {
     ...webServer,
-    env: { HOTMART_MENTORSHIP_PRODUCT_UCODE: 'mentorship-browser-fixture' },
+    env: {
+      HOTMART_MENTORSHIP_PRODUCT_UCODE: 'mentorship-browser-fixture',
+      OPENAI_API_KEY: 'isolated-test-key',
+      OPENAI_BASE_URL: 'https://api.openai.com/v1',
+      NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --require="${path.resolve('e2e/support/representative-api.cjs').replaceAll('\\', '/')}"`,
+    },
   },
   projects: [{ name: 'sll-mentorship', use: { ...devices['Desktop Chrome'] } }],
 });

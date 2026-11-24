@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Como a loja da aluna fica pronta na Shopee</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  @page { size: A4; margin: 0; }
+  :root {
+    --bg: #f5f5f7;
+    --card: #ffffff;
+    --ink: #1d1d1f;
+    --muted: #6e6e73;
+    --line: #e5e5ea;
+    --purple: #4c1d95;
+    --purple-soft: #f1ecfb;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: 'Manrope', sans-serif;
+    color: var(--ink);
+    font-size: 10.5pt;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .sheet {
+    width: 210mm;
+    height: 297mm;
+    background: var(--bg);
+    padding: 16mm 17mm 14mm;
+    position: relative;
+    overflow: hidden;
+    page-break-after: always;
+    display: flex;
+    flex-direction: column;
+  }
+  .sheet:last-child { page-break-after: auto; }
+
+  /* Topo e rodapé de cada página */
+  .top {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 11mm;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 10.5pt; }
+  .brand img { width: 26px; height: 26px; }
+  .top .where { color: var(--muted); font-size: 9pt; font-weight: 500; }
+  .foot {
+    margin-top: auto; padding-top: 6mm;
+    display: flex; justify-content: space-between;
+    color: var(--muted); font-size: 8.5pt; font-weight: 500;
+  }
+
+  .eyebrow {
+    color: var(--purple); font-weight: 700; font-size: 9pt;
+    letter-spacing: .08em; text-transform: uppercase; margin: 0 0 3mm;
+  }
+  h1 {
+    font-size: 30pt; line-height: 1.08; letter-spacing: -.02em;
+    font-weight: 800; margin: 0 0 5mm; max-width: 150mm;
+  }
+  h2 {
+    font-size: 19pt; line-height: 1.15; letter-spacing: -.015em;
+    font-weight: 800; margin: 0 0 2mm;
+  }
+  .lead { font-size: 12.5pt; color: var(--muted); max-width: 150mm; margin: 0 0 10mm; }
+  .intro { color: var(--muted); margin: 0 0 7mm; font-size: 11pt; max-width: 160mm; }
+
+  .card {
+    background: var(--card); border-radius: 18px;
+    box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 10px 28px -14px rgba(0,0,0,.18);
+    padding: 7mm 8mm;
+  }
+
+  /* Linha do tempo da capa */
+  .journey { list-style: none; margin: 0; padding: 0; }
+  .journey li {
+    display: grid; grid-template-columns: 11mm 1fr auto; align-items: center;
+    gap: 4mm; padding: 3.6mm 0; border-bottom: 1px solid var(--line);
+  }
+  .journey li:last-child { border-bottom: 0; }
+  .num {
+    width: 9mm; height: 9mm; border-radius: 50%;
+    background: var(--purple-soft); color: var(--purple);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 10.5pt;
+  }
+  .journey li:last-child .num { background: var(--purple); color: #fff; }
+  .journey strong { display: block; font-weight: 700; font-size: 11pt; }
+  .journey span.d { color: var(--muted); font-size: 9.8pt; }
+  .who {
+    font-size: 8.5pt; font-weight: 700; color: var(--muted);
+    border: 1px solid var(--line); border-radius: 999px; padding: 1mm 3mm; white-space: nowrap;
+  }
+
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; margin-top: 6mm; }
+  .pair .card h3 { margin: 0 0 1.5mm; font-size: 11.5pt; font-weight: 800; }
+  .pair .card p { margin: 0; color: var(--muted); }
+
+  /* Passos com tela */
+  .step { display: grid; grid-template-columns: 11mm 1fr; gap: 4mm; margin-bottom: 7mm; }
+  .step:last-child { margin-bottom: 0; }
+  .step h3 { margin: 1mm 0 1mm; font-size: 12pt; font-weight: 800; }
+  .step p { margin: 0 0 3.5mm; color: var(--muted); }
+  .shot {
+    display: block; width: 100%;
+    border-radius: 12px; border: 1px solid var(--line);
+    box-shadow: 0 12px 30px -18px rgba(0,0,0,.35);
+    background: #fff;
+  }
+  .shot.narrow { width: 60%; }
+  .shot.pad { padding: 4mm 5mm; }
+
+  .mini { margin: 0 0 3.5mm; padding-left: 0; list-style: none; counter-reset: s; }
+  .mini li { position: relative; padding-left: 6mm; margin: 1.2mm 0; color: var(--ink); font-size: 10pt; }
+  .mini li::before {
+    counter-increment: s; content: counter(s);
+    position: absolute; left: 0; top: .35em;
+    width: 4.2mm; height: 4.2mm; border-radius: 50%;
+    background: var(--ink); color: #fff; font-size: 7pt; font-weight: 800;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  /* Lista do que precisamos */
+  .need { list-style: none; margin: 0; padding: 0; }
+  .need li {
+    display: grid; grid-template-columns: 8mm 1fr; gap: 3mm;
+    padding: 4.2mm 0; border-bottom: 1px solid var(--line);
+  }
+  .need li:last-child { border-bottom: 0; }
+  .box {
+    width: 5.5mm; height: 5.5mm; border-radius: 6px; border: 1.6px solid #c7c7cc; margin-top: .6mm;
+  }
+  .need strong { display: block; font-weight: 700; font-size: 11pt; }
+  .need span { color: var(--muted); font-size: 9.8pt; }
+
+  .day { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; margin-top: 6mm; }
+  .day .card h3 { margin: 0 0 1.5mm; font-size: 11.5pt; font-weight: 800; }
+  .day .card p { margin: 0; color: var(--muted); }
+
+  .closing {
+    margin-top: 7mm; background: var(--purple); color: #fff;
+    border-radius: 18px; padding: 7mm 8mm;
+  }
+  .closing h3 { margin: 0 0 1.5mm; font-size: 13pt; font-weight: 800; }
+  .closing p { margin: 0; opacity: .85; }
+</style>
+</head>
+<body>
+
+<!-- Página 1 -->
+<section class="sheet">
+  <div class="top">
+    <div class="brand"><img src="marca.png" alt="">Escala Shop</div>
+    <div class="where">Novembro de 2026</div>
+  </div>
+
+  <p class="eyebrow">Guia da entrega</p>
+  <h1>Como a loja da aluna fica pronta na Shopee</h1>
+  <p class="lead">A aluna libera um acesso à loja dela e a Dani coloca a marca e os cinco primeiros produtos no ar. A aluna não precisa passar a senha da loja pra ninguém.</p>
+
+  <div class="card">
+    <ol class="journey">
+      <li><div class="num">1</div><div><strong>Cria a marca</strong><span class="d">Nome, logo e descrição, dentro da plataforma.</span></div><span class="who">Aluna</span></li>
+      <li><div class="num">2</div><div><strong>Abre a conta de vendedora</strong><span class="d">Na Shopee, com o passo a passo da plataforma.</span></div><span class="who">Aluna</span></li>
+      <li><div class="num">3</div><div><strong>Confere os produtos e libera o acesso</strong><span class="d">Cria um acesso só pra publicação e cola na plataforma.</span></div><span class="who">Aluna</span></li>
+      <li><div class="num">4</div><div><strong>Coloca a loja no ar</strong><span class="d">Aplica a marca e publica os cinco produtos.</span></div><span class="who">Dani</span></li>
+      <li><div class="num">5</div><div><strong>Recebe o aviso</strong><span class="d">“Sua loja está pronta”, com o link da loja.</span></div><span class="who">Aluna</span></li>
+    </ol>
+  </div>
+
+  <div class="pair">
+    <div class="card">
+      <h3>A senha da loja fica com a aluna</h3>
+      <p>O acesso que ela cria serve só pra publicar. Quando a loja fica pronta, ele é apagado da plataforma.</p>
+    </div>
+    <div class="card">
+      <h3>Tudo fica registrado</h3>
+      <p>A plataforma guarda quais anúncios foram publicados e mostra o andamento pra aluna.</p>
+    </div>
+  </div>
+
+  <div class="foot"><span>Escala Shop · Guia da entrega</span><span>1</span></div>
+</section>
+
+<!-- Página 2 -->
+<section class="sheet">
+  <div class="top">
+    <div class="brand"><img src="marca.png" alt="">Escala Shop</div>
+    <div class="where">Tela da aluna</div>
+  </div>
+
+  <h2>O que a aluna vê</h2>
+  <p class="intro">Tudo acontece numa página só, chamada Entrega da minha loja.</p>
+
+  <div class="step">
+    <div class="num">1</div>
+    <div>
+      <h3>Confere os cinco produtos</h3>
+      <p>Ela vê o nome e o preço de cada produto que vai pra loja.</p>
+      <img class="shot" src="prints/01b-aluna-produtos.png" alt="">
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="num">2</div>
+    <div>
+      <h3>Libera o acesso à loja</h3>
+      <p>A página mostra o caminho na Shopee e tem botões que abrem as páginas certas. No fim, ela cola aqui o acesso que criou.</p>
+      <img class="shot pad" src="prints/02-aluna-acesso-preenchido.png" alt="">
+    </div>
+  </div>
+
+  <div class="foot"><span>Escala Shop · Guia da entrega</span><span>2</span></div>
+</section>
+
+<!-- Página 3 -->
+<section class="sheet">
+  <div class="top">
+    <div class="brand"><img src="marca.png" alt="">Escala Shop</div>
+    <div class="where">Tela da aluna e da Dani</div>
+  </div>
+
+  <div class="step">
+    <div class="num">3</div>
+    <div>
+      <h3>Pede a entrega</h3>
+      <p>Um clique em “Aprovar e solicitar entrega” e o pedido vai pra Dani.</p>
+      <img class="shot" src="prints/03-aluna-entrega-solicitada.png" alt="">
+    </div>
+  </div>
+
+  <h2 style="margin-top:2mm">O que a Dani vê</h2>
+  <p class="intro">Os pedidos chegam numa lista, na área da equipe.</p>
+
+  <div class="step">
+    <div class="num">1</div>
+    <div>
+      <h3>Abre o pedido e entra na loja</h3>
+      <p>Ela vê o acesso que a aluna mandou, entra na loja pela Shopee e assume a entrega.</p>
+      <img class="shot narrow" src="prints/05-atendente-acesso-e-assumir.png" alt="">
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="num">2</div>
+    <div>
+      <h3>Publica e marca como feito</h3>
+      <p>A plataforma entrega pra Dani o logo e uma planilha com os cinco produtos já preenchida. Ela sobe tudo na Shopee e registra o que foi publicado. Nessa hora, a aluna recebe o aviso de loja pronta.</p>
+    </div>
+  </div>
+
+  <div class="foot"><span>Escala Shop · Guia da entrega</span><span>3</span></div>
+</section>
+
+<!-- Página 4 -->
+<section class="sheet">
+  <div class="top">
+    <div class="brand"><img src="marca.png" alt="">Escala Shop</div>
+    <div class="where">Teste com a sua loja</div>
+  </div>
+
+  <h2>O que preciso de você</h2>
+  <p class="intro">O primeiro teste vai ser com a sua loja. Me mande estes cinco itens:</p>
+
+  <div class="card">
+    <ul class="need">
+      <li><div class="box"></div><div><strong>O link da sua loja na Shopee</strong><span>Começa com shopee.com.br/shop/ e termina com um número.</span></div></li>
+      <li><div class="box"></div><div><strong>O e-mail da sua conta na plataforma</strong><span>O mesmo que você usa pra entrar.</span></div></li>
+      <li><div class="box"></div><div><strong>A planilha “Adicionar em Massa”</strong><span>Baixada da sua Central do Vendedor, do jeito que vier.</span></div></li>
+      <li><div class="box"></div><div><strong>O fornecedor dos cinco produtos</strong><span>Quem vai mandar os primeiros produtos da loja.</span></div></li>
+      <li><div class="box"></div><div><strong>O e-mail da Dani na plataforma</strong><span>Pra ela ter acesso à lista de entregas.</span></div></li>
+    </ul>
+  </div>
+
+  <div class="day">
+    <div class="card">
+      <h3>No dia do teste</h3>
+      <p>Use um computador. A Shopee só deixa criar o acesso pela versão de computador.</p>
+    </div>
+    <div class="card">
+      <h3>Deixe o celular por perto</h3>
+      <p>A Shopee pode mandar códigos de confirmação durante o processo.</p>
+    </div>
+  </div>
+
+  <div class="closing">
+    <h3>Depois do teste</h3>
+    <p>Com tudo certo na sua loja, liberamos esse caminho pra todas as alunas que estão esperando.</p>
+  </div>
+
+  <div class="foot"><span>Escala Shop · Guia da entrega · Telas de exemplo</span><span>4</span></div>
+</section>
+
+</body>
+</html>

@@ -200,7 +200,7 @@ const readResources = unstable_cache(
           : null,
     }));
   },
-  ['sll-published-resources', DATABASE_CACHE_SCOPE],
+  ['sll-published-resources-v2', DATABASE_CACHE_SCOPE],
   cacheOptions,
 );
 

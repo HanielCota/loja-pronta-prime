@@ -28,7 +28,7 @@ const envSchema = z
      * tentativa e fugir dos limites. Fora dela, 1 (o Next preenche o cabeçalho no dev).
      */
     TRUSTED_PROXY_HOPS: trustedProxyHopsSchema(process.env.NODE_ENV === 'production'),
-    /** Imagem do logo e transcrição (OpenAI). Sem chave, o microfone fica "em breve". */
+    /** Enables logo generation, transcription and representative chat. */
     OPENAI_API_KEY: z.string().min(1).optional(),
     /** Resend: chave só de envio e endereço de um domínio verificado. */
     RESEND_API_KEY: z.string().startsWith('re_').min(4).optional(),

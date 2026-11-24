@@ -1,41 +1,55 @@
 import Link from 'next/link';
-import { ShoppingBag } from 'lucide-react';
-import { panelCard } from '@/features/member/components/area-shell';
+import { ArrowRight } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { panelCard, statusBadge } from '@/features/member/components/area-shell';
 import { cn } from '@/lib/utils';
-import {
-  SllGroupTitle,
-  SllGroupedList,
-  SllListRow,
-  SllRowIcon,
-} from '@/features/sll/components/sll-grouped-list';
+import { SllBrandLogo } from '@/features/sll/components/sll-brand-logo';
+import { SllRowIcon } from '@/features/sll/components/sll-grouped-list';
 import { SllResourceIcon } from '@/features/sll/components/sll-resource-icon';
 import type { SllStoreSummary } from '@/features/sll/store-overview';
 
-/** A loja dela em uma linha: o nome, onde a montagem está e se a Shopee está conectada. */
-export function SllStoreRow({
+export function SllDashboardStoreCard({
   summary,
   hasLojaPronta,
 }: {
   summary: SllStoreSummary;
   hasLojaPronta: boolean;
 }) {
-  const title = summary.assembly?.name ?? 'Sua loja na Shopee';
-  const detail = storeDetail(summary, hasLojaPronta);
+  const canStartConnection = !summary.failed && !summary.connected && !summary.assembly;
+  const title = canStartConnection
+    ? 'Conecte sua loja Shopee'
+    : (summary.assembly?.name ?? 'Sua loja na Shopee');
   const badge = storeBadge(summary);
 
   return (
-    <section aria-labelledby="sll-sua-loja" className="flex flex-col gap-3">
-      <SllGroupTitle id="sll-sua-loja">Sua loja</SllGroupTitle>
-      <SllGroupedList>
-        <SllListRow
-          href="/sll/minhas-lojas"
-          icon={<ShoppingBag />}
-          iconTone="shopee"
-          title={title}
-          detail={detail}
-          badge={badge}
-        />
-      </SllGroupedList>
+    <section
+      aria-labelledby="sll-sua-loja"
+      className={cn(panelCard, 'flex-row items-start gap-4 p-5 sm:gap-6 sm:p-6')}
+    >
+      <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-muted sm:size-16">
+        <SllBrandLogo brand="shopee" className="sm:size-8" />
+      </span>
+      <div className="flex min-w-0 flex-col items-start gap-2">
+        <h2 id="sll-sua-loja" className="text-headline font-semibold text-foreground">
+          {title}
+        </h2>
+        <p className="text-body text-pretty text-muted-foreground">
+          {storeDetail(summary, hasLojaPronta)}
+        </p>
+        {badge && !canStartConnection ? <span className={statusBadge}>{badge}</span> : null}
+        <Button asChild className="mt-1 w-fit max-w-full" variant="soft">
+          <Link
+            href={
+              canStartConnection
+                ? '/sll/minhas-lojas/adicionar?plataforma=shopee'
+                : '/sll/minhas-lojas'
+            }
+          >
+            {canStartConnection ? 'Conectar minha loja' : 'Ver minhas lojas'}
+            <ArrowRight aria-hidden="true" />
+          </Link>
+        </Button>
+      </div>
     </section>
   );
 }
@@ -94,7 +108,7 @@ export function SllToolShortcuts({ resources }: { resources: ShortcutResource[] 
           Ver todas
         </Link>
       </div>
-      <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <ul className="grid auto-rows-fr grid-cols-2 gap-3 lg:grid-cols-4">
         {tools.map((tool) => (
           <li key={tool.id}>
             <Link

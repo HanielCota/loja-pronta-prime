@@ -20,6 +20,7 @@ const nextConfig: NextConfig = {
   },
 
   experimental: {
+    agentUpgrade: 'security',
     serverActions: {
       // O logo já aceita até 5 MB; reserva mais 1 MB pro formulário que leva a imagem.
       bodySizeLimit: '6mb',

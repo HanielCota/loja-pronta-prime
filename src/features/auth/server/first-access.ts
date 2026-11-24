@@ -2,7 +2,7 @@
 
 import { runAsStudent } from '@/features/staff/server/impersonation';
 import { parseWithZod } from '@conform-to/zod/v4';
-import { and, eq, gt, ne } from 'drizzle-orm';
+import { and, eq, gt, like, ne } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
 import { auth } from '@/server/auth/auth';
 import { randomUUID } from 'node:crypto';
@@ -10,7 +10,7 @@ import { isRetiredStudentPassword } from '@/server/auth/student-password';
 import { consumeAttempt } from '@/server/auth/rate-limit';
 import { reportAuthError } from '@/server/auth/report-error';
 import { db } from '@/server/db';
-import { account, session as sessions, user } from '@/server/db/schema';
+import { account, session as sessions, user, verification } from '@/server/db/schema';
 import { ENHANCED_SUBMIT_FIELD } from '@/lib/forms';
 import { staffLandingPath } from '@/features/staff/server/staff-landing';
 import { firstPasswordSchema } from '../schemas';
@@ -161,9 +161,20 @@ export async function createFirstPassword(
 
         await tx
           .update(user)
-          .set({ mustChangePassword: false, updatedAt: now, credentialVersion: randomUUID() })
+          .set({
+            mustChangePassword: false,
+            usesDefaultStudentPassword: false,
+            updatedAt: now,
+            credentialVersion: randomUUID(),
+          })
           .where(eq(user.id, userId));
-        // Senha, marca e revogação precisam terminar juntas: a senha temporária veio por email.
+        // O convite por email não pode trocar a senha depois que ela já escolheu a própria.
+        await tx
+          .delete(verification)
+          .where(
+            and(eq(verification.value, userId), like(verification.identifier, 'reset-password:%')),
+          );
+        // Senha, marca e saída dos outros aparelhos precisam terminar juntas.
         await tx
           .delete(sessions)
           .where(and(eq(sessions.userId, userId), ne(sessions.token, session.session.token)));

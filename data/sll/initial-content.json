@@ -260,7 +260,6 @@
           "Duplicando anúncios do jeito certo",
           "Variar anúncios sem fazer cópia literal."
         ],
-        ["teste-de-categoria", "Teste de categoria", "Comparar categorias para o mesmo produto."],
         [
           "videos-shopee-videos",
           "Como conseguir vídeos para Shopee Vídeos?",
@@ -437,13 +436,13 @@
       "status": "published"
     },
     {
-      "slug": "envio-velox",
+      "slug": "sellbridge",
       "groupKey": "parceiros",
       "groupTitle": "Parceiros recomendados",
-      "title": "Envio Velox",
-      "description": "Fornecedores para sua loja na Shopee.",
-      "buttonLabel": null,
-      "destination": null,
+      "title": "SellBridge",
+      "description": "Encontre fornecedores que enviam os pedidos direto para quem compra.",
+      "buttonLabel": "Acessar SellBridge",
+      "destination": "https://sellbridge.com.br/",
       "position": 0,
       "status": "published"
     },

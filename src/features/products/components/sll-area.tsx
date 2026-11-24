@@ -1,8 +1,10 @@
 import Link from 'next/link';
+import { MessageCircle } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { greetingName } from '../names';
 import { SllPage } from '@/features/sll/sll-area-shell';
 import { SllNextStepCard } from './sll-cards';
-import { SllStoreRow, SllToolShortcuts } from './sll-dashboard-shortcuts';
+import { SllDashboardStoreCard, SllToolShortcuts } from './sll-dashboard-shortcuts';
 import type { SllStoreSummary } from '@/features/sll/store-overview';
 import { SllBannerCarousel } from '@/features/sll/components/sll-banner-carousel';
 import type { SllCopy } from '@/features/sll/copy';
@@ -43,7 +45,7 @@ type SllAreaProps = {
   copy: SllCopy;
 };
 
-/** Painel do SLL: o próximo passo em destaque e, abaixo, os atalhos sem disputar com ele. */
+/** SLL dashboard with the store summary directly below the greeting. */
 export function SllArea({
   user,
   firstVisit,
@@ -69,25 +71,27 @@ export function SllArea({
       intro={hasLessons ? copy.dashboardIntro : copy.dashboardEmptyIntro}
       beforeHeader={banners.length ? <SllBannerCarousel banners={banners} /> : undefined}
     >
-      <SllNextStepCard
-        welcomeHref={welcomeHref}
-        methodHref={methodHref}
-        coursesHref={coursesHref}
-        welcomeProgress={welcomeProgress}
-        copy={copy}
-      />
-      <SllStoreRow summary={storeSummary} hasLojaPronta={hasLojaPronta} />
-      <SllToolShortcuts resources={resources} />
-      {/* O mesmo convite das aulas: quem trava antes de abrir uma aula também acha o suporte. */}
-      <p className="text-body text-muted-foreground">
-        Precisa de ajuda com o curso?{' '}
-        <Link
-          href="/perfil#suporte"
-          className="inline-flex min-h-11 items-center font-semibold text-link underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        >
-          Fale com o suporte
+      <SllDashboardStoreCard summary={storeSummary} hasLojaPronta={hasLojaPronta} />
+      <div className="flex flex-col gap-8 border-t border-border pt-4 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] forced-colors:border-[CanvasText]">
+        <SllNextStepCard
+          welcomeHref={welcomeHref}
+          methodHref={methodHref}
+          coursesHref={coursesHref}
+          welcomeProgress={welcomeProgress}
+          copy={copy}
+        />
+        <SllToolShortcuts resources={resources} />
+      </div>
+      <Button
+        asChild
+        size="inline"
+        className="fixed right-[calc(1rem+env(safe-area-inset-right,0px))] bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] z-20 min-h-12 w-12 shadow-card motion-reduce:transition-none sm:w-auto sm:px-4 [html:has(&)]:scroll-pb-[calc(5rem+env(safe-area-inset-bottom,0px))]"
+      >
+        <Link href="/perfil#suporte">
+          <MessageCircle aria-hidden="true" className="size-6" />
+          <span className="sr-only sm:not-sr-only">Suporte</span>
         </Link>
-      </p>
+      </Button>
     </SllPage>
   );
 }

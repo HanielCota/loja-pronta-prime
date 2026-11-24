@@ -88,7 +88,8 @@ export const DEFAULT_SUPPORT_CATALOG: readonly SupportTopic[] = [
         priority: 'normal',
         question: 'O que acontece quando você abre o link?',
         example: 'O link abre, mas diz que expirou.',
-        notice: 'O link de senha vale por 1 hora. Se passou disso, peça um novo em "Esqueci minha senha".',
+        notice:
+          'O link de senha vale por 1 hora. Se passou disso, peça um novo em "Esqueci minha senha".',
       }),
       situation({
         id: 'email-not-confirmed',
@@ -193,7 +194,8 @@ export const DEFAULT_SUPPORT_CATALOG: readonly SupportTopic[] = [
         priority: 'normal',
         question: 'Qual fase você está esperando?',
         example: 'Terminei a fase 3 e a fase 4 aparece "em breve".',
-        notice: 'O painel da loja mostra o que já está liberado. As próximas fases aparecem como "em breve" até abrirem.',
+        notice:
+          'O painel da loja mostra o que já está liberado. As próximas fases aparecem como "em breve" até abrirem.',
       }),
     ],
   },
@@ -369,7 +371,10 @@ export function findTopic(
   return catalog.find((topic) => topic.id === topicId && topic.active);
 }
 
-export function findSituation(topic: SupportTopic, situationId: string): SupportSituation | undefined {
+export function findSituation(
+  topic: SupportTopic,
+  situationId: string,
+): SupportSituation | undefined {
   return visibleSituations(topic).find((item) => item.id === situationId);
 }
 

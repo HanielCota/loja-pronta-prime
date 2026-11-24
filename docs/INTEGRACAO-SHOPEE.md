@@ -115,7 +115,7 @@ Endereços usados no código:
 
 | Ambiente | Autorização                                        | API de tokens                                        |
 | -------- | -------------------------------------------------- | ---------------------------------------------------- |
-| Live     | `https://open.shopee.com/auth`                    | `https://partner.shopeemobile.com`                   |
+| Live     | `https://open.shopee.com/auth`                     | `https://partner.shopeemobile.com`                   |
 | Sandbox  | `https://open.sandbox.test-stable.shopee.com/auth` | `https://openplatform.sandbox.test-stable.shopee.sg` |
 
 O Escala Shop usa o portal global de autorização. No teste live, o endpoint regional brasileiro

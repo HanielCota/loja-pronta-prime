@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { nextCookies } from 'better-auth/next-js';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
-import { verifyPassword } from 'better-auth/crypto';
 import { and, eq, isNull } from 'drizzle-orm';
 import { admin } from 'better-auth/plugins';
 import {
@@ -27,7 +26,7 @@ import { VISIT_SESSION_SECONDS } from '@/features/staff/visit-window';
 import { sendPasswordResetEmail, sendVerificationEmail } from './emails';
 import { revokeFirstPasswordLink } from './first-password-link';
 import { reportAuthError } from './report-error';
-import { isRetiredStudentPassword } from './student-password';
+import { verifyAccountPassword } from './verify-password';
 
 const ONE_MINUTE = 60;
 
@@ -54,12 +53,7 @@ export const auth = betterAuth({
     // Não existe cadastro público: as contas são criadas pela integração com a Hotmart.
     disableSignUp: true,
     requireEmailVerification: true,
-    password: {
-      verify: async (input) => {
-        const matches = await verifyPassword(input);
-        return matches && !isRetiredStudentPassword(input.password);
-      },
-    },
+    password: { verify: verifyAccountPassword },
     minPasswordLength: PASSWORD_MIN_LENGTH,
     maxPasswordLength: PASSWORD_MAX_LENGTH,
     resetPasswordTokenExpiresIn: RESET_LINK_TTL_HOURS * ONE_HOUR,
@@ -73,7 +67,12 @@ export const auth = betterAuth({
         // Preserve a required password change set by a newer administrative reset.
         const [updated] = await tx
           .update(schema.user)
-          .set({ mustChangePassword: false, emailVerified: true, credentialVersion: randomUUID() })
+          .set({
+            mustChangePassword: false,
+            usesDefaultStudentPassword: false,
+            emailVerified: true,
+            credentialVersion: randomUUID(),
+          })
           .where(
             and(
               eq(schema.user.id, user.id),
@@ -112,7 +111,7 @@ export const auth = betterAuth({
   user: {
     additionalFields: {
       /**
-       * Contas com senha temporária individual criam a própria senha no primeiro login.
+       * Contas com senha temporária criam a própria senha no primeiro login.
        * `input: false`: ninguém altera isso por requisição; só o servidor.
        */
       mustChangePassword: { type: 'boolean', required: false, defaultValue: true, input: false },

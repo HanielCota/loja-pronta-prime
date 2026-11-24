@@ -9,11 +9,11 @@ import {
   ExternalLinkIcon,
   Link2Icon,
   PlusIcon,
-  StoreIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { panelCard, statusBadge } from '@/features/member/components/area-shell';
 import { requireProduct } from '@/features/products/server/access';
+import { SllBrandLogo } from '@/features/sll/components/sll-brand-logo';
 import { SllPage } from '@/features/sll/sll-area-shell';
 import { getSllStoreOverview } from '@/features/sll/server/store-overview';
 import { getParam, type SearchParams } from '@/lib/search-params';
@@ -100,8 +100,8 @@ function PlatformStep() {
               href={SHOPEE_QUERY}
               className="group flex min-h-20 items-center gap-4 rounded-2xl border border-primary bg-primary-soft p-4 text-foreground transition-[background-color,transform] duration-100 outline-none hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 forced-colors:border-[Highlight]"
             >
-              <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-card text-link shadow-card">
-                <StoreIcon aria-hidden="true" className="size-5" />
+              <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-card shadow-card">
+                <SllBrandLogo brand="shopee" />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-body font-semibold">Shopee</span>
@@ -116,8 +116,8 @@ function PlatformStep() {
             </Link>
           </li>
           <li className="flex min-h-20 items-center gap-4 rounded-2xl border border-border bg-muted p-4 forced-colors:border-[CanvasText]">
-            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-card text-muted-foreground">
-              <PlusIcon aria-hidden="true" className="size-5" />
+            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-card">
+              <SllBrandLogo brand="tiktok-shop" />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-body font-semibold text-foreground">TikTok Shop</span>
@@ -125,8 +125,8 @@ function PlatformStep() {
             </span>
           </li>
           <li className="flex min-h-20 items-center gap-4 rounded-2xl border border-border bg-muted p-4 forced-colors:border-[CanvasText]">
-            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-card text-muted-foreground">
-              <PlusIcon aria-hidden="true" className="size-5" />
+            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-card">
+              <SllBrandLogo brand="mercado-livre" />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-body font-semibold text-foreground">Mercado Livre</span>
@@ -155,12 +155,12 @@ function StorePathStep({
   hasLoadFailure: boolean | undefined;
 }) {
   return (
-    <div className="flex flex-col gap-6">
+    <div className="@container flex flex-col gap-6">
       <section aria-labelledby="path-choice-title" className={cn(panelCard, 'gap-5')}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="grid size-11 place-items-center rounded-2xl bg-primary-soft text-link">
-              <StoreIcon aria-hidden="true" className="size-5" />
+            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-muted">
+              <SllBrandLogo brand="shopee" />
             </span>
             <div>
               <p className="text-sm text-muted-foreground">Plataforma escolhida</p>
@@ -188,8 +188,8 @@ function StorePathStep({
         </div>
       </section>
 
-      <div className="grid items-start gap-6 xl:grid-cols-2">
-        <section aria-labelledby="connect-title" className={cn(panelCard, 'gap-4')}>
+      <div className="grid gap-6 @2xl:grid-cols-2">
+        <section aria-labelledby="connect-title" className={cn(panelCard, 'min-w-0 gap-4')}>
           <div className="flex items-start justify-between gap-3">
             <span className="grid size-12 place-items-center rounded-2xl bg-muted text-foreground">
               <Link2Icon aria-hidden="true" className="size-6" />
@@ -212,12 +212,12 @@ function StorePathStep({
               da Shopee. A loja só aparece conectada depois dessa confirmação.
             </span>
           </p>
-          <Button asChild>
+          <Button asChild className="mt-auto">
             <Link href="/sll/minhas-lojas/conectar">Cadastrar ou conectar minha loja</Link>
           </Button>
         </section>
 
-        <section aria-labelledby="assembly-title" className={cn(panelCard, 'gap-4')}>
+        <section aria-labelledby="assembly-title" className={cn(panelCard, 'min-w-0 gap-4')}>
           <div className="flex items-start justify-between gap-3">
             <span className="grid size-12 place-items-center rounded-2xl bg-primary-soft text-link">
               {assembly ? (
@@ -251,12 +251,12 @@ function StorePathStep({
             </p>
           </div>
           {hasLoadFailure ? (
-            <Button asChild className="w-full" variant="soft">
+            <Button asChild className="mt-auto" variant="soft">
               <Link href={SHOPEE_QUERY}>Tentar novamente</Link>
             </Button>
           ) : hasLojaPronta ? (
             // Opção extra: botão claro, o roxo fica com conectar a loja.
-            <Button asChild className="w-full" variant="soft">
+            <Button asChild className="mt-auto" variant="soft">
               <Link href="/loja-pronta">
                 {assembly ? 'Continuar montagem' : 'Começar na Loja Pronta'}
                 <ArrowRightIcon aria-hidden="true" />
@@ -268,14 +268,14 @@ function StorePathStep({
                 A Loja Pronta é uma compra adicional. Seu acesso ao SLL e a conexão da Shopee
                 continuam independentes.
               </p>
-              <Button asChild variant="soft">
+              <Button asChild className="mt-auto" variant="soft">
                 <a href={checkoutUrl} target="_blank" rel="noreferrer">
                   Conhecer a Loja Pronta<span className="sr-only"> (abre em outra aba)</span>
                 </a>
               </Button>
             </>
           ) : (
-            <p className="flex gap-3 rounded-2xl bg-muted px-4 py-3 text-sm text-pretty text-muted-foreground">
+            <p className="mt-auto flex gap-3 rounded-2xl bg-muted px-4 py-3 text-sm text-pretty text-muted-foreground">
               <CircleHelpIcon aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
               <span>
                 Seu acesso atual inclui o SLL, mas não a Loja Pronta. A montagem não foi liberada

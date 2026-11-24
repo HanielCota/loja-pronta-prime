@@ -2,6 +2,7 @@ import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { eq, inArray } from 'drizzle-orm';
 import { auth } from '@/server/auth/auth';
+import { DEFAULT_STUDENT_PASSWORD } from '@/server/auth/student-password';
 import * as emailDelivery from '@/server/auth/emails';
 import { db } from '@/server/db';
 import {
@@ -73,7 +74,7 @@ async function mapCourse() {
     .values({ productUcode: code, access: 'sll', primary: false });
 }
 
-test('parallel approvals send one invitation and its link can create a working personal password once', async () => {
+test('parallel approvals create one temporary credential and one alternative first-password invitation', async () => {
   await mapCourse();
   const approved = purchase();
   const { email } = approved.data.buyer;
@@ -83,12 +84,18 @@ test('parallel approvals send one invitation and its link can create a working p
   expect(student).toMatchObject({
     email,
     role: 'user',
-    mustChangePassword: false,
+    mustChangePassword: true,
+    usesDefaultStudentPassword: true,
     emailVerified: true,
   });
+  const credentials = await db.query.account.findMany({
+    where: eq(account.userId, student.id),
+  });
+  expect(credentials).toHaveLength(1);
+  expect(credentials[0]!.password).not.toBe(DEFAULT_STUDENT_PASSWORD);
   expect(
-    await db.query.account.findFirst({ where: eq(account.userId, student.id) }),
-  ).toBeUndefined();
+    (await auth.api.signInEmail({ body: { email, password: DEFAULT_STUDENT_PASSWORD } })).user,
+  ).toMatchObject({ id: student.id, mustChangePassword: true });
   expect(
     await db.query.studentProducts.findMany({ where: eq(studentProducts.userId, student.id) }),
   ).toMatchObject([{ product: 'sll' }]);
@@ -106,6 +113,11 @@ test('parallel approvals send one invitation and its link can create a working p
   await auth.api.resetPassword({ body: { token, newPassword: password } });
   await rejection(auth.api.resetPassword({ body: { token, newPassword: password } }));
   expect((await auth.api.signInEmail({ body: { email, password } })).user.id).toBe(student.id);
+  expect(await buyer(email)).toMatchObject({
+    mustChangePassword: false,
+    usesDefaultStudentPassword: false,
+  });
+  await rejection(auth.api.signInEmail({ body: { email, password: DEFAULT_STUDENT_PASSWORD } }));
 
   await processHotmartEvent(purchase(email));
   await processHotmartFirstAccessEmail();
@@ -125,6 +137,13 @@ test('an unsuccessful send leaves access active and retries with the exact same 
   expect(
     await db.query.studentProducts.findMany({ where: eq(studentProducts.userId, student.id) }),
   ).toMatchObject([{ product: 'sll' }]);
+  expect(
+    (
+      await auth.api.signInEmail({
+        body: { email: student.email, password: DEFAULT_STUDENT_PASSWORD },
+      })
+    ).user.mustChangePassword,
+  ).toBe(true);
 
   await db
     .update(hotmartFirstAccessEmails)

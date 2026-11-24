@@ -5,9 +5,23 @@ recorded separately from code integration.
 
 ## 2026-11-23
 
-- Use the purchased course for course access and sign-in routing when an account also has an
-  unassigned legacy SLL grant. Preserve explicit course assignments and access to both courses
-  when both were purchased.
+- Restore the owner-requested shared temporary password only for newly created Hotmart student
+  accounts. Migration `0088_new-student-default-password` defaults eligibility to false without
+  changing existing credentials. Require a personal password before member access and retain the
+  alternative first-password email. Password creation, recovery and staff promotion clear the
+  exception; legacy shared credentials remain denied. Production rollout requires a new deployment.
+- Upgrade Next.js from 16.4.1 to 16.4.6 to apply the upstream security fixes. The fixes take
+  effect when the new application build is deployed.
+- Migration `0085_sll-representative-chat` adds authenticated representative conversations backed
+  by the OpenAI Responses API. It retains the latest 30 turns per account and representative.
+  Native chat requires `OPENAI_API_KEY`.
+- Migration `0086_archive-sll-category-test-lesson` archives the SLL category test lesson and
+  preserves student completion records. Fresh imports omit the lesson.
+- Migration `0087_replace-envio-velox-with-sellbridge` replaces the featured supplier resource
+  and preserves an existing SellBridge entry.
+- Use the purchased course for course access and sign-in routing, including after password
+  recovery, when an account also has an unassigned legacy SLL grant. Preserve explicit course
+  assignments and access to both courses when both were purchased.
 
 ## 2026-11-17
 
@@ -113,7 +127,7 @@ recorded separately from code integration.
   only, since it can stay on a shared device after sign-out.
 - Add indexes for `store_automation_jobs (user_id, kind, created_at)`,
   `assistant_publication_items (batch_id)` and `assistant_category_experiments (user_id,
-  created_at)` in migration `0078_performance-indexes`.
+created_at)` in migration `0078_performance-indexes`.
 - Read store observations once per request and skip the write-only `traffic_report` column.
 - Skip presence upserts for the same page within 55 seconds, comparing against the database clock,
   and widen the online window from 90 to 120 seconds so two lost heartbeats are still tolerated.

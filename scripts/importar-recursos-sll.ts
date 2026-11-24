@@ -64,14 +64,13 @@ const items = [
     status: 'published' as const,
   },
   {
-    slug: 'envio-velox',
+    slug: 'sellbridge',
     groupKey: 'parceiros',
     groupTitle: 'Parceiros recomendados',
-    title: 'Envio Velox',
-    description:
-      'Parceiro externo de fornecedores para sua loja na Shopee. O destino está em preparação.',
-    buttonLabel: null,
-    destination: null,
+    title: 'SellBridge',
+    description: 'Encontre fornecedores que enviam os pedidos direto para quem compra.',
+    buttonLabel: 'Acessar SellBridge',
+    destination: 'https://sellbridge.com.br/',
     position: 0,
     status: 'published' as const,
   },
@@ -130,6 +129,6 @@ await db.transaction(async (tx) => {
     .onConflictDoNothing();
 });
 console.info(
-  'Recursos conferidos importados. O Fotógrafo Profissional foi ligado à aula 33. As calculadoras são publicadas pela importação de ferramentas; o Envio Velox continua em preparação.',
+  'Recursos conferidos importados. O Fotógrafo Profissional foi ligado à aula 33. As calculadoras são publicadas pela importação de ferramentas.',
 );
 process.exit(0);

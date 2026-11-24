@@ -12,26 +12,44 @@ describe('assistente (FAQ)', () => {
   });
 
   test('dinheiro, ouvidoria e compra que não aparece vão pra uma pessoa', () => {
-    expect(answerFromFaq(DEFAULT_FAQ_ANSWERS, { topicId: 'payment', situationId: 'refund', alwaysHuman: true })).toEqual({
+    expect(
+      answerFromFaq(DEFAULT_FAQ_ANSWERS, {
+        topicId: 'payment',
+        situationId: 'refund',
+        alwaysHuman: true,
+      }),
+    ).toEqual({
       kind: 'needs_human',
       reason: 'always_human',
     });
     expect(
-      answerFromFaq(DEFAULT_FAQ_ANSWERS, { topicId: 'access', situationId: 'product-missing', alwaysHuman: false }),
+      answerFromFaq(DEFAULT_FAQ_ANSWERS, {
+        topicId: 'access',
+        situationId: 'product-missing',
+        alwaysHuman: false,
+      }),
     ).toEqual({ kind: 'needs_human', reason: 'always_human' });
   });
 
   test('sem resposta pra situação, vai pra uma pessoa', () => {
     expect(
-      answerFromFaq(DEFAULT_FAQ_ANSWERS, { topicId: 'lessons', situationId: 'lesson-question', alwaysHuman: false }),
+      answerFromFaq(DEFAULT_FAQ_ANSWERS, {
+        topicId: 'lessons',
+        situationId: 'lesson-question',
+        alwaysHuman: false,
+      }),
     ).toEqual({ kind: 'needs_human', reason: 'no_match' });
   });
 
   test('resposta desativada não aparece', () => {
     const answers = DEFAULT_FAQ_ANSWERS.map((answer) => ({ ...answer, active: false }));
-    expect(answerFromFaq(answers, { topicId: 'lessons', situationId: 'video-not-loading', alwaysHuman: false }).kind).toBe(
-      'needs_human',
-    );
+    expect(
+      answerFromFaq(answers, {
+        topicId: 'lessons',
+        situationId: 'video-not-loading',
+        alwaysHuman: false,
+      }).kind,
+    ).toBe('needs_human');
   });
 
   test('os links de fábrica apontam só pra páginas permitidas', () => {

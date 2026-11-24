@@ -1,8 +1,8 @@
 'use client';
 
-import { useActionState, useState, type FormEvent } from 'react';
+import { useActionState, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { Archive, ArrowDown, ArrowUp, FileX, History, Save, Send } from 'lucide-react';
+import { Archive, ArrowDown, ArrowUp, FileX, History, Save, Send, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { LiveRegion } from '@/components/ui/live-region';
 import { FloatingLabelInput } from '@/components/ui/floating-label-input';
@@ -13,6 +13,7 @@ import { saveSllBannerForm } from '../server/actions';
 import type { BannerActionState } from '../structure-types';
 import { Textarea } from '@/components/ui/textarea';
 import { FileField } from '@/components/ui/file-field';
+import { versionedSrc } from '@/lib/storage-version';
 
 type Banner = {
   id: string;
@@ -24,7 +25,7 @@ type Banner = {
   imageAlt: string | null;
   position: number;
   status: 'draft' | 'published';
-  hasImage: boolean;
+  imageVersion: string | null;
   draft?: {
     label?: string | null;
     title?: string;
@@ -32,7 +33,6 @@ type Banner = {
     buttonLabel?: string | null;
     destination?: string | null;
     imageAlt?: string | null;
-    imageStorageKey?: string | null;
   } | null;
   hasHistory?: boolean;
 };
@@ -45,6 +45,7 @@ export function SllBannerEditor({
   isLast,
   action,
   actionPending = false,
+  imageFeedback,
 }: {
   banner?: Banner;
   isFirst?: boolean;
@@ -52,25 +53,39 @@ export function SllBannerEditor({
   /** Publicar, descartar, voltar, mover e arquivar: o estado fica na lista, que não recarrega. */
   action?: (form: FormData) => void;
   actionPending?: boolean;
+  imageFeedback?: { text: string; error: boolean } | undefined;
 }) {
   const router = useRouter();
   const [state, formAction, pending] = useActionState(saveSllBannerForm, initialState);
-  // O cartão de banner novo não adota o banner que acabou de criar: depois do refresh ele
-  // aparece na lista acima (onde recebe a imagem) e este cartão volta a criar outro.
   const bannerId = banner?.id ?? '';
-  const [createdId, setCreatedId] = useState('');
-  const currentBannerId = createdId || state.bannerId || bannerId;
-  const [hasImage, setHasImage] = useState(banner?.hasImage ?? false);
-  const [file, setFile] = useState<File | null>(null);
+  const mediaPath = `/api/admin/sll-banners/${bannerId}/media`;
+  const originalAlt = draftOrLive(banner?.draft?.imageAlt, banner?.imageAlt) ?? '';
+  const [imageAlt, setImageAlt] = useState(originalAlt);
+  const [uploaded, setUploaded] = useState<{ version: string; alt: string } | null>(null);
+  const [selection, setSelection] = useState<{ file: File; url: string } | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [uploadMessage, setUploadMessage] = useState('');
+  const [uploadFeedback, setUploadFeedback] = useState(imageFeedback);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const selectedUrl = selection?.url;
+  const imageVersion = uploaded?.version ?? banner?.imageVersion;
+  const savedImageAlt = uploaded?.alt ?? originalAlt;
+  const imageSrc = selectedUrl ?? (imageVersion ? versionedSrc(mediaPath, imageVersion) : null);
+  const imageDirty = Boolean(selection) || imageAlt.trim() !== savedImageAlt;
+
+  useEffect(() => {
+    return () => {
+      if (selectedUrl) {
+        URL.revokeObjectURL(selectedUrl);
+      }
+    };
+  }, [selectedUrl]);
+
   const initial = {
     label: draftOrLive(banner?.draft?.label, banner?.label) ?? '',
     title: draftOrLive(banner?.draft?.title, banner?.title) ?? '',
     description: draftOrLive(banner?.draft?.description, banner?.description) ?? '',
     buttonLabel: draftOrLive(banner?.draft?.buttonLabel, banner?.buttonLabel) ?? '',
     destination: draftOrLive(banner?.draft?.destination, banner?.destination) ?? '',
-    imageAlt: draftOrLive(banner?.draft?.imageAlt, banner?.imageAlt) ?? '',
   };
   const [preview, setPreview] = useState(initial);
   const [dirty, setDirty] = useState(false);
@@ -79,17 +94,20 @@ export function SllBannerEditor({
   const [seenState, setSeenState] = useState(state);
   if (seenState !== state) {
     setSeenState(state);
-    if (state.saved) setDirty(false);
+    if (state.saved) {
+      setDirty(false);
+    }
   }
-  // A publicação usa a descrição salva, não a digitada: sem ela, o botão fica desligado e diz
-  // o que falta, em vez de não fazer nada.
-  const savedImageAlt =
-    banner?.draft?.imageAlt !== undefined ? banner.draft.imageAlt : banner?.imageAlt;
-  const publishBlocker = !hasImage
-    ? 'Envie a imagem do banner para poder publicar.'
-    : !savedImageAlt
-      ? 'Escreva a descrição da imagem e salve para poder publicar.'
-      : '';
+  const publishBlocker = imageDirty
+    ? 'Salve as alterações da imagem antes de publicar.'
+    : dirty
+      ? 'Salve os textos do banner antes de publicar.'
+      : !imageVersion
+        ? 'Envie a imagem do banner para poder publicar.'
+        : !savedImageAlt
+          ? 'Salve a descrição da imagem antes de publicar.'
+          : '';
+
   function updatePreview(event: FormEvent<HTMLFormElement>) {
     const values = new FormData(event.currentTarget);
     setPreview({
@@ -98,46 +116,47 @@ export function SllBannerEditor({
       description: String(values.get('description') ?? ''),
       buttonLabel: String(values.get('buttonLabel') ?? ''),
       destination: String(values.get('destination') ?? ''),
-      imageAlt: String(values.get('imageAlt') ?? ''),
     });
     setDirty(true);
   }
 
-  async function saveWithImage(event: React.FormEvent<HTMLFormElement>) {
-    if (!file) return;
+  function selectImage(file: File | null) {
+    setSelection(file ? { file, url: URL.createObjectURL(file) } : null);
+    setUploadFeedback(undefined);
+  }
+
+  function clearSelection() {
+    selectImage(null);
+    if (fileInput.current) {
+      fileInput.current.value = '';
+    }
+  }
+
+  async function saveImage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
+    const alt = String(values.get('alt') ?? '').trim();
     setUploading(true);
-    setUploadMessage('');
+    setUploadFeedback(undefined);
+
     try {
-      const saved = await saveSllBannerForm(initialState, values);
-      if (!saved.saved || !saved.bannerId) {
-        setUploadMessage(saved.message);
+      const response = await fetch(mediaPath, { method: 'POST', body: values });
+      const result = (await response.json()) as { message: string; imageVersion?: string };
+      if (!response.ok || !result.imageVersion) {
+        setUploadFeedback({ text: result.message, error: true });
         return;
       }
-      setCreatedId(saved.bannerId);
-      setDirty(false);
-      const image = new FormData();
-      image.set('file', file);
-      image.set('alt', String(values.get('imageAlt') ?? ''));
-      const response = await fetch(`/api/admin/sll-banners/${saved.bannerId}/media`, {
-        method: 'POST',
-        body: image,
-      });
-      const result = (await response.json().catch(() => null)) as { message?: string } | null;
-      if (!response.ok) {
-        setUploadMessage(
-          result?.message ?? 'As informações foram salvas, mas a imagem não foi enviada.',
-        );
-        return;
-      }
-      setHasImage(true);
-      setFile(null);
-      setDirty(false);
-      setUploadMessage('Banner e imagem salvos.');
+
+      clearSelection();
+      setImageAlt(alt);
+      setUploaded({ version: result.imageVersion, alt });
+      setUploadFeedback({ text: result.message, error: false });
       router.refresh();
     } catch {
-      setUploadMessage('Confira a internet e tente salvar de novo.');
+      setUploadFeedback({
+        text: 'Não consegui enviar a imagem agora. Tente de novo.',
+        error: true,
+      });
     } finally {
       setUploading(false);
     }
@@ -145,28 +164,91 @@ export function SllBannerEditor({
 
   const editor = (
     <>
-      {currentBannerId && hasImage ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          alt={preview.imageAlt}
-          className="aspect-[2/1] w-full rounded-2xl object-cover"
-          src={`/api/admin/sll-banners/${currentBannerId}/media`}
-        />
-      ) : banner ? (
-        <div className="flex aspect-[2/1] items-center justify-center rounded-2xl bg-muted text-body text-muted-foreground">
-          Imagem do banner ainda não enviada
-        </div>
+      {banner ? (
+        <form
+          action={mediaPath}
+          aria-labelledby={`banner-media-${bannerId}`}
+          className="flex flex-col gap-4"
+          encType="multipart/form-data"
+          method="post"
+          onSubmit={saveImage}
+        >
+          <h4 id={`banner-media-${bannerId}`} className="text-headline font-semibold">
+            Imagem do banner
+          </h4>
+          <FileField
+            accept="image/png,image/jpeg,image/webp"
+            buttonLabel={imageVersion ? 'Escolher nova imagem' : 'Escolher imagem'}
+            disabled={uploading || actionPending}
+            file={selection?.file ?? null}
+            hint="PNG, JPG ou WebP de até 20 MB. Para um melhor encaixe, use 2400 × 1200 px."
+            id={`banner-file-${bannerId}`}
+            inputRef={fileInput}
+            label="Arquivo do banner"
+            name="file"
+            onFile={selectImage}
+            required={!imageVersion}
+          />
+          <FloatingLabelInput
+            disabled={uploading || actionPending}
+            id={`banner-alt-${bannerId}`}
+            label="Descrição da imagem"
+            maxLength={300}
+            name="alt"
+            onChange={(event) => setImageAlt(event.currentTarget.value)}
+            required
+            value={imageAlt}
+          />
+          {uploadFeedback ? (
+            <p
+              className={
+                uploadFeedback.error ? 'text-body text-destructive' : 'text-body text-foreground'
+              }
+              role={uploadFeedback.error ? 'alert' : undefined}
+            >
+              {uploadFeedback.text}
+            </p>
+          ) : null}
+          <LiveRegion>{uploadFeedback?.error ? null : uploadFeedback?.text}</LiveRegion>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              className="w-fit"
+              disabled={actionPending}
+              loading={uploading}
+              loadingText="Salvando imagem…"
+              type="submit"
+              variant="soft"
+            >
+              <Upload aria-hidden="true" />
+              Salvar imagem no rascunho
+            </Button>
+            {selection ? (
+              <Button
+                className="w-fit"
+                disabled={uploading}
+                type="button"
+                variant="ghost"
+                onClick={clearSelection}
+              >
+                Cancelar seleção
+              </Button>
+            ) : null}
+          </div>
+        </form>
       ) : null}
 
       <form
-        noValidate
         action={formAction}
-        className="flex flex-col gap-4"
+        aria-labelledby={`banner-copy-${bannerId || 'new'}`}
+        className={
+          banner ? 'flex flex-col gap-4 border-t border-border pt-4' : 'flex flex-col gap-4'
+        }
         onChange={updatePreview}
-        onInput={updatePreview}
-        onSubmit={saveWithImage}
       >
-        {currentBannerId ? <input name="id" type="hidden" value={currentBannerId} /> : null}
+        <h4 id={`banner-copy-${bannerId || 'new'}`} className="text-headline font-semibold">
+          Texto e botão do banner
+        </h4>
+        {banner ? <input name="id" type="hidden" value={banner.id} /> : null}
         <FloatingLabelInput
           defaultValue={initial.label}
           id={`banner-label-${bannerId || 'new'}`}
@@ -210,25 +292,6 @@ export function SllBannerEditor({
           required
         />
         <input name="position" type="hidden" value={banner?.position ?? 999} />
-        <FloatingLabelInput
-          defaultValue={initial.imageAlt}
-          id={`banner-alt-${bannerId || 'new'}`}
-          label="Descrição da imagem"
-          maxLength={300}
-          name="imageAlt"
-          // Com imagem, a descrição é obrigatória: o banner não pode ser publicado sem ela.
-          required={hasImage || Boolean(file)}
-        />
-        <FileField
-          accept="image/png,image/jpeg,image/webp"
-          buttonLabel="Escolher imagem"
-          className="border-t border-border pt-4"
-          file={file}
-          hint="PNG, JPG ou WebP. Até 20 MB."
-          id={`banner-file-${bannerId || 'new'}`}
-          label="Imagem do banner"
-          onFile={setFile}
-        />
         {state.message ? (
           <p
             className={state.saved ? 'text-body text-foreground' : 'text-body text-destructive'}
@@ -239,11 +302,14 @@ export function SllBannerEditor({
         ) : null}
         {/* Sempre presente: regiões criadas junto com o texto costumam não ser anunciadas. */}
         <LiveRegion>{state.saved ? state.message : null}</LiveRegion>
-        {uploadMessage ? <p className="text-body text-muted-foreground">{uploadMessage}</p> : null}
-        <LiveRegion>{uploadMessage}</LiveRegion>
-        <Button loading={pending || uploading} loadingText="Salvando…" type="submit">
+        <Button
+          disabled={uploading || actionPending}
+          loading={pending}
+          loadingText="Salvando…"
+          type="submit"
+        >
           <Save aria-hidden="true" />
-          {file ? 'Salvar rascunho e imagem' : 'Salvar rascunho'}
+          {banner ? 'Salvar textos do rascunho' : 'Criar rascunho'}
         </Button>
       </form>
 
@@ -260,7 +326,13 @@ export function SllBannerEditor({
             <Button
               className="!w-fit"
               aria-describedby={publishBlocker ? `banner-publish-hint-${banner.id}` : undefined}
-              disabled={Boolean(publishBlocker) || (banner.status === 'published' && !banner.draft)}
+              disabled={
+                uploading ||
+                pending ||
+                actionPending ||
+                Boolean(publishBlocker) ||
+                (banner.status === 'published' && !banner.draft && !uploaded)
+              }
               name="intent"
               type="submit"
               value="publish"
@@ -317,7 +389,7 @@ export function SllBannerEditor({
     </>
   );
   return (
-    <article className={`${panelCard} gap-5`}>
+    <article className={`${panelCard} @container gap-5`}>
       <div>
         <h3 className="text-title font-semibold text-foreground">
           {banner ? `Editar ${banner.title}` : 'Novo banner'}
@@ -325,10 +397,10 @@ export function SllBannerEditor({
         <p className="text-body text-muted-foreground">
           {banner?.status === 'published'
             ? 'O banner atual continua visível até você publicar as mudanças.'
-            : 'Salve o banner e envie a imagem antes de publicar.'}
+            : 'Salve o rascunho e a imagem antes de publicar.'}
         </p>
       </div>
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid items-start gap-6 @3xl:grid-cols-2">
         <div className="flex flex-col gap-4">{editor}</div>
         <section
           aria-label="Prévia para alunas"
@@ -336,16 +408,16 @@ export function SllBannerEditor({
         >
           <p className="text-body font-semibold text-foreground">
             Prévia para alunas{' '}
-            {dirty ? '· alterações não salvas' : banner?.draft ? '· rascunho salvo' : ''}
+            {dirty || imageDirty
+              ? '· alterações não salvas'
+              : banner?.draft
+                ? '· rascunho salvo'
+                : ''}
           </p>
           <div className="mt-4 overflow-hidden rounded-2xl bg-card shadow-card forced-colors:border forced-colors:border-[CanvasText]">
-            {hasImage && currentBannerId ? (
+            {imageSrc ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img
-                alt={preview.imageAlt}
-                className="aspect-[2/1] w-full object-cover"
-                src={`/api/admin/sll-banners/${currentBannerId}/media`}
-              />
+              <img alt={imageAlt} className="aspect-[2/1] w-full object-cover" src={imageSrc} />
             ) : (
               <div className="flex aspect-[2/1] items-center justify-center bg-muted p-5 text-center text-body text-muted-foreground">
                 Imagem do banner ainda não enviada

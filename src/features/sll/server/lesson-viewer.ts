@@ -189,6 +189,8 @@ export async function getSllLessonViewer(lessonId: string) {
     progress: { completedCount: track.completedCount, totalCount: track.totalCount },
     stage: {
       id: stage.id,
+      slug: stage.slug,
+      number: track.stages.indexOf(stage) + 1,
       title: stage.title,
       access: {
         ...stage.access,

@@ -153,7 +153,77 @@ test('a second Hotmart token preserves legacy purchases and grants the two mappe
   }
 });
 
-test('Hotmart first access and admin promotion both require a fresh email recovery', async ({
+for (const javaScriptEnabled of [true, false]) {
+  test(`new students must replace the default password, JavaScript ${javaScriptEnabled ? 'enabled' : 'disabled'}`, async ({
+    browser,
+    request,
+    baseURL,
+  }) => {
+    const { email, code } = await seed(request);
+    await db.$client.query(
+      "insert into hotmart_product_mappings (product_ucode, access) values ($1, 'sll')",
+      [code],
+    );
+    const now = Date.now();
+    const response = await request.post('/api/hotmart/webhook', {
+      headers: { 'x-hotmart-hottok': token },
+      data: {
+        id: randomUUID(),
+        event: 'PURCHASE_APPROVED',
+        version: '2.0.0',
+        creation_date: now,
+        data: {
+          buyer: { email, name: 'New student' },
+          product: { ucode: code },
+          purchase: { transaction: randomUUID(), order_date: now - 1000 },
+        },
+      },
+    });
+    expect(response.status()).toBe(200);
+    // Um link pedido antes não pode redefinir a senha depois do primeiro acesso.
+    await auth.api.requestPasswordReset({ body: { email } });
+    const { rows: invitations } = await db.$client.query<{ identifier: string }>(
+      'select identifier from verification join "user" on "user".id=verification.value where email=$1 and identifier like \'reset-password:%\'',
+      [email],
+    );
+    expect(invitations).toHaveLength(1);
+    const invitationToken = invitations[0]!.identifier.slice('reset-password:'.length);
+    const context = await browser.newContext({ baseURL: baseURL!, javaScriptEnabled });
+    try {
+      const page = await context.newPage();
+      await signIn(page, email, RETIRED_STUDENT_PASSWORD, '/sll');
+      await expect(page).toHaveURL(/\/primeiro-acesso\?next=%2Fsll$/);
+      await page.goto('/sll');
+      await expect(page).toHaveURL(/\/primeiro-acesso/);
+      await page.getByLabel('Senha nova').fill(RETIRED_STUDENT_PASSWORD);
+      await page.getByRole('button', { name: 'Salvar e entrar' }).click();
+      await expect(page.locator('[data-error-code="retired_password"]')).toBeVisible();
+      await page.getByLabel('Senha nova').fill(password);
+      await page.getByRole('button', { name: 'Salvar e entrar' }).click();
+      await expect(page).toHaveURL(/\/sll(?:\?|$)/);
+      expect(
+        (
+          await db.$client.query(
+            'select must_change_password, uses_default_student_password from "user" where email=$1',
+            [email],
+          )
+        ).rows,
+      ).toEqual([{ must_change_password: false, uses_default_student_password: false }]);
+      await expect(
+        auth.api.resetPassword({ body: { token: invitationToken, newPassword: password } }),
+      ).rejects.toThrow();
+      await context.clearCookies();
+      await signIn(page, email, RETIRED_STUDENT_PASSWORD, '/sll');
+      await expect(page.locator('[data-error-code="invalid_credentials"]')).toBeVisible();
+      await signIn(page, email, password, '/sll');
+      await expect(page).toHaveURL(/\/sll(?:\?|$)/);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
+test('Hotmart first access accepts the temporary password and admin promotion requires email recovery', async ({
   page,
   browser,
   request,
@@ -210,7 +280,7 @@ test('Hotmart first access and admin promotion both require a fresh email recove
     await expect(studentPage.getByRole('heading', { name: 'Senha criada!' })).toBeVisible();
   };
   await signIn(studentPage, email, RETIRED_STUDENT_PASSWORD, '/sll');
-  await expect(studentPage.locator('[data-error-code="invalid_credentials"]')).toBeVisible();
+  await expect(studentPage).toHaveURL(/\/primeiro-acesso\?next=%2Fsll$/);
   await createPassword(password);
   await signIn(studentPage, email, password, '/sll');
   await expect(studentPage).toHaveURL(/\/sll(?:\/|$)/);

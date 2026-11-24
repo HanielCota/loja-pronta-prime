@@ -1,7 +1,16 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowRight, BookOpen, CircleCheck, CirclePlay, LockKeyhole, Wrench } from 'lucide-react';
-import { SllGroupedList, SllListRow } from '@/features/sll/components/sll-grouped-list';
+import {
+  ArrowRight,
+  BookOpen,
+  LibraryBig,
+  ListChecks,
+  LockKeyhole,
+  Rocket,
+  Wrench,
+  type LucideIcon,
+} from 'lucide-react';
+import { SllRowIcon } from '@/features/sll/components/sll-grouped-list';
 import { Button } from '@/components/ui/button';
 import { panelCard } from '@/features/member/components/area-shell';
 import { SllPage } from '@/features/sll/sll-area-shell';
@@ -13,6 +22,28 @@ import { getSllStageCardState } from '@/features/sll/stage-card-state';
 import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Método SLL' };
+
+const stageOverviews: Partial<
+  Record<string, { icon: LucideIcon; original: string; summary: string }>
+> = {
+  'etapa-1': {
+    icon: Rocket,
+    original:
+      'Tudo que você precisa pra criar a sua loja e colocar ela no ar pronta pra vender em apenas 4 passos. Em 7 dias, sua loja no ar com produtos prontos e validados!',
+    summary: 'Monte sua loja e publique os primeiros produtos.',
+  },
+  'etapa-2': {
+    icon: ListChecks,
+    original: 'Saiba o que priorizar na sua loja e siga o passo a passo de cada ação.',
+    summary: 'Veja o que priorizar na loja e como executar cada ação.',
+  },
+  'etapa-3': {
+    icon: LibraryBig,
+    original:
+      'Consulte as aulas sobre a Central do Vendedor. Use a busca ou navegue por categoria.',
+    summary: 'Encontre aulas sobre a Central do Vendedor por assunto.',
+  },
+};
 
 /** Resumo das três etapas, com avanço em sequência conforme o progresso salvo. */
 export default async function MethodPage() {
@@ -33,17 +64,33 @@ export default async function MethodPage() {
     <SllPage
       hasChoice={products.length > 1}
       title={track?.title ?? 'Método SLL'}
+      backLink={{ href: '/sll', label: 'Voltar ao painel' }}
       intro={
         track?.description ?? 'Sistema Loja Lucrativa — em 3 etapas sua loja no ar e vendendo.'
       }
     >
       {track && track.stages.length ? (
         <div className="flex flex-col gap-4">
-          <section aria-labelledby="method-stages-title">
-            <h2 id="method-stages-title" className="mb-3 text-body font-semibold text-foreground">
-              {copy.methodStagesTitle}
-            </h2>
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] items-start gap-4">
+          <section
+            aria-labelledby="method-stages-title"
+            className="border-b border-border pb-4 forced-colors:border-[CanvasText]"
+          >
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <h2 id="method-stages-title" className="text-headline font-semibold text-foreground">
+                {copy.methodStagesTitle}
+              </h2>
+              {track.totalCount > 0 ? (
+                <div className="flex w-full flex-col gap-2 sm:w-52">
+                  <p className="text-sm text-muted-foreground">Progresso do método</p>
+                  <SllProgress
+                    label="Progresso do método"
+                    completed={track.completedCount}
+                    total={track.totalCount}
+                  />
+                </div>
+              ) : null}
+            </div>
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3">
               {track.stages.map((stage, index) => {
                 const completedCount = stage.access?.completedCount ?? 0;
                 const totalCount = stage.access?.totalCount ?? 0;
@@ -60,9 +107,19 @@ export default async function MethodPage() {
                   lockMessage: stage.access?.lockMessage ?? null,
                 });
                 const locked = state.kind === 'locked';
+                const overview = stageOverviews[stage.slug];
+                const StageIcon = overview?.icon ?? BookOpen;
+                const description =
+                  overview && stage.description === overview.original
+                    ? overview.summary
+                    : stage.description;
+
                 return (
-                  <article className={cn(panelCard, 'gap-3 p-6 sm:p-6')} key={stage.id}>
-                    <div className="flex items-center justify-between gap-3">
+                  <article className={cn(panelCard, 'min-w-0 gap-2.5 p-4 sm:p-4')} key={stage.id}>
+                    <div className="flex items-center gap-2.5">
+                      <SllRowIcon tone={locked ? 'muted' : 'brand'}>
+                        <StageIcon />
+                      </SllRowIcon>
                       <p
                         className={cn(
                           'text-sm font-semibold tracking-wide',
@@ -71,70 +128,89 @@ export default async function MethodPage() {
                       >
                         ETAPA {index + 1}
                       </p>
-                      {state.kind === 'complete' ? (
-                        <CircleCheck aria-hidden="true" className="size-6 text-progress-text" />
-                      ) : state.kind === 'available' ? (
-                        <CirclePlay aria-hidden="true" className="size-6 text-link" />
-                      ) : state.kind === 'locked' ? (
-                        <LockKeyhole aria-hidden="true" className="size-6 text-muted-foreground" />
-                      ) : (
-                        <BookOpen aria-hidden="true" className="size-6 text-muted-foreground" />
-                      )}
                     </div>
-                    <h3 className="text-headline font-semibold text-balance text-foreground">
+                    <h3 className="text-body font-semibold wrap-anywhere text-foreground">
                       {stage.title}
                     </h3>
-                    {stage.description ? (
-                      <p className="text-body text-pretty text-muted-foreground">
-                        {stage.description}
+                    {description ? (
+                      <p className="text-sm text-pretty wrap-anywhere text-muted-foreground">
+                        {description}
                       </p>
                     ) : null}
-                    {locked ? (
-                      // Bloqueada: uma linha curta com o cadeado, em vez da frase longa repetindo
-                      // o nome das duas etapas.
-                      <p className="mt-1 flex items-center gap-2 text-body text-muted-foreground">
-                        <LockKeyhole aria-hidden="true" className="size-4 shrink-0" />
-                        {blockingIndex >= 0 && blockingIndex < index
-                          ? `Abre depois da Etapa ${blockingIndex + 1}`
-                          : state.message}
-                      </p>
-                    ) : (
-                      <p className="text-body text-pretty text-muted-foreground">{state.message}</p>
-                    )}
-                    {state.showProgress ? (
-                      <SllProgress
-                        label={`Progresso da Etapa ${index + 1}`}
-                        completed={completedCount}
-                        total={totalCount}
-                      />
-                    ) : null}
-                    {state.actionLabel ? (
-                      // Roxo cheio só na etapa em andamento: é a ação principal da tela.
-                      <Button
-                        asChild
-                        className="mt-1"
-                        variant={state.kind === 'available' ? 'default' : 'soft'}
-                      >
-                        <Link href={`/sll/metodo/etapa/${stage.id}`}>
-                          {state.actionLabel}
-                          <ArrowRight aria-hidden="true" />
-                        </Link>
-                      </Button>
-                    ) : null}
+                    <div className="mt-auto flex flex-col gap-2 pt-1">
+                      {locked ? (
+                        // Bloqueada: uma linha curta com o cadeado, em vez da frase longa repetindo
+                        // o nome das duas etapas.
+                        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                          <LockKeyhole aria-hidden="true" className="size-4 shrink-0" />
+                          {blockingIndex >= 0 && blockingIndex < index
+                            ? `Abre depois da Etapa ${blockingIndex + 1}`
+                            : state.message}
+                        </p>
+                      ) : (
+                        <p className="text-sm text-pretty text-muted-foreground">
+                          {state.showProgress ? (
+                            <>
+                              <span aria-hidden="true">
+                                {completedCount} de {totalCount} concluídas
+                              </span>
+                              <span className="sr-only">{state.message}</span>
+                            </>
+                          ) : (
+                            state.message
+                          )}
+                        </p>
+                      )}
+                      {state.showProgress ? (
+                        <SllProgress
+                          label={`Progresso da Etapa ${index + 1}`}
+                          completed={completedCount}
+                          total={totalCount}
+                        />
+                      ) : null}
+                      {state.actionLabel ? (
+                        // Roxo cheio só na etapa em andamento: é a ação principal da tela.
+                        <Button
+                          asChild
+                          className="mt-1 w-full px-3 whitespace-normal"
+                          size="inline"
+                          variant={state.kind === 'available' ? 'default' : 'soft'}
+                        >
+                          <Link href={`/sll/metodo/etapa/${stage.id}`}>
+                            {state.actionLabel}
+                            <ArrowRight aria-hidden="true" />
+                          </Link>
+                        </Button>
+                      ) : null}
+                    </div>
                   </article>
                 );
               })}
             </div>
           </section>
-          {/* Ferramentas fora da grade das etapas: é um atalho, não uma quarta etapa. */}
-          <SllGroupedList>
-            <SllListRow
-              icon={<Wrench />}
-              title={copy.methodToolsTitle}
-              detail={copy.methodToolsDetail}
-              href="/sll/recursos"
-            />
-          </SllGroupedList>
+          <section
+            aria-labelledby="method-tools-title"
+            className={cn(panelCard, 'gap-4 p-5 sm:p-5 md:flex-row md:items-center')}
+          >
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <SllRowIcon>
+                <Wrench />
+              </SllRowIcon>
+              <div>
+                <h2 id="method-tools-title" className="text-body font-semibold text-foreground">
+                  {copy.methodToolsTitle}
+                </h2>
+                <p className="text-body text-pretty text-muted-foreground">
+                  {copy.methodToolsDetail}
+                </p>
+              </div>
+            </div>
+            <Button asChild className="md:w-fit" variant="soft">
+              <Link href="/sll/recursos">
+                Acessar ferramentas <ArrowRight aria-hidden="true" />
+              </Link>
+            </Button>
+          </section>
         </div>
       ) : (
         <section className={panelCard}>

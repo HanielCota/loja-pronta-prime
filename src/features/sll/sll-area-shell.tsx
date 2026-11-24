@@ -7,6 +7,7 @@ import { AccountMenu } from '@/features/member/components/account-menu';
 import { staffPanelLinkOf } from '@/features/staff/staff-access';
 import { MemberNavbar, type NavbarAccount } from '@/features/member/components/member-navbar';
 import { PRODUCTS } from '@/features/products/catalog';
+import { cn } from '@/lib/utils';
 import { ThemeToggleButton } from '@/features/theme/theme-toggle-button';
 import { SllSidebar } from './sll-sidebar';
 import { NavigationPending } from '@/components/ui/navigation-pending';
@@ -20,7 +21,9 @@ type SllPageProps = {
   /** Nome do produto, em cima do título, pra quem só tem o SLL. */
   product?: string | undefined;
   title: string;
+  context?: string | undefined;
   intro?: string | undefined;
+  divideHeader?: boolean;
   /** Destaque antes do título (o banner do painel). */
   beforeHeader?: ReactNode;
   /** O caminho de volta, antes do título (etapas, cursos e aulas). */
@@ -36,7 +39,9 @@ export function SllPage({
   hasChoice,
   product,
   title,
+  context,
   intro,
+  divideHeader = false,
   beforeHeader,
   backLink,
   children,
@@ -44,7 +49,12 @@ export function SllPage({
   return (
     <>
       {beforeHeader}
-      <div className="flex flex-col gap-2">
+      <div
+        className={cn(
+          'flex flex-col gap-2',
+          divideHeader && 'border-b border-border pb-4 forced-colors:border-[CanvasText]',
+        )}
+      >
         {backLink ? (
           <Button
             asChild
@@ -60,6 +70,9 @@ export function SllPage({
         ) : null}
         {!hasChoice && product ? (
           <p className="text-body font-medium text-muted-foreground">{product}</p>
+        ) : null}
+        {context ? (
+          <p className="text-sm font-medium text-pretty text-muted-foreground">{context}</p>
         ) : null}
         <h1 className="text-title font-semibold text-balance sm:text-title-lg">{title}</h1>
         {intro ? (
@@ -109,19 +122,37 @@ export function SllAreaFrame({
           Pular para o conteúdo
         </a>
       </nav>
-      <div className="min-h-dvh lg:grid lg:grid-cols-[18rem_minmax(0,1fr)]">
+      <div
+        className={cn(
+          'min-h-dvh lg:grid',
+          navigation ? 'lg:grid-cols-[18rem_minmax(0,1fr)]' : 'lg:grid-cols-[15rem_minmax(0,1fr)]',
+        )}
+      >
         <aside
           aria-label={navigation?.label ?? 'Navegação do SLL'}
-          className="hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:gap-6 lg:border-r lg:border-border lg:bg-card lg:px-4 lg:pt-5 lg:pb-4 forced-colors:border-[CanvasText]"
+          className={cn(
+            'hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:border-r lg:border-border lg:bg-card lg:px-4 lg:pt-5 lg:pb-4 forced-colors:border-[CanvasText]',
+            navigation ? 'lg:gap-6' : 'lg:gap-4',
+          )}
         >
-          <div className="flex items-center justify-between gap-2">
+          <div
+            className={cn(
+              'flex items-center justify-between gap-2',
+              !navigation && 'border-b border-border pb-3 forced-colors:border-[CanvasText]',
+            )}
+          >
             <BrandLink className="ml-1" />
             <ThemeToggleButton />
           </div>
           <ScrollFade className="-mx-1 min-h-0 flex-1 px-1">
             {navigation?.rail ?? <SllSidebar variant="rail" />}
           </ScrollFade>
-          <div className="flex flex-col gap-2 border-t border-border pt-4">
+          <div
+            className={cn(
+              'flex flex-col gap-2 border-t border-border pt-4',
+              !navigation && 'forced-colors:border-[CanvasText]',
+            )}
+          >
             {hasChoice ? (
               <nav aria-label="Suas áreas">
                 <Link
