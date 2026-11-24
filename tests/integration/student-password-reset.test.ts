@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from 'bun:test';
+import { afterAll, afterEach, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { eq, inArray } from 'drizzle-orm';
 import { hashPassword } from 'better-auth/crypto';
@@ -15,12 +15,15 @@ import { account, session, user, verification } from '@/server/db/schema';
 import { rejection } from '../support/rejection';
 
 const users: string[] = [];
-afterAll(async () => {
+afterEach(async () => {
   if (users.length) {
     // Os links de troca de senha não apontam para a conta por chave estrangeira.
     await db.delete(verification).where(inArray(verification.value, users));
     await db.delete(user).where(inArray(user.id, users));
   }
+  users.length = 0;
+});
+afterAll(async () => {
   await db.$client.end();
 });
 
@@ -31,6 +34,8 @@ async function fixture({
   withPassword = true,
   old = false,
   password = personalPassword,
+  usesDefaultStudentPassword = false,
+  mustChangePassword = true,
 } = {}) {
   const id = randomUUID();
   users.push(id);
@@ -39,7 +44,8 @@ async function fixture({
     name: 'Aluna antiga',
     email: `${id}@example.invalid`,
     role,
-    mustChangePassword: true,
+    mustChangePassword,
+    usesDefaultStudentPassword,
     emailVerified: true,
     ...(old ? { credentialVersion: null } : {}),
   });
@@ -67,6 +73,64 @@ async function fixture({
 function credential(id: string) {
   return db.query.account.findFirst({ where: eq(account.userId, id) });
 }
+
+test('the shared credential requires explicit new-student eligibility and a pending password change', async () => {
+  const allowed = await fixture({
+    password: RETIRED_STUDENT_PASSWORD,
+    usesDefaultStudentPassword: true,
+  });
+  expect(
+    (
+      await auth.api.signInEmail({
+        body: { email: `${allowed}@example.invalid`, password: RETIRED_STUDENT_PASSWORD },
+      })
+    ).user,
+  ).toMatchObject({ id: allowed, mustChangePassword: true });
+
+  for (const options of [
+    {},
+    { old: true },
+    { usesDefaultStudentPassword: true, mustChangePassword: false },
+    { usesDefaultStudentPassword: true, role: 'admin' },
+    { usesDefaultStudentPassword: true, role: 'suporte' },
+  ]) {
+    const id = await fixture({ password: RETIRED_STUDENT_PASSWORD, ...options });
+    await rejection(
+      auth.api.signInEmail({
+        body: { email: `${id}@example.invalid`, password: RETIRED_STUDENT_PASSWORD },
+      }),
+    );
+  }
+});
+
+test('individual recovery and promotion remove default-password eligibility', async () => {
+  for (const promote of [false, true]) {
+    const id = await fixture({
+      password: RETIRED_STUDENT_PASSWORD,
+      usesDefaultStudentPassword: true,
+    });
+    if (promote) {
+      await db.transaction(async (tx) => {
+        await tx.select({ id: user.id }).from(user).where(eq(user.id, id)).for('update');
+        await tx.update(user).set({ role: 'admin' }).where(eq(user.id, id));
+        await revokeAccountAccess(tx, id, true);
+      });
+    } else {
+      const student = await db.query.user.findFirst({ where: eq(user.id, id) });
+      expect((await issueStudentTemporaryPassword(id, student!.credentialVersion)).status).toBe(
+        'reset',
+      );
+    }
+    expect(
+      (await db.query.user.findFirst({ where: eq(user.id, id) }))?.usesDefaultStudentPassword,
+    ).toBe(false);
+    await rejection(
+      auth.api.signInEmail({
+        body: { email: `${id}@example.invalid`, password: RETIRED_STUDENT_PASSWORD },
+      }),
+    );
+  }
+});
 
 test('student reset revokes the password, sessions and reset links and allows email recovery', async () => {
   const id = await fixture();

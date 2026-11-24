@@ -22,7 +22,7 @@ export async function revokeAccountAccess(
     .update(user)
     .set({
       credentialVersion: randomUUID(),
-      ...(clearPassword ? { mustChangePassword: false } : {}),
+      ...(clearPassword ? { mustChangePassword: false, usesDefaultStudentPassword: false } : {}),
     })
     .where(eq(user.id, userId));
   await tx.delete(session).where(eq(session.userId, userId));

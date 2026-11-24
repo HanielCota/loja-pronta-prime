@@ -73,7 +73,10 @@ async function resetStudentCredential(
         });
       }
 
-      await tx.update(user).set({ mustChangePassword: true }).where(eq(user.id, userId));
+      await tx
+        .update(user)
+        .set({ mustChangePassword: true, usesDefaultStudentPassword: false })
+        .where(eq(user.id, userId));
     }
 
     await revokeAccountAccess(tx, userId, !temporary);

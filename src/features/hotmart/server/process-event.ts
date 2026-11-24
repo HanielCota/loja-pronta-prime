@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import { hashPassword } from 'better-auth/crypto';
+import { DEFAULT_STUDENT_PASSWORD } from '@/server/auth/student-password';
 import { revalidateAdminOverview } from '@/features/admin/server/overview-cache';
 import { and, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { purchaseExpiresAt } from '@/features/products/access-term';
 import {
+  account,
   historicalSllPurchases,
   hotmartEvents,
   hotmartFirstAccessEmails,
@@ -33,7 +36,7 @@ type ProductIdentity = Awaited<ReturnType<typeof resolveProductIdentity>>;
 type PreviousPurchase = typeof hotmartPurchases.$inferSelect | undefined;
 
 async function findOrCreateBuyer(tx: Transaction, email: string, name: string) {
-  // A conta sem credencial e o convite só existem se a compra for gravada com sucesso.
+  // Conta, senha temporária e convite só existem se a compra for gravada com sucesso.
   const [created] = await tx
     .insert(user)
     .values({
@@ -42,11 +45,19 @@ async function findOrCreateBuyer(tx: Transaction, email: string, name: string) {
       name,
       role: 'user',
       emailVerified: true,
-      mustChangePassword: false,
+      mustChangePassword: true,
+      usesDefaultStudentPassword: true,
     })
     .onConflictDoNothing({ target: user.email })
     .returning({ id: user.id });
   if (created) {
+    await tx.insert(account).values({
+      id: randomUUID(),
+      accountId: created.id,
+      userId: created.id,
+      providerId: 'credential',
+      password: await hashPassword(DEFAULT_STUDENT_PASSWORD),
+    });
     await tx.insert(hotmartFirstAccessEmails).values({ userId: created.id, email });
     return created.id;
   }

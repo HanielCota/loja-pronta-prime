@@ -1,0 +1,1 @@
+ALTER TABLE "user" ADD COLUMN "uses_default_student_password" boolean DEFAULT false NOT NULL;

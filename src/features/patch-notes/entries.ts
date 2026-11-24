@@ -14,6 +14,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     changes: [
       {
         kind: 'Melhoria',
+        title: 'Senha temporária para novas alunas',
+        description:
+          'Após a publicação, novas contas criadas pela Hotmart poderão entrar com a senha padrão e deverão criar uma senha pessoal antes de acessar os cursos. O link por email continua disponível. As contas existentes e as senhas da equipe não mudam.',
+      },
+      {
+        kind: 'Melhoria',
         title: 'Aula Teste de categoria arquivada',
         description:
           'Após a atualização, a aula sai da Biblioteca do SLL e deixa de contar para o progresso da etapa.',

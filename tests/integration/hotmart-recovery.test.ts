@@ -4,9 +4,10 @@ import { eq, inArray } from 'drizzle-orm';
 import { db } from '@/server/db';
 import * as s from '@/server/db/schema';
 import { auth } from '@/server/auth/auth';
+import { DEFAULT_STUDENT_PASSWORD } from '@/server/auth/student-password';
 import { parseHotmartEvent } from '@/features/hotmart/event';
 import { pendingRefundResult } from '@/features/hotmart/recovery';
-import { rejection, rejectionMessage } from '../support/rejection';
+import { rejectionMessage } from '../support/rejection';
 
 let authorized = true;
 mock.module('@/features/admin/server/access', () => ({
@@ -99,14 +100,16 @@ test('configuring a product recovers its retained approval and creates a working
       where: eq(s.hotmartPurchases.transaction, event.data.purchase.transaction),
     }),
   ).toMatchObject({ purchasedAt: new Date(event.data.purchase.order_date!), active: true });
-  await rejection(
-    auth.api.signInEmail({
-      body: { email: event.data.buyer.email, password: 'loja1234' },
-    }),
-  );
+  expect(
+    (
+      await auth.api.signInEmail({
+        body: { email: event.data.buyer.email, password: DEFAULT_STUDENT_PASSWORD },
+      })
+    ).user,
+  ).toMatchObject({ id: account!.id, mustChangePassword: true });
   expect(
     await db.query.account.findFirst({ where: eq(s.account.userId, account!.id) }),
-  ).toBeUndefined();
+  ).toBeDefined();
   await auth.api.requestPasswordReset({
     body: { email: event.data.buyer.email, redirectTo: '/redefinir-senha' },
   });
@@ -135,6 +138,10 @@ test('repeated and concurrent recovery preserve existing personal passwords and 
       data: { emailVerified: true, mustChangePassword: false },
     },
   });
+  const existing = await db.query.user.findFirst({
+    where: eq(s.user.email, event.data.buyer.email),
+    with: { accounts: true },
+  });
   await processHotmartEvent(event);
   await map(event.data.product.ucode);
   await Promise.all([
@@ -157,6 +164,12 @@ test('repeated and concurrent recovery preserve existing personal passwords and 
       })
     ).user.email,
   ).toBe(event.data.buyer.email);
+  expect(
+    await db.query.user.findFirst({
+      where: eq(s.user.email, event.data.buyer.email),
+      with: { accounts: true },
+    }),
+  ).toEqual(existing);
 });
 
 test('an unmapped refund blocks a live approval and recovery never restores the refunded purchase', async () => {
