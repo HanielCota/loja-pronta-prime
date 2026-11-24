@@ -19,6 +19,9 @@ recorded separately from code integration.
   preserves student completion records. Fresh imports omit the lesson.
 - Migration `0087_replace-envio-velox-with-sellbridge` replaces the featured supplier resource
   and preserves an existing SellBridge entry.
+- Use the purchased course for course access and sign-in routing, including after password
+  recovery, when an account also has an unassigned legacy SLL grant. Preserve explicit course
+  assignments and access to both courses when both were purchased.
 
 ## 2026-11-17
 

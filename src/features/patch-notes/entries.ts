@@ -114,6 +114,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a atualização, as etapas do Método aparecem em cartões mais compactos. Na aula, a descrição fica logo abaixo do título, antes da navegação e da conclusão.',
       },
+      {
+        kind: 'Correção',
+        title: 'Entrada no curso comprado',
+        description:
+          'Após a atualização, a compra do curso do Zé Mauro vai valer também para contas com uma liberação antiga sem curso definido. Ao entrar, inclusive depois de redefinir a senha, essas contas verão as aulas do Zé Mauro.',
+      },
     ],
   },
   {
