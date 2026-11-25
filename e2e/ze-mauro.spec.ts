@@ -13,6 +13,7 @@ const emails = [
   `e2e-ze-${run}@example.invalid`,
   `e2e-pri-${run}@example.invalid`,
   `e2e-admin-${run}@example.invalid`,
+  `e2e-ze-publication-${run}@example.invalid`,
 ];
 const userIds: string[] = [];
 // Local cache/IP test headers trigger CORS preflights inside the external Panda player.
@@ -45,12 +46,14 @@ test.beforeAll(async () => {
       "insert into manual_product_grants (user_id, product) values ($1, 'sll')",
       [user.id],
     );
-    if (index === 0)
+    if (index === 0 || index === 3) {
       await database().query(
         "insert into student_experiences (user_id, expert, manual_expert) values ($1, 'ze', 'ze')",
         [user.id],
       );
+    }
   }
+
   const { rows } = await database().query<{
     id: string;
     expert: string;
@@ -327,7 +330,7 @@ test('publishes a renamed module and a pending video from the Zé course lists',
   const studentModule = page.locator('#module-06');
   const studentLesson = studentModule.getByRole('listitem').filter({ hasText: lessonTitle });
   try {
-    await signIn(page, emails[0]!, PASSWORD);
+    await signIn(page, emails[3]!, PASSWORD);
     await page.setExtraHTTPHeaders({});
     await expect(studentModule.getByRole('heading')).toHaveText(originalTitle);
     await expect(studentLesson.getByText('Em breve', { exact: true })).toBeVisible();
