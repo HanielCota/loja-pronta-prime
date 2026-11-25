@@ -387,6 +387,7 @@ export function LearningNodeControls({
   first,
   last,
   onEdit,
+  highlightDraftPublication = false,
 }: {
   kind: LearningNodeKind;
   node: EditableLearningNode;
@@ -395,6 +396,7 @@ export function LearningNodeControls({
   first: boolean;
   last: boolean;
   onEdit: (node: EditableLearningNode) => void;
+  highlightDraftPublication?: boolean;
 }) {
   // A lista devolve o foco a este botão ao fechar o formulário (Salvar, Cancelar, Voltar).
   const router = useRouter();
@@ -404,6 +406,8 @@ export function LearningNodeControls({
     error: false,
   });
   const published = node.status === 'published';
+  const showDraftPublication = highlightDraftPublication && published && node.hasDraft;
+  const editButtonRef = useRef<HTMLButtonElement>(null);
   const confirmation = useAdminConfirmation();
 
   function showResult(result: { message: string; saved: boolean }) {
@@ -447,6 +451,10 @@ export function LearningNodeControls({
           ? await publishNodeDraft(data)
           : await setLearningNodePublication(data);
       showResult(result);
+
+      if (result.saved && showDraftPublication) {
+        editButtonRef.current?.focus();
+      }
     });
   }
 
@@ -495,21 +503,56 @@ export function LearningNodeControls({
     });
   }
 
+  const publicationButton = (
+    <Button
+      aria-label={
+        published && node.hasDraft
+          ? `Publicar alterações de ${node.title}`
+          : published
+            ? `Despublicar ${node.title}`
+            : `Publicar ${node.title}`
+      }
+      className={cn('!px-3', showDraftPublication ? '!w-fit' : '!w-full sm:!w-fit')}
+      disabled={pending}
+      onClick={changePublication}
+      type="button"
+      variant={showDraftPublication ? 'default' : published ? 'ghost' : 'soft'}
+    >
+      {published && !node.hasDraft ? (
+        <FilePenLine aria-hidden="true" data-icon="inline-start" />
+      ) : (
+        <Send aria-hidden="true" data-icon="inline-start" />
+      )}
+      {published && node.hasDraft
+        ? 'Publicar alterações'
+        : published
+          ? 'Voltar para rascunho'
+          : 'Publicar'}
+    </Button>
+  );
+
   return (
-    <div className="mt-2 flex items-start gap-2 pl-13">
+    <div className={cn('mt-2 flex items-start gap-2 pl-13', showDraftPublication && 'flex-wrap')}>
       {confirmation.dialog}
       <Button
         aria-label={`Editar ${node.title}`}
         className="!w-fit !px-4"
         data-edit-node={node.id}
         onClick={() => onEdit(node)}
+        ref={editButtonRef}
         type="button"
         variant="soft"
       >
         <Pencil aria-hidden="true" data-icon="inline-start" />
         Editar
       </Button>
-      <details className="min-w-0 flex-1 sm:flex-none sm:open:flex-1">
+      {showDraftPublication ? publicationButton : null}
+      <details
+        className={cn(
+          'min-w-0 flex-1 sm:flex-none sm:open:flex-1',
+          showDraftPublication && 'basis-full sm:basis-auto',
+        )}
+      >
         <summary
           aria-label={`Mais opções para ${node.title}`}
           className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full px-3 text-body text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors motion-safe:duration-150"
@@ -556,31 +599,7 @@ export function LearningNodeControls({
               Descer
             </Button>
           </div>
-          <Button
-            aria-label={
-              published && node.hasDraft
-                ? `Publicar alterações de ${node.title}`
-                : published
-                  ? `Despublicar ${node.title}`
-                  : `Publicar ${node.title}`
-            }
-            className="!w-full !px-3 sm:!w-fit"
-            disabled={pending}
-            onClick={changePublication}
-            type="button"
-            variant={published ? 'ghost' : 'soft'}
-          >
-            {published && !node.hasDraft ? (
-              <FilePenLine aria-hidden="true" data-icon="inline-start" />
-            ) : (
-              <Send aria-hidden="true" data-icon="inline-start" />
-            )}
-            {published && node.hasDraft
-              ? 'Publicar alterações'
-              : published
-                ? 'Voltar para rascunho'
-                : 'Publicar'}
-          </Button>
+          {showDraftPublication ? null : publicationButton}
           {node.hasDraft ? (
             <Button
               className="!w-full !px-3 sm:!w-fit"
