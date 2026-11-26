@@ -10,6 +10,35 @@ type PatchNoteDay = {
 /** Curated daily notes, newest first. Dates follow America/Sao_Paulo. */
 export const patchNotes: readonly PatchNoteDay[] = [
   {
+    date: '2026-11-25',
+    changes: [
+      {
+        kind: 'Novo',
+        title: 'Verificação da chave SellBridge',
+        description:
+          'O painel administrativo permite conferir a validade e as permissões da chave do SellBridge quando ela está configurada.',
+      },
+      {
+        kind: 'Novo',
+        title: 'Fornecedores do SellBridge no SLL e na Loja Pronta',
+        description:
+          'Após a publicação e a configuração da integração, alunas podem explorar fornecedores abertos e consultar produtos, preços e estoque dentro da plataforma.',
+      },
+      {
+        kind: 'Novo',
+        title: 'Consultas do SellBridge no painel administrativo',
+        description:
+          'Após a publicação e a configuração da integração, administradores podem consultar fornecedores e os dados de lojas, catálogo, anúncios, pedidos, financeiro e chamados por organização.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Filtros do SellBridge preservados',
+        description:
+          'O painel mantém a consulta aberta quando um período precisa de correção. Ao voltar de um registro, a busca, o período e a página da lista são preservados.',
+      },
+    ],
+  },
+  {
     date: '2026-11-23',
     changes: [
       {

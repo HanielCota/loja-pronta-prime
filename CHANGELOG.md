@@ -3,6 +3,18 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-11-25
+
+- Integrate the SellBridge developer API with SLL and Loja Pronta supplier catalogs. Member
+  pages recheck supplier eligibility on each request, hide provider test records, and list only
+  active, approved products from public, active, approved suppliers.
+- Add administrator-only SellBridge views for key status, suppliers, organizations, connected
+  stores, catalog, listings, orders and history, financial summaries, and support tickets.
+  Set `SELLBRIDGE_DEV_API_KEY` at runtime. Run `bun scripts/check-sellbridge.ts` to verify scopes,
+  expiration, and limits. The current key supports read-only operations.
+- Preserve SellBridge list filters and pagination when returning from details. Invalid date
+  ranges keep the current organization and show accessible field errors without calling the API.
+
 ## 2026-11-23
 
 - Restore the owner-requested shared temporary password only for newly created Hotmart student

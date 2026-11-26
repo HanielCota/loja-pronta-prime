@@ -382,6 +382,10 @@ o tema escuro e o alto contraste.
 - Em Recursos, a calculadora sem fórmula validada aparece como aviso compacto “Em breve”. As
   ferramentas externas dizem o que fazem e mostram uma ação específica, com cartões de altura
   determinada pelo conteúdo.
+- The SellBridge resource opens the supplier directory inside SLL. Loja Pronta links to the same
+  directory from its dashboard and products page. The directory uses the existing area headings,
+  cards, and buttons with read-only product costs and stock. The administrator consultation uses
+  `AdminPage` and the existing card and filter controls.
 
 ### Painel admin
 

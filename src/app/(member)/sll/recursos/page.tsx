@@ -7,6 +7,7 @@ import { SllPage } from '@/features/sll/sll-area-shell';
 import { getSllPublishedResources } from '@/features/sll/server/catalog';
 import { getSllCopy } from '@/features/sll/server/copy';
 import { requireProduct } from '@/features/products/server/access';
+import { SLL_SUPPLIERS_PATH } from '@/features/sellbridge/catalog-links';
 import { resourceHref } from '@/features/sll/tools/catalog';
 import { SllGroupTitle, SllRowIcon } from '@/features/sll/components/sll-grouped-list';
 import { cn } from '@/lib/utils';
@@ -91,9 +92,12 @@ export default async function SllResourcesPage() {
 }
 
 function ResourceCard({ resource, wide }: { resource: PublishedResource; wide: boolean }) {
-  const href = resourceHref(resource);
+  const opensSuppliers = resource.slug === 'sellbridge' && Boolean(resource.destination);
+  const href = opensSuppliers ? SLL_SUPPLIERS_PATH : resourceHref(resource);
   const external = Boolean(href && !href.startsWith('/'));
-  const label = resource.buttonLabel?.trim() || `Abrir ${resource.title}`;
+  const label = opensSuppliers
+    ? 'Ver fornecedores'
+    : resource.buttonLabel?.trim() || `Abrir ${resource.title}`;
   const arrow = external ? <ArrowUpRight aria-hidden="true" /> : <ArrowRight aria-hidden="true" />;
   const actionAlignment = cn('mt-auto', wide && '@xl:mt-0');
 
@@ -130,7 +134,7 @@ function ResourceCard({ resource, wide }: { resource: PublishedResource; wide: b
               <span className="sr-only"> (abre em outra aba)</span>
             </a>
           ) : (
-            <Link href={href}>
+            <Link href={href} prefetch={opensSuppliers ? false : null}>
               {label} {arrow}
             </Link>
           )}

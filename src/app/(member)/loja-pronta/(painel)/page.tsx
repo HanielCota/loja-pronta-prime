@@ -8,6 +8,7 @@ import { StorePanel } from '@/features/loja-pronta/components/store-panel';
 import { getStoreOverview } from '@/features/loja-pronta/server/overview';
 import { PRODUCTS } from '@/features/products/catalog';
 import { requireProduct } from '@/features/products/server/access';
+import { LojaProntaSuppliersLink } from '@/features/sellbridge/components/catalog-link';
 import { listLegacyStoresForUser } from '@/features/legacy-stores/server/queries';
 import { LegacyStoreHistory } from '@/features/legacy-stores/components/store-history';
 import { AreaPage, panelCard } from '@/features/member/components/area-shell';
@@ -55,6 +56,7 @@ export default async function Page() {
             </Link>
           </Button>
         </details>
+        <LojaProntaSuppliersLink />
       </AreaPage>
     );
   }

@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { SelectMenu } from '@/components/ui/select-menu';
 import { AreaPage, panelCard } from '@/features/member/components/area-shell';
 import { requireProduct } from '@/features/products/server/access';
+import { LojaProntaSuppliersLink } from '@/features/sellbridge/components/catalog-link';
 import { availableSupplierProducts } from '@/features/assistant/server/catalog';
 import { publicationOverview } from '@/features/assistant/server/operations';
 import { publicationCorrections } from '@/features/assistant/server/corrections';
@@ -339,6 +340,7 @@ export default async function StoreProductsPage({
       <Button asChild variant="soft">
         <Link href="/loja-pronta">Voltar para minha loja</Link>
       </Button>
+      <LojaProntaSuppliersLink />
     </AreaPage>
   );
 }
