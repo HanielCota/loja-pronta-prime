@@ -1,6 +1,6 @@
 # Current student access policy
 
-After deployment, new Hotmart student accounts start with the owner-requested temporary password and must create a personal password before accessing member areas. The worker also sends a first-password link to the purchase email as an alternative; it expires after one hour and can be requested again from the login page. Subsequent purchases and pre-existing accounts retain their credentials. Staff cannot use the shared password. This policy supersedes the historical first-access notes below. See [student password maintenance](STUDENT-PASSWORD.md) for eligibility, security tradeoffs and rollout.
+After deployment, new Hotmart student accounts start with the owner-requested temporary password and must create a personal password before accessing member areas. The worker also sends a first-password link to the purchase email as an alternative; new invitations expire after 24 hours. The login page still issues one-hour recovery links. A new purchase that grants access to a pre-existing passwordless account with the matching email also queues an invitation. Existing credentials are preserved. Staff cannot use the shared password. This policy supersedes the historical first-access notes below. See [student password maintenance](STUDENT-PASSWORD.md) for eligibility, security tradeoffs and rollout.
 
 # Integração com a Hotmart
 

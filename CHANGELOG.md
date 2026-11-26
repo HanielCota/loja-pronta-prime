@@ -22,6 +22,9 @@ recorded separately from code integration.
 - Use the purchased course for course access and sign-in routing, including after password
   recovery, when an account also has an unassigned legacy SLL grant. Preserve explicit course
   assignments and access to both courses when both were purchased.
+- Send the Hotmart first-access invitation when a new purchase unlocks an eligible passwordless
+  account. Add a direct link in the HTML email and allow 24 hours to create the first password.
+  Keep the original one-hour lifetime and message body for invitations already in flight.
 
 ## 2026-11-17
 

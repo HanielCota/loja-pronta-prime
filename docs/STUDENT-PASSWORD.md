@@ -7,14 +7,15 @@ area. The shared password is less secure than an individual password: anyone who
 email and the shared password can try to claim an account before the student does.
 
 The worker also sends the existing one-time password-creation link to the purchase email. It remains
-an alternative to the temporary login, is valid for one hour, and can be requested again from the
-login page. Choosing a personal password removes default-password eligibility. Completing the
+an alternative to the temporary login and expires after 24 hours for new invitations. The login
+page still issues one-hour recovery links. Choosing a personal password removes default-password eligibility. Completing the
 temporary-login flow also revokes outstanding password reset links and other sessions.
 
 Migration `0088_new-student-default-password` adds a server-only eligibility flag defaulting to false.
 It does not reset or opt in any existing account. Repeated purchases preserve existing credentials
-and access. Historical imports retain the passwordless self-service flow, and manually created
-accounts retain the administrator's chosen access method. Staff never qualify for the shared login.
+and access. Historical imports retain the passwordless self-service flow and can receive an invitation when a
+new purchase unlocks access for the same email. Manually created accounts retain the administrator's
+chosen access method. Staff never qualify for the shared login.
 
 The administrative student recovery action disables the current password and revokes sessions and
 existing recovery links. Ask the student to request a fresh link from the login page. Admin promotion

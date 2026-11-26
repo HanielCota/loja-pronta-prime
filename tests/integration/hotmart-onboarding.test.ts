@@ -1,6 +1,7 @@
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { eq, inArray } from 'drizzle-orm';
+import { FIRST_PASSWORD_LINK_TTL_HOURS } from '@/config/auth';
 import { auth } from '@/server/auth/auth';
 import { DEFAULT_STUDENT_PASSWORD } from '@/server/auth/student-password';
 import * as emailDelivery from '@/server/auth/emails';
@@ -17,9 +18,12 @@ import {
 } from '@/server/db/schema';
 import type { HotmartPurchaseEvent } from '@/features/hotmart/event';
 import { pendingRefundResult } from '@/features/hotmart/recovery';
+import { getStudentExperience } from '@/features/sll/server/experience';
 import { rejection } from '../support/rejection';
 
-const send = mock(async (_message: { to: string; url: string }) => {});
+const send = mock(
+  async (_message: Parameters<typeof emailDelivery.sendFirstPasswordEmail>[0]) => {},
+);
 mock.module('@/server/auth/emails', () => ({ ...emailDelivery, sendFirstPasswordEmail: send }));
 mock.module('next/cache', () => ({ revalidateTag: () => {} }));
 const { processHotmartEvent } = await import('@/features/hotmart/server/process-event');
@@ -68,10 +72,10 @@ afterAll(async () => {
   await db.$client.end();
 });
 
-async function mapCourse() {
+async function mapCourse(expert: 'pri' | 'ze' = 'pri') {
   await db
     .insert(hotmartProductMappings)
-    .values({ productUcode: code, access: 'sll', primary: false });
+    .values({ productUcode: code, access: 'sll', expert, primary: false });
 }
 
 test('parallel approvals create one temporary credential and one alternative first-password invitation', async () => {
@@ -157,6 +161,49 @@ test('an unsuccessful send leaves access active and retries with the exact same 
       where: eq(hotmartFirstAccessEmails.userId, student.id),
     }),
   ).toBeUndefined();
+});
+
+test('a Zé Mauro purchase invites an existing buyer whose password was retired', async () => {
+  await mapCourse('ze');
+  const approved = purchase();
+  const { email } = approved.data.buyer;
+  const id = randomUUID();
+  await db.insert(user).values({ id, email, name: 'Existing Student', role: 'user' });
+  await db.insert(account).values({ id, accountId: id, userId: id, providerId: 'credential' });
+
+  expect(await processHotmartEvent(approved)).toBe('Compra aprovada; acesso liberado.');
+  await processHotmartFirstAccessEmail();
+  expect(send).toHaveBeenCalledTimes(1);
+  const [invitation] = send.mock.calls[0]!;
+  expect(invitation).toMatchObject({ to: email, legacyInvitation: false });
+  const saved = (await db.query.verification.findFirst({ where: eq(verification.value, id) }))!;
+  const hourMs = 60 * 60_000;
+  expect(saved.expiresAt.getTime() - saved.createdAt.getTime()).toBe(
+    FIRST_PASSWORD_LINK_TTL_HOURS * hourMs,
+  );
+
+  // Simulate the buyer opening the email two hours after issuance.
+  await db
+    .update(verification)
+    .set({
+      createdAt: new Date(saved.createdAt.getTime() - 2 * hourMs),
+      expiresAt: new Date(saved.expiresAt.getTime() - 2 * hourMs),
+    })
+    .where(eq(verification.id, saved.id));
+
+  await processHotmartEvent(purchase(email));
+  await processHotmartFirstAccessEmail();
+  expect(send).toHaveBeenCalledTimes(1);
+
+  const callback = await auth.handler(new Request(invitation.url));
+  const url = new URL(callback.headers.get('location')!);
+  expect(url.pathname).toBe('/redefinir-senha');
+  const token = url.searchParams.get('token')!;
+  expect(token).toBeTruthy();
+  const password = 'My-new-personal-password!';
+  await auth.api.resetPassword({ body: { token, newPassword: password } });
+  expect((await auth.api.signInEmail({ body: { email, password } })).user.id).toBe(id);
+  expect(await getStudentExperience(id)).toEqual({ expert: 'ze', allowed: ['ze'] });
 });
 
 test('a refund before processing cancels the invitation when it removes all access', async () => {

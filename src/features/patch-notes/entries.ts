@@ -120,6 +120,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a atualização, a compra do curso do Zé Mauro vai valer também para contas com uma liberação antiga sem curso definido. Ao entrar, inclusive depois de redefinir a senha, essas contas verão as aulas do Zé Mauro.',
       },
+      {
+        kind: 'Correção',
+        title: 'Primeiro acesso após a compra',
+        description:
+          'Após a atualização, o e-mail de primeiro acesso terá o botão “Criar minha senha”, válido por 24 horas. O convite também será enviado quando uma nova compra da Hotmart liberar acesso para uma conta que já existe e ainda não tem senha.',
+      },
     ],
   },
   {
