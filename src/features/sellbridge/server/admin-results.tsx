@@ -6,12 +6,8 @@ import { formatCentsBRL } from '@/lib/format-money';
 import { cn } from '@/lib/utils';
 import { SELLBRIDGE_MAX_PAGE } from '../catalog-links';
 import { sellBridgeAdminPresentation } from './admin-fields';
-import {
-  sellBridgeAdminHref,
-  sellBridgeOrganizationId,
-  type AdminQuery,
-  type readSellBridgeAdmin,
-} from './admin-query';
+import { sellBridgeAdminHref, type AdminQuery, type readSellBridgeAdmin } from './admin-query';
+import { sellBridgeOrganizationId } from './client';
 import { SellBridgePagination } from './supplier-catalog';
 
 const calendarFormat = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', dateStyle: 'short' });

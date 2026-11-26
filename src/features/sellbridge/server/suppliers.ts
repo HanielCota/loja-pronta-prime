@@ -1,8 +1,16 @@
 import { z } from 'zod';
-import { readSellBridge, sellBridgePageOptions, type SellBridgeOptions } from './client';
+import { toSafeWebUrl } from '@/lib/urls';
+import {
+  readSellBridge,
+  SellBridgeError,
+  sellBridgeOrganizationId,
+  sellBridgePageOptions,
+  type SellBridgeOptions,
+} from './client';
 
 // These provider test records are marked active and approved in the live API.
 const testSupplierNames = new Set(['teste', 'teste - não publicar']);
+const productPageSize = '20';
 
 const supplierSchema = z.object({
   id: z.uuid(),
@@ -17,6 +25,7 @@ const supplierSchema = z.object({
   approvalStatus: z.string(),
   private: z.boolean(),
   ownerOrganizationId: z.string().nullable(),
+  organizationId: sellBridgeOrganizationId.nullish().catch(undefined),
 });
 
 const productSchema = z.object({
@@ -44,15 +53,23 @@ const supplierPageSchema = z.object({
   pagination: paginationSchema,
 });
 const productPageSchema = z.object({ data: z.array(productSchema), pagination: paginationSchema });
+const catalogPhotoSchema = z.object({
+  id: z.uuid(),
+  supplier: z.object({ id: z.uuid() }),
+  imageUrls: z.array(z.string()).catch([]),
+});
+const catalogPhotoPageSchema = z.object({ data: z.array(catalogPhotoSchema) });
+const catalogPhotoDetailSchema = z.object({ data: catalogPhotoSchema });
 
 type CatalogPage = {
   supplierPage: number;
   productPage: number;
   supplierId: string | undefined;
+  includePhotos?: boolean;
 };
 
 export async function readMemberSupplierCatalog(
-  { supplierPage, productPage, supplierId }: CatalogPage,
+  { supplierPage, productPage, supplierId, includePhotos }: CatalogPage,
   options?: SellBridgeOptions,
 ) {
   const requestOptions = { ...sellBridgePageOptions, ...options };
@@ -98,12 +115,27 @@ export async function readMemberSupplierCatalog(
   const { result } = await readSellBridge(
     `/suppliers/${supplier.id}/products`,
     productPageSchema,
-    new URLSearchParams({ page: String(productPage), pageSize: '20' }),
+    new URLSearchParams({ page: String(productPage), pageSize: productPageSize }),
     requestOptions,
   );
-  const products = result.data
-    .filter((product) => product.active && product.reviewStatus === 'approved')
-    .map(({ id, title, sku, color, size, costCents, suggestedPriceCents, stock }) => ({
+  const approved = result.data.filter(
+    (product) => product.active && product.reviewStatus === 'approved',
+  );
+  const organizationId = includePhotos
+    ? directory.data.find(({ id }) => id === supplier.id)?.organizationId
+    : undefined;
+  const photos =
+    organizationId && approved.length
+      ? await readSupplierPhotos(
+          organizationId,
+          supplier.id,
+          productPage,
+          approved.map(({ id }) => id),
+          requestOptions,
+        )
+      : undefined;
+  const products = approved.map(
+    ({ id, title, sku, color, size, costCents, suggestedPriceCents, stock }) => ({
       id,
       title,
       sku,
@@ -112,7 +144,78 @@ export async function readMemberSupplierCatalog(
       costCents,
       suggestedPriceCents,
       stock,
-    }));
+      imageUrl: photos?.get(id),
+    }),
+  );
 
   return { kind: 'products' as const, supplier, products, pagination: result.pagination };
+}
+
+async function readSupplierPhotos(
+  organizationId: string,
+  supplierId: string,
+  page: number,
+  productIds: string[],
+  options: SellBridgeOptions,
+) {
+  const path = `/organizations/${encodeURIComponent(organizationId)}/catalog/products` as const;
+  const query = new URLSearchParams({
+    supplierId,
+    page: String(page),
+    pageSize: productPageSize,
+    sort: 'title',
+  });
+  const photos = new Map<string, string | undefined>();
+  const wanted = new Set(productIds);
+
+  try {
+    const { result } = await readSellBridge(path, catalogPhotoPageSchema, query, options);
+
+    for (const product of result.data) {
+      if (product.supplier.id === supplierId && wanted.has(product.id)) {
+        photos.set(product.id, firstPhotoUrl(product.imageUrls));
+      }
+    }
+
+    // The catalog omits inactive products, which can shift the two lists out of alignment.
+    const missing = productIds.filter((id) => !photos.has(id));
+    await Promise.all(
+      missing.map(async (id) => {
+        try {
+          const { result: detail } = await readSellBridge(
+            `${path}/${id}`,
+            catalogPhotoDetailSchema,
+            undefined,
+            options,
+          );
+
+          if (detail.data.id === id && detail.data.supplier.id === supplierId) {
+            photos.set(id, firstPhotoUrl(detail.data.imageUrls));
+          }
+        } catch (error) {
+          if (!(error instanceof SellBridgeError)) {
+            throw error;
+          }
+        }
+      }),
+    );
+  } catch (error) {
+    if (!(error instanceof SellBridgeError)) {
+      throw error;
+    }
+  }
+
+  return photos;
+}
+
+function firstPhotoUrl(urls: string[]) {
+  for (const url of urls) {
+    const safeUrl = toSafeWebUrl(url);
+
+    if (safeUrl?.startsWith('https://')) {
+      return safeUrl;
+    }
+  }
+
+  return undefined;
 }

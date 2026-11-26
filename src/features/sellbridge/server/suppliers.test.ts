@@ -29,6 +29,10 @@ const publicProduct = {
   reviewStatus: 'approved',
 };
 
+function catalogPhoto(id: string, supplierId: string, imageUrls: string[]) {
+  return { id, supplier: { id: supplierId }, imageUrls };
+}
+
 test('filters restricted suppliers and blocks direct lookup before fetching their products', async () => {
   const oldKey = process.env.SELLBRIDGE_DEV_API_KEY;
   process.env.SELLBRIDGE_DEV_API_KEY = 'sb_dev_test';
@@ -96,6 +100,92 @@ test('filters restricted suppliers and blocks direct lookup before fetching thei
     expect(fetcher.mock.calls.at(-1)?.[0]).toBe(
       `https://app.sellbridge.com.br/api/dev/v1/suppliers/${openId}/products?page=2&pageSize=20`,
     );
+  } finally {
+    if (oldKey === undefined) {
+      delete process.env.SELLBRIDGE_DEV_API_KEY;
+    } else {
+      process.env.SELLBRIDGE_DEV_API_KEY = oldKey;
+    }
+  }
+});
+
+test('shows photos only for approved products of the current supplier across catalog pages', async () => {
+  const oldKey = process.env.SELLBRIDGE_DEV_API_KEY;
+  process.env.SELLBRIDGE_DEV_API_KEY = 'sb_dev_test';
+  const organizationId = 'org_supplier';
+  const noPhotoId = '026d2f5f-4d6b-4e2d-8d8c-c525657ecd9d';
+  const firstPhoto = 'https://images.example.com/first.jpg';
+  const detailPhoto = 'https://images.example.com/detail.jpg';
+  const pagination = { page: 2, pageSize: 20, total: 40, totalPages: 2 };
+  const catalogPath = `/api/dev/v1/organizations/${organizationId}/catalog/products`;
+  let photoStatus = 200;
+  const fetcher = mock(async (input: string) => {
+    const { pathname, searchParams } = new URL(input);
+
+    if (pathname === '/api/dev/v1/suppliers') {
+      return Response.json({ data: [{ ...publicSupplier, organizationId }], pagination });
+    }
+
+    if (pathname === `/api/dev/v1/suppliers/${openId}/products`) {
+      return Response.json({
+        data: [
+          publicProduct,
+          { ...publicProduct, id: privateId },
+          { ...publicProduct, id: noPhotoId },
+          { ...publicProduct, id: testId, reviewStatus: 'pending' },
+        ],
+        pagination,
+      });
+    }
+
+    if (pathname === catalogPath) {
+      expect(searchParams.toString()).toBe(`supplierId=${openId}&page=2&pageSize=20&sort=title`);
+      return Response.json(
+        {
+          data: [
+            catalogPhoto(openId, openId, ['javascript:alert(1)', firstPhoto, detailPhoto]),
+            catalogPhoto(privateId, privateId, [firstPhoto]),
+            catalogPhoto(noPhotoId, openId, ['http://images.example.com/photo.jpg']),
+            catalogPhoto(testId, openId, [firstPhoto]),
+          ],
+        },
+        { status: photoStatus },
+      );
+    }
+
+    expect(pathname).toBe(`${catalogPath}/${privateId}`);
+    return Response.json({ data: catalogPhoto(privateId, openId, [detailPhoto]) });
+  });
+
+  try {
+    const params = { supplierPage: 1, productPage: 2, supplierId: openId };
+    const catalog = await readMemberSupplierCatalog(
+      { ...params, includePhotos: true },
+      { fetcher },
+    );
+    expect(catalog).toMatchObject({
+      kind: 'products',
+      products: [
+        { id: openId, imageUrl: firstPhoto },
+        { id: privateId, imageUrl: detailPhoto },
+        { id: noPhotoId, imageUrl: undefined },
+      ],
+    });
+    expect(fetcher).toHaveBeenCalledTimes(4);
+
+    photoStatus = 403;
+    const withoutPhotoAccess = await readMemberSupplierCatalog(
+      { ...params, includePhotos: true },
+      { fetcher },
+    );
+    expect(withoutPhotoAccess).toMatchObject({
+      kind: 'products',
+      products: [openId, privateId, noPhotoId].map((id) => ({ id, imageUrl: undefined })),
+    });
+    expect(fetcher).toHaveBeenCalledTimes(7);
+
+    await readMemberSupplierCatalog(params, { fetcher });
+    expect(fetcher).toHaveBeenCalledTimes(9);
   } finally {
     if (oldKey === undefined) {
       delete process.env.SELLBRIDGE_DEV_API_KEY;

@@ -18,6 +18,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a atualização, o aviso de catálogo em preparação sai da tela de produtos. O atalho para escolher fornecedores pelo SellBridge continua disponível.',
       },
+      {
+        kind: 'Melhoria',
+        title: 'Fotos dos produtos dos fornecedores',
+        description:
+          'Após a publicação, os cartões da Loja Pronta e do SLL mostram a foto principal do produto quando ela está disponível no catálogo do SellBridge.',
+      },
     ],
   },
   {

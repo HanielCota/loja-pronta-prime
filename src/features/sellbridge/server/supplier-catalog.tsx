@@ -56,15 +56,18 @@ export async function SupplierCatalog({
     consumeAttempt('sellBridgePerUser', userId),
   ]);
   const result = allowed
-    ? await readMemberSupplierCatalog({ supplierPage, productPage, supplierId }).catch(
-        (error: unknown) => {
-          if (error instanceof SellBridgeError) {
-            return { kind: 'error' as const, code: error.code };
-          }
+    ? await readMemberSupplierCatalog({
+        supplierPage,
+        productPage,
+        supplierId,
+        includePhotos: true,
+      }).catch((error: unknown) => {
+        if (error instanceof SellBridgeError) {
+          return { kind: 'error' as const, code: error.code };
+        }
 
-          throw error;
-        },
-      )
+        throw error;
+      })
     : { kind: 'error' as const, code: 'rate_limited' as const };
   const showProducts = result.kind === 'products';
   const showDirectory = result.kind === 'directory';
@@ -242,14 +245,31 @@ function SupplierProducts({
     <ul role="list" className={cardGrid}>
       {products.map((product) => (
         <li key={product.id} className={cn(panelCard, 'min-w-0 gap-3')}>
-          <h2 className="text-headline font-semibold wrap-anywhere">{product.title}</h2>
-          {product.color || product.size || product.sku ? (
-            <p className="text-body wrap-anywhere text-muted-foreground">
-              {[product.color, product.size, product.sku && `Código ${product.sku}`]
-                .filter(Boolean)
-                .join(' · ')}
-            </p>
-          ) : null}
+          <div className="flex items-start gap-3">
+            {product.imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                alt={`Foto de ${product.title}`}
+                className="size-24 shrink-0 rounded-2xl bg-muted object-contain"
+                decoding="async"
+                height={96}
+                loading={product === products[0] ? 'eager' : 'lazy'}
+                referrerPolicy="no-referrer"
+                src={product.imageUrl}
+                width={96}
+              />
+            ) : null}
+            <div className="flex min-w-0 flex-col gap-1">
+              <h2 className="text-headline font-semibold wrap-anywhere">{product.title}</h2>
+              {product.color || product.size || product.sku ? (
+                <p className="text-body wrap-anywhere text-muted-foreground">
+                  {[product.color, product.size, product.sku && `Código ${product.sku}`]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              ) : null}
+            </div>
+          </div>
           <dl className="mt-auto flex flex-col gap-2 text-body">
             <div className="flex flex-wrap justify-between gap-x-3">
               <dt>Custo no fornecedor</dt>

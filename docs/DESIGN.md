@@ -386,6 +386,8 @@ o tema escuro e o alto contraste.
   directory from its dashboard and products page. The directory uses the existing area headings,
   cards, and buttons with read-only product costs and stock. The administrator consultation uses
   `AdminPage` and the existing card and filter controls.
+  Product cards show the main SellBridge photo, when available, beside the product name in a
+  rounded square thumbnail. The photo fits within the square without cropping.
 
 ### Painel admin
 
