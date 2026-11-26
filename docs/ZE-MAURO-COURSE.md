@@ -31,7 +31,8 @@ defaults existing tracks to `pri`; the imported course is owned by `ze`.
 - Zé-only accounts enter `/ze-mauro` and cannot open Pri's pages, actions or materials.
 - Pri-only accounts cannot open Zé's course or complete its lessons.
 - Accounts entitled to both experts may open both areas, with separate progress.
-- A manual SLL grant uses the explicitly assigned manual expert, defaulting to Pri.
+- Explicit manual course assignments remain available alongside active purchases. An unassigned
+  manual SLL grant defaults to Pri only when no other source identifies the course.
 - Expired or revoked underlying entitlements do not become valid through a remembered preference.
 - Active administrators can open the course and its lessons through a read-only preview,
   even without a Zé student entitlement. The preview neither reads nor writes lesson progress

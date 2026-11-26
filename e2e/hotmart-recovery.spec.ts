@@ -4,7 +4,8 @@ import { auth } from '@/server/auth/auth';
 import { RETIRED_STUDENT_PASSWORD } from '@/server/auth/student-password';
 import { db } from '@/server/db';
 import { encryptHottok } from '@/features/hotmart/server/secret';
-import { expectNoA11yViolations, signIn } from './support/auth';
+import { expectNoA11yViolations, signIn, studentIp } from './support/auth';
+import { closeDatabase, latestResetToken } from './support/students';
 
 const token = randomUUID();
 const emails: string[] = [];
@@ -29,6 +30,7 @@ test.afterAll(async () => {
     [codes],
   );
   await db.$client.query('delete from public."user" where email=any($1::text[])', [emails]);
+  await closeDatabase();
   await db.$client.end();
 });
 
@@ -64,6 +66,73 @@ async function seed(request: APIRequestContext) {
   expect(response.status()).toBe(503);
   return { email, code, adminEmail };
 }
+
+test('password recovery opens the purchased Zé Mauro course despite a legacy grant', async ({
+  page,
+  request,
+}) => {
+  const email = `${randomUUID()}@example.invalid`;
+  const code = randomUUID();
+  emails.push(email);
+  codes.push(code);
+  const { user } = await auth.api.createUser({
+    body: {
+      email,
+      name: 'Course buyer',
+      password,
+      data: { emailVerified: true, mustChangePassword: false },
+    },
+  });
+  await db.$client.query(
+    "insert into manual_product_grants (user_id, product) values ($1, 'sll')",
+    [user.id],
+  );
+  await db.$client.query("insert into student_experiences (user_id, expert) values ($1, 'pri')", [
+    user.id,
+  ]);
+  await db.$client.query(
+    "insert into hotmart_product_mappings (product_ucode, access, expert) values ($1, 'sll', 'ze')",
+    [code],
+  );
+
+  const now = Date.now();
+  const purchase = await request.post('/api/hotmart/webhook', {
+    headers: { 'x-hotmart-hottok': token },
+    data: {
+      id: randomUUID(),
+      event: 'PURCHASE_APPROVED',
+      creation_date: now,
+      version: '2.0.0',
+      data: {
+        buyer: { email },
+        product: { ucode: code },
+        purchase: { transaction: randomUUID(), order_date: now - 1000 },
+      },
+    },
+  });
+  expect(purchase.ok()).toBe(true);
+
+  await page.setExtraHTTPHeaders({ 'x-forwarded-for': studentIp(email) });
+  await page.goto('/recuperar-senha');
+  await page.getByLabel('Email da compra').fill(email);
+  await page.getByRole('button', { name: 'Me enviar o link' }).click();
+  await expect.poll(() => latestResetToken(email)).toBeTruthy();
+  const resetToken = await latestResetToken(email);
+  const newPassword = 'Personal course recovery password!';
+  await page.goto(`/api/auth/reset-password/${resetToken}?callbackURL=%2Fredefinir-senha`);
+  await page.getByLabel('Senha nova').fill(newPassword);
+  await page.getByRole('button', { name: 'Salvar senha' }).click();
+  await page.getByRole('link', { name: 'Entrar agora' }).click();
+
+  await page.getByLabel('Email da compra').fill(email);
+  await page.getByLabel('Senha', { exact: true }).fill(newPassword);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await expect(page).toHaveURL('/ze-mauro');
+  await expect(page.getByRole('heading', { name: 'Seu caminho com o Zé Mauro' })).toBeVisible();
+
+  await page.goto('/sll/cursos');
+  await expect(page).toHaveURL('/ze-mauro');
+});
 
 async function select(page: Page, name: string, label: string, value: string, noJs: boolean) {
   const field = page.locator(name === 'Produto' ? '#expert-access-1' : '#expert-expert-1');
@@ -153,7 +222,77 @@ test('a second Hotmart token preserves legacy purchases and grants the two mappe
   }
 });
 
-test('Hotmart first access and admin promotion both require a fresh email recovery', async ({
+for (const javaScriptEnabled of [true, false]) {
+  test(`new students must replace the default password, JavaScript ${javaScriptEnabled ? 'enabled' : 'disabled'}`, async ({
+    browser,
+    request,
+    baseURL,
+  }) => {
+    const { email, code } = await seed(request);
+    await db.$client.query(
+      "insert into hotmart_product_mappings (product_ucode, access) values ($1, 'sll')",
+      [code],
+    );
+    const now = Date.now();
+    const response = await request.post('/api/hotmart/webhook', {
+      headers: { 'x-hotmart-hottok': token },
+      data: {
+        id: randomUUID(),
+        event: 'PURCHASE_APPROVED',
+        version: '2.0.0',
+        creation_date: now,
+        data: {
+          buyer: { email, name: 'New student' },
+          product: { ucode: code },
+          purchase: { transaction: randomUUID(), order_date: now - 1000 },
+        },
+      },
+    });
+    expect(response.status()).toBe(200);
+    // Um link pedido antes não pode redefinir a senha depois do primeiro acesso.
+    await auth.api.requestPasswordReset({ body: { email } });
+    const { rows: invitations } = await db.$client.query<{ identifier: string }>(
+      'select identifier from verification join "user" on "user".id=verification.value where email=$1 and identifier like \'reset-password:%\'',
+      [email],
+    );
+    expect(invitations).toHaveLength(1);
+    const invitationToken = invitations[0]!.identifier.slice('reset-password:'.length);
+    const context = await browser.newContext({ baseURL: baseURL!, javaScriptEnabled });
+    try {
+      const page = await context.newPage();
+      await signIn(page, email, RETIRED_STUDENT_PASSWORD, '/sll');
+      await expect(page).toHaveURL(/\/primeiro-acesso\?next=%2Fsll$/);
+      await page.goto('/sll');
+      await expect(page).toHaveURL(/\/primeiro-acesso/);
+      await page.getByLabel('Senha nova').fill(RETIRED_STUDENT_PASSWORD);
+      await page.getByRole('button', { name: 'Salvar e entrar' }).click();
+      await expect(page.locator('[data-error-code="retired_password"]')).toBeVisible();
+      await page.getByLabel('Senha nova').fill(password);
+      await page.getByRole('button', { name: 'Salvar e entrar' }).click();
+      await expect(page).toHaveURL(/\/sll(?:\?|$)/);
+      expect(
+        (
+          await db.$client.query(
+            'select must_change_password, uses_default_student_password from "user" where email=$1',
+            [email],
+          )
+        ).rows,
+      ).toEqual([{ must_change_password: false, uses_default_student_password: false }]);
+      await expect(
+        auth.api.resetPassword({ body: { token: invitationToken, newPassword: password } }),
+      ).rejects.toThrow();
+      await context.clearCookies();
+      await signIn(page, email, RETIRED_STUDENT_PASSWORD, '/sll');
+      await expect(page.locator('[data-error-code="invalid_credentials"]')).toBeVisible();
+      await signIn(page, email, password, '/sll');
+      await expect(page).toHaveURL(/\/sll(?:\?|$)/);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
+test('Hotmart first access accepts the temporary password and admin promotion requires email recovery', async ({
   page,
   browser,
   request,
@@ -210,7 +349,7 @@ test('Hotmart first access and admin promotion both require a fresh email recove
     await expect(studentPage.getByRole('heading', { name: 'Senha criada!' })).toBeVisible();
   };
   await signIn(studentPage, email, RETIRED_STUDENT_PASSWORD, '/sll');
-  await expect(studentPage.locator('[data-error-code="invalid_credentials"]')).toBeVisible();
+  await expect(studentPage).toHaveURL(/\/primeiro-acesso\?next=%2Fsll$/);
   await createPassword(password);
   await signIn(studentPage, email, password, '/sll');
   await expect(studentPage).toHaveURL(/\/sll(?:\/|$)/);

@@ -42,6 +42,7 @@ export const RATE_LIMITS_PER_MINUTE = {
   profilePhotoPerUser: 6,
   /** Cada gravação usa a API de transcrição: evita chamadas em sequência sem fim. */
   speechPerUser: 6,
+  representativePerUser: 5,
 } as const;
 
 /**
@@ -51,6 +52,7 @@ export const RATE_LIMITS_PER_MINUTE = {
 export const RATE_LIMITS_LONG = {
   recoverPerEmailPerDay: { max: 10, windowSeconds: 24 * 60 * 60 },
   speechPerUserPerDay: { max: 30, windowSeconds: 24 * 60 * 60 },
+  representativePerUserPerDay: { max: 30, windowSeconds: 24 * 60 * 60 },
   /** Chamados novos por aluna por dia: abre o que precisar, sem encher a fila. */
   supportTicketsPerUserPerDay: { max: 5, windowSeconds: 24 * 60 * 60 },
   /** Mensagens com arquivo: limita o uso do bucket (30 a cada 10 minutos por conta). */

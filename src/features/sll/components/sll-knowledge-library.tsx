@@ -86,28 +86,50 @@ export function SllKnowledgeLibrary({
           ? `${resultCount} ${resultCount === 1 ? 'aula encontrada' : 'aulas encontradas'}`
           : null}
       </LiveRegion>
+      {results.length > 1 ? (
+        <nav aria-label="Categorias da biblioteca">
+          <ul className="flex flex-wrap gap-2">
+            {results.map((module) => (
+              <li key={module.id}>
+                <Button asChild size="inline" variant="soft" className="px-4 whitespace-normal">
+                  <a href={`#library-category-${module.id}`}>{module.title}</a>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      ) : null}
       {results.length ? (
         results.map((module) => (
-          <section key={module.id} aria-label={module.title}>
+          <section
+            id={`library-category-${module.id}`}
+            key={module.id}
+            aria-labelledby={`library-category-title-${module.id}`}
+            className="scroll-mt-6"
+            tabIndex={-1}
+          >
             <div className="mb-4 flex flex-wrap items-baseline gap-3">
-              <h3 className="text-headline font-semibold text-balance text-foreground">
+              <h3
+                id={`library-category-title-${module.id}`}
+                className="text-headline font-semibold text-balance text-foreground"
+              >
                 {module.title}
               </h3>
               <span className="text-sm text-muted-foreground">
                 {module.lessons.length} {module.lessons.length === 1 ? 'aula' : 'aulas'}
               </span>
             </div>
-            <ol className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] items-start gap-4">
+            <ol className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-4">
               {module.lessons.map((lesson) => (
                 <li id={`library-lesson-${module.id}-${lesson.id}`} key={lesson.id}>
                   <Link
                     className={cn(
                       panelCard,
-                      'group gap-3 p-5 text-body wrap-anywhere text-foreground outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors sm:p-5',
+                      'group h-full gap-3 p-5 text-body wrap-anywhere text-foreground outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors sm:p-5',
                     )}
                     href={sllLibraryLessonHref(stageId, lesson.id, module.id, query)}
                   >
-                    <span className="flex items-center justify-between gap-2">
+                    <span className="flex min-h-8 items-center justify-between gap-2">
                       <CirclePlay aria-hidden="true" className="size-6 shrink-0 text-link" />
                       {lesson.completed ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-muted px-3 py-1 text-sm font-medium text-progress-text">
@@ -130,7 +152,7 @@ export function SllKnowledgeLibrary({
                         </span>
                       ) : null}
                     </span>
-                    <span className="flex min-h-11 items-center gap-2 font-semibold text-link">
+                    <span className="mt-auto flex min-h-11 items-center gap-2 font-semibold text-link">
                       Abrir aula{' '}
                       <ArrowRight
                         aria-hidden="true"

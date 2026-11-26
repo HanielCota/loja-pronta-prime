@@ -19,15 +19,15 @@ describe('vídeos Panda do SLL', () => {
     const lessons = catalog.sections.flatMap((section) =>
       section.groups.flatMap((group) => group.lessons),
     );
-    expect(lessons).toHaveLength(71);
-    expect(new Set(lessons.map((lesson) => lesson.videoId)).size).toBe(70);
+    expect(lessons).toHaveLength(70);
+    expect(new Set(lessons.map((lesson) => lesson.videoId)).size).toBe(69);
     for (const lesson of lessons) {
       const embed = pandaVideoEmbedUrl({ provider: 'pandavideo', videoId: lesson.videoId });
       expect(embed).toBe(`${lesson.embedUrl}&autoplay=false`);
     }
   });
 
-  it('leva os mesmos 71 caminhos e IDs para a migração de produção', async () => {
+  it('keeps active video paths and IDs consistent with the original migration', async () => {
     const migration = await Bun.file(
       new URL('../../../drizzle/0039_sll-panda-video-links.sql', import.meta.url),
     ).text();
@@ -45,7 +45,13 @@ describe('vídeos Panda do SLL', () => {
         ]),
       ),
     );
-    expect(rows).toEqual(expected);
+    expect(
+      rows.filter(
+        (row) =>
+          row.slice(0, 4).join('/') !==
+          'metodo-sll/etapa-3/estrategias-de-visibilidade/teste-de-categoria',
+      ),
+    ).toEqual(expected);
   });
 
   it('não cria player para espaço vazio, outro provedor ou ID inválido', () => {

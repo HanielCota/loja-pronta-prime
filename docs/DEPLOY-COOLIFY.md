@@ -2,7 +2,7 @@
 
 ## O que este projeto precisa
 
-- Next.js 16.4.1 (App Router), React 19.3.0 e Bun 1.4.2 como gerenciador de pacotes e bundler.
+- Next.js 16.4.6 (App Router), React 19.3.0 e Bun 1.4.2 como gerenciador de pacotes e bundler.
 - Node.js 24 LTS para build e servidor de produção. O mínimo declarado pelo Next e pelo Sharp é 20.9.0,
   mas o projeto seleciona a linha 24 no `package.json` para a hospedagem.
 - PostgreSQL 17, com as migrações de `drizzle/` aplicadas pelo migrador do Drizzle ORM.
@@ -79,7 +79,7 @@ file rejects the export instead of returning a PNG with missing-glyph squares.
 A migração `0039_sll-panda-video-links.sql` também vincula os vídeos Panda às aulas SLL já existentes.
 Não substitui vídeos editados nem rascunhos pendentes e não muda publicação, acesso ou progresso.
 Depois das migrações, o inicializador importa e publica o inventário conferido nas trilhas ausentes:
-84 aulas e ações, 71 vídeos e 8 recursos. Trilhas já existentes (também rascunhos e arquivados),
+83 aulas e ações, 70 vídeos e 8 recursos. Trilhas já existentes (também rascunhos e arquivados),
 recursos editados e progresso não são alterados. Toda a importação é transacional e repetível.
 Os logs mostram o que foi criado e o total de aulas vinculadas. Veja `docs/SLL-VIDEOS-PANDA.md`.
 O inventário, a migração e os IDs seguem na imagem, sem depender de arquivos ou do banco local.
@@ -110,12 +110,12 @@ Para gerar o secret, rode em um terminal seguro e copie diretamente para o Cooli
 openssl rand -base64 32
 ```
 
-| Opcional              | Quando preencher                                                                                                                   |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Opcional              | Quando preencher                                                                                                                                   |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `OPENAI_API_KEY`      | OpenAI project key with access to `gpt-image-2.6-flare` for logos and `gpt-transcribe` for voice. Confirm model access and billing before rollout. |
-| `S3_ENDPOINT`         | Endpoint exato de um provedor compatível com S3; omita para AWS S3                                                                 |
-| `S3_REGION`           | Região real do bucket; padrão do código: `us-east-1`                                                                               |
-| `S3_FORCE_PATH_STYLE` | `true` se o provedor exigir acesso por caminho; padrão do código: `false`                                                          |
+| `S3_ENDPOINT`         | Endpoint exato de um provedor compatível com S3; omita para AWS S3                                                                                 |
+| `S3_REGION`           | Região real do bucket; padrão do código: `us-east-1`                                                                                               |
+| `S3_FORCE_PATH_STYLE` | `true` se o provedor exigir acesso por caminho; padrão do código: `false`                                                                          |
 
 Região, endpoint e estilo de acesso são opcionais na validação, mas precisam corresponder ao
 provedor escolhido. Se não usar uma variável opcional, **omita**, em vez de deixar vazia.

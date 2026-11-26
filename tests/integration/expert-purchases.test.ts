@@ -7,6 +7,7 @@ import {
   hotmartEvents,
   hotmartPurchases,
   hotmartProductMappings,
+  manualProductGrants,
   studentProducts,
   studentExperiences,
 } from '@/server/db/schema';
@@ -88,6 +89,24 @@ test('a compra grava o expert e o reembolso remove somente aquela experiência',
       .where(and(eq(studentProducts.userId, userId), eq(studentProducts.product, 'sll'))),
   ).toHaveLength(1);
   expect(await getStudentExperience(otherId)).toEqual({ expert: 'pri', allowed: ['pri'] });
+});
+
+test('the purchased course takes precedence over a legacy grant and a saved Pri preference', async () => {
+  const id = randomUUID();
+  accountIds.push(id);
+  await db.insert(user).values({ id, email: `${id}@example.invalid`, name: 'Legacy buyer' });
+  await db.insert(manualProductGrants).values({ userId: id, product: 'sll' });
+  await db.insert(studentExperiences).values({ userId: id, expert: 'pri' });
+  expect(await getStudentExperience(id)).toEqual({ expert: 'pri', allowed: ['pri'] });
+
+  await processHotmartEvent(purchase(zeCode, randomUUID(), id));
+  expect(await getStudentExperience(id)).toEqual({ expert: 'ze', allowed: ['ze'] });
+
+  await db
+    .update(studentExperiences)
+    .set({ manualExpert: 'pri' })
+    .where(eq(studentExperiences.userId, id));
+  expect(await getStudentExperience(id)).toEqual({ expert: 'pri', allowed: ['ze', 'pri'] });
 });
 
 test('a repetição da compra preserva a origem já registrada', async () => {

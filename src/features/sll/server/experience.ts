@@ -1,5 +1,5 @@
 import { cache } from 'react';
-import { and, asc, eq, gt, inArray, isNull, lte, or } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, lte } from 'drizzle-orm';
 import { db } from '@/server/db';
 import {
   hotmartProductMappings,
@@ -7,7 +7,6 @@ import {
   hotmartPurchaseAccessRevocations,
   studentExperiences,
   learningVideoVariants,
-  manualProductGrants,
   historicalSllPurchases,
 } from '@/server/db/schema';
 import { isExpertId, type ExpertId } from '@/config/experts';
@@ -15,7 +14,7 @@ import { expertContentData } from '../experience';
 import type { ContentPreviewKind } from '@/features/admin/content-preview';
 
 export const getStudentExperience = cache(async (userId: string) => {
-  const [settings, purchases, manual, historical] = await Promise.all([
+  const [settings, purchases, historical] = await Promise.all([
     db.select().from(studentExperiences).where(eq(studentExperiences.userId, userId)).limit(1),
     db
       .select({ expert: hotmartPurchases.expert })
@@ -43,16 +42,6 @@ export const getStudentExperience = cache(async (userId: string) => {
       )
       .orderBy(asc(hotmartPurchases.lastEventAt)),
     db
-      .select({ product: manualProductGrants.product })
-      .from(manualProductGrants)
-      .where(
-        and(
-          eq(manualProductGrants.userId, userId),
-          eq(manualProductGrants.product, 'sll'),
-          or(isNull(manualProductGrants.expiresAt), gt(manualProductGrants.expiresAt, new Date())),
-        ),
-      ),
-    db
       .select({ transaction: historicalSllPurchases.transaction })
       .from(historicalSllPurchases)
       .where(
@@ -68,12 +57,19 @@ export const getStudentExperience = cache(async (userId: string) => {
   ]);
   const allowed: ExpertId[] = [...new Set(purchases.map((row) => row.expert).filter(isExpertId))];
   const profile = settings[0];
-  const manualExpert = profile?.manualExpert ?? 'pri';
-  if (manual.length && !allowed.includes(manualExpert)) allowed.push(manualExpert);
-  if (historical.length && !allowed.includes('pri')) allowed.push('pri');
-  if (profile?.manualExpert && !allowed.includes(profile.manualExpert))
+  if (historical.length && !allowed.includes('pri')) {
+    allowed.push('pri');
+  }
+
+  if (profile?.manualExpert && !allowed.includes(profile.manualExpert)) {
     allowed.push(profile.manualExpert);
-  if (!allowed.length) allowed.push('pri');
+  }
+
+  // An unassigned manual grant defaults to Pri only when no course has been identified.
+  if (!allowed.length) {
+    allowed.push('pri');
+  }
+
   const expert = profile && allowed.includes(profile.expert) ? profile.expert : allowed[0]!;
   return { expert, allowed };
 });

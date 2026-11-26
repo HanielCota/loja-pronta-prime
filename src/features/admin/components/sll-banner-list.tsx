@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { GripVertical, Pencil, Plus } from 'lucide-react';
@@ -26,15 +27,7 @@ import { reorderSllBannersForm, runSllBannerActionForm } from '../server/actions
 
 type Banner = Parameters<typeof SllBannerEditor>[0]['banner'];
 
-function SortableBanner({
-  banner,
-  selected,
-  onSelect,
-}: {
-  banner: NonNullable<Banner>;
-  selected: boolean;
-  onSelect: () => void;
-}) {
+function SortableBanner({ banner, selected }: { banner: NonNullable<Banner>; selected: boolean }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, isDragging } =
     useSortable({ id: banner.id });
   return (
@@ -56,11 +49,10 @@ function SortableBanner({
         >
           <GripVertical aria-hidden="true" className="size-5" />
         </button>
-        <button
+        <Link
           aria-current={selected ? 'true' : undefined}
           className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 rounded-xl px-3 text-left text-body text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          onClick={onSelect}
-          type="button"
+          href={`/admin/banners?banner=${banner.id}#banner-editor`}
         >
           <span className="min-w-0">
             <span className="block font-semibold">{banner.draft?.title ?? banner.title}</span>
@@ -70,13 +62,21 @@ function SortableBanner({
             </span>
           </span>
           <Pencil aria-hidden="true" className="size-5 shrink-0 text-link" />
-        </button>
+        </Link>
       </div>
     </li>
   );
 }
 
-export function SllBannerList({ banners }: { banners: NonNullable<Banner>[] }) {
+export function SllBannerList({
+  banners,
+  selectedId,
+  imageFeedback,
+}: {
+  banners: NonNullable<Banner>[];
+  selectedId?: string | undefined;
+  imageFeedback?: { text: string; error: boolean } | undefined;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [order, setOrder] = useState(() => banners.map((banner) => banner.id));
@@ -96,7 +96,6 @@ export function SllBannerList({ banners }: { banners: NonNullable<Banner>[] }) {
     setMessage,
     messageRef,
   } = useEditorActions(runSllBannerActionForm);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -148,18 +147,13 @@ export function SllBannerList({ banners }: { banners: NonNullable<Banner>[] }) {
         <SortableContext items={completeOrder} strategy={rectSortingStrategy}>
           <ul aria-busy={pending} className="grid items-start gap-3">
             {sorted.map((banner) => (
-              <SortableBanner
-                banner={banner}
-                selected={selectedId === banner.id}
-                onSelect={() => setSelectedId(selectedId === banner.id ? null : banner.id)}
-                key={banner.id}
-              />
+              <SortableBanner banner={banner} selected={selectedId === banner.id} key={banner.id} />
             ))}
           </ul>
         </SortableContext>
       </DndContext>
       {selectedBanner ? (
-        <div className="mt-5">
+        <div id="banner-editor" className="mt-5 scroll-mt-4">
           <SllBannerEditor
             // Recarrega só quando os valores salvos mudam (publicar, descartar, voltar). Salvar ou
             // mover mantém o formulário e o foco onde estão.
@@ -167,6 +161,7 @@ export function SllBannerList({ banners }: { banners: NonNullable<Banner>[] }) {
             action={run}
             actionPending={actionPending}
             banner={selectedBanner}
+            imageFeedback={imageFeedback}
             isFirst={sorted[0]?.id === selectedId}
             isLast={sorted.at(-1)?.id === selectedId}
           />

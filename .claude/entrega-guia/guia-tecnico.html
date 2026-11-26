@@ -1,0 +1,96 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Entrega manual da Loja Pronta na Shopee</title>
+<style>
+@page{size:A4;margin:18mm 16mm}
+body{font-family:"Segoe UI",Arial,sans-serif;color:#1d1d1f;font-size:11.5pt;line-height:1.5}
+h1{font-size:22pt;margin:0 0 4px;color:#4c1d95}
+.sub{color:#6e6e73;margin:0 0 18px}
+h2{font-size:15pt;color:#4c1d95;border-bottom:2px solid #ede9fe;padding-bottom:4px;margin:22px 0 10px;break-after:avoid}
+h3{font-size:12pt;margin:14px 0 6px;break-after:avoid}
+ol,ul{padding-left:22px;margin:6px 0}
+li{margin:3px 0}
+.box{background:#f5f3ff;border-left:4px solid #4c1d95;padding:10px 14px;border-radius:6px;margin:10px 0;break-inside:avoid}
+.warn{background:#fff7ed;border-left-color:#c2410c}
+figure{margin:10px 0 16px;break-inside:avoid;text-align:center}
+figure img{max-width:100%;max-height:105mm;border:1px solid #d2d2d7;border-radius:8px}
+figure.small img{max-width:78%;max-height:95mm}
+figcaption{font-size:9.5pt;color:#6e6e73;margin-top:4px}
+code{font-family:Consolas,monospace;font-size:10pt;background:#f2f2f7;padding:1px 4px;border-radius:4px}
+table{border-collapse:collapse;width:100%;font-size:10pt;margin:8px 0}
+td,th{border:1px solid #d2d2d7;padding:6px 8px;text-align:left;vertical-align:top}
+th{background:#f5f3ff}
+.page{break-before:page}
+</style></head><body>
+<h1>Entrega manual da Loja Pronta na Shopee</h1>
+<p class="sub">Como fazer agora · 10 de novembro de 2026</p>
+
+<div class="box"><strong>Em uma frase:</strong> a aluna cria um "membro" na Shopee e cola o login dele na plataforma. A Dani entra na loja com esse acesso, sobe a marca e os 5 produtos e registra tudo na plataforma. A aluna nunca passa a senha da loja dela.</div>
+
+<h2>1. Antes de começar (uma vez só)</h2>
+<p>Isso é feito por quem cuida do servidor, antes do teste com o Sergio:</p>
+<ol>
+<li><strong>Publicar a atualização</strong> que acabou de entrar na <code>main</code> e conferir se a atualização do banco <code>0079</code> foi aplicada.</li>
+<li><strong>Baixar a planilha "Adicionar em Massa"</strong> no Seller Centre do Sergio e salvar no armazenamento em <code>shopee-templates/</code>.</li>
+<li><strong>Configurar no Coolify</strong> as variáveis do piloto:
+<table>
+<tr><th>Variável</th><th>O que colocar</th></tr>
+<tr><td><code>SHOPEE_ASSISTED_TEMPLATE_KEY</code></td><td>O caminho da planilha salva</td></tr>
+<tr><td><code>SHOPEE_ASSISTED_TEMPLATE_LAYOUT</code></td><td>Em qual coluna da planilha vai cada informação</td></tr>
+<tr><td><code>SHOPEE_ASSISTED_SUPPLIER_ID</code></td><td>O fornecedor dos 5 produtos</td></tr>
+<tr><td><code>SHOPEE_ASSISTED_PILOT_USER_ID</code></td><td>O ID da conta do Sergio na plataforma</td></tr>
+<tr><td><code>SHOPEE_ASSISTED_PILOT_SHOP_URL</code></td><td>O link da loja: <code>https://shopee.com.br/shop/&lt;número&gt;</code></td></tr>
+<tr><td><code>SHOPEE_ASSISTED_DELIVERY_ENABLED</code></td><td><code>true</code>, por último</td></tr>
+</table></li>
+<li><strong>Apagar</strong> <code>SHOPEE_ASSISTED_SUBACCOUNT</code>, que não é mais usada.</li>
+<li><strong>Dar à Dani</strong> o perfil de atendente na plataforma.</li>
+</ol>
+<div class="box warn"><strong>Importante:</strong> o catálogo do fornecedor precisa ter 5 produtos sem variação (sem cor ou tamanho), com categoria da Shopee, preço, estoque e fotos, e atualizados nos últimos 15 minutos. Se não tiver, a aluna vê "Produtos em preparação" e não consegue pedir.</div>
+
+<h2 class="page">2. Parte da aluna</h2>
+<p>A aluna termina a marca, abre a conta de vendedora e clica em <strong>"Sim, já entro no painel de vendedora"</strong>. A plataforma leva ela direto para <strong>Entrega da minha loja</strong>.</p>
+<h3>Passo 1: conferir os 5 produtos</h3>
+<figure><img src="prints/01-aluna-produtos-e-passos.png"><figcaption>A tela de entrega: os produtos e, logo abaixo, o passo a passo da Shopee.</figcaption></figure>
+
+<h3>Passo 2: criar o membro na Shopee (pelo computador)</h3>
+<ol>
+<li>Na <strong>Central do Vendedor</strong>: Loja → Configurações da Loja → Conta e Segurança → Gerenciamento de Subconta → <strong>Vincular</strong> → <strong>Usar conta principal</strong>.</li>
+<li>Preencher os dados, criar o login e a senha da conta principal e confirmar o código do celular.</li>
+<li>Na <strong>Plataforma de Subcontas</strong> (subaccount.shopee.com): Minha Loja → aba <strong>Pendente</strong> → <strong>Autorizar agora</strong>, entrando com o login da loja.</li>
+<li>Minha Equipe → Membros → <strong>Criar um Membro</strong>: senha nova, função <strong>Merchandiser</strong>, adicionar a loja.</li>
+<li>Copiar o <strong>ID de login</strong> e a <strong>senha</strong> do membro.</li>
+</ol>
+<h3>Passo 3: colar o acesso e aprovar</h3>
+<figure><img src="prints/02-aluna-acesso-preenchido.png"><figcaption>O ID fica no formato <code>suaconta:membro</code>. A senha fica guardada criptografada.</figcaption></figure>
+<p>Ela clica em <strong>Aprovar e solicitar entrega</strong> e a tela mostra:</p>
+<figure class="small"><img src="prints/03-aluna-entrega-solicitada.png"><figcaption>Pedido feito. Enquanto ninguém assumir, ela ainda pode cancelar.</figcaption></figure>
+
+<h2 class="page">3. Parte da Dani</h2>
+<h3>Passo 1: abrir a fila</h3>
+<p>Em <strong>Entregas de lojas</strong> (<code>/admin/entregas</code>), clicar em <strong>Ver entrega</strong>.</p>
+<figure class="small"><img src="prints/04-atendente-fila.png"><figcaption>A fila de entregas.</figcaption></figure>
+<h3>Passo 2: entrar na loja e assumir</h3>
+<figure class="small"><img src="prints/05-atendente-acesso-e-assumir.png"><figcaption>O acesso da aluna e o botão para assumir a entrega.</figcaption></figure>
+<ol>
+<li>Em "Acesso à loja na Shopee", clicar em <strong>Mostrar senha</strong>.</li>
+<li>Na Central do Vendedor, clicar em <strong>Entrar com Conta Principal/Subconta</strong> e entrar com o ID e a senha.</li>
+<li>Conferir se é a loja certa e se dá para editar o perfil e publicar produtos.</li>
+<li>Marcar a caixa e clicar em <strong>Assumir entrega</strong>.</li>
+</ol>
+<h3>Passo 3: publicar e registrar</h3>
+<ol>
+<li>Baixar o <strong>logo aprovado</strong> e a <strong>planilha dos cinco produtos</strong>.</li>
+<li>No perfil da loja na Shopee, colocar o logo, o nome e a descrição.</li>
+<li>Em <strong>Adicionar em Massa</strong>, enviar a planilha e esperar terminar.</li>
+<li>Copiar o número de cada anúncio ativo para o campo do produto com o mesmo código.</li>
+<li>Marcar "Conferi que a marca aprovada está aplicada na Shopee" e clicar em <strong>Salvar conferência</strong>.</li>
+</ol>
+<p>Com os 5 números e a marca salvos, a aluna vê <strong>"Sua loja está pronta"</strong> e a senha do membro é apagada da plataforma.</p>
+
+<h2>4. O que o teste com o Sergio precisa confirmar</h2>
+<ul>
+<li>Se a função <strong>Merchandiser</strong> deixa editar o perfil da loja (logo e descrição), não só os produtos.</li>
+<li>Se, no primeiro acesso da Dani, a Shopee manda um código para o celular do Sergio.</li>
+<li>Se os nomes dos menus da Shopee estão iguais aos deste guia.</li>
+</ul>
+<div class="box warn"><strong>Limite de hoje:</strong> só a conta configurada no piloto consegue pedir a entrega. Para atender todas as alunas que estão esperando, ainda falta uma mudança no código, depois que o teste passar.</div>
+<p class="sub" style="margin-top:18px">As telas deste guia usam dados de teste.</p>
+</body></html>

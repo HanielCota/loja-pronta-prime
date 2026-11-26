@@ -29,7 +29,12 @@ export function WhatsappAlternatives({
             <MessageCircle aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
             <span className="text-muted-foreground">{contact.title}:</span>
             {contact.phone ? (
-              <a className={linkClass} href={trackedWhatsappPath(contact.topic, source)} target="_blank" rel="noreferrer">
+              <a
+                className={linkClass}
+                href={trackedWhatsappPath(contact.topic, source)}
+                target="_blank"
+                rel="noreferrer"
+              >
                 Chamar {contact.name} no WhatsApp
                 <span className="sr-only"> (abre em outra aba)</span>
               </a>
@@ -50,7 +55,12 @@ export function WhatsappTopicLine({ contact }: { contact: WhatsappContact | null
     <p className="flex flex-wrap items-center gap-x-2 text-body text-muted-foreground">
       <MessageCircle aria-hidden="true" className="size-5 shrink-0" />
       Prefere conversar?
-      <a className={linkClass} href={trackedWhatsappPath(contact.topic, 'platform')} target="_blank" rel="noreferrer">
+      <a
+        className={linkClass}
+        href={trackedWhatsappPath(contact.topic, 'platform')}
+        target="_blank"
+        rel="noreferrer"
+      >
         Chame {contact.name} no WhatsApp
         <span className="sr-only"> (abre em outra aba)</span>
       </a>

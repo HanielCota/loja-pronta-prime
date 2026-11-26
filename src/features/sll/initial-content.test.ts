@@ -3,7 +3,7 @@ import pandaCatalog from '../../../data/sll/panda-videos.json';
 import { initialSllContent, validateInitialSllContent } from './initial-content';
 
 describe('inventário inicial do SLL', () => {
-  test('cada um dos 71 players fica na aula correspondente, com as três etapas completas', () => {
+  test('maps the 70 active videos to lessons across all three stages', () => {
     const content = initialSllContent();
     const actual = new Map(
       content.tracks.flatMap((track) =>
@@ -33,14 +33,19 @@ describe('inventário inicial do SLL', () => {
     const actions = stages[1]!.modules.flatMap((module) => module.lessons);
     expect(actions.filter((lesson) => lesson.countsTowardProgress)).toHaveLength(6);
     expect(actions.filter((lesson) => lesson.relatedLessonSlug)).toHaveLength(12);
-    expect(actual.size).toBe(84);
+    expect(actual.size).toBe(83);
+    expect(actual.has('metodo-sll/etapa-3/estrategias-de-visibilidade/teste-de-categoria')).toBe(
+      false,
+    );
   });
 
   test('recursos sem destino permanecem sem botão e não importa imagens ou arquivos locais', () => {
     const content = initialSllContent();
+    expect(content.resources.find((item) => item.slug === 'sellbridge')?.destination).toBe(
+      'https://sellbridge.com.br/',
+    );
     expect(content.resources.filter((item) => !item.destination).map((item) => item.slug)).toEqual([
       'calculadora-preco-shopee',
-      'envio-velox',
     ]);
     expect(JSON.stringify(content)).not.toContain('storageKey');
     expect(content.tracks.filter((track) => track.featured).map((track) => track.slug)).toEqual([

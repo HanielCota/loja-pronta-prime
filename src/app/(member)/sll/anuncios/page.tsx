@@ -97,6 +97,7 @@ export default async function ListingsPage({
       hasChoice={products.length > 1}
       title="Ajustar anúncios"
       intro="Selecione os anúncios da sua loja e confira o que deseja alterar."
+      backLink={{ href: '/sll/comparar-categorias', label: 'Voltar a Comparar categorias' }}
     >
       {getParam(params.resultado) ? (
         <SllFlashMessage

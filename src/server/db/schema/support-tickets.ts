@@ -78,7 +78,10 @@ export const supportTickets = pgTable(
     index('support_tickets_due_idx').on(table.dueAt),
     index('support_tickets_topic_idx').on(table.topicId, table.situationId, table.createdAt),
     index('support_tickets_updated_idx').on(table.updatedAt),
-    check('support_tickets_rating_check', sql`${table.rating} is null or ${table.rating} between 1 and 5`),
+    check(
+      'support_tickets_rating_check',
+      sql`${table.rating} is null or ${table.rating} between 1 and 5`,
+    ),
     check(
       'support_tickets_phase_check',
       sql`${table.storePhase} is null or ${table.storePhase} between 1 and 7`,

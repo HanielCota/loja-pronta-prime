@@ -47,17 +47,20 @@ async function claimFirstAccessEmail() {
             ),
             mentorshipPurchaseExists(userId),
           ),
-          notExists(
-            tx
-              .select({ id: account.id })
-              .from(account)
-              .where(
-                and(
-                  eq(account.userId, userId),
-                  eq(account.providerId, 'credential'),
-                  isNotNull(account.password),
+          or(
+            and(eq(user.usesDefaultStudentPassword, true), eq(user.mustChangePassword, true)),
+            notExists(
+              tx
+                .select({ id: account.id })
+                .from(account)
+                .where(
+                  and(
+                    eq(account.userId, userId),
+                    eq(account.providerId, 'credential'),
+                    isNotNull(account.password),
+                  ),
                 ),
-              ),
+            ),
           ),
         ),
       )

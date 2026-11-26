@@ -43,14 +43,9 @@ export default async function CategoryPage({
     <SllPage
       hasChoice={products.length > 1}
       title="Comparar categorias"
-      intro="Veja qual de dois anúncios foi melhor no mesmo período."
+      intro="Compare o desempenho de dois anúncios no mesmo período."
+      backLink={{ href: '/sll', label: 'Voltar ao painel' }}
     >
-      <Link
-        href="/sll/anuncios"
-        className="-mt-2 flex min-h-11 w-fit items-center gap-1.5 rounded-full text-body font-semibold text-link outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
-      >
-        Ajustar anúncios da minha loja <ArrowRight aria-hidden="true" className="size-4" />
-      </Link>
       {result ? (
         <SllFlashMessage
           failed={result !== 'saved'}
@@ -64,11 +59,11 @@ export default async function CategoryPage({
         />
       ) : null}
       <section className={cn(panelCard, 'gap-2')} aria-labelledby="category-selection">
-        <h2 id="category-selection" className="text-title font-semibold">
+        <h2 id="category-selection" className="text-headline font-semibold text-balance">
           {hasTwoCategories ? 'Escolha os anúncios' : 'Antes de comparar'}
         </h2>
-        <p className="text-body text-pretty text-muted-foreground">
-          A comparação só lê os resultados. Ela não muda seus anúncios nem as categorias.
+        <p className="border-b border-border pb-4 text-body text-pretty text-muted-foreground forced-colors:border-[CanvasText]">
+          Você acompanha os resultados sem alterar seus anúncios ou categorias.
         </p>
         {hasTwoCategories ? (
           <form action={createCategoryExperiment} className="mt-4 flex flex-col gap-4">
@@ -104,7 +99,7 @@ export default async function CategoryPage({
               Esse limite organiza a leitura. Ele não é uma garantia de diferença estatística ou de
               vendas.
             </p>
-            <Button>Começar comparação</Button>
+            <Button className="sm:w-fit">Começar comparação</Button>
           </form>
         ) : (
           <>
@@ -116,7 +111,7 @@ export default async function CategoryPage({
                     className={cn(
                       'grid size-7 shrink-0 place-items-center rounded-full text-sm font-bold',
                       requirement.done
-                        ? 'bg-progress text-primary-foreground'
+                        ? 'border border-progress bg-progress/10 text-progress-text'
                         : 'bg-primary-soft text-link',
                     )}
                   >
@@ -127,15 +122,25 @@ export default async function CategoryPage({
                 </li>
               ))}
             </ol>
-            <Button asChild className="mt-4">
-              <Link href="/sll/plano">Conferir dados da loja</Link>
+            <Button asChild className="mt-4 self-start sm:w-fit">
+              {data.status === 'unavailable' ? (
+                <Link href="/sll/minhas-lojas/conectar">Conectar minha loja</Link>
+              ) : (
+                <Link href="/sll/plano">Conferir dados da loja</Link>
+              )}
             </Button>
           </>
         )}
       </section>
+      <Link
+        href="/sll/anuncios"
+        className="flex min-h-11 w-fit items-center gap-1.5 rounded-full text-body font-semibold text-link outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
+      >
+        Ajustar anúncios da minha loja <ArrowRight aria-hidden="true" className="size-4" />
+      </Link>
       {experiments.length ? (
         <section className={cn(panelCard, 'gap-3')} aria-labelledby="category-results">
-          <h2 id="category-results" className="text-title font-semibold">
+          <h2 id="category-results" className="text-headline font-semibold text-balance">
             Suas comparações
           </h2>
           <ul className="space-y-4">
