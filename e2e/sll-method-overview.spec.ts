@@ -12,6 +12,7 @@ const trackId = randomUUID();
 const stageIds = [randomUUID(), randomUUID(), randomUUID()];
 const moduleIds = [randomUUID(), randomUUID(), randomUUID()];
 const lessonIds = [randomUUID(), randomUUID()];
+const bannerIds = [randomUUID(), randomUUID()];
 const email = `e2e-method-${run}@teste.com`;
 let userId = '';
 
@@ -69,9 +70,64 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   assertTestDatabase();
+  await database().query('delete from learning_banners where id=any($1::uuid[])', [bannerIds]);
   await database().query('delete from learning_tracks where id=$1', [trackId]);
   await database().query('delete from "user" where id=$1 and email=$2', [userId, email]);
   await closeDatabase();
+});
+
+test('dashboard highlights precede the greeting without interrupting the heading order', async ({
+  page,
+}) => {
+  await database().query(
+    `insert into learning_banners
+       (id, slug, title, description, button_label, destination, image_alt, image_storage_key, status, position)
+     values ($1, $1::uuid::text, 'Primeiro destaque', 'Um atalho para o método.',
+       'Abrir método', '/sll/metodo', 'Imagem do primeiro destaque', 'tests/first.png', 'published', 0),
+       ($2, $2::uuid::text, 'Segundo destaque', 'Um atalho para as ferramentas.',
+       'Abrir recursos', '/sll/recursos', 'Imagem do segundo destaque', 'tests/second.png', 'published', 1)`,
+    bannerIds,
+  );
+  await page.route('**/api/sll/banner/**', (route) =>
+    route.fulfill({ path: 'public/brand/mascote.png', contentType: 'image/png' }),
+  );
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await signIn(page, email, PASSWORD, '/sll');
+  const main = page.getByRole('main');
+  const carousel = main.getByRole('region', { name: 'Destaques do SLL' });
+  const greeting = main.getByRole('heading', { level: 1 });
+  await expect(carousel).toBeVisible();
+  await expect(greeting).toBeVisible();
+  expect(
+    await main
+      .getByRole('heading')
+      .first()
+      .evaluate((heading) => heading.tagName),
+  ).toBe('H1');
+  expect(await carousel.locator('xpath=following-sibling::div[1]//h1').count()).toBe(1);
+  await expect(carousel.getByRole('figure', { name: '1 de 2' })).toBeVisible();
+  await expect(carousel.getByRole('img', { name: 'Imagem do primeiro destaque' })).toHaveAttribute(
+    'fetchpriority',
+    'high',
+  );
+
+  const next = carousel.getByRole('button', { name: 'Próximo banner' });
+  await next.press('Enter');
+  await expect(carousel.getByRole('link', { name: 'Abrir recursos' })).toBeVisible();
+  await expect(carousel.getByRole('figure', { name: '2 de 2' })).toBeVisible();
+  await expect(next).toBeFocused();
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((value) => localStorage.setItem('theme', value), theme);
+      await page.reload();
+      await expect(page.locator('html')).toHaveClass(new RegExp(theme));
+      await expect(carousel).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      await expectNoA11yViolations(page);
+    }
+  }
 });
 
 test('mostra estados corretos e mantém cartão, menu e URL direta coerentes', async ({ page }) => {

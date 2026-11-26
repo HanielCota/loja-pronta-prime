@@ -355,7 +355,7 @@ o tema escuro e o alto contraste.
   “Voltar às aulas”. O teclado tem o atalho “Pular para o conteúdo”, exclusivo do SLL.
 - A busca da Biblioteca ignora acentos e maiúsculas, oferece contagem e limpeza e mantém a
   busca confirmada no endereço. O formulário GET também funciona sem JavaScript.
-- The SLL dashboard leads with “Seu caminho no curso” and keeps the next study action on a
+- Below any published highlights, “Seu caminho no curso” keeps the next study action on a
   `bg-primary-soft` surface. Other study paths stay beneath it. The store card follows it in
   reading order and sits beside it when the dashboard content reaches 56rem. A student without a
   store assembly or connection can still open the existing Shopee connection flow. Published tool
@@ -410,10 +410,12 @@ o tema escuro e o alto contraste.
   as opcionais. A regra de progresso principal continua controlando o desbloqueio das etapas.
   Mensagens de conclusão e erro usam `LiveRegion` sempre acessível; o texto visível só aparece
   quando há mensagem, sem reservar espaço vazio nem esconder o anúncio com `display: none`.
-- Published banners appear under “Destaques do SLL”, after the dashboard shortcuts. The banner uses
-  a wide image with the call to action on an opaque card aligned left from 36rem of available space.
+- Published banners appear under “Destaques do SLL” at the top of the dashboard, before the
+  greeting and introduction. The banner uses a wide image with the call to action on an opaque
+  card aligned left from 36rem of available space.
   In narrow containers, the artwork appears above the copy at 16:9. The carousel changes manually,
-  with named controls and 44px targets.
+  with named controls and 44px targets. The highlights are a named region and each banner is a
+  figure labeled with its position. The greeting remains the first heading in the page outline.
 - Em Recursos, a calculadora sem fórmula validada aparece como aviso compacto “Em breve”. As
   ferramentas externas dizem o que fazem e mostram uma ação específica, com cartões de altura
   determinada pelo conteúdo.
