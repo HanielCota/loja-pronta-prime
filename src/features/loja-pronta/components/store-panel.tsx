@@ -15,6 +15,7 @@ import { SHOPEE_CONNECT_PATH, SHOPEE_PATH } from '@/config/shopee';
 import { BRAND_PATH, brandStepPath } from '@/features/brand/steps';
 import { AreaPage, panelCard } from '@/features/member/components/area-shell';
 import { greetingName } from '@/features/products/names';
+import { LojaProntaSuppliersLink } from '@/features/sellbridge/components/catalog-link';
 import { cn } from '@/lib/utils';
 import { storeStages, type StageView } from '../stages';
 import { canReviseDonePhases } from '../editing';
@@ -103,6 +104,7 @@ export function StorePanel({
             : []
         }
       />
+      <LojaProntaSuppliersLink />
     </AreaPage>
   );
 }

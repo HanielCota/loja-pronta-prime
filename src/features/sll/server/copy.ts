@@ -12,11 +12,14 @@ export const getSllCopy = cache(
       const rows = await db.query.learningTexts.findMany({ columns: { key: true, value: true } });
       const copy: SllCopy = { ...SLL_COPY };
       for (const row of rows) {
-        if (Object.hasOwn(SLL_COPY, row.key)) copy[row.key as SllCopyKey] = row.value;
+        if (Object.hasOwn(SLL_COPY, row.key)) {
+          copy[row.key as SllCopyKey] = row.value;
+        }
       }
+
       return copy;
     },
-    ['sll-published-copy', DATABASE_CACHE_SCOPE],
+    ['sll-published-copy-v3', DATABASE_CACHE_SCOPE],
     { revalidate: SLL_CONTENT_SECONDS, tags: [SLL_CONTENT_TAG] },
   ),
 );

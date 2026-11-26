@@ -27,8 +27,7 @@ export default async function MaterialsPage() {
   return (
     <SllPage
       hasChoice={products.length > 1}
-      title="Materiais para sua loja"
-      intro="Guias, planilhas e arquivos das aulas, reunidos em um lugar."
+      title="Materiais"
       backLink={{ href: '/sll/recursos', label: 'Voltar aos recursos' }}
     >
       <div className="@container flex flex-col gap-6">
@@ -93,8 +92,7 @@ export default async function MaterialsPage() {
             <details className={cn(panelCard, 'group gap-3 p-5 sm:p-6')}>
               <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-2xl text-body font-semibold text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                 <span className="flex-1">
-                  Mais {upcoming.length}{' '}
-                  {upcoming.length === 1 ? 'material chegando' : 'materiais chegando'}
+                  {upcoming.length} {upcoming.length === 1 ? 'material' : 'materiais'} em breve
                 </span>
                 <ChevronDown
                   aria-hidden="true"
@@ -117,7 +115,7 @@ export default async function MaterialsPage() {
           ) : null}
           {!materials.length ? (
             <p className="text-body text-muted-foreground">
-              Os materiais das aulas serão mostrados aqui quando estiverem disponíveis.
+              Ainda não há materiais de aula publicados.
             </p>
           ) : null}
         </section>

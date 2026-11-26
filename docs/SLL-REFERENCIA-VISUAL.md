@@ -16,6 +16,10 @@ overview uses compact stage cards with icons beside the stage numbers and a tool
 the grid. At 5:38 the step cards keep the title and progress together in a horizontal row. The course catalog shows the link back to
 the Method and the featured course again in the complete library.
 
+At 5:27–5:38 the sidebar shows “SLL - Sistema Loja Lucrativa”, “Etapa 1 - Sua Loja No Ar”,
+“Etapa 2 - Diagnóstico e Plano”, and “Etapa 3 - Conhecimento Prático”. “Ferramentas Automáticas”
+is visible at 6:15 and “Cursos Complementares” at 8:39.
+
 The review sampled 15 videos from Welcome, the Method and complementary courses. The
 welcome walkthrough supplied the member-area composition. Existing application patterns
 were used for sections outside that walkthrough, including Meu plano, Comparar categorias,
@@ -26,7 +30,7 @@ Mentoria, and Support.
 | Página       | Referência                                                                                               | Adaptação na Loja Pronta Prime                                                                                                                                 |
 | ------------ | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Painel       | Menu lateral, banner amplo, saudação e situação individual da loja.                                      | Mesma ordem; aviso individual compacto, atalhos reais para aulas e ferramentas. O banner usa os textos e arquivos publicados pelo admin.                       |
-| Menu         | Minha operação e Aprender; etapas aparecem dentro do Método.                                             | Cartão lateral de 240px, azul na seção atual, etapas contextuais e controle expansível no celular.                                                             |
+| Menu         | Minha operação e Aprender; etapas aparecem dentro do Método.                                             | 272–288px desktop sidebar, purple active state, contextual stages, and a mobile disclosure.                                                                    |
 | Comece aqui  | Vídeo à esquerda, sequência e progresso à direita; título, anterior/próxima e conclusão abaixo do vídeo. | Visualizador comum, lista que acompanha a rolagem e conclusão por Server Action. Vídeo ausente usa aviso compacto, sem player vazio.                           |
 | Método       | Três cartões de etapas e acesso às ferramentas.                                                          | Cartões de altura natural, títulos inteiros, contagens reais e barras acessíveis; desbloqueio sequencial existente preservado.                                 |
 | Etapa 1      | Quatro passos, com contagens e acesso às aulas.                                                          | Passos expansíveis para reduzir a página; a aula a retomar determina o passo aberto. Todas as aulas continuam acessíveis dentro do passo.                      |
@@ -38,7 +42,7 @@ Mentoria, and Support.
 
 ## Refinamentos
 
-- Manrope, corpo de 17px, cartões de 28px, sombras e cores definidos em `docs/DESIGN.md`.
+- Manrope, 17px body text, and 16px card corners in SLL. See `docs/DESIGN.md` for shadows and colors.
 - Tema escuro grafite, foco visível, alvos de pelo menos 44px e suporte a movimento reduzido.
 - Barras nativas de progresso com nome e valor; não depender só da cor para indicar conclusão.
 - Menu curto fora do Método; navegação móvel fecha ao trocar de página.

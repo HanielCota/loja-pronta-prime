@@ -103,7 +103,7 @@ export async function getSllMethodTrackForStage(stageId: string) {
 const readSidebarStages = unstable_cache(
   async (trackId: string) =>
     db.query.learningStages.findMany({
-      columns: { id: true, title: true },
+      columns: { id: true, slug: true, title: true },
       where: and(
         eq(learningStages.trackId, trackId),
         eq(learningStages.status, 'published'),
@@ -127,7 +127,7 @@ const readSidebarStages = unstable_cache(
         },
       },
     }),
-  ['sll-sidebar-stages', DATABASE_CACHE_SCOPE],
+  ['sll-sidebar-stages-v2', DATABASE_CACHE_SCOPE],
   cacheOptions,
 );
 

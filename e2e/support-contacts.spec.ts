@@ -126,7 +126,10 @@ test('administrators configure support contacts and students see the saved depar
         }
 
         const navigation = student.getByRole('navigation', { name: 'Seções do SLL' });
-        const courses = navigation.getByRole('link', { name: 'Cursos complementares' });
+        const courses = navigation.getByRole('link', {
+          name: 'Cursos Complementares',
+          exact: true,
+        });
         const supportLink = navigation.getByRole('link', { name: 'Suporte', exact: true });
         await expect(courses).toBeVisible();
         await courses.focus();

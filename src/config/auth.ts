@@ -21,6 +21,7 @@ export const VERIFICATION_LINK_TTL_HOURS = 24;
  * - Por IP: freia quem testa uma senha em muitas contas (só quando o IP é conhecido).
  */
 export const RATE_LIMITS_PER_MINUTE = {
+  sellBridgePerUser: 18,
   /** Começar uma autorização: evita rajadas e links antigos em várias abas. */
   shopeePerUser: 3,
   shopeeManualReturnPerUser: 6,

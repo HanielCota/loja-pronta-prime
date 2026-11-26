@@ -235,9 +235,12 @@
   --color-segment-thumb: var(--segment-thumb);
 
   --radius-field: 12px;
-  --radius-card: 28px;
 
   --shadow-card: var(--card-shadow);
+}
+
+@theme {
+  --radius-card: 28px;
 }
 
 /* Lupita: balanço pequeno ao chegar e interagir. Termina em 4,4s, sem movimento contínuo

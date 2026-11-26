@@ -125,7 +125,9 @@ export function SllAreaFrame({
       <div
         className={cn(
           'min-h-dvh lg:grid',
-          navigation ? 'lg:grid-cols-[18rem_minmax(0,1fr)]' : 'lg:grid-cols-[15rem_minmax(0,1fr)]',
+          navigation
+            ? 'lg:grid-cols-[18rem_minmax(0,1fr)]'
+            : 'lg:grid-cols-[17rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)]',
         )}
       >
         <aside

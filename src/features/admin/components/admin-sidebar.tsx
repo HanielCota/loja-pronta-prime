@@ -210,6 +210,13 @@ const groups: readonly NavGroup[] = [
         Icon: Wrench,
         requires: 'admin',
       },
+      {
+        href: '/admin/sellbridge',
+        label: 'SellBridge',
+        section: 'sellbridge',
+        Icon: Wrench,
+        requires: 'admin',
+      },
     ],
   },
 ];

@@ -4,6 +4,12 @@ import { getSllSidebarStages } from './server/catalog';
 import { getSllCopy } from './server/copy';
 import { getStudentExperience } from './server/experience';
 
+const stageSidebarNames = new Map([
+  ['etapa-1', 'Sua Loja No Ar'],
+  ['etapa-2', 'Diagnóstico e Plano'],
+  ['etapa-3', 'Conhecimento Prático'],
+]);
+
 export async function SllSidebar({ variant }: { variant: 'rail' | 'disclosure' }) {
   const { session } = await requireProduct('sll');
   const [stages, copy, experience] = await Promise.all([
@@ -19,7 +25,7 @@ export async function SllSidebar({ variant }: { variant: 'rail' | 'disclosure' }
       hasZeCourse={experience.allowed.includes('ze')}
       stages={stages.map((stage, index) => ({
         href: `/sll/metodo/etapa/${stage.id}`,
-        label: `Etapa ${index + 1} — ${stage.title}`,
+        label: `Etapa ${index + 1} - ${stageSidebarNames.get(stage.slug) ?? stage.title}`,
         lessonIds: stage.modules.flatMap((module) => module.lessons.map((lesson) => lesson.id)),
       }))}
     />

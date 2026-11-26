@@ -9,10 +9,16 @@ import { SllAreaFrame } from '@/features/sll/sll-area-shell';
  */
 export default async function SllLayout({ children }: { children: ReactNode }) {
   const access = await readProductAccess('sll');
-  if (!access) return children;
+
   return (
-    <SllAreaFrame account={access.session.user} hasChoice={access.products.length > 1}>
-      {children}
-    </SllAreaFrame>
+    <div className="contents [--radius-card:var(--radius-2xl)]">
+      {access ? (
+        <SllAreaFrame account={access.session.user} hasChoice={access.products.length > 1}>
+          {children}
+        </SllAreaFrame>
+      ) : (
+        children
+      )}
+    </div>
   );
 }

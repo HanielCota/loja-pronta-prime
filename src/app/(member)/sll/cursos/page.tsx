@@ -1,7 +1,7 @@
 import { courseCoverSrc } from '@/features/sll/course-cover';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowRight, BookOpen, Lightbulb } from 'lucide-react';
+import { ArrowRight, BookOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { panelCard } from '@/features/member/components/area-shell';
 import { SllPage } from '@/features/sll/sll-area-shell';
@@ -9,7 +9,6 @@ import { getSllPublishedTracks, hasSllPublishedTracks } from '@/features/sll/ser
 import { getSllCopy } from '@/features/sll/server/copy';
 import { requireProduct } from '@/features/products/server/access';
 import { SllPlatforms } from '@/features/sll/components/sll-platforms';
-import { SllRowIcon } from '@/features/sll/components/sll-grouped-list';
 import { SllProgress } from '@/features/sll/components/sll-progress';
 import { cn } from '@/lib/utils';
 import { formatDuration } from '@/features/sll/duration';
@@ -68,29 +67,11 @@ export default async function ComplementaryCoursesPage() {
     >
       <SllPlatforms />
       {catalog.length && hasMethod ? (
-        <section
-          aria-labelledby="course-method-title"
-          className={cn(panelCard, 'gap-4 p-5 sm:p-5 md:flex-row md:items-center')}
-        >
-          <div className="flex min-w-0 flex-1 items-start gap-3">
-            <SllRowIcon>
-              <Lightbulb />
-            </SllRowIcon>
-            <div>
-              <h2 id="course-method-title" className="text-body font-semibold text-foreground">
-                Primeiro passo para montar sua loja
-              </h2>
-              <p className="text-body text-pretty text-muted-foreground">
-                Se você está começando, faça a primeira etapa do Método SLL.
-              </p>
-            </div>
-          </div>
-          <Button asChild variant="soft" className="md:w-fit">
-            <Link href="/sll/metodo">
-              Voltar ao Método <ArrowRight aria-hidden="true" />
-            </Link>
-          </Button>
-        </section>
+        <Button asChild variant="link" size="inline" className="-ml-2 w-fit px-2">
+          <Link href="/sll/metodo">
+            Ver Método SLL <ArrowRight aria-hidden="true" />
+          </Link>
+        </Button>
       ) : null}
       {catalog.length ? (
         <div className="flex flex-col gap-6">
@@ -134,7 +115,7 @@ export default async function ComplementaryCoursesPage() {
       ) : (
         <section className={panelCard}>
           <p className="text-body text-muted-foreground">
-            Os cursos complementares Shopee ainda não estão disponíveis.
+            Ainda não há cursos complementares publicados.
           </p>
         </section>
       )}
@@ -162,11 +143,11 @@ function CourseCard({
           src={courseCoverSrc(course.id, course.coverStorageKey)}
         />
       ) : (
-        <div className={cn(courseCoverClass, 'grid place-items-center bg-muted p-4')}>
-          <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-            <BookOpen aria-hidden="true" className="size-4 shrink-0" />
-            Capa em breve
-          </span>
+        <div
+          aria-hidden="true"
+          className={cn(courseCoverClass, 'grid place-items-center bg-muted')}
+        >
+          <BookOpen className="size-6 text-muted-foreground" />
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-3 p-5">

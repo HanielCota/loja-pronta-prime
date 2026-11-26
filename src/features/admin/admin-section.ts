@@ -15,6 +15,7 @@ export type AdminSection =
   | 'access'
   | 'hotmart'
   | 'bling'
+  | 'sellbridge'
   | 'experts'
   | 'assistant'
   | 'store-deliveries'
@@ -31,6 +32,7 @@ const SECTION_BY_SEGMENT: Readonly<Record<string, AdminSection>> = {
   acessos: 'access',
   hotmart: 'hotmart',
   bling: 'bling',
+  sellbridge: 'sellbridge',
   experts: 'experts',
   mentoria: 'mentorship',
   assistente: 'assistant',

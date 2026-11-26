@@ -5,6 +5,17 @@ recorded separately from code integration.
 
 ## 2026-11-25
 
+- Integrate the SellBridge developer API with SLL and Loja Pronta supplier catalogs. Member
+  pages recheck supplier eligibility on each request, hide provider test records, and list only
+  active, approved products from public, active, approved suppliers.
+- Add administrator-only SellBridge views for key status, suppliers, organizations, connected
+  stores, catalog, listings, orders and history, financial summaries, and support tickets.
+  Set `SELLBRIDGE_DEV_API_KEY` at runtime. Run `bun scripts/check-sellbridge.ts` to verify scopes,
+  expiration, and limits. The current key supports read-only operations.
+- Preserve SellBridge list filters and pagination when returning from details. Invalid date
+  ranges keep the current organization and show accessible field errors without calling the API.
+- Share the SellBridge API cooldown across member and administrator requests in each server
+  process so navigation respects `Retry-After` after a rate-limit response.
 - Show the live Zé Mauro module title alongside a pending rename and expose the publish action
   in the module and lesson lists. Flag published lessons without a playable video in the admin
   catalog and hide the imported placeholder description once a video is published. Use the

@@ -13,6 +13,36 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-11-25',
     changes: [
       {
+        kind: 'Novo',
+        title: 'Verificação da chave SellBridge',
+        description:
+          'O painel administrativo permite conferir a validade e as permissões da chave do SellBridge quando ela está configurada.',
+      },
+      {
+        kind: 'Novo',
+        title: 'Fornecedores do SellBridge no SLL e na Loja Pronta',
+        description:
+          'Após a publicação e a configuração da integração, alunas podem explorar fornecedores abertos e consultar produtos, preços e estoque dentro da plataforma.',
+      },
+      {
+        kind: 'Novo',
+        title: 'Consultas do SellBridge no painel administrativo',
+        description:
+          'Após a publicação e a configuração da integração, administradores podem consultar fornecedores e os dados de lojas, catálogo, anúncios, pedidos, financeiro e chamados por organização.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Filtros do SellBridge preservados',
+        description:
+          'O painel mantém a consulta aberta quando um período precisa de correção. Ao voltar de um registro, a busca, o período e a página da lista são preservados.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Pausa nas consultas do SellBridge',
+        description:
+          'Quando o SellBridge atingir o limite de consultas, a plataforma aguarda o tempo indicado pelo serviço antes de enviar novas consultas.',
+      },
+      {
         kind: 'Correção',
         title: 'Publicação do curso do Zé Mauro',
         description:
@@ -130,6 +160,29 @@ export const patchNotes: readonly PatchNoteDay[] = [
         title: 'Entrada no curso comprado',
         description:
           'Após a atualização, a compra do curso do Zé Mauro vai valer também para contas com uma liberação antiga sem curso definido. Ao entrar, inclusive depois de redefinir a senha, essas contas verão as aulas do Zé Mauro.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Menu lateral mais largo no SLL',
+        description:
+          'Após a atualização, o menu lateral do SLL terá mais espaço no computador para ler os nomes das seções e das etapas.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Cantos dos cartões do SLL mais discretos',
+        description: 'Após a atualização, os cartões do SLL terão cantos menos arredondados.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Textos mais diretos nas telas do SLL',
+        description:
+          'Após a atualização, o painel, o Método e os catálogos terão menos frases repetidas. Os botões vão indicar com mais clareza o que será aberto.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Nomes do menu do SLL como nas aulas antigas',
+        description:
+          'Após a atualização, o menu usará os nomes que aparecem nas aulas antigas, como Sistema Loja Lucrativa e Ferramentas Automáticas.',
       },
       {
         kind: 'Correção',

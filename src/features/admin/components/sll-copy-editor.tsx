@@ -79,17 +79,20 @@ function CopyGroup({
             <input name="groupIndex" type="hidden" value={index} />
             {/* Campo longo ou curto pelo texto original, não pelo salvo: assim o campo não troca
                 de tipo (e não perde o foco) depois de salvar. */}
-            {group.fields.map(({ key, label }) =>
-              SLL_COPY[key].length > 110 ? (
+            {group.fields.map(({ key, label }) => {
+              const required = SLL_COPY[key] !== '';
+              const fieldLabel = required ? label : `${label} (opcional)`;
+
+              return SLL_COPY[key].length > 110 ? (
                 <div className="flex flex-col gap-2" key={key}>
-                  <Label htmlFor={`copy-${key}`}>{label}</Label>
+                  <Label htmlFor={`copy-${key}`}>{fieldLabel}</Label>
                   <Textarea
                     className="min-h-24"
                     defaultValue={copy[key]}
                     id={`copy-${key}`}
                     maxLength={600}
                     name={key}
-                    required
+                    required={required}
                   />
                 </div>
               ) : (
@@ -97,13 +100,13 @@ function CopyGroup({
                   defaultValue={copy[key]}
                   id={`copy-${key}`}
                   key={key}
-                  label={label}
+                  label={fieldLabel}
                   maxLength={600}
                   name={key}
-                  required
+                  required={required}
                 />
-              ),
-            )}
+              );
+            })}
             {state.message ? (
               <p
                 className={state.saved ? 'text-body text-foreground' : 'text-body text-destructive'}

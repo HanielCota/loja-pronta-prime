@@ -23,6 +23,8 @@ import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Método SLL' };
 
+const defaultMethodDescription = 'Sistema Loja Lucrativa — em 3 etapas sua loja no ar e vendendo.';
+
 const stageOverviews: Partial<
   Record<string, { icon: LucideIcon; original: string; summary: string }>
 > = {
@@ -35,7 +37,7 @@ const stageOverviews: Partial<
   'etapa-2': {
     icon: ListChecks,
     original: 'Saiba o que priorizar na sua loja e siga o passo a passo de cada ação.',
-    summary: 'Veja o que priorizar na loja e como executar cada ação.',
+    summary: 'Siga seis prioridades para os próximos dias.',
   },
   'etapa-3': {
     icon: LibraryBig,
@@ -59,15 +61,14 @@ export default async function MethodPage() {
     track?.stages.findIndex(
       (stage) => (stage.access?.totalCount ?? 0) > 0 && !stage.access?.isComplete,
     ) ?? -1;
+  const intro = track?.description === defaultMethodDescription ? undefined : track?.description;
 
   return (
     <SllPage
       hasChoice={products.length > 1}
       title={track?.title ?? 'Método SLL'}
       backLink={{ href: '/sll', label: 'Voltar ao painel' }}
-      intro={
-        track?.description ?? 'Sistema Loja Lucrativa — em 3 etapas sua loja no ar e vendendo.'
-      }
+      intro={intro ?? undefined}
     >
       {track && track.stages.length ? (
         <div className="flex flex-col gap-4">
@@ -122,11 +123,11 @@ export default async function MethodPage() {
                       </SllRowIcon>
                       <p
                         className={cn(
-                          'text-sm font-semibold tracking-wide',
+                          'text-sm font-semibold',
                           locked ? 'text-muted-foreground' : 'text-link',
                         )}
                       >
-                        ETAPA {index + 1}
+                        Etapa {index + 1}
                       </p>
                     </div>
                     <h3 className="text-body font-semibold wrap-anywhere text-foreground">
@@ -200,14 +201,16 @@ export default async function MethodPage() {
                 <h2 id="method-tools-title" className="text-body font-semibold text-foreground">
                   {copy.methodToolsTitle}
                 </h2>
-                <p className="text-body text-pretty text-muted-foreground">
-                  {copy.methodToolsDetail}
-                </p>
+                {copy.methodToolsDetail ? (
+                  <p className="text-body text-pretty text-muted-foreground">
+                    {copy.methodToolsDetail}
+                  </p>
+                ) : null}
               </div>
             </div>
             <Button asChild className="md:w-fit" variant="soft">
               <Link href="/sll/recursos">
-                Acessar ferramentas <ArrowRight aria-hidden="true" />
+                {copy.methodToolsButton} <ArrowRight aria-hidden="true" />
               </Link>
             </Button>
           </section>
@@ -215,7 +218,7 @@ export default async function MethodPage() {
       ) : (
         <section className={panelCard}>
           <p className="text-body text-pretty text-muted-foreground">
-            O Método ainda está em preparação. As etapas aparecerão aqui quando forem publicadas.
+            Ainda não há etapas publicadas.
           </p>
         </section>
       )}
