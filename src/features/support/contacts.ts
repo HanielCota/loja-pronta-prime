@@ -1,12 +1,8 @@
 import { cleanWhatsapp, isValidDdd } from '@/features/loja-pronta/whatsapp';
 
 export const SUPPORT_CONTACTS = [
-  { id: 'technical', title: 'Dúvidas sobre acesso, erros e Envio Velox', name: 'Mylena' },
-  {
-    id: 'ombudsman',
-    title: 'Dúvidas sobre aulas, ouvidoria, reembolso e Reclame Aqui',
-    name: 'Dani',
-  },
+  { id: 'technical', name: 'Mylena' },
+  { id: 'ombudsman', name: 'Dani' },
 ] as const;
 
 export const SUPPORT_TOPICS = [

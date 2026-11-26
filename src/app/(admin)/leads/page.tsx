@@ -3,38 +3,35 @@ import Link from 'next/link';
 import {
   Archive,
   CalendarClock,
+  ChevronDown,
   ChevronRight,
+  CircleCheck,
   Download,
-  Search,
+  Percent,
+  SearchX,
   Upload,
   UserPlus,
   UsersRound,
-  CheckCircle2,
-  Percent,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { FloatingLabelInput } from '@/components/ui/floating-label-input';
-import { Label } from '@/components/ui/label';
-import { SelectMenu } from '@/components/ui/select-menu';
 import { AdminPage } from '@/features/admin/components/admin-shell';
 import { requireAdmin } from '@/features/admin/server/access';
-import { panelCard } from '@/features/member/components/area-shell';
-import { LeadBadge } from '@/features/leads/components/lead-badge';
+import { LeadDirectory } from '@/features/leads/components/lead-directory';
+import { LeadFilters } from '@/features/leads/components/lead-filters';
+import { LEAD_STAGES, parseLeadFilters, stageLabels, todayInBrazil } from '@/features/leads/model';
 import { leadOptions, leadOverview, listLeads } from '@/features/leads/server/queries';
-import {
-  LEAD_PRODUCTS,
-  LEAD_STAGES,
-  interestLabels,
-  parseLeadFilters,
-  stageLabels,
-  todayInBrazil,
-} from '@/features/leads/model';
+import { adminCard } from '@/features/admin/components/admin-card';
 import { getParam, type SearchParams } from '@/lib/search-params';
 import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Contatos', robots: { index: false, follow: false } };
-const linkClass =
-  'inline-flex min-h-11 items-center gap-2 rounded-full px-2 text-body text-link outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
+
+const card = cn(adminCard, '@container gap-4');
+const metricTile =
+  'flex h-full min-w-0 flex-col gap-2 rounded-2xl bg-muted p-3 wrap-anywhere sm:p-4 forced-colors:border forced-colors:border-[CanvasText]';
+const linkFocus =
+  'outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
+const numberFormat = new Intl.NumberFormat('pt-BR');
 
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   await requireAdmin('/leads');
@@ -51,53 +48,62 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
     leadOverview(),
     leadOptions(),
   ]);
-  const today = todayInBrazil();
+
   const href = (updates: Record<string, string>) => {
     const next = new URLSearchParams(params);
     next.delete('pagina');
+
     for (const [key, value] of Object.entries(updates)) {
       if (value) {
         next.set(key, value);
-        continue;
+      } else {
+        next.delete(key);
       }
-      next.delete(key);
     }
-    return `/leads?${next}`;
+
+    return next.size ? `/leads?${next}#lead-list` : '/leads#lead-list';
   };
+  const clearHref = filters.archived ? '/leads?arquivados=sim#lead-list' : '/leads#lead-list';
   const metrics = [
     {
-      label: 'Contatos cadastrados',
-      value: overview.total,
-      hint: 'Sem os arquivados',
+      label: 'Contatos ativos',
+      value: numberFormat.format(overview.total),
       Icon: UsersRound,
-      href: '/leads',
+      href: '/leads#lead-list',
     },
     {
       label: 'Retornos até hoje',
-      value: overview.due,
-      hint: 'Hoje e dias anteriores',
+      value: numberFormat.format(overview.due),
       Icon: CalendarClock,
-      href: '/leads?retornos=hoje',
+      href: '/leads?retornos=hoje#lead-list',
     },
     {
       label: 'Vendas concluídas',
-      value: overview.won,
-      hint: 'Marcadas no painel',
-      Icon: CheckCircle2,
-      href: '/leads?etapa=won',
+      value: numberFormat.format(overview.won),
+      Icon: CircleCheck,
+      href: '/leads?etapa=won#lead-list',
     },
     {
       label: 'Conversão',
-      value: overview.conversion === null ? '—' : `${overview.conversion}%`,
-      hint: 'Vendas ÷ contatos encerrados',
+      value: overview.conversion === null ? '—' : `${numberFormat.format(overview.conversion)}%`,
+      hint: 'Entre contatos encerrados',
       Icon: Percent,
-      href: '/leads?etapa=lost',
     },
   ];
+  const listTitle = filters.archived
+    ? 'Contatos arquivados'
+    : filters.due
+      ? 'Retornos até hoje'
+      : 'Lista de contatos';
+  const hasFilters = Boolean(
+    filters.q || filters.stage || filters.product || filters.source || filters.owner || filters.due,
+  );
+
   return (
     <AdminPage
       title="Contatos"
-      intro="Acompanhe os contatos e saiba com quem falar a seguir."
+      intro="Consulte seus contatos, acompanhe as vendas e veja quem precisa de retorno."
+      centerActions
       actions={
         <Button asChild className="sm:w-auto">
           <Link href="/leads/novo">
@@ -107,289 +113,162 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         </Button>
       }
     >
-      <section
-        aria-label="Resumo dos contatos ativos"
-        className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
-      >
-        {metrics.map(({ label, value, hint, Icon, href: target }) => (
-          <Link
-            key={label}
-            href={target}
+      <section aria-label="Resumo dos contatos ativos" className={card}>
+        <div className="grid auto-rows-fr grid-cols-2 gap-3 @min-[42rem]:grid-cols-4">
+          {metrics.map(({ label, value, hint, Icon, href: target }) => {
+            const contents = (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                  <span className="text-title-lg font-semibold tabular-nums">{value}</span>
+                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary-soft text-link">
+                    <Icon aria-hidden="true" className="size-5" />
+                  </span>
+                </div>
+                <span className="flex items-center gap-1 text-sm font-semibold">
+                  <span className="min-w-0">{label}</span>
+                  {target ? (
+                    <ChevronRight aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
+                  ) : null}
+                </span>
+                {hint ? <span className="text-sm text-muted-foreground">{hint}</span> : null}
+              </>
+            );
+
+            return target ? (
+              <Link
+                className={cn(metricTile, linkFocus, 'text-link hover:bg-primary-soft')}
+                data-lead-metric
+                href={target}
+                key={label}
+              >
+                {contents}
+              </Link>
+            ) : (
+              <div className={metricTile} data-lead-metric key={label}>
+                {contents}
+              </div>
+            );
+          })}
+        </div>
+        <details className="group border-t border-border">
+          <summary
             className={cn(
-              panelCard,
-              'gap-3 !p-5 outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+              linkFocus,
+              '-mx-2 flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-2 py-2 text-sm font-semibold text-link hover:bg-muted [&::-webkit-details-marker]:hidden',
             )}
           >
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-body font-semibold">{label}</span>
-              <Icon className="size-5 shrink-0 text-link" aria-hidden="true" />
-            </div>
-            <span className="text-title-lg font-semibold tabular-nums">{value}</span>
-            <span className="text-sm text-muted-foreground">{hint}</span>
-          </Link>
-        ))}
-      </section>
-      <section aria-labelledby="lead-stages" className={cn(panelCard, 'gap-4 !p-5 sm:!p-6')}>
-        <h2 id="lead-stages" className="text-body font-semibold">
-          Etapas de venda
-        </h2>
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {LEAD_STAGES.map((stage) => (
-            <li key={stage}>
-              <Link
-                href={href({ etapa: stage, arquivados: '', retornos: '' })}
-                aria-current={filters.stage === stage && !filters.archived ? 'page' : undefined}
-                className={cn(
-                  'flex min-h-14 items-center justify-between gap-3 rounded-2xl px-4 py-3 text-body outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-                  filters.stage === stage && !filters.archived
-                    ? 'bg-primary-soft text-link'
-                    : 'bg-muted text-foreground',
-                )}
-              >
-                <span>{stageLabels[stage]}</span>
-                <span className="font-semibold tabular-nums">{overview.counts[stage] ?? 0}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <section aria-labelledby="lead-list" className={cn(panelCard, 'gap-5 !p-5 sm:!p-6')}>
-        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-          <h2 id="lead-list" className="text-title font-semibold">
-            {filters.archived
-              ? 'Contatos arquivados'
-              : filters.due
-                ? 'Retornos até hoje'
-                : 'Seus contatos'}{' '}
-            <span className="text-muted-foreground">({list.total})</span>
-          </h2>
-          <div className="flex flex-wrap gap-x-3">
-            <Link className={linkClass} href="/leads/importar">
-              <Upload aria-hidden="true" className="size-5" />
-              Importar CSV
-            </Link>
-            <a className={linkClass} href={`/leads/exportar?${params}`}>
-              <Download aria-hidden="true" className="size-5" />
-              Exportar CSV
-            </a>
-            <Link
-              className={linkClass}
-              href={href({ arquivados: filters.archived ? '' : 'sim', retornos: '' })}
-            >
-              <Archive aria-hidden="true" className="size-5" />
-              {filters.archived ? 'Ver ativos' : 'Arquivados'}
-            </Link>
-          </div>
-        </div>
-        <search>
-          <form action="/leads" className="flex flex-col gap-4">
-            {filters.archived ? <input type="hidden" name="arquivados" value="sim" /> : null}
-            <FloatingLabelInput
-              id="lead-search"
-              label="Buscar nome, email, WhatsApp ou etiqueta"
-              name="q"
-              type="search"
-              defaultValue={filters.q}
-              maxLength={120}
-            />
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="filter-stage">Etapa</Label>
-                <SelectMenu id="filter-stage" name="etapa" defaultValue={filters.stage}>
-                  <option value="">Todas as etapas</option>
-                  {LEAD_STAGES.map((stage) => (
-                    <option key={stage} value={stage}>
-                      {stageLabels[stage]}
-                    </option>
-                  ))}
-                </SelectMenu>
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="filter-product">Produto</Label>
-                <SelectMenu id="filter-product" name="produto" defaultValue={filters.product}>
-                  <option value="">Todos os produtos</option>
-                  {LEAD_PRODUCTS.map((product) => (
-                    <option key={product} value={product}>
-                      {interestLabels[product]}
-                    </option>
-                  ))}
-                </SelectMenu>
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="filter-source">Origem</Label>
-                <SelectMenu id="filter-source" name="origem" defaultValue={filters.source}>
-                  <option value="">Todas as origens</option>
-                  {options.sources.map(({ source }) => (
-                    <option key={source} value={source}>
-                      {source}
-                    </option>
-                  ))}
-                </SelectMenu>
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="filter-owner">Responsável</Label>
-                <SelectMenu id="filter-owner" name="responsavel" defaultValue={filters.owner}>
-                  <option value="">Todas as pessoas</option>
-                  <option value="unassigned">Sem responsável</option>
-                  {options.owners.map((owner) => (
-                    <option key={owner.id} value={owner.id}>
-                      {owner.name}
-                    </option>
-                  ))}
-                </SelectMenu>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-4">
-              <label className="flex min-h-11 cursor-pointer items-center gap-3 text-body">
-                <input type="checkbox" name="retornos" value="hoje" defaultChecked={filters.due} />
-                Só retornos até hoje
-              </label>
-              <Button type="submit" variant="soft" size="inline" className="px-5">
-                <Search aria-hidden="true" />
-                Filtrar
-              </Button>
-              <Link
-                className={linkClass}
-                href={filters.archived ? '/leads?arquivados=sim' : '/leads'}
-              >
-                Limpar filtros
-              </Link>
-            </div>
-          </form>
-        </search>
-        {list.rows.length ? (
-          <>
-            <div className="hidden overflow-x-auto md:block">
-              <table className="w-full border-collapse text-left text-body tabular-nums">
-                <caption className="sr-only">Contatos encontrados e próximos retornos</caption>
-                <thead>
-                  <tr className="border-b border-border text-sm text-muted-foreground">
-                    {['Contato', 'Etapa e produto', 'Origem e responsável', 'Próximo contato'].map(
-                      (label) => (
-                        <th key={label} scope="col" className="px-3 py-3 font-semibold">
-                          {label}
-                        </th>
-                      ),
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {list.rows.map(({ lead, ownerName }) => (
-                    <tr
-                      key={lead.id}
-                      className="border-b border-border last:border-0 hover:bg-muted"
-                    >
-                      <td className="max-w-72 px-3 py-4">
-                        <Link
-                          className={cn(linkClass, 'font-semibold break-words')}
-                          href={`/leads/${lead.id}`}
-                        >
-                          {lead.name}
-                          <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
-                        </Link>
-                        <span className="block text-sm break-words text-muted-foreground">
-                          {lead.email || lead.phone}
-                        </span>
-                      </td>
-                      <td className="px-3 py-4">
-                        <LeadBadge stage={lead.stage} />
-                        <span className="mt-2 block text-sm text-muted-foreground">
-                          {interestLabels[lead.product]}
-                        </span>
-                      </td>
-                      <td className="max-w-60 px-3 py-4">
-                        <span className="block break-words">{lead.source}</span>
-                        <span className="block text-sm break-words text-muted-foreground">
-                          {ownerName || 'Sem responsável'}
-                        </span>
-                      </td>
-                      <td className="px-3 py-4 text-sm">
-                        <span
-                          className={
-                            lead.nextContact &&
-                            lead.nextContact <= today &&
-                            !['won', 'lost'].includes(lead.stage)
-                              ? 'font-semibold text-link'
-                              : 'text-muted-foreground'
-                          }
-                        >
-                          {lead.nextContact
-                            ? lead.nextContact.split('-').toReversed().join('/')
-                            : 'Sem retorno marcado'}
-                        </span>
-                        {lead.nextContact &&
-                        lead.nextContact < today &&
-                        !['won', 'lost'].includes(lead.stage) ? (
-                          <span className="block text-muted-foreground">Em atraso</span>
-                        ) : null}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <ul className="divide-y divide-border md:hidden">
-              {list.rows.map(({ lead, ownerName }) => (
-                <li key={lead.id}>
+            Etapas de venda
+            <ChevronDown aria-hidden="true" className="size-5 shrink-0 group-open:rotate-180" />
+          </summary>
+          <nav aria-label="Filtrar por etapa de venda" className="pt-2">
+            <ul className="grid auto-rows-fr grid-cols-2 gap-2 @min-[32rem]:grid-cols-3 @min-[58rem]:grid-cols-6">
+              {LEAD_STAGES.map((stage) => (
+                <li key={stage}>
                   <Link
-                    href={`/leads/${lead.id}`}
-                    className="flex min-h-11 flex-col gap-2 rounded-2xl px-2 py-4 text-body outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    href={href({ etapa: stage, arquivados: '', retornos: '' })}
+                    aria-current={filters.stage === stage && !filters.archived ? 'page' : undefined}
+                    className={cn(
+                      linkFocus,
+                      'flex h-full min-h-11 min-w-0 items-center justify-between gap-2 rounded-2xl px-3 py-2 text-sm hover:bg-primary-soft',
+                      filters.stage === stage && !filters.archived
+                        ? 'bg-primary-soft font-semibold text-link'
+                        : 'bg-muted',
+                    )}
                   >
-                    <span className="flex items-center justify-between gap-2 font-semibold break-words">
-                      {lead.name}
-                      <ChevronRight aria-hidden="true" className="size-5 shrink-0" />
-                    </span>
-                    <span className="text-sm break-words text-muted-foreground">
-                      {lead.email || lead.phone}
-                    </span>
-                    <LeadBadge stage={lead.stage} />
-                    <span className="text-sm text-muted-foreground">
-                      {interestLabels[lead.product]} · {lead.source}
-                    </span>
-                    <span className="text-sm text-muted-foreground">
-                      {ownerName || 'Sem responsável'} ·{' '}
-                      {lead.nextContact
-                        ? `Retorno: ${lead.nextContact.split('-').toReversed().join('/')}${lead.nextContact < today ? ' (em atraso)' : ''}`
-                        : 'Sem retorno marcado'}
+                    <span className="min-w-0 wrap-anywhere">{stageLabels[stage]}</span>
+                    <span className="font-semibold tabular-nums">
+                      {numberFormat.format(overview.counts[stage] ?? 0)}
                     </span>
                   </Link>
                 </li>
               ))}
             </ul>
-          </>
-        ) : (
-          <div className="flex flex-col items-center gap-3 py-8 text-center">
-            <UsersRound aria-hidden="true" className="size-8 text-muted-foreground" />
-            <p className="text-body font-semibold">Nenhum contato encontrado</p>
-            <p className="max-w-[45ch] text-body text-pretty text-muted-foreground">
-              {overview.total
-                ? 'Ajuste os filtros para encontrar outros contatos.'
-                : 'Cadastre o primeiro contato ou importe sua planilha para começar.'}
+          </nav>
+        </details>
+      </section>
+
+      <section aria-labelledby="lead-list" className={card}>
+        <div className="flex flex-col gap-2 @min-[49rem]:flex-row @min-[49rem]:items-center @min-[49rem]:justify-between">
+          <div className="flex flex-col gap-1">
+            <h2 id="lead-list" className="scroll-mt-24 text-headline font-semibold">
+              {listTitle}
+            </h2>
+            <p className="text-sm text-muted-foreground tabular-nums">
+              {numberFormat.format(list.total)} {list.total === 1 ? 'contato' : 'contatos'}
             </p>
           </div>
+          <nav
+            aria-label="Ações da lista"
+            className="-ms-3 flex flex-wrap items-center gap-2 @min-[49rem]:ms-0"
+          >
+            <Button asChild size="inline" variant="ghost" className="px-3">
+              <Link href="/leads/importar">
+                <Upload aria-hidden="true" /> Importar CSV
+              </Link>
+            </Button>
+            <Button asChild size="inline" variant="ghost" className="px-3">
+              <a href={`/leads/exportar?${params}`}>
+                <Download aria-hidden="true" /> Exportar CSV
+              </a>
+            </Button>
+            <Button asChild size="inline" variant="ghost" className="px-3">
+              <Link href={href({ arquivados: filters.archived ? '' : 'sim', retornos: '' })}>
+                <Archive aria-hidden="true" />
+                {filters.archived ? 'Ver ativos' : 'Ver arquivados'}
+              </Link>
+            </Button>
+          </nav>
+        </div>
+
+        <LeadFilters
+          key={params.toString()}
+          filters={filters}
+          options={options}
+          clearHref={clearHref}
+        />
+
+        {list.rows.length ? (
+          <LeadDirectory rows={list.rows} today={todayInBrazil()} />
+        ) : (
+          <div className="flex flex-col items-start gap-2 rounded-2xl bg-muted p-4 sm:p-6">
+            <SearchX aria-hidden="true" className="size-6 text-muted-foreground" />
+            <p className="text-body font-semibold">
+              {hasFilters
+                ? 'Nenhum contato encontrado'
+                : filters.archived
+                  ? 'Nenhum contato arquivado'
+                  : 'Nenhum contato ativo'}
+            </p>
+            {hasFilters || !filters.archived ? (
+              <p className="max-w-[52ch] text-body text-pretty text-muted-foreground">
+                {hasFilters
+                  ? 'Tente outro termo ou limpe os filtros.'
+                  : 'Cadastre um contato ou importe uma planilha para começar.'}
+              </p>
+            ) : null}
+          </div>
         )}
+
         {list.pages > 1 ? (
           <nav
             aria-label="Páginas de contatos"
-            className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4"
+            className="flex flex-col items-start gap-1 border-t border-border pt-3 @min-[28rem]:flex-row @min-[28rem]:items-center @min-[28rem]:justify-between"
           >
-            {list.page > 1 ? (
-              <Link className={linkClass} href={href({ pagina: String(list.page - 1) })}>
-                Anterior
-              </Link>
-            ) : (
-              <span />
-            )}
-            <p className="text-body text-muted-foreground">
-              Página {list.page} de {list.pages}
+            <p className="text-sm text-muted-foreground tabular-nums">
+              Página {numberFormat.format(list.page)} de {numberFormat.format(list.pages)}
             </p>
-            {list.page < list.pages ? (
-              <Link className={linkClass} href={href({ pagina: String(list.page + 1) })}>
-                Próxima
-              </Link>
-            ) : (
-              <span />
-            )}
+            <div className="flex flex-wrap gap-3">
+              {list.page > 1 ? (
+                <Button asChild size="inline" variant="link">
+                  <Link href={href({ pagina: String(list.page - 1) })}>Anterior</Link>
+                </Button>
+              ) : null}
+              {list.page < list.pages ? (
+                <Button asChild size="inline" variant="link">
+                  <Link href={href({ pagina: String(list.page + 1) })}>Próxima</Link>
+                </Button>
+              ) : null}
+            </div>
           </nav>
         ) : null}
       </section>

@@ -1,9 +1,10 @@
 import type { Metadata } from 'next';
 import { requireAdmin } from '@/features/admin/server/access';
 import { AdminPage } from '@/features/admin/components/admin-shell';
-import { panelCard } from '@/features/member/components/area-shell';
+import { adminCard } from '@/features/admin/components/admin-card';
 import { SupportSettingsForm } from '@/features/support/components/settings-form';
 import { getSupportPhones } from '@/features/support/server/contacts';
+import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Suporte no WhatsApp' };
 
@@ -13,15 +14,16 @@ export default async function SupportSettingsPage() {
   return (
     <AdminPage
       title="Suporte no WhatsApp"
-      intro="Configure os contatos que as alunas usam pra pedir ajuda."
+      intro="Atualize os números que aparecem no perfil das alunas e na ajuda para entrar."
     >
-      <section id="whatsapp" aria-labelledby="whatsapp-title" className={panelCard}>
+      <section
+        id="whatsapp"
+        aria-labelledby="whatsapp-title"
+        className={cn(adminCard, '@container gap-4')}
+      >
         <h2 id="whatsapp-title" className="text-headline font-semibold">
           Contatos por assunto
         </h2>
-        <p className="text-body text-muted-foreground">
-          O atendimento é pelo WhatsApp. Os contatos aparecem no perfil e na ajuda para entrar.
-        </p>
         <SupportSettingsForm phones={phones} />
       </section>
     </AdminPage>

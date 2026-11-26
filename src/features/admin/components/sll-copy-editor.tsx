@@ -4,9 +4,9 @@ import { useActionState, useState, type FormEvent } from 'react';
 import { ChevronDown, FileX, History, Save, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { LiveRegion } from '@/components/ui/live-region';
-import { FloatingLabelInput } from '@/components/ui/floating-label-input';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { panelCard } from '@/features/member/components/area-shell';
+import { adminCard } from '@/features/admin/components/admin-card';
 import { SLL_COPY, SLL_COPY_GROUPS, type SllCopy } from '@/features/sll/copy';
 import { EditorActionMessage, useEditorActions } from './editor-actions';
 import { runSllCopyActionForm, saveSllCopyForm } from '../server/actions';
@@ -55,7 +55,7 @@ function CopyGroup({
     setDirty(true);
   }
   return (
-    <details className={`${panelCard} group`}>
+    <details className={`${adminCard} group`}>
       <summary
         className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-field text-title font-semibold text-foreground outline-none hover:text-link focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         id={`copy-group-${index}`}
@@ -82,29 +82,23 @@ function CopyGroup({
             {group.fields.map(({ key, label }) => {
               const required = SLL_COPY[key] !== '';
               const fieldLabel = required ? label : `${label} (opcional)`;
+              const fieldProps = {
+                defaultValue: copy[key],
+                id: `copy-${key}`,
+                maxLength: 600,
+                name: key,
+                required,
+              };
 
-              return SLL_COPY[key].length > 110 ? (
+              return (
                 <div className="flex flex-col gap-2" key={key}>
-                  <Label htmlFor={`copy-${key}`}>{fieldLabel}</Label>
-                  <Textarea
-                    className="min-h-24"
-                    defaultValue={copy[key]}
-                    id={`copy-${key}`}
-                    maxLength={600}
-                    name={key}
-                    required={required}
-                  />
+                  <Label htmlFor={fieldProps.id}>{fieldLabel}</Label>
+                  {SLL_COPY[key].length > 110 ? (
+                    <Textarea {...fieldProps} className="min-h-24" />
+                  ) : (
+                    <Input {...fieldProps} />
+                  )}
                 </div>
-              ) : (
-                <FloatingLabelInput
-                  defaultValue={copy[key]}
-                  id={`copy-${key}`}
-                  key={key}
-                  label={fieldLabel}
-                  maxLength={600}
-                  name={key}
-                  required={required}
-                />
               );
             })}
             {state.message ? (

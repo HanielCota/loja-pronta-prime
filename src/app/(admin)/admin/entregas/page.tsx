@@ -7,7 +7,7 @@ import {
   listAssistedDeliveries,
   newAssistedDeliveryPilot,
 } from '@/features/loja-pronta/server/assisted-delivery';
-import { panelCard } from '@/features/member/components/area-shell';
+import { adminCard } from '@/features/admin/components/admin-card';
 import { requireStaff } from '@/features/staff/server/staff-guard';
 
 export const metadata: Metadata = { title: 'Entregas de lojas' };
@@ -22,19 +22,19 @@ export default async function DeliveryQueuePage() {
       intro="Confira o acesso, aplique a marca aprovada e publique os anúncios na Shopee."
     >
       {!newAssistedDeliveryPilot() ? (
-        <p className={`${panelCard} text-body text-muted-foreground`}>
+        <p className={`${adminCard} text-body text-muted-foreground`}>
           Novas solicitações em breve. A abertura depende da configuração do modelo de importação,
           do fornecedor e da conta escolhida para o teste.
         </p>
       ) : null}
       {!deliveries.length ? (
-        <p className={`${panelCard} text-body text-muted-foreground`}>
+        <p className={`${adminCard} text-body text-muted-foreground`}>
           Nenhuma entrega solicitada.
         </p>
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2">
           {deliveries.map((delivery) => (
-            <li key={delivery.id} className={panelCard}>
+            <li key={delivery.id} className={`${adminCard} gap-3`}>
               <h2 className="text-title font-semibold wrap-anywhere">{delivery.brand.name}</h2>
               <p className="text-body text-muted-foreground">
                 {delivery.completedAt
@@ -45,7 +45,7 @@ export default async function DeliveryQueuePage() {
                       ? 'Em andamento com outro atendente'
                       : 'Aguardando conferência do acesso'}
               </p>
-              <Button asChild variant="soft">
+              <Button asChild variant="soft" className="mt-auto">
                 <Link href={`${DELIVERY_QUEUE_PATH}/${delivery.id}`}>Ver entrega</Link>
               </Button>
             </li>

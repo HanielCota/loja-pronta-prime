@@ -135,9 +135,12 @@ test('password recovery opens the purchased Zé Mauro course despite a legacy gr
 });
 
 async function select(page: Page, name: string, label: string, value: string, noJs: boolean) {
-  const field = page.locator(name === 'Produto' ? '#expert-access-1' : '#expert-expert-1');
-  if (noJs) await field.selectOption(value);
-  else {
+  const selector = name === 'Produto' ? '#expert-access-1' : '#expert-expert-1';
+
+  if (noJs) {
+    await page.locator(`select${selector}`).selectOption(value);
+  } else {
+    const field = page.locator(`button${selector}`);
     await field.click();
     await page.getByRole('option', { name: label, exact: true }).click();
   }
@@ -202,7 +205,7 @@ test('a second Hotmart token preserves legacy purchases and grants the two mappe
       );
     expect((await access()).rows).toEqual([{ product: delivery.product }]);
 
-    await page.getByLabel('Produto, ID Hotmart ou transação').fill(String(delivery.id));
+    await page.getByRole('searchbox', { name: 'Buscar no histórico' }).fill(String(delivery.id));
     await page.getByRole('button', { name: 'Buscar no histórico' }).click();
     await expect(page.getByText(`Transação ${transaction}`, { exact: true })).toBeVisible();
     await expect(
@@ -393,7 +396,7 @@ for (const mobile of [false, true])
       await signIn(page, fixture.adminEmail, password, '/admin');
       await expect(page.getByRole('link', { name: 'Ver pendências de acesso' })).toBeVisible();
       await page.getByRole('link', { name: 'Ver pendências de acesso' }).click();
-      await page.getByLabel('Buscar email, produto ou transação').fill(fixture.email);
+      await page.getByRole('searchbox', { name: 'Buscar pendências' }).fill(fixture.email);
       await page.getByRole('button', { name: 'Buscar', exact: true }).click();
       const pending = page.getByRole('region', { name: /Pendências de acesso/ });
       await expect(pending.getByRole('heading', { name: 'Recovery product' })).toBeVisible();
@@ -408,12 +411,13 @@ for (const mobile of [false, true])
         fullPage: true,
       });
       await page.getByRole('link', { name: 'Configurar produto', exact: true }).click();
+      await expect(page).toHaveURL(/\/admin\/experts\?codigo=.*#expert-offers$/);
       await expect(page.getByLabel('Código do produto na Hotmart')).toHaveValue(fixture.code);
       await select(page, 'Produto', 'SLL', 'sll', false);
       await select(page, 'Especialista', 'Pri', 'pri', false);
       await page.getByRole('button', { name: 'Cadastrar origem', exact: true }).click();
       await expect(page).toHaveURL(/\/admin\/hotmart\?resultado=configured/);
-      await page.getByLabel('Buscar email, produto ou transação').fill(fixture.email);
+      await page.getByRole('searchbox', { name: 'Buscar pendências' }).fill(fixture.email);
       await page.getByRole('button', { name: 'Buscar', exact: true }).click();
       await expect(page.getByText('Nenhuma pendência encontrada para essa busca.')).toBeVisible();
       const access = await db.$client.query(
@@ -437,7 +441,7 @@ test('configuration and recovery work without JavaScript; legacy records request
   try {
     const page = await context.newPage();
     await signIn(page, fixture.adminEmail, password, '/admin/hotmart');
-    await page.getByLabel('Buscar email, produto ou transação').fill(fixture.email);
+    await page.getByRole('searchbox', { name: 'Buscar pendências' }).fill(fixture.email);
     await page.getByRole('button', { name: 'Buscar', exact: true }).click();
     await expect(page.getByText(/Faltam dados originais/)).toBeVisible();
     await page.getByRole('link', { name: 'Configurar produto', exact: true }).click();

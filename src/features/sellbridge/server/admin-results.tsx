@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { z } from 'zod';
 import { Button } from '@/components/ui/button';
-import { panelCard } from '@/features/member/components/area-shell';
+import { adminCard } from '@/features/admin/components/admin-card';
 import { formatCentsBRL } from '@/lib/format-money';
 import { cn } from '@/lib/utils';
 import { SELLBRIDGE_MAX_PAGE } from '../catalog-links';
@@ -64,7 +64,7 @@ type Result = Awaited<ReturnType<typeof readSellBridgeAdmin>>;
 export function SellBridgeAdminResults({ result, query }: { result: Result; query: AdminQuery }) {
   if (result.kind === 'key') {
     return (
-      <section className={cn(panelCard, 'gap-3')}>
+      <section className={cn(adminCard, 'gap-3')}>
         <h2 className="text-headline font-semibold">Permissões da chave</h2>
         <p className="text-body text-muted-foreground">
           Válida até {timeFormat.format(new Date(result.key.expiresAt))} ·{' '}
@@ -91,7 +91,7 @@ export function SellBridgeAdminResults({ result, query }: { result: Result; quer
     return (
       <div className="flex flex-col gap-4">
         {heading || Object.keys(presentation.fields).length ? (
-          <section className={cn(panelCard, 'gap-4')}>
+          <section className={cn(adminCard, 'gap-4')}>
             {heading ? <h2 className="text-title font-semibold wrap-anywhere">{heading}</h2> : null}
             <RecordFields record={result.record} fields={presentation.fields} />
             {query.view === 'pedidos' && query.recordId ? (
@@ -109,7 +109,7 @@ export function SellBridgeAdminResults({ result, query }: { result: Result; quer
         {presentation.sections?.map((section) => {
           const rows = result.record[section.key];
           return (
-            <section key={section.key} className={cn(panelCard, 'gap-3')}>
+            <section key={section.key} className={cn(adminCard, 'gap-3')}>
               <h2 className="text-headline font-semibold">{section.title}</h2>
               {Array.isArray(rows) && rows.length ? (
                 // oxlint-disable-next-line jsx-a11y/no-redundant-roles -- Safari drops list semantics for flex lists.
@@ -150,7 +150,7 @@ export function SellBridgeAdminResults({ result, query }: { result: Result; quer
             return (
               <li
                 key={typeof record.id === 'string' ? record.id : index}
-                className={cn(panelCard, 'gap-4')}
+                className={cn(adminCard, 'gap-4')}
               >
                 <h2 className="text-headline font-semibold wrap-anywhere">{heading}</h2>
                 <RecordFields record={record} fields={presentation.fields} />
@@ -166,7 +166,7 @@ export function SellBridgeAdminResults({ result, query }: { result: Result; quer
           })}
         </ul>
       ) : (
-        <p className={cn(panelCard, 'text-body text-muted-foreground')}>
+        <p className={cn(adminCard, 'text-body text-muted-foreground')}>
           Nenhum registro encontrado.
         </p>
       )}

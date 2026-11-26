@@ -54,16 +54,40 @@ test('daily updates are readable in both themes and restricted to administrators
             expect(
               await reader.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
             ).toBe(true);
-            if (mobile)
-              await reader.locator('summary').filter({ hasText: 'Seções do painel' }).click();
+            const sections = reader.locator('summary').filter({ hasText: 'Seções do painel' });
+
+            if (mobile) {
+              await sections.click();
+            }
+
             await expect(
               reader
                 .getByRole('link', { name: 'Novidades', exact: true })
                 .filter({ visible: true }),
             ).toHaveAttribute('aria-current', 'page');
+
+            if (mobile) {
+              await sections.click();
+              await expect
+                .poll(() =>
+                  sections.evaluate((summary) => {
+                    const disclosure = summary.closest('details')!;
+                    const padding = getComputedStyle(disclosure);
+                    return (
+                      disclosure.clientHeight -
+                      summary.getBoundingClientRect().height -
+                      parseFloat(padding.paddingBlockStart) -
+                      parseFloat(padding.paddingBlockEnd)
+                    );
+                  }),
+                )
+                .toBeLessThanOrEqual(1);
+            }
+
+            await reader.addStyleTag({ content: 'nextjs-portal { display: none; }' });
             await reader.screenshot({
               path: `.data/updates-${mobile ? 'mobile' : 'desktop'}-${theme}.png`,
-              fullPage: true,
+              animations: 'disabled',
             });
           }
         }
@@ -77,6 +101,25 @@ test('daily updates are readable in both themes and restricted to administrators
           await expect(
             staticReader.getByRole('heading', { name: 'Novidades', exact: true }),
           ).toBeVisible();
+          await expect(staticReader.locator('time')).toHaveCount(patchNotes.length);
+
+          const search = staticReader.getByRole('searchbox', { name: 'Buscar no histórico' });
+          await search.fill('PAUSA CONSULTAS SELLBRIDGE');
+          await search.press('Enter');
+          await expect(
+            staticReader.getByText('1 mudança encontrada', { exact: true }),
+          ).toBeVisible();
+          await expect(
+            staticReader.getByRole('heading', { name: 'Pausa nas consultas do SellBridge' }),
+          ).toBeVisible();
+          await expect(staticReader.locator('time')).toHaveCount(1);
+
+          await search.fill('zz-no-matching-update');
+          await staticReader.getByRole('button', { name: 'Buscar', exact: true }).click();
+          await expect(staticReader.getByText('Nenhuma mudança encontrada.')).toBeVisible();
+          await expect(staticReader.locator('time')).toHaveCount(0);
+          await staticReader.getByRole('link', { name: 'Limpar busca' }).click();
+          await expect(search).toHaveValue('');
           await expect(staticReader.locator('time')).toHaveCount(patchNotes.length);
         } finally {
           await noJs.close();

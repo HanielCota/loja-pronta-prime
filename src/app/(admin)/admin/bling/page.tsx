@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
+import { Unplug } from 'lucide-react';
 import { AdminPage } from '@/features/admin/components/admin-shell';
 import { requireAdmin } from '@/features/admin/server/access';
-import { panelCard } from '@/features/member/components/area-shell';
+import { adminCard } from '@/features/admin/components/admin-card';
 import { Button } from '@/components/ui/button';
 import { BLING_PATH, BLING_RESULT_MESSAGES } from '@/features/bling/model';
 import { BlingError } from '@/features/bling/server/client';
@@ -50,7 +51,7 @@ export default async function BlingPage({
       title="Conexão com o Bling"
       intro="Teste da conta da empresa. As lojas das alunas continuam separadas."
     >
-      <section className={`${panelCard} gap-4`} aria-labelledby="bling-status">
+      <section className={`${adminCard} gap-4`} aria-labelledby="bling-status">
         <h2 id="bling-status" className="text-title font-semibold">
           {status.status === 'connected'
             ? 'Conta Bling conectada'
@@ -80,7 +81,8 @@ export default async function BlingPage({
               <Button type="submit">Consultar catálogo e canal Shopee</Button>
             </form>
             <form action={disconnectBling}>
-              <Button type="submit" variant="soft">
+              <Button type="submit" variant="destructive" className="sm:w-fit">
+                <Unplug aria-hidden="true" />
                 Desconectar desta plataforma
               </Button>
             </form>
@@ -100,7 +102,7 @@ export default async function BlingPage({
         )}
       </section>
       {preview ? (
-        <section className={`${panelCard} gap-4`} aria-labelledby="bling-products">
+        <section className={`${adminCard} gap-4`} aria-labelledby="bling-products">
           <h2 id="bling-products" className="text-title font-semibold">
             Produtos consultados no Bling
           </h2>

@@ -1,5 +1,8 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { UserPlus } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { hasAdminRole } from '@/features/admin/access';
 import { requireAdmin } from '@/features/admin/server/access';
 import { readStaffFrameSession } from '@/features/staff/server/staff-guard';
@@ -38,7 +41,19 @@ export default async function AdminHomePage({
       getOnlineStudents(),
     ]);
     return (
-      <AdminPage title="Visão geral" intro="Os números da plataforma e o que mudou por último.">
+      <AdminPage
+        centerActions
+        title="Visão geral"
+        intro="Acompanhe as contas, os acessos e as compras da plataforma."
+        actions={
+          <Button asChild className="sm:w-auto">
+            <Link href="/admin/contas/nova">
+              <UserPlus aria-hidden="true" />
+              Criar conta
+            </Link>
+          </Button>
+        }
+      >
         <AdminLiveOverview initial={{ now, online, onlineTotal, overview }} />
       </AdminPage>
     );

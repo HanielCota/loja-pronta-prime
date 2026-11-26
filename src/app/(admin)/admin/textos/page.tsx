@@ -17,11 +17,10 @@ export default async function AdminSllCopyPage() {
   const draftValues = Object.fromEntries(drafts.map((draft) => [draft.key, draft.value]));
   const copy = { ...publishedCopy, ...draftValues };
   return (
-    <AdminPage title="Textos das páginas">
-      <p className="text-body text-muted-foreground">
-        Altere as frases que a aluna vê no painel, nos cursos, nos recursos e no menu. Salve cada
-        grupo depois de editar.
-      </p>
+    <AdminPage
+      title="Textos das páginas"
+      intro="Edite os textos do painel, dos cursos, dos recursos e do menu. Salve cada grupo depois de editar."
+    >
       <SllCopyEditor
         copy={copy}
         draftKeys={drafts.map((draft) => draft.key)}

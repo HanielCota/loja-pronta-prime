@@ -47,6 +47,11 @@ test('administrators configure support contacts and students see the saved depar
   await signIn(page, email, PASSWORD, '/admin/suporte');
   await expect(page.getByRole('heading', { name: 'Contatos por assunto' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: /WhatsApp de/ })).toHaveCount(2);
+  await expect(page.getByRole('group', { name: 'Mylena', exact: true })).toContainText(
+    'Envio Velox',
+  );
+  await expect(page.getByRole('group', { name: 'Dani', exact: true })).toContainText('Reembolso');
+  await expect(page.locator('#whatsapp').getByText('Em breve', { exact: true })).toHaveCount(2);
   await expect(page.getByText(/Rackel|Nabila/)).toHaveCount(0);
 
   const context = await browser.newContext();
@@ -60,11 +65,17 @@ test('administrators configure support contacts and students see the saved depar
     expect((await student.goto('/admin/suporte'))?.status()).toBe(404);
     await student.goto('/perfil');
 
-    await page.getByLabel('WhatsApp de Mylena').fill('123');
+    const technicalPhone = page.getByLabel('WhatsApp de Mylena');
+    const ombudsmanPhone = page.getByLabel('WhatsApp de Dani');
+    await ombudsmanPhone.fill('+55 (11) 99999-1231');
+    await technicalPhone.fill('123');
     await page.getByRole('button', { name: 'Salvar contatos' }).click();
     await expect(
       page.getByRole('alert').filter({ hasText: 'Confira o WhatsApp de Mylena' }),
     ).toContainText('Confira o WhatsApp de Mylena');
+    await expect(technicalPhone).toBeFocused();
+    await expect(technicalPhone).toHaveValue('123');
+    await expect(ombudsmanPhone).toHaveValue('+55 (11) 99999-1231');
     expect((await database().query('select * from support_contacts')).rows).toHaveLength(2);
     for (const [index, contact] of SUPPORT_CONTACTS.entries()) {
       await page.getByLabel(`WhatsApp de ${contact.name}`).fill(`+55 (11) 99999-123${index}`);
@@ -73,6 +84,9 @@ test('administrators configure support contacts and students see the saved depar
     await expect(
       page.getByText('Contatos de suporte salvos.', { exact: true }).first(),
     ).toBeVisible();
+    await expect(page.locator('#whatsapp').getByText('Configurado', { exact: true })).toHaveCount(
+      2,
+    );
     await page.reload();
     await expect(page.getByLabel('WhatsApp de Mylena')).toHaveValue('11999991230');
     await expect(page.getByLabel('WhatsApp de Dani')).toHaveValue('11999991231');
@@ -118,6 +132,24 @@ test('administrators configure support contacts and students see the saved depar
           });
         }
 
+        const cards = await page.locator('#whatsapp fieldset').evaluateAll((elements) =>
+          elements.map((element) => {
+            const { height, width } = element.getBoundingClientRect();
+            return {
+              height,
+              width,
+              inputTop: element.querySelector('input')?.getBoundingClientRect().top ?? 0,
+            };
+          }),
+        );
+        expect(cards).toHaveLength(2);
+        expect(Math.abs(cards[0]!.height - cards[1]!.height)).toBeLessThanOrEqual(1);
+        expect(Math.abs(cards[0]!.width - cards[1]!.width)).toBeLessThanOrEqual(1);
+
+        if (!mobile) {
+          expect(Math.abs(cards[0]!.inputTop - cards[1]!.inputTop)).toBeLessThanOrEqual(1);
+        }
+
         await student.goto('/sll/cursos');
         await expect(student).toHaveURL(/\/sll\/cursos$/);
 
@@ -152,6 +184,12 @@ test('administrators configure support contacts and students see the saved depar
     try {
       const noJs = await noJsContext.newPage();
       await signIn(noJs, email, PASSWORD, '/admin/suporte');
+      await noJs.getByLabel('WhatsApp de Mylena').fill('123');
+      await noJs.getByLabel('WhatsApp de Dani').fill('+55 (11) 99999-1231');
+      await noJs.getByRole('button', { name: 'Salvar contatos' }).click();
+      await expect(noJs.getByRole('alert')).toContainText('Confira o WhatsApp de Mylena');
+      await expect(noJs.getByLabel('WhatsApp de Dani')).toHaveValue('+55 (11) 99999-1231');
+
       await noJs.getByLabel('WhatsApp de Mylena').fill('');
       await noJs.getByRole('button', { name: 'Salvar contatos' }).click();
       await expect(

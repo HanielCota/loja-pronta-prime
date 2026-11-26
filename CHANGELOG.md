@@ -13,6 +13,32 @@ recorded separately from code integration.
 - Open the next unlocked lesson and available store step directly from the member product picker.
 - Redesign the member product picker with aligned card sections, an in-card store status, and a
   single emphasized next action. Keep product links usable with a keyboard and without scripts.
+- Reorganize the administrator sidebar into a task menu with six groups. Open the current route's
+  group automatically and align accordion controls with the direct navigation rows.
+- Standardize panel insets across the admin navigation. Reveal the current item inside the
+  scrolling sidebar, clarify disclosures, and link pending Hotmart events directly to purchase
+  mapping.
+- Redesign Hotmart purchases with section shortcuts, actionable pending rows, an aligned history,
+  independent searches and grouped integration settings.
+- Redesign the contact directory with equal overview metrics, expandable filters, a responsive
+  table and equivalent mobile details. Show both contact channels and use one follow-up status
+  rule across layouts. Match formatted WhatsApp numbers in directory searches and CSV filters.
+- Extend the admin rail background to the full document while keeping its contents sticky. Align
+  the student access controls by row and retain submitted values after validation errors.
+- Rework student access around explicit release and removal controls, equally sized editor and
+  legacy review cards on wide screens, and a full-width change history.
+- Redesign the student access page with a responsive form, conditional deadline fields, legacy
+  review pagination, and linked history entries that distinguish deadlines recorded as expired.
+- Redesign the administrator account list with sticky table headings, full text and equivalent
+  mobile details. Add a search reset and recover links beyond the last results page.
+- Match the administrator WhatsApp settings to the dashboard cards. Display saved contact status,
+  assigned topics and inline validation while retaining unsaved input after a validation error.
+- Add a native search to the administrator updates history and align dated entries with the
+  overview card spacing. Search matches titles, descriptions and categories without accents.
+- Give the online presence screen aligned device totals and a responsive account list with full
+  names, emails and device details. Derive the displayed presence window from its runtime constant.
+- Reorganize the administrator overview into a shared metrics card and responsive activity
+  panels. Add a shortcut to account creation and keep the existing Hotmart alerts and live refresh.
 - Show the main SellBridge photo on member supplier product cards when available. Photos use the
   supplier's organization catalog and require `catalog:read` on the runtime key. Product selection
   remains available when the photo lookup is unavailable.

@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { FloatingLabelInput } from '@/components/ui/floating-label-input';
 import { AdminPage } from '@/features/admin/components/admin-shell';
 import { requireAdmin } from '@/features/admin/server/access';
-import { panelCard } from '@/features/member/components/area-shell';
+import { adminCard } from '@/features/admin/components/admin-card';
 import {
   MENTORSHIP_LESSONS,
   MENTORSHIP_TITLE,
@@ -65,7 +65,7 @@ function LiveForm({ live }: { live?: Live }) {
           maxLength={300}
           defaultValue={live?.recordingUrl ?? ''}
         />
-        <Button type="submit" size="inline" className="self-start">
+        <Button type="submit" size="inline" className="self-start px-4 whitespace-normal">
           {live ? 'Salvar live' : 'Agendar live'}
         </Button>
       </form>
@@ -80,7 +80,12 @@ function LiveForm({ live }: { live?: Live }) {
             action={removeMentorshipLive.bind(null, live.id)}
             aria-label={`Remover ${live.title}`}
           >
-            <Button type="submit" size="inline" variant="destructive">
+            <Button
+              type="submit"
+              size="inline"
+              variant="destructive"
+              className="px-4 whitespace-normal"
+            >
               Confirmar remoção
             </Button>
           </form>
@@ -123,7 +128,7 @@ export default async function AdminMentorshipPage({
           {error}
         </p>
       ) : null}
-      <section className={panelCard} aria-labelledby="mentorship-lessons-editor">
+      <section className={`${adminCard} gap-3`} aria-labelledby="mentorship-lessons-editor">
         <h2 id="mentorship-lessons-editor" className="text-headline font-semibold">
           Aulas gravadas
         </h2>
@@ -158,14 +163,14 @@ export default async function AdminMentorshipPage({
                 maxLength={300}
                 defaultValue={lesson?.videoUrl ?? ''}
               />
-              <Button type="submit" size="inline" className="self-start">
+              <Button type="submit" size="inline" className="self-start px-4 whitespace-normal">
                 Salvar aula
               </Button>
             </form>
           );
         })}
       </section>
-      <section className={panelCard} aria-labelledby="mentorship-calendar-editor">
+      <section className={`${adminCard} gap-3`} aria-labelledby="mentorship-calendar-editor">
         <h2 id="mentorship-calendar-editor" className="text-headline font-semibold">
           Agenda e gravações
         </h2>

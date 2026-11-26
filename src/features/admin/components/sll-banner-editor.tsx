@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { LiveRegion } from '@/components/ui/live-region';
 import { FloatingLabelInput } from '@/components/ui/floating-label-input';
 import { Label } from '@/components/ui/label';
-import { panelCard } from '@/features/member/components/area-shell';
+import { adminCard } from '@/features/admin/components/admin-card';
 import { draftOrLive } from '../draft-value';
 import { saveSllBannerForm } from '../server/actions';
 import type { BannerActionState } from '../structure-types';
@@ -389,7 +389,7 @@ export function SllBannerEditor({
     </>
   );
   return (
-    <article className={`${panelCard} @container gap-5`}>
+    <article className={`${adminCard} @container gap-5`}>
       <div>
         <h3 className="text-title font-semibold text-foreground">
           {banner ? `Editar ${banner.title}` : 'Novo banner'}

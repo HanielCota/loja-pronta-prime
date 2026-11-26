@@ -138,7 +138,17 @@ function savedBlockData(
   };
 }
 
-export type ProductAccessState = { message: string; saved: boolean; currentAccess?: string[] };
+type ProductAccessDraft = Record<
+  'email' | 'product' | 'action' | 'termMode' | 'termDate' | 'reason',
+  string
+>;
+
+export type ProductAccessState = {
+  message: string;
+  saved: boolean;
+  currentAccess?: string[];
+  draft?: ProductAccessDraft;
+};
 
 type ProductAccessChange = 'changed' | 'unchanged';
 
@@ -199,6 +209,26 @@ async function revokeProductAccess(
   return 'changed';
 }
 
+function productAccessFailure(form: FormData, message: string): ProductAccessState {
+  const field = (name: keyof ProductAccessDraft, limit: number) => {
+    const value = form.get(name);
+    return typeof value === 'string' ? value.slice(0, limit) : '';
+  };
+
+  return {
+    message,
+    saved: false,
+    draft: {
+      email: field('email', 254),
+      product: field('product', 16),
+      action: field('action', 16),
+      termMode: field('termMode', 16),
+      termDate: field('termDate', 10),
+      reason: field('reason', 500),
+    },
+  };
+}
+
 /** Altera só o produto escolhido e guarda o motivo junto da identidade admin. */
 export async function changeStudentProductAccess(
   _previous: ProductAccessState,
@@ -218,27 +248,35 @@ export async function changeStudentProductAccess(
     !['granted', 'revoked'].includes(actionValue) ||
     typeof reasonValue !== 'string'
   ) {
-    return { message: 'Confira os campos e tente de novo.', saved: false };
+    return productAccessFailure(formData, 'Confira os campos e tente de novo.');
   }
 
   const email = emailValue.trim().toLowerCase();
   const reason = reasonValue.trim();
   if (!z.email().max(254).safeParse(email).success || reason.length < 3 || reason.length > 500) {
-    return { message: 'Informe um email válido e um motivo de 3 a 500 caracteres.', saved: false };
+    return productAccessFailure(
+      formData,
+      'Informe um email válido e um motivo de 3 a 500 caracteres.',
+    );
   }
 
   const term =
     actionValue === 'granted'
       ? parseManualAccessTerm(formData, '', new Date(), { allowExpired: true })
       : null;
-  if (term && !term.ok) return { message: term.message, saved: false };
+  if (term && !term.ok) {
+    return productAccessFailure(formData, term.message);
+  }
+
   const expiresAt = term?.ok ? term.expiresAt : null;
 
   const target = await db.query.user.findFirst({
     columns: { id: true },
     where: eq(user.email, email),
   });
-  if (!target) return { message: 'Não encontrei uma conta com esse email.', saved: false };
+  if (!target) {
+    return productAccessFailure(formData, 'Não encontrei uma conta com esse email.');
+  }
 
   const product = productValue as 'sll' | 'loja-pronta';
   const action = actionValue as 'granted' | 'revoked';
@@ -298,6 +336,7 @@ export async function getRecentProductAccessEvents() {
   return db
     .select({
       id: productAccessEvents.id,
+      targetUserId: productAccessEvents.targetUserId,
       email: user.email,
       name: user.name,
       product: productAccessEvents.product,

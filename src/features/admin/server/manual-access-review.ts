@@ -3,6 +3,8 @@ import { db } from '@/server/db';
 import { manualProductGrants, user } from '@/server/db/schema';
 import { requireAdmin } from './access';
 
+export const MANUAL_ACCESS_REVIEW_PAGE_SIZE = 50;
+
 /** Legacy grants need evidence; never manufacture a date from their migration time. */
 export async function listUndatedManualGrants(page = 1) {
   await requireAdmin('/admin/acessos');
@@ -19,8 +21,8 @@ export async function listUndatedManualGrants(page = 1) {
       .innerJoin(user, eq(user.id, manualProductGrants.userId))
       .where(where)
       .orderBy(asc(user.id), asc(manualProductGrants.product))
-      .limit(50)
-      .offset((page - 1) * 50),
+      .limit(MANUAL_ACCESS_REVIEW_PAGE_SIZE)
+      .offset((page - 1) * MANUAL_ACCESS_REVIEW_PAGE_SIZE),
     db
       .select({ total: sql<number>`count(*)::int` })
       .from(manualProductGrants)
