@@ -14,7 +14,7 @@ import { profilePhotoId, profilePhotoKey, profilePhotoUrl } from '../profile-pho
 import { changePasswordSchema, profileNameSchema } from '../schemas';
 import { changeOwnPassword } from './password';
 import { normalizeProfilePhoto } from './profile-photo-image';
-import { getActiveSession, needsFirstPassword } from './session';
+import { getActiveSession, invalidateSessionRead, needsFirstPassword } from './session';
 import { HIDDEN_FIELDS, reject, type FormResult } from './submission';
 
 export type ProfileResult = { submission?: FormResult; saved?: boolean } | undefined;
@@ -94,6 +94,7 @@ export async function updateProfilePhoto(
     if (oldId) await removePhotoFile(userId, oldId);
     // A foto aparece no menu de todas as telas. refresh() atualiza só a tela de quem trocou:
     // revalidatePath('/', 'layout') expirava o cache de conteúdo de todas as alunas.
+    await invalidateSessionRead();
     refresh();
     return { saved: true, removed };
   });
@@ -135,6 +136,7 @@ export async function updateName(
     }
 
     // O nome aparece na saudação das telas de dentro (refresh(), pelo mesmo motivo da foto).
+    await invalidateSessionRead();
     refresh();
     return { submission: submission.reply(), saved: true };
   });

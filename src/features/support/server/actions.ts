@@ -5,12 +5,18 @@ import { revalidatePath } from 'next/cache';
 import { requireAdmin } from '@/features/admin/server/access';
 import { db } from '@/server/db';
 import { supportContacts } from '@/server/db/schema';
-import { parseSupportPhones, type SupportContactId } from '../contacts';
+import {
+  SUPPORT_CONTACTS,
+  parseSupportPhones,
+  type SupportContactId,
+  type SupportPhones,
+} from '../contacts';
 
 export type SupportSettingsResult = {
   saved: boolean;
   message: string;
   field?: SupportContactId;
+  draft?: SupportPhones;
 };
 
 export async function saveSupportContacts(
@@ -19,7 +25,17 @@ export async function saveSupportContacts(
 ): Promise<SupportSettingsResult> {
   await requireAdmin('/admin/suporte');
   const parsed = parseSupportPhones(form);
-  if (!parsed.ok) return { saved: false, message: parsed.message, field: parsed.field };
+
+  if (!parsed.ok) {
+    const draft = Object.fromEntries(
+      SUPPORT_CONTACTS.map(({ id }) => {
+        const value = form.get(id);
+        return [id, typeof value === 'string' ? value.slice(0, 40) : ''];
+      }),
+    ) as SupportPhones;
+    return { saved: false, message: parsed.message, field: parsed.field, draft };
+  }
+
   await db.transaction(async (tx) => {
     for (const [topic, phone] of Object.entries(parsed.phones)) {
       await tx

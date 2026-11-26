@@ -40,6 +40,13 @@ for (const mobile of [false, true]) {
       await page.getByLabel('Buscar por nome ou email').fill(account.email);
       await page.getByRole('button', { name: 'Buscar', exact: true }).click();
       await expect(page.getByRole('heading', { name: '1 encontrada' })).toBeVisible();
+      const results = page.getByRole('region', { name: '1 encontrada' });
+      await expect(
+        results.getByText('Ativa', { exact: true }).filter({ visible: true }),
+      ).toBeVisible();
+      await expect(results.getByText('Sem produtos').filter({ visible: true })).toBeVisible();
+      await expect(results.locator('time:visible')).toHaveAttribute('datetime', /T/);
+      await expect(results.getByRole('table')).toHaveCount(mobile ? 0 : 1);
       await expectNoA11yViolations(page);
       await page.getByRole('link', { name: new RegExp(`Ana ${kind}`) }).click();
       await expect(page).toHaveURL(new RegExp(`/admin/contas/${account.id}$`));
@@ -83,6 +90,59 @@ for (const mobile of [false, true]) {
     });
   }
 }
+
+test('contas: busca e paginação sem JavaScript', async ({ browser }) => {
+  const admin = await createAccount('admin-pagination', true);
+  const prefix = `page-${randomUUID()}`;
+  const context = await browser.newContext({ javaScriptEnabled: false });
+
+  try {
+    await database().query(
+      `insert into "user" (id, name, email, created_at)
+      select $1 || '-' || item, 'Conta ' || item, $1 || '-' || item || '@example.invalid',
+        now() - item * interval '1 second'
+      from generate_series(1, 51) as item`,
+      [prefix],
+    );
+    const page = await context.newPage();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signIn(page, admin.email, PASSWORD, '/admin/contas');
+
+    const search = page.getByRole('searchbox', { name: 'Buscar por nome ou email' });
+    await search.fill(prefix);
+    await search.press('Enter');
+    await expect(page.getByRole('heading', { name: '51 encontradas' })).toBeVisible();
+
+    const pagination = page.getByRole('navigation', { name: 'Páginas' });
+    await expect(pagination).toContainText('Página 1 de 2');
+    await pagination.getByRole('link', { name: 'Próxima' }).click();
+    await expect(page).toHaveURL(`/admin/contas?q=${prefix}&pagina=2`);
+    await expect(pagination).toContainText('Página 2 de 2');
+    await expect(page.getByRole('link', { name: /Conta 51/ })).toBeVisible();
+
+    await page.goto(`/admin/contas?q=${prefix}&pagina=999`);
+    await expect(page).toHaveURL(`/admin/contas?q=${prefix}&pagina=2`);
+    await pagination.getByRole('link', { name: 'Anterior' }).click();
+    await expect(pagination).toContainText('Página 1 de 2');
+
+    await search.fill('zz-unmatched-account');
+    await search.press('Enter');
+    await expect(
+      page.getByText('Nenhuma conta encontrada. Tente outro nome ou email.'),
+    ).toBeVisible();
+    await page.getByRole('link', { name: 'Limpar busca' }).click();
+    await expect(search).toHaveValue('');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  } finally {
+    await context.close();
+    await database().query('delete from "user" where id = $1 or id like $2', [
+      admin.id,
+      `${prefix}-%`,
+    ]);
+  }
+});
 
 test('editar, liberar produto, desconectar e bloquear uma conta tem efeito real', async ({
   page,

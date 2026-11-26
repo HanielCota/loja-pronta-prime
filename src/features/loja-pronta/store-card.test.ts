@@ -9,8 +9,9 @@ describe('storeChooserCard', () => {
     expect(card.status).toEqual({
       caption: 'Etapa 1 de 3',
       label: 'Conte sobre você e sua loja',
-      bar: { step: 1, total: 3 },
       detail: STORE_PHASES[0]?.detail,
+      cta: 'Começar a conversa',
+      href: '/loja-pronta/conversa',
     });
   });
 
@@ -24,7 +25,7 @@ describe('storeChooserCard', () => {
     expect(storeChooserCard(3).status.secondaryAction).toBeUndefined();
     expect(storeChooserCard(4).waitsOnStudent).toBe(false);
     expect(storeChooserCard(5).status.caption).toBe('Etapa 3 de 3');
-    expect(storeChooserCard(5).status.detail).toBe(STORE_PHASES[4]?.detail);
+    expect(storeChooserCard(5).status.href).toBe('/loja-pronta/produtos');
   });
 
   test('marca confirmada sem logo: depende dela em qualquer fase, como no painel', () => {
@@ -32,5 +33,27 @@ describe('storeChooserCard', () => {
     expect(card.waitsOnStudent).toBe(true);
     expect(card.status.detail).toBe(MISSING_LOGO_DETAIL);
     expect(card.status.caption).toBe('Etapa 3 de 3');
+    expect(card.status.href).toBe('/loja-pronta/marca/logo');
+  });
+
+  test('links to the available step and falls back to the store while the connection is closed', () => {
+    expect(storeChooserCard(1, { conversation: 'em-andamento' }).status.cta).toBe(
+      'Continuar a conversa',
+    );
+    expect(storeChooserCard(2, { brandStarted: true }).status).toMatchObject({
+      cta: 'Continuar minha marca',
+      href: '/loja-pronta/marca',
+    });
+    expect(storeChooserCard(3).status.href).toBe('/loja-pronta/shopee');
+    expect(storeChooserCard(4)).toMatchObject({
+      status: { cta: 'Ver minha loja' },
+      inPreparation: true,
+    });
+    expect(storeChooserCard(4, { connectionOpen: true }).status.href).toBe(
+      '/loja-pronta/shopee/conectar',
+    );
+    expect(storeChooserCard(4, { deliveryStatus: 'available' }).status.href).toBe(
+      '/loja-pronta/entrega',
+    );
   });
 });

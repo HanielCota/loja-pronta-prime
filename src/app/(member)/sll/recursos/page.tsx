@@ -57,7 +57,7 @@ export default async function SllResourcesPage() {
               <section
                 key={group.key}
                 aria-labelledby={`resource-group-${group.key}`}
-                className="@container flex min-w-0 flex-col gap-3 not-first:border-t not-first:border-border not-first:pt-4 forced-colors:not-first:border-[CanvasText]"
+                className="@container flex min-w-0 flex-col gap-3 [--resource-card-inset:--spacing(5)] not-first:border-t not-first:border-border not-first:pt-4 forced-colors:not-first:border-[CanvasText]"
               >
                 <SllGroupTitle id={`resource-group-${group.key}`}>{group.title}</SllGroupTitle>
                 <ul
@@ -105,7 +105,7 @@ function ResourceCard({ resource, wide }: { resource: PublishedResource; wide: b
     <article
       className={cn(
         panelCard,
-        'flex-1 gap-4 p-5 sm:p-5',
+        'flex-1 gap-4 p-(--resource-card-inset) sm:p-(--resource-card-inset)',
         wide && '@xl:grid @xl:grid-cols-[minmax(0,1fr)_clamp(13rem,34%,16rem)] @xl:items-center',
       )}
     >

@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/button';
 import { LiveRegion } from '@/components/ui/live-region';
 import { FloatingLabelInput } from '@/components/ui/floating-label-input';
 import { Label } from '@/components/ui/label';
-import { panelCard } from '@/features/member/components/area-shell';
+import { adminCard } from '@/features/admin/components/admin-card';
 import { draftOrLive } from '../draft-value';
 import { saveSllResourceForm } from '../server/actions';
 import type { ResourceActionState } from '../structure-types';
@@ -142,13 +142,22 @@ export function SllResourceEditor({
             required
           />
         </div>
-        <FloatingLabelInput
-          defaultValue={initial.buttonLabel}
-          id={`resource-button-${resource?.id ?? 'new'}`}
-          label="Texto do botão (obrigatório se houver destino)"
-          maxLength={80}
-          name="buttonLabel"
-        />
+        <div className="flex flex-col gap-2">
+          <FloatingLabelInput
+            aria-describedby={`resource-button-hint-${resource?.id ?? 'new'}`}
+            defaultValue={initial.buttonLabel}
+            id={`resource-button-${resource?.id ?? 'new'}`}
+            label="Texto do botão"
+            maxLength={80}
+            name="buttonLabel"
+          />
+          <p
+            id={`resource-button-hint-${resource?.id ?? 'new'}`}
+            className="text-sm text-muted-foreground"
+          >
+            Obrigatório quando o recurso tem um destino.
+          </p>
+        </div>
         <FloatingLabelInput
           defaultValue={initial.destination}
           id={`resource-destination-${resource?.id ?? 'new'}`}
@@ -315,7 +324,7 @@ export function SllResourceEditor({
     </>
   );
   return (
-    <article className={`${panelCard} gap-5`}>
+    <article className={`${adminCard} gap-5`}>
       <div>
         <h3 className="text-title font-semibold text-foreground">
           {resource ? `Editar ${resource.title}` : 'Novo recurso'}

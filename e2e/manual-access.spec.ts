@@ -42,6 +42,35 @@ test('access deadlines and legacy review work across themes, sizes and without J
         name: new RegExp(target.email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
       }),
     ).toBeVisible();
+
+    const grantAction = page.getByRole('radio', { name: 'Liberar acesso', exact: true });
+    const revokeAction = page.getByRole('radio', { name: 'Remover acesso', exact: true });
+    const deadline = page.getByLabel('Data', { exact: true });
+    await grantAction.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(revokeAction).toBeChecked();
+    await expect(deadline).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Remover acesso', exact: true })).toBeVisible();
+    await page.keyboard.press('ArrowUp');
+    await expect(grantAction).toBeChecked();
+    await expect(deadline).toBeVisible();
+
+    const email = page.getByLabel('Email da aluna');
+    const reason = page.getByLabel('Motivo da alteração');
+    const product = page.getByRole('combobox', { name: 'Produto', exact: true });
+    await product.click();
+    await page.getByRole('option', { name: 'Loja Pronta', exact: true }).click();
+    await email.fill('invalid');
+    await deadline.fill('2026-11-26');
+    await reason.fill('Original proof checked');
+    await page.getByRole('button', { name: 'Liberar acesso', exact: true }).click();
+    const error = page.getByText('Informe um email válido e um motivo de 3 a 500 caracteres.');
+    await expect(error).toBeFocused();
+    await expect(email).toHaveValue('invalid');
+    await expect(product).toHaveText('Loja Pronta');
+    await expect(deadline).toHaveValue('2026-11-26');
+    await expect(reason).toHaveValue('Original proof checked');
+
     for (const mobile of [false, true]) {
       for (const theme of ['light', 'dark']) {
         await page.setViewportSize(
@@ -97,6 +126,50 @@ test('access deadlines and legacy review work across themes, sizes and without J
       await expect(
         reader.getByRole('heading', { name: 'Acessos antigos para revisar (0)' }),
       ).toBeVisible();
+
+      const revokeAccess = reader.getByRole('radio', { name: 'Remover acesso', exact: true });
+      await revokeAccess.check();
+      const deadlineField = reader.getByLabel('Data', { exact: true });
+      await expect(deadlineField).toBeHidden();
+      await reader.getByLabel('Email da aluna').fill('invalid');
+      await reader.getByLabel('Motivo da alteração').fill('Requested access removal');
+      await reader.getByRole('button', { name: 'Remover acesso', exact: true }).click();
+      await expect(
+        reader.getByText('Informe um email válido e um motivo de 3 a 500 caracteres.'),
+      ).toBeVisible();
+      await expect(revokeAccess).toBeChecked();
+      await expect(reader.getByLabel('Motivo da alteração')).toHaveValue(
+        'Requested access removal',
+      );
+
+      const emailField = reader.getByLabel('Email da aluna');
+      await emailField.fill(target.email);
+      await emailField.press('Enter');
+      await expect(
+        reader.getByText('Acesso removido e alteração registrada.', { exact: true }),
+      ).toBeVisible();
+      const history = reader.getByRole('region', { name: 'Alterações recentes' });
+      await expect(history.getByText('Acesso removido', { exact: true })).toBeVisible();
+      await expect(history.getByText('Requested access removal', { exact: true })).toBeVisible();
+      await expect(
+        history.getByRole('link', { name: new RegExp(target.email) }).first(),
+      ).toHaveAttribute('href', `/admin/contas/${target.id}`);
+      expect(
+        (
+          await database().query('select 1 from manual_product_grants where user_id=$1', [
+            target.id,
+          ])
+        ).rows,
+      ).toHaveLength(0);
+
+      await reader.getByRole('radio', { name: 'Liberar acesso', exact: true }).check();
+      await emailField.fill(target.email);
+      await reader.getByLabel('Prazo do acesso', { exact: true }).selectOption('until');
+      await deadlineField.fill(new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10));
+      await reader.getByLabel('Motivo da alteração').fill('Manual access restored');
+      await reader.getByRole('button', { name: 'Liberar acesso', exact: true }).click();
+      await expect(reader.getByText(/Prazo do acesso salvo e alteração registrada/)).toBeVisible();
+      await expect(history.getByText('Manual access restored', { exact: true })).toBeVisible();
     } finally {
       await context.close();
     }

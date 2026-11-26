@@ -11,25 +11,24 @@ import type { ReactNode } from 'react';
 import { Mascot } from '@/components/brand/mascot';
 import { Button } from '@/components/ui/button';
 import { STORE_PHASES, STORE_STAGES } from '@/config/store-phases';
-import { SHOPEE_CONNECT_PATH, SHOPEE_PATH } from '@/config/shopee';
-import { BRAND_PATH, brandStepPath } from '@/features/brand/steps';
+import { brandStepPath } from '@/features/brand/steps';
 import { AreaPage, panelCard } from '@/features/member/components/area-shell';
 import { greetingName } from '@/features/products/names';
 import { LojaProntaSuppliersLink } from '@/features/sellbridge/components/catalog-link';
 import { cn } from '@/lib/utils';
 import { storeStages, type StageView } from '../stages';
 import { canReviseDonePhases } from '../editing';
-import { CONVERSATION_PATH, REVIEW_STEP, stepPath } from '../steps';
+import { REVIEW_STEP, stepPath } from '../steps';
 import type { ConversationStatus } from '../store-phase';
 import { StoreWelcome } from './store-welcome';
-import { ASSISTED_DELIVERY_PATH } from '../delivery-paths';
+import { storeNextAction, type DeliveryStatus, type StoreAction } from '../next-step';
 
 type StorePanelProps = {
   user: { name: string; email: string; preferredName?: string | null | undefined };
   /** Tem os dois produtos: o topo leva de volta pra escolha. */
   hasChoice: boolean;
   phase: number;
-  deliveryStatus?: 'available' | 'requested' | 'started' | 'completed' | undefined;
+  deliveryStatus?: DeliveryStatus | undefined;
   conversation: ConversationStatus;
   /**
    * A marca, quando já tem: o nome vira o título e o logo aparece no destaque. `logoSrc`: a
@@ -113,7 +112,7 @@ type Hero = {
   eyebrow: string;
   title: string;
   text: string;
-  action?: { href: string; label: string } | undefined;
+  action?: StoreAction | undefined;
   /** Linha menor ao lado do botão (ou no lugar dele). */
   note?: string | undefined;
 };
@@ -130,15 +129,20 @@ function heroFor(
   conversation: ConversationStatus,
   brand: StorePanelProps['brand'],
 ): Hero {
+  const action = storeNextAction({
+    phase,
+    conversation,
+    brandStarted: brand.started,
+    missingLogo: phase > 2 && brand.confirmed && !brand.logoSrc,
+    connectionOpen: true,
+  });
+
   if (phase === 1 && conversation !== 'enviada') {
     return {
       eyebrow: stageEyebrow(1),
       title: 'Conte sobre você e sua loja',
       text: 'Responda a algumas perguntas sobre suas preferências e seus planos. Vamos usar suas respostas para sugerir ideias de nome, logo e descrição.',
-      action: {
-        href: CONVERSATION_PATH,
-        label: conversation === 'em-andamento' ? 'Continuar a conversa' : 'Começar a conversa',
-      },
+      action,
     };
   }
   if (phase <= 2) {
@@ -146,10 +150,7 @@ function heroFor(
       eyebrow: stageEyebrow(2),
       title: 'Crie a marca da sua loja',
       text: 'Escolha o nome, personalize o logo e defina a descrição da loja.',
-      action: {
-        href: BRAND_PATH,
-        label: brand.started ? 'Continuar minha marca' : 'Criar minha marca',
-      },
+      action,
     };
   }
   // Marca confirmada antes do chat do logo: o logo antigo saiu, e ela cria um novo (em qualquer
@@ -159,7 +160,7 @@ function heroFor(
       eyebrow: 'Falta o logo',
       title: 'Crie o logo da sua loja',
       text: 'Personalize o logo no estúdio e veja o resultado antes de salvar.',
-      action: { href: brandStepPath('logo'), label: 'Criar meu logo' },
+      action,
     };
   }
   const current = STORE_PHASES[phase - 1];
@@ -168,7 +169,7 @@ function heroFor(
       eyebrow: stageEyebrow(3),
       title: current?.title ?? '',
       text: 'Crie sua conta de vendedora na Shopee. Ela fica em seu nome.',
-      action: { href: SHOPEE_PATH, label: 'Abrir minha conta na Shopee' },
+      action,
     };
   }
   if (phase === 4) {
@@ -176,14 +177,14 @@ function heroFor(
       eyebrow: stageEyebrow(3),
       title: current?.title ?? '',
       text: 'Confira a disponibilidade e autorize a conexão da sua loja com a plataforma.',
-      action: { href: SHOPEE_CONNECT_PATH, label: 'Conferir a conexão' },
+      action,
     };
   }
   return {
     eyebrow: stageEyebrow(3),
     title: phase >= 6 ? 'Acompanhe os produtos da sua loja' : 'Escolha os cinco primeiros produtos',
     text: 'Confira os produtos disponíveis e acompanhe a publicação e o período de observação.',
-    action: { href: '/loja-pronta/produtos', label: 'Ver meus produtos' },
+    action,
   };
 }
 
@@ -213,7 +214,7 @@ function NextStep({
               : deliveryStatus === 'available'
                 ? 'Confira os primeiros produtos e solicite a publicação na Shopee.'
                 : 'Acompanhe a aplicação da sua marca e a publicação dos seus anúncios.',
-          action: { href: ASSISTED_DELIVERY_PATH, label: 'Ver a entrega' },
+          action: storeNextAction({ phase, conversation, deliveryStatus }),
         }
       : heroFor(phase, conversation, brand);
   const showLogo = phase >= 3 && brand.logoSrc && brand.name;

@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button';
 import { FloatingLabelInput } from '@/components/ui/floating-label-input';
-import { panelCard } from '@/features/member/components/area-shell';
+import { adminCard } from '@/features/admin/components/admin-card';
+import { cn } from '@/lib/utils';
 import { changeStudentPresenceVisibility } from '../server/actions';
 
 const messages: Record<string, string> = {
@@ -17,9 +18,9 @@ export function PresenceVisibilityManager({
   result?: string | undefined;
 }) {
   return (
-    <section className={`${panelCard} mt-6 gap-5`} aria-labelledby="presence-visibility-title">
+    <section className={cn(adminCard, 'gap-5')} aria-labelledby="presence-visibility-title">
       <div>
-        <h2 id="presence-visibility-title" className="text-title font-semibold">
+        <h2 id="presence-visibility-title" className="text-headline font-semibold">
           Visibilidade online
         </h2>
         <p className="mt-2 text-body text-muted-foreground">
@@ -30,9 +31,9 @@ export function PresenceVisibilityManager({
       </div>
       <form
         action={changeStudentPresenceVisibility}
-        className="flex flex-col gap-3 sm:flex-row sm:items-start"
+        className="flex flex-col gap-3 sm:flex-row sm:items-center"
       >
-        <div className="flex-1">
+        <div className="min-w-0 flex-1">
           <FloatingLabelInput
             id="presence-hide-email"
             name="email"
@@ -43,7 +44,7 @@ export function PresenceVisibilityManager({
             required
           />
         </div>
-        <Button name="visibility" value="hidden" size="inline" variant="soft">
+        <Button className="sm:w-auto" name="visibility" value="hidden" variant="soft">
           Ocultar presença online
         </Button>
       </form>
@@ -61,8 +62,8 @@ export function PresenceVisibilityManager({
               className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="min-w-0">
-                <p className="text-body font-semibold break-words">{account.name}</p>
-                <p className="text-sm break-all text-muted-foreground">{account.email}</p>
+                <p className="text-body font-semibold wrap-anywhere">{account.name}</p>
+                <p className="text-sm wrap-anywhere text-muted-foreground">{account.email}</p>
               </div>
               <form action={changeStudentPresenceVisibility}>
                 <input type="hidden" name="email" value={account.email} />
@@ -71,6 +72,7 @@ export function PresenceVisibilityManager({
                   value="visible"
                   size="inline"
                   variant="soft"
+                  className="px-4 text-center whitespace-normal"
                   aria-label={`Mostrar presença online de ${account.name}`}
                 >
                   Mostrar novamente

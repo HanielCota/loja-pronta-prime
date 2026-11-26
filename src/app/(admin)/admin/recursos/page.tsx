@@ -113,12 +113,10 @@ export default async function AdminResourcesPage() {
   }, []);
 
   return (
-    <AdminPage title="Recursos do SLL">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-        <p className="text-body text-muted-foreground">
-          Edite ferramentas, parceiros e links. Sem destino, a aluna verá “Em breve”.
-        </p>
-      </div>
+    <AdminPage
+      title="Recursos do SLL"
+      intro="Edite ferramentas, parceiros e links. Recursos sem destino aparecem como “Em breve”."
+    >
       <div className="flex flex-col gap-8">
         {groups.map((group) => (
           <SllResourceList

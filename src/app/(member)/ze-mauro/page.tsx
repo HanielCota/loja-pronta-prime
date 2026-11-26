@@ -8,16 +8,19 @@ import { SllProgress } from '@/features/sll/components/sll-progress';
 import { ZeCourseShell } from '@/features/ze-mauro/components/course-shell';
 import { ZeLessonList } from '@/features/ze-mauro/components/lesson-list';
 import { getZeCourse } from '@/features/ze-mauro/server/catalog';
-import { zeLessonVideo } from '@/features/ze-mauro/course';
 
 export const metadata: Metadata = { title: 'Curso Zé Mauro' };
 
 export default async function ZeCoursePage() {
-  const { session, products, course, completed, hasPri, preview } = await getZeCourse();
-  const lessons =
-    course?.stages
-      .flatMap((stage) => stage.modules.flatMap((module) => module.lessons))
-      .filter((item) => item.countsTowardProgress && zeLessonVideo(item.blocks)) ?? [];
+  const {
+    session,
+    products,
+    course,
+    playableLessons: lessons,
+    completed,
+    hasPri,
+    preview,
+  } = await getZeCourse();
   const completedCount = lessons.filter((lesson) => completed.has(lesson.id)).length;
   const next = lessons.find((lesson) => !completed.has(lesson.id));
   return (

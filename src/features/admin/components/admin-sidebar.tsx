@@ -2,29 +2,36 @@
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
+import { useEffect, useRef, type MouseEvent } from 'react';
 import {
   Archive,
+  Boxes,
   BookOpen,
+  BriefcaseBusiness,
   ChevronDown,
+  ContactRound,
   FileText,
   History,
   Images,
   KeyRound,
   LayoutDashboard,
   LibraryBig,
+  ListChecks,
+  MessageCircle,
+  Package,
   PanelLeft,
+  Plug,
   Radio,
   ReceiptText,
   Rocket,
-  Settings2,
   UsersRound,
   Video,
   Wrench,
+  type LucideIcon,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { StaffPermission } from '@/features/staff/staff-access';
 import { OnlineCountBadge } from './online-count-badge';
-import { RememberedGroup } from './remembered-group';
 import { adminSectionFor, type AdminSection } from '../admin-section';
 
 export type { AdminSection } from '../admin-section';
@@ -34,15 +41,15 @@ type NavLink = {
   href: string;
   label: string;
   section: AdminSection;
-  Icon: typeof Wrench;
+  Icon: LucideIcon;
   requires: 'admin' | StaffPermission;
 };
 
 type NavGroup = {
+  id: 'panel' | 'students' | 'sales' | 'content' | 'operations' | 'integrations';
   label: string;
+  Icon: LucideIcon;
   links: readonly NavLink[];
-  /** Grupos secundários lembram se estavam abertos e abrem quando a página atual é deles. */
-  storageKey?: string;
 };
 
 /** O que a conta pode ver no menu: o servidor manda, a página confere de novo. */
@@ -50,7 +57,9 @@ export type AdminMenuAccess = { admin: boolean; permissions: readonly StaffPermi
 
 const groups: readonly NavGroup[] = [
   {
+    id: 'panel',
     label: 'Painel',
+    Icon: LayoutDashboard,
     links: [
       {
         href: '/admin',
@@ -76,19 +85,9 @@ const groups: readonly NavGroup[] = [
     ],
   },
   {
-    label: 'Suporte',
-    links: [
-      {
-        href: '/admin/suporte/configuracoes',
-        label: 'Contatos no WhatsApp',
-        section: 'support-settings',
-        Icon: Settings2,
-        requires: 'admin',
-      },
-    ],
-  },
-  {
-    label: 'Alunas e vendas',
+    id: 'students',
+    label: 'Alunas',
+    Icon: UsersRound,
     links: [
       {
         href: '/admin/contas',
@@ -104,7 +103,27 @@ const groups: readonly NavGroup[] = [
         Icon: KeyRound,
         requires: 'admin',
       },
-      { href: '/leads', label: 'Contatos', section: 'leads', Icon: UsersRound, requires: 'admin' },
+      {
+        href: '/admin/suporte/configuracoes',
+        label: 'Suporte no WhatsApp',
+        section: 'support-settings',
+        Icon: MessageCircle,
+        requires: 'admin',
+      },
+    ],
+  },
+  {
+    id: 'sales',
+    label: 'Vendas',
+    Icon: ReceiptText,
+    links: [
+      {
+        href: '/leads',
+        label: 'Contatos',
+        section: 'leads',
+        Icon: ContactRound,
+        requires: 'admin',
+      },
       {
         href: '/admin/hotmart',
         label: 'Compras da Hotmart',
@@ -115,8 +134,9 @@ const groups: readonly NavGroup[] = [
     ],
   },
   {
-    label: 'Conteúdo das alunas',
-    storageKey: 'admin-menu-content',
+    id: 'content',
+    label: 'Conteúdo',
+    Icon: LibraryBig,
     links: [
       {
         href: '/admin?area=welcome',
@@ -142,7 +162,7 @@ const groups: readonly NavGroup[] = [
       },
       {
         href: '/admin/mentoria',
-        label: 'Mentoria C/ Zé Mauro',
+        label: 'Mentoria com Zé Mauro',
         section: 'mentorship',
         Icon: Video,
         requires: 'admin',
@@ -186,35 +206,43 @@ const groups: readonly NavGroup[] = [
     ],
   },
   {
+    id: 'operations',
     label: 'Operação',
-    storageKey: 'admin-menu-operations',
+    Icon: BriefcaseBusiness,
     links: [
       {
         href: '/admin/entregas',
         label: 'Entregas de lojas',
         section: 'store-deliveries',
-        Icon: Wrench,
+        Icon: Package,
         requires: 'stores.deliver',
       },
       {
         href: '/admin/assistente',
         label: 'Planos e operação',
         section: 'assistant',
-        Icon: Wrench,
+        Icon: ListChecks,
         requires: 'admin',
       },
+    ],
+  },
+  {
+    id: 'integrations',
+    label: 'Integrações',
+    Icon: Plug,
+    links: [
       {
         href: '/admin/bling',
         label: 'Conexão Bling',
         section: 'bling',
-        Icon: Wrench,
+        Icon: Plug,
         requires: 'admin',
       },
       {
         href: '/admin/sellbridge',
         label: 'SellBridge',
         section: 'sellbridge',
-        Icon: Wrench,
+        Icon: Boxes,
         requires: 'admin',
       },
     ],
@@ -232,21 +260,43 @@ function visibleGroups(access: AdminMenuAccess): NavGroup[] {
     .filter((group) => group.links.length > 0);
 }
 
+const menuRow =
+  'flex min-h-11 items-center gap-3 rounded-2xl px-3 py-2 text-body text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors motion-safe:duration-150';
+const groupPreferenceKey = 'admin-task-menu-open-group';
+const legacyGroupPreferences = ['content', 'operations'] as const;
+
+function rememberGroup(event: MouseEvent<HTMLElement>, id: NavGroup['id']) {
+  const disclosure = event.currentTarget.closest('details');
+
+  if (!disclosure) {
+    return;
+  }
+
+  // The click records the user's choice before the browser toggles the disclosure.
+  try {
+    localStorage.setItem(groupPreferenceKey, disclosure.open ? '' : id);
+  } catch {
+    // The native accordion still works when storage is unavailable.
+  }
+}
+
 function NavLinks({
   links,
   current,
+  nested = false,
 }: {
   links: readonly NavLink[];
   current: AdminSection | undefined;
+  nested?: boolean;
 }) {
   return (
-    <ul className="flex flex-col gap-1">
+    <ul className={cn('flex flex-col gap-1', nested && 'ps-8 pt-1')}>
       {links.map(({ href, label, section, Icon }) => (
         <li key={href}>
           <Link
             aria-current={current === section ? 'page' : undefined}
             className={cn(
-              'flex min-h-11 items-center gap-3 rounded-2xl px-3 py-2 text-body text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors motion-safe:duration-150',
+              menuRow,
               current === section
                 ? 'bg-primary-soft font-semibold text-link hover:bg-primary/15'
                 : 'hover:bg-muted',
@@ -254,7 +304,7 @@ function NavLinks({
             href={href}
           >
             <Icon aria-hidden="true" className="size-5 shrink-0" />
-            {label}
+            <span className="min-w-0 wrap-anywhere">{label}</span>
             {/* Quantas pessoas estão online, atualizado sozinho. */}
             {section === 'online' ? <OnlineCountBadge /> : null}
           </Link>
@@ -267,40 +317,111 @@ function NavLinks({
 function Navigation({
   current,
   menu,
+  variant,
 }: {
   current: AdminSection | undefined;
   menu: readonly NavGroup[];
+  variant: 'rail' | 'disclosure';
 }) {
+  const navigation = useRef<HTMLElement>(null);
+  const currentGroup = menu.find(
+    (group) => group.id !== 'panel' && group.links.some((link) => link.section === current),
+  )?.id;
+
+  useEffect(() => {
+    if (!current || currentGroup || !navigation.current) {
+      return;
+    }
+
+    try {
+      const preferred =
+        localStorage.getItem(groupPreferenceKey) ??
+        legacyGroupPreferences.find((id) => localStorage.getItem(`admin-menu-${id}`) === 'open');
+      const disclosure = Array.from(
+        navigation.current.querySelectorAll<HTMLDetailsElement>('details[data-menu-group]'),
+      ).find((element) => element.dataset.menuGroup === preferred);
+
+      if (disclosure) {
+        disclosure.open = true;
+      }
+    } catch {
+      // Storage is optional and never affects the active section.
+    }
+  }, [current, currentGroup]);
+
+  useEffect(() => {
+    if (!current || variant !== 'rail') {
+      return;
+    }
+
+    const scroller = navigation.current?.closest<HTMLElement>('[data-admin-rail-scroll]');
+    const active = navigation.current?.querySelector('[aria-current="page"]');
+
+    if (!scroller || !active) {
+      return;
+    }
+
+    const revealCurrent = () => {
+      const viewport = scroller.getBoundingClientRect();
+      const item = active.getBoundingClientRect();
+
+      if (!viewport.height || !item.height) {
+        return;
+      }
+
+      // Keep the current section clear of the scroll fade without scrolling the page.
+      const inset = Math.min(40, Math.max(0, (viewport.height - item.height) / 2));
+      const above = item.top - (viewport.top + inset);
+      const below = item.bottom - (viewport.bottom - inset);
+
+      if (above < 0) {
+        scroller.scrollTop += above;
+      } else if (below > 0) {
+        scroller.scrollTop += below;
+      }
+    };
+    const observer = new ResizeObserver(revealCurrent);
+    observer.observe(scroller);
+    revealCurrent();
+
+    return () => observer.disconnect();
+  }, [current, variant]);
+
   return (
-    <nav aria-label="Seções da administração" className="flex flex-col gap-4">
-      {menu.map((group) =>
-        group.storageKey ? (
-          <RememberedGroup
-            containsCurrent={group.links.some((link) => link.section === current)}
-            // Recomeça a cada seção, como quando cada página montava o menu: abre o grupo da
-            // seção nova e volta à escolha guardada, sem gravar o fechamento como escolha dela.
-            key={`${group.label}-${current ?? ''}`}
-            label={group.label}
-            storageKey={group.storageKey}
-          >
-            <NavLinks current={current} links={group.links} />
-          </RememberedGroup>
-        ) : (
-          <div key={group.label}>
-            <p className="mb-2 px-3 text-sm font-semibold text-muted-foreground">{group.label}</p>
-            <NavLinks current={current} links={group.links} />
+    <nav ref={navigation} aria-label="Seções da administração" className="flex flex-col gap-1">
+      {menu.map(({ id, label, Icon, links }) =>
+        id === 'panel' ? (
+          <div key={id} className="mb-2">
+            <p className="mb-2 px-3 text-sm font-semibold text-muted-foreground">{label}</p>
+            <NavLinks current={current} links={links} />
           </div>
+        ) : (
+          <details
+            className="group/menu"
+            data-menu-group={id}
+            key={`${id}-${current ?? ''}`}
+            name={`admin-task-menu-${variant}`}
+            open={currentGroup === id || undefined}
+          >
+            <summary
+              className={cn(menuRow, 'cursor-pointer font-semibold hover:bg-muted')}
+              onClick={(event) => rememberGroup(event, id)}
+            >
+              <Icon aria-hidden="true" className="size-5 shrink-0" />
+              <span className="min-w-0 flex-1 wrap-anywhere">{label}</span>
+              <ChevronDown
+                aria-hidden="true"
+                className="size-5 shrink-0 text-muted-foreground group-open/menu:rotate-180 motion-safe:transition-transform motion-safe:duration-150"
+              />
+            </summary>
+            <NavLinks current={current} links={links} nested />
+          </details>
         ),
       )}
     </nav>
   );
 }
 
-/**
- * As seções do painel. `rail`: a lista do menu lateral fixo (computador). `disclosure`: o mesmo
- * conteúdo recolhível acima do título (celular e tablet). Only administrator sections remain
- * after the internal ticket inbox is retired.
- */
 export function AdminSidebar({
   variant,
   access,
@@ -308,10 +429,13 @@ export function AdminSidebar({
   variant: 'rail' | 'disclosure';
   access: AdminMenuAccess;
 }) {
-  // A seção sai do endereço: a moldura mora no `layout.tsx`, e o menu acompanha a troca na hora.
   const current = adminSectionFor(usePathname(), useSearchParams().get('area'));
   const menu = visibleGroups(access);
-  if (variant === 'rail') return <Navigation current={current} menu={menu} />;
+
+  if (variant === 'rail') {
+    return <Navigation current={current} menu={menu} variant={variant} />;
+  }
+
   const currentLabel = menu
     .map((group) => group.links.find((link) => link.section === current)?.label)
     .find((label) => label !== undefined);
@@ -320,9 +444,9 @@ export function AdminSidebar({
       key={current}
       className="group/sections rounded-card bg-card p-4 shadow-card forced-colors:border forced-colors:border-[CanvasText]"
     >
-      <summary className="flex min-h-11 cursor-pointer items-center gap-3 text-body font-semibold text-foreground outline-none hover:text-link focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors motion-safe:duration-150">
+      <summary className="flex min-h-11 cursor-pointer items-center gap-3 px-3 text-body font-semibold text-foreground outline-none hover:text-link focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors motion-safe:duration-150">
         {/* Abre a lista de seções (a do lado esquerdo no computador). */}
-        <PanelLeft aria-hidden="true" className="size-5 text-link" />
+        <PanelLeft aria-hidden="true" className="size-5 shrink-0 text-link" />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           Seções do painel
           {currentLabel ? (
@@ -331,11 +455,11 @@ export function AdminSidebar({
         </span>
         <ChevronDown
           aria-hidden="true"
-          className="ml-auto size-5 shrink-0 text-muted-foreground group-open/sections:rotate-180 motion-safe:transition-transform motion-safe:duration-150"
+          className="ms-auto size-5 shrink-0 text-muted-foreground group-open/sections:rotate-180 motion-safe:transition-transform motion-safe:duration-150"
         />
       </summary>
       <div className="mt-4 border-t border-border pt-4">
-        <Navigation current={current} menu={menu} />
+        <Navigation current={current} menu={menu} variant={variant} />
       </div>
     </details>
   );

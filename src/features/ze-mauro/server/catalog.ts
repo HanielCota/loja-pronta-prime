@@ -4,7 +4,11 @@ import { DATABASE_CACHE_SCOPE } from '@/server/cache-context';
 import { SLL_CONTENT_SECONDS, SLL_CONTENT_TAG } from '@/features/sll/server/content-cache';
 import { isProgressId } from '@/features/sll/progress-rules';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
-import { requireProduct, requireStudent } from '@/features/products/server/access';
+import {
+  readProductAccess,
+  requireProduct,
+  requireStudent,
+} from '@/features/products/server/access';
 import { hasAdminRole } from '@/features/admin/access';
 import { getStudentExperience } from '@/features/sll/server/experience';
 import { db } from '@/server/db';
@@ -16,7 +20,7 @@ import {
   learningContentBlocks,
   learningLessonProgress,
 } from '@/server/db/schema';
-import { ZE_COURSE_PATH, ZE_COURSE_SLUG } from '../course';
+import { ZE_COURSE_PATH, ZE_COURSE_SLUG, zeLessonVideo } from '../course';
 
 const cacheOptions = { revalidate: SLL_CONTENT_SECONDS, tags: [SLL_CONTENT_TAG] };
 
@@ -78,20 +82,14 @@ const readLessonBlocks = unstable_cache(
   cacheOptions,
 );
 
-/** Authorization and private progress are resolved separately from the content hierarchy. */
-export const getZeCourse = cache(async (path: string = ZE_COURSE_PATH) => {
-  const account = await requireStudent(path);
-  const preview = hasAdminRole(account.session.user.role);
-  // Administrators already manage this content; previewing it must not grant student access.
-  const student = preview ? account : await requireProduct('sll', path, 'ze');
+const readZeCourse = cache(async (userId: string, preview: boolean) => {
   const course = await readPublishedCourse();
-  const lessonIds =
-    course?.stages.flatMap((stage) =>
-      stage.modules.flatMap((module) => module.lessons.map((lesson) => lesson.id)),
-    ) ?? [];
-  const [progress, experience] = await Promise.all([
+  const lessons =
+    course?.stages.flatMap((stage) => stage.modules.flatMap((module) => module.lessons)) ?? [];
+  const lessonIds = lessons.map((lesson) => lesson.id);
+  const progress =
     !preview && lessonIds.length
-      ? db
+      ? await db
           .select({
             lessonId: learningLessonProgress.lessonId,
             completedAt: learningLessonProgress.completedAt,
@@ -99,21 +97,42 @@ export const getZeCourse = cache(async (path: string = ZE_COURSE_PATH) => {
           .from(learningLessonProgress)
           .where(
             and(
-              eq(learningLessonProgress.userId, student.session.user.id),
+              eq(learningLessonProgress.userId, userId),
               inArray(learningLessonProgress.lessonId, lessonIds),
             ),
           )
-      : Promise.resolve([]),
+      : [];
+  return {
+    course,
+    playableLessons: lessons.filter(
+      (lesson) => lesson.countsTowardProgress && zeLessonVideo(lesson.blocks),
+    ),
+    completed: new Set(progress.filter((item) => item.completedAt).map((item) => item.lessonId)),
+  };
+});
+
+/** Authorization and private progress are resolved separately from the content hierarchy. */
+export const getZeCourse = cache(async (path: string = ZE_COURSE_PATH) => {
+  const account = await requireStudent(path);
+  const preview = hasAdminRole(account.session.user.role);
+  // Administrators already manage this content; previewing it must not grant student access.
+  const student = preview ? account : await requireProduct('sll', path, 'ze');
+  const [data, experience] = await Promise.all([
+    readZeCourse(student.session.user.id, preview),
     getStudentExperience(student.session.user.id),
   ]);
   return {
     ...student,
-    course,
+    ...data,
     preview,
     hasPri: student.products.includes('sll') && experience.allowed.includes('pri'),
-    completed: new Set(progress.filter((item) => item.completedAt).map((item) => item.lessonId)),
   };
 });
+
+export async function getZeCourseForShortcut() {
+  const account = await readProductAccess('sll', 'ze');
+  return account ? readZeCourse(account.session.user.id, false) : null;
+}
 
 /** Verify current access and published ancestry before loading one lesson's full content. */
 export async function getZeLesson(lessonId: string) {

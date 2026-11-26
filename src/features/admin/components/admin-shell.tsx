@@ -12,6 +12,7 @@ import { NavigationPending } from '@/components/ui/navigation-pending';
 import { PageLoading } from '@/components/ui/page-loading';
 import { PageMain } from '@/components/ui/page-main';
 import { ScrollFade } from '@/components/ui/scroll-fade';
+import { cn } from '@/lib/utils';
 
 type AdminPageProps = {
   title: string;
@@ -20,6 +21,7 @@ type AdminPageProps = {
   backLink?: { href: string; label: string } | undefined;
   /** Ação ao lado do título, no computador (embaixo dele no celular). */
   actions?: ReactNode;
+  centerActions?: boolean;
   children: ReactNode;
 };
 
@@ -27,25 +29,37 @@ type AdminPageProps = {
  * O cabeçalho e o conteúdo de uma página do painel. A moldura (`AdminFrame`) fica no
  * `layout.tsx` e não se refaz ao trocar de seção: só isto muda.
  */
-export function AdminPage({ title, intro, backLink, actions, children }: AdminPageProps) {
+export function AdminPage({
+  title,
+  intro,
+  backLink,
+  actions,
+  centerActions,
+  children,
+}: AdminPageProps) {
   return (
     <>
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div
+        className={cn(
+          'flex flex-col gap-4 sm:flex-row sm:justify-between',
+          centerActions ? 'sm:items-center' : 'sm:items-end',
+        )}
+      >
         <div className="flex min-w-0 flex-col gap-2">
           {backLink ? (
             <Button
               asChild
-              className="-ml-2 w-fit px-2 text-sm whitespace-normal"
+              className="-ms-2 w-fit px-2 text-sm whitespace-normal"
               size="inline"
               variant="ghost"
             >
               <Link href={backLink.href}>
-                <ArrowLeft aria-hidden="true" />
+                <ArrowLeft aria-hidden="true" className="rtl:rotate-180" />
                 {backLink.label}
               </Link>
             </Button>
           ) : null}
-          <h1 className="text-title font-semibold text-balance break-words sm:text-title-lg">
+          <h1 className="text-title font-semibold text-balance wrap-anywhere sm:text-title-lg">
             {title}
           </h1>
           {intro ? (
@@ -54,7 +68,9 @@ export function AdminPage({ title, intro, backLink, actions, children }: AdminPa
             </p>
           ) : null}
         </div>
-        {actions ? <div className="flex shrink-0 gap-3">{actions}</div> : null}
+        {actions ? (
+          <div className="flex max-w-full shrink-0 flex-wrap items-center gap-3">{actions}</div>
+        ) : null}
       </div>
       {children}
     </>
@@ -84,7 +100,7 @@ export function AdminFrame({ account, access, children }: AdminFrameProps) {
       <nav aria-label="Atalho para o conteúdo">
         <a
           href="#admin-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-4 focus:z-50 focus:rounded-full focus:bg-card focus:px-6 focus:py-3 focus:text-body focus:text-link focus:shadow-card focus:outline-2 focus:outline-ring"
+          className="sr-only focus:not-sr-only focus:fixed focus:inset-s-4 focus:top-3 focus:z-50 focus:rounded-full focus:bg-card focus:px-6 focus:py-3 focus:text-body focus:text-link focus:shadow-card focus:outline-2 focus:outline-ring"
         >
           Pular para o conteúdo
         </a>
@@ -92,24 +108,27 @@ export function AdminFrame({ account, access, children }: AdminFrameProps) {
       <div className="min-h-dvh lg:grid lg:grid-cols-[18rem_minmax(0,1fr)]">
         <aside
           aria-label="Navegação da administração"
-          className="hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:gap-6 lg:border-r lg:border-border lg:bg-card lg:px-4 lg:pt-5 lg:pb-4 forced-colors:border-[CanvasText]"
+          className="hidden border-e border-border bg-card lg:block forced-colors:border-[CanvasText]"
         >
-          <div className="flex items-center justify-between gap-2">
-            <BrandLink className="ml-1" />
-            <ThemeToggleButton />
-          </div>
-          <ScrollFade className="-mx-1 min-h-0 flex-1 px-1">
-            <AdminSidebar variant="rail" access={access} />
-          </ScrollFade>
-          <div className="flex flex-col gap-2 border-t border-border pt-4">
-            <StudentAreaLink />
-            <AccountMenu
-              styledEmailTooltip
-              variant="sidebar"
-              name={accountName}
-              email={account.email}
-              image={account.image}
-            />
+          <div className="sticky top-0 flex h-dvh flex-col gap-6 px-4 pt-5 pb-4">
+            <div className="flex items-center justify-between gap-2">
+              <BrandLink className="ml-0" />
+              <ThemeToggleButton />
+            </div>
+            <ScrollFade className="-mx-1 min-h-0 flex-1 scroll-py-10 px-1" data-admin-rail-scroll>
+              <AdminSidebar variant="rail" access={access} />
+            </ScrollFade>
+            <div className="flex flex-col gap-2 border-t border-border pt-4">
+              <StudentAreaLink />
+              <AccountMenu
+                styledEmailTooltip
+                variant="sidebar"
+                triggerClassName="gap-1 ps-1 pe-3.5"
+                name={accountName}
+                email={account.email}
+                image={account.image}
+              />
+            </div>
           </div>
         </aside>
         <div className="flex min-w-0 flex-col">

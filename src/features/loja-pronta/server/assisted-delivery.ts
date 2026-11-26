@@ -28,6 +28,7 @@ import {
   parseDeliveryWorkbookLayout,
 } from '../delivery-workbook';
 import { decryptMemberPassword, encryptMemberPassword } from './member-secret';
+import type { DeliveryStatus } from '../next-step';
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Reader = Pick<typeof db, 'select'>;
@@ -100,6 +101,30 @@ export async function ownAssistedDelivery(userId: string) {
     .from(assistedDeliveries)
     .where(eq(assistedDeliveries.userId, userId));
   return delivery ?? null;
+}
+
+export async function getAssistedDeliveryStatus(
+  userId: string,
+  phase: number,
+): Promise<DeliveryStatus | undefined> {
+  if (phase < 4) {
+    return undefined;
+  }
+
+  const delivery = await ownAssistedDelivery(userId);
+  if (delivery?.completedAt) {
+    return 'completed';
+  }
+
+  if (delivery?.startedAt) {
+    return 'started';
+  }
+
+  if (delivery) {
+    return 'requested';
+  }
+
+  return phase === 4 && newAssistedDeliveryPilot()?.userId === userId ? 'available' : undefined;
 }
 
 function remainingSelection(delivery: Delivery) {

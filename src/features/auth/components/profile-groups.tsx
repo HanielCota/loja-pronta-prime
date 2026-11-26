@@ -25,6 +25,7 @@ import { PRODUCTS } from '@/features/products/catalog';
 import type { DeviceKind } from '@/features/presence/device';
 import type { AccountDevice } from '../account-device';
 import { RowIcon, RowText, SettingsGroup } from './profile-forms';
+import { profileRow, profileRowAction } from './profile-layout';
 import { SignOutOthersRow } from './sign-out-button';
 
 /** Onde a compradora vê as compras, recibos e reembolsos (área de quem compra na Hotmart). */
@@ -100,11 +101,7 @@ export function AccessGroup({
 }) {
   if (products.length === 0) return null;
   return (
-    <SettingsGroup
-      id="perfil-acessos"
-      title="Seus acessos"
-      footer="O acesso vem da sua compra na Hotmart. Comprou de novo? A data nova aparece aqui."
-    >
+    <SettingsGroup id="perfil-acessos" title="Seus acessos">
       {products.map((product) => (
         <AccessRow key={product} product={product} validity={validity[product]} now={now} />
       ))}
@@ -196,13 +193,13 @@ export function DevicesGroup({ devices }: { devices: AccountDevice[] }) {
 function DeviceRow({ device }: { device: AccountDevice }) {
   const Icon = DEVICE_ICONS[device.kind];
   return (
-    <li className="grid grid-cols-[auto_1fr_auto] items-center gap-4 px-5 py-4 sm:px-6">
+    <li className={profileRow}>
       <RowIcon>
         <Icon />
       </RowIcon>
       <RowText
-        label={`Entrou em ${signedInFormat.format(device.signedInAt)}`}
-        value={device.summary ? `${device.kindLabel} · ${device.summary}` : device.kindLabel}
+        label={device.summary ? `${device.kindLabel} · ${device.summary}` : device.kindLabel}
+        value={`Entrou em ${signedInFormat.format(device.signedInAt)}`}
       />
       {device.current ? (
         <span className="text-sm font-semibold text-progress-text">Este aparelho</span>
@@ -216,7 +213,7 @@ function DeviceRow({ device }: { device: AccountDevice }) {
 /** Support uses configured WhatsApp contacts; missing numbers show a coming-soon state. */
 export function HelpGroup({ phones }: { phones: SupportPhones }) {
   return (
-    <SettingsGroup id="perfil-ajuda" title="Precisa de ajuda?">
+    <SettingsGroup id="suporte" title="Precisa de ajuda?">
       {SUPPORT_TOPICS.map((topic) =>
         phones[topic.contactId] ? (
           <LinkRow
@@ -234,7 +231,7 @@ export function HelpGroup({ phones }: { phones: SupportPhones }) {
           />
         ) : (
           <li key={topic.id}>
-            <div className="grid w-full grid-cols-[auto_1fr] items-center gap-4 px-5 py-4 sm:px-6">
+            <div className={profileRow}>
               <RowIcon>
                 <MessageCircleIcon />
               </RowIcon>
@@ -278,8 +275,6 @@ function LinkRow({
   /** A ação com o destino, pro leitor de tela ("Abrir SLL"). */
   actionLabel: string;
 }) {
-  const className =
-    'grid w-full grid-cols-[auto_1fr_auto] items-center gap-4 px-5 py-4 text-left outline-none hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid motion-safe:transition-colors motion-safe:duration-150 sm:px-6';
   const content = (
     <>
       <RowIcon>{icon}</RowIcon>
@@ -298,16 +293,7 @@ function LinkRow({
   if (external) {
     return (
       <li>
-        <a href={href} target="_blank" rel="noreferrer" className={className}>
-          {content}
-        </a>
-      </li>
-    );
-  }
-  if (href.startsWith('mailto:')) {
-    return (
-      <li>
-        <a href={href} className={className}>
+        <a href={href} target="_blank" rel="noreferrer" className={profileRowAction}>
           {content}
         </a>
       </li>
@@ -315,7 +301,7 @@ function LinkRow({
   }
   return (
     <li>
-      <Link href={href} className={className}>
+      <Link href={href} className={profileRowAction}>
         {content}
       </Link>
     </li>

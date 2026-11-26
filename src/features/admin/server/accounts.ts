@@ -6,12 +6,13 @@ import { getStoreOverview } from '@/features/loja-pronta/server/overview';
 import { requireAdmin } from './access';
 
 export const ACCOUNTS_PAGE_SIZE = 50;
+export const ACCOUNTS_QUERY_LIMIT = 120;
 
 /** Lista as contas mais novas primeiro; a busca procura no nome e no email. */
 export async function listAccounts({ query, page }: { query: string; page: number }) {
   await requireAdmin('/admin/contas');
   // O mesmo teto da busca de leads: nome e email não passam disso.
-  const term = query.trim().slice(0, 120);
+  const term = query.trim().slice(0, ACCOUNTS_QUERY_LIMIT);
   // Escapa os curingas do LIKE: "%" ou "_" digitados valem como texto.
   const pattern = `%${term.replace(/[\\%_]/g, '\\$&')}%`;
   const where = term ? or(ilike(user.name, pattern), ilike(user.email, pattern)) : undefined;

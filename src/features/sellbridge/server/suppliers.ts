@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { toSafeWebUrl } from '@/lib/urls';
+import { SELLBRIDGE_MAX_PAGE } from '../catalog-links';
 import {
   readSellBridge,
   SellBridgeError,
@@ -66,75 +67,216 @@ type CatalogPage = {
   productPage: number;
   supplierId: string | undefined;
   includePhotos?: boolean;
+  savedSupplier?: { id: string; page: number };
 };
 
-export async function readMemberSupplierCatalog(
-  { supplierPage, productPage, supplierId, includePhotos }: CatalogPage,
-  options?: SellBridgeOptions,
-) {
-  const requestOptions = { ...sellBridgePageOptions, ...options };
+type AvailabilityCheck = { expiresAt: number; page: Promise<number | null> };
+const runtime = globalThis as typeof globalThis & {
+  sellBridgeProductAvailability?: Map<string, AvailabilityCheck>;
+};
+const productAvailability = (runtime.sellBridgeProductAvailability ??= new Map());
+
+async function readPublicSuppliers(page: number, options: SellBridgeOptions) {
   const { result: directory } = await readSellBridge(
     '/suppliers',
     supplierPageSchema,
-    new URLSearchParams({ page: String(supplierPage), pageSize: '20' }),
-    requestOptions,
+    new URLSearchParams({ page: String(page), pageSize: '20' }),
+    options,
   );
-  const suppliers = directory.data
-    .filter(
+  return {
+    pagination: directory.pagination,
+    suppliers: directory.data.filter(
       (supplier) =>
         supplier.active &&
         supplier.approvalStatus === 'approved' &&
         !supplier.private &&
         supplier.ownerOrganizationId === null &&
         !testSupplierNames.has(supplier.name.trim().normalize('NFC').toLocaleLowerCase('pt-BR')),
-    )
-    .map(
-      ({ id, name, niche, description, city, state, acceptWithinHours, dispatchWithinHours }) => ({
-        id,
-        name,
-        niche,
-        description,
-        city,
-        state,
-        ...(acceptWithinHours == null ? {} : { acceptWithinHours }),
-        ...(dispatchWithinHours == null ? {} : { dispatchWithinHours }),
-      }),
+    ),
+  };
+}
+
+function memberSupplier({
+  id,
+  name,
+  niche,
+  description,
+  city,
+  state,
+  acceptWithinHours,
+  dispatchWithinHours,
+}: z.infer<typeof supplierSchema>) {
+  return {
+    id,
+    name,
+    niche,
+    description,
+    city,
+    state,
+    ...(acceptWithinHours == null ? {} : { acceptWithinHours }),
+    ...(dispatchWithinHours == null ? {} : { dispatchWithinHours }),
+  };
+}
+
+async function readApprovedProductPage(
+  supplierId: string,
+  page: number,
+  options: SellBridgeOptions,
+) {
+  try {
+    const { result } = await readSellBridge(
+      `/suppliers/${supplierId}/products`,
+      productPageSchema,
+      new URLSearchParams({ page: String(page), pageSize: productPageSize }),
+      options,
     );
+    return {
+      products: result.data.filter(
+        (product) => product.active && product.reviewStatus === 'approved',
+      ),
+      pagination: result.pagination,
+    };
+  } catch (error) {
+    if (error instanceof SellBridgeError && error.code === 'not_found') {
+      return null;
+    }
+
+    throw error;
+  }
+}
+
+async function firstAvailableProductPage(
+  supplierId: string,
+  options: SellBridgeOptions,
+  checked?: {
+    page: number;
+    result: NonNullable<Awaited<ReturnType<typeof readApprovedProductPage>>>;
+  },
+) {
+  let lastPage = Math.max(1, checked?.result.pagination.totalPages ?? 1);
+
+  for (let page = 1; page <= Math.min(lastPage, SELLBRIDGE_MAX_PAGE); page++) {
+    const result =
+      checked?.page === page
+        ? checked.result
+        : await readApprovedProductPage(supplierId, page, options);
+
+    if (!result) {
+      return null;
+    }
+
+    if (result.products.length) {
+      return page;
+    }
+
+    lastPage = result.pagination.totalPages;
+  }
+
+  return null;
+}
+
+// Directory checks share the provider's quota. Opening a supplier still checks its products live.
+function cachedFirstAvailableProductPage(supplierId: string) {
+  const cached = productAvailability.get(supplierId);
+
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.page;
+  }
+
+  if (productAvailability.size >= 200) {
+    const oldest = productAvailability.keys().next().value;
+
+    if (oldest) {
+      productAvailability.delete(oldest);
+    }
+  }
+
+  const check = {
+    expiresAt: Date.now() + 60_000,
+    page: firstAvailableProductPage(supplierId, sellBridgePageOptions).catch((error: unknown) => {
+      if (productAvailability.get(supplierId) === check) {
+        productAvailability.delete(supplierId);
+      }
+
+      throw error;
+    }),
+  };
+  productAvailability.set(supplierId, check);
+  return check.page;
+}
+
+export async function readMemberSupplierCatalog(
+  { supplierPage, productPage, supplierId, includePhotos, savedSupplier }: CatalogPage,
+  options?: SellBridgeOptions,
+) {
+  const requestOptions = { ...sellBridgePageOptions, ...options };
+  const directory = await readPublicSuppliers(supplierPage, requestOptions);
 
   if (!supplierId) {
-    return { kind: 'directory' as const, suppliers, pagination: directory.pagination };
+    const checkAvailability = options
+      ? (id: string) => firstAvailableProductPage(id, requestOptions)
+      : cachedFirstAvailableProductPage;
+    const available = await Promise.all(
+      directory.suppliers.map(async (supplier) => {
+        const firstProductPage = await checkAvailability(supplier.id);
+        return firstProductPage === null ? null : { ...memberSupplier(supplier), firstProductPage };
+      }),
+    );
+    const suppliers = available.filter((supplier) => supplier !== null);
+    let savedProductPage = null;
+
+    if (savedSupplier?.page === supplierPage) {
+      savedProductPage =
+        suppliers.find(({ id }) => id === savedSupplier.id)?.firstProductPage ?? null;
+    } else if (savedSupplier) {
+      const savedDirectory = await readPublicSuppliers(savedSupplier.page, requestOptions);
+
+      if (savedDirectory.suppliers.some(({ id }) => id === savedSupplier.id)) {
+        savedProductPage = await checkAvailability(savedSupplier.id);
+      }
+    }
+
+    return {
+      kind: 'directory' as const,
+      suppliers,
+      savedProductPage,
+      pagination: directory.pagination,
+    };
   }
 
   // Revalida o catálogo no servidor antes de consultar produtos, inclusive em acesso direto.
-  const supplier = suppliers.find((entry) => entry.id === supplierId);
+  const supplier = directory.suppliers.find((entry) => entry.id === supplierId);
 
   if (!supplier) {
     return { kind: 'missing' as const };
   }
 
-  const { result } = await readSellBridge(
-    `/suppliers/${supplier.id}/products`,
-    productPageSchema,
-    new URLSearchParams({ page: String(productPage), pageSize: productPageSize }),
-    requestOptions,
-  );
-  const approved = result.data.filter(
-    (product) => product.active && product.reviewStatus === 'approved',
-  );
-  const organizationId = includePhotos
-    ? directory.data.find(({ id }) => id === supplier.id)?.organizationId
-    : undefined;
+  const result = await readApprovedProductPage(supplier.id, productPage, requestOptions);
+  const firstProductPage = result?.products.length
+    ? productPage
+    : result &&
+      (await firstAvailableProductPage(supplier.id, requestOptions, { page: productPage, result }));
+
+  if (!result || firstProductPage === null) {
+    if (!options) {
+      productAvailability.delete(supplier.id);
+    }
+
+    return { kind: 'empty' as const };
+  }
+
+  const organizationId = includePhotos ? supplier.organizationId : undefined;
   const photos =
-    organizationId && approved.length
+    organizationId && result.products.length
       ? await readSupplierPhotos(
           organizationId,
           supplier.id,
           productPage,
-          approved.map(({ id }) => id),
+          result.products.map(({ id }) => id),
           requestOptions,
         )
       : undefined;
-  const products = approved.map(
+  const products = result.products.map(
     ({ id, title, sku, color, size, costCents, suggestedPriceCents, stock }) => ({
       id,
       title,
@@ -148,7 +290,13 @@ export async function readMemberSupplierCatalog(
     }),
   );
 
-  return { kind: 'products' as const, supplier, products, pagination: result.pagination };
+  return {
+    kind: 'products' as const,
+    supplier: memberSupplier(supplier),
+    products,
+    firstProductPage,
+    pagination: result.pagination,
+  };
 }
 
 async function readSupplierPhotos(

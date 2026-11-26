@@ -90,7 +90,7 @@ test('filters restricted suppliers and blocks direct lookup before fetching thei
       { fetcher },
     );
     expect(testCatalog).toEqual({ kind: 'missing' });
-    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(fetcher).toHaveBeenCalledTimes(4);
 
     const publicCatalog = await readMemberSupplierCatalog(
       { ...params, supplierId: openId },
@@ -100,6 +100,98 @@ test('filters restricted suppliers and blocks direct lookup before fetching thei
     expect(fetcher.mock.calls.at(-1)?.[0]).toBe(
       `https://app.sellbridge.com.br/api/dev/v1/suppliers/${openId}/products?page=2&pageSize=20`,
     );
+  } finally {
+    if (oldKey === undefined) {
+      delete process.env.SELLBRIDGE_DEV_API_KEY;
+    } else {
+      process.env.SELLBRIDGE_DEV_API_KEY = oldKey;
+    }
+  }
+});
+
+test('hides suppliers without approved products and finds products on later pages', async () => {
+  const oldKey = process.env.SELLBRIDGE_DEV_API_KEY;
+  process.env.SELLBRIDGE_DEV_API_KEY = 'sb_dev_test';
+  const emptyId = privateId;
+  const unavailableId = testId;
+  const fetcher = mock(async (input: string) => {
+    const { pathname, searchParams } = new URL(input);
+    const page = Number(searchParams.get('page'));
+    const pagination = { page, pageSize: 20, total: 0, totalPages: 1 };
+
+    if (pathname === '/api/dev/v1/suppliers') {
+      return Response.json({
+        data:
+          page === 1
+            ? [
+                { ...publicSupplier, id: emptyId },
+                { ...publicSupplier, id: unavailableId },
+              ]
+            : [publicSupplier],
+        pagination: { ...pagination, total: 21, totalPages: 2 },
+      });
+    }
+
+    if (pathname === `/api/dev/v1/suppliers/${emptyId}/products`) {
+      return Response.json({ data: [], pagination });
+    }
+
+    if (pathname === `/api/dev/v1/suppliers/${unavailableId}/products`) {
+      return Response.json({
+        data: [
+          { ...publicProduct, active: false },
+          { ...publicProduct, reviewStatus: 'pending' },
+        ],
+        pagination: { ...pagination, total: 2 },
+      });
+    }
+
+    expect(pathname).toBe(`/api/dev/v1/suppliers/${openId}/products`);
+    return Response.json({
+      data: page === 1 ? [{ ...publicProduct, active: false }] : [publicProduct],
+      pagination: { ...pagination, total: 21, totalPages: 2 },
+    });
+  });
+
+  try {
+    const params = { supplierPage: 1, productPage: 1, supplierId: undefined };
+    const firstPage = await readMemberSupplierCatalog(
+      { ...params, savedSupplier: { id: openId, page: 2 } },
+      { fetcher },
+    );
+    expect(firstPage).toMatchObject({
+      kind: 'directory',
+      suppliers: [],
+      savedProductPage: 2,
+      pagination: { totalPages: 2 },
+    });
+
+    const secondPage = await readMemberSupplierCatalog(
+      { ...params, supplierPage: 2, savedSupplier: { id: emptyId, page: 1 } },
+      { fetcher },
+    );
+    expect(secondPage).toMatchObject({
+      kind: 'directory',
+      suppliers: [{ id: openId, firstProductPage: 2 }],
+      savedProductPage: null,
+    });
+
+    for (const supplierId of [emptyId, unavailableId]) {
+      expect(await readMemberSupplierCatalog({ ...params, supplierId }, { fetcher })).toEqual({
+        kind: 'empty',
+      });
+    }
+
+    expect(
+      await readMemberSupplierCatalog(
+        { ...params, supplierPage: 2, supplierId: openId },
+        { fetcher },
+      ),
+    ).toMatchObject({
+      kind: 'products',
+      products: [],
+      firstProductPage: 2,
+    });
   } finally {
     if (oldKey === undefined) {
       delete process.env.SELLBRIDGE_DEV_API_KEY;

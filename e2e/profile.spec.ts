@@ -5,7 +5,7 @@ import { PASSWORD, studentEmail } from './support/students';
 test('o menu da conta leva ao perfil, e o nome novo aparece na hora', async ({ page }) => {
   const email = studentEmail('perfilnome');
   await signIn(page, email, PASSWORD);
-  await expect(page.getByRole('heading', { name: /Pra onde vamos/ })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Oi, Ana!' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Sua conta' }).click();
   // O menu confirma quem está logada antes de mexer na conta.
@@ -18,6 +18,13 @@ test('o menu da conta leva ao perfil, e o nome novo aparece na hora', async ({ p
   // O email com que ela entra fica na lista da conta.
   await expect(page.getByRole('region', { name: 'Sua conta' })).toContainText(email);
   await expectNoA11yViolations(page);
+
+  await page
+    .getByRole('navigation', { name: 'Seções do perfil' })
+    .getByRole('link', { name: 'Sua conta', exact: true })
+    .press('Enter');
+  await expect(page).toHaveURL(/\/perfil#perfil-conta$/);
+  await expect(page.getByRole('region', { name: 'Sua conta' })).toBeFocused();
 
   // O formulário abre na própria linha, com o foco já no campo.
   const row = page.getByRole('button', { name: /Como quer ser chamada/ });
@@ -46,15 +53,13 @@ test('o menu da conta leva ao perfil, e o nome novo aparece na hora', async ({ p
     .getByRole('navigation', { name: 'Você está em' })
     .getByRole('link', { name: 'Início' })
     .click();
-  await expect(
-    page.getByRole('heading', { name: 'Oi, Maria Clara! Pra onde vamos?' }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Oi, Maria Clara!' })).toBeVisible();
 });
 
 test('trocar a senha pede a atual e vale no próximo login', async ({ page }) => {
   const email = studentEmail('perfilsenha');
   await signIn(page, email, PASSWORD);
-  await expect(page.getByRole('heading', { name: /Pra onde vamos/ })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Oi, Ana!' })).toBeVisible();
   await page.goto('/perfil');
   await page.getByRole('button', { name: /^Senha/ }).click();
 

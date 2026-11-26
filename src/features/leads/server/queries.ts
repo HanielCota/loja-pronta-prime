@@ -13,6 +13,7 @@ import {
 } from 'drizzle-orm';
 import { requireAdmin } from '@/features/admin/server/access';
 import { hasAdminRole } from '@/features/admin/access';
+import { parseWhatsapp } from '@/features/loja-pronta/whatsapp';
 import { db } from '@/server/db';
 import { leadActivities, leads, user } from '@/server/db/schema';
 import { todayInBrazil, type LeadFilters } from '../model';
@@ -36,6 +37,8 @@ export async function leadOptions() {
 
 function leadWhere(filters: LeadFilters) {
   const pattern = `%${filters.q.replace(/[\\%_]/g, '\\$&')}%`;
+  const whatsapp = /^[+\d\s().-]+$/.test(filters.q) ? parseWhatsapp(filters.q) : undefined;
+
   return and(
     filters.archived ? isNotNull(leads.archivedAt) : isNull(leads.archivedAt),
     filters.q
@@ -43,6 +46,7 @@ function leadWhere(filters: LeadFilters) {
           ilike(leads.name, pattern),
           ilike(leads.email, pattern),
           ilike(leads.phone, pattern),
+          whatsapp && whatsapp !== filters.q ? ilike(leads.phone, `%${whatsapp}%`) : undefined,
           sql`${leads.tags}::text ilike ${pattern}`,
         )
       : undefined,

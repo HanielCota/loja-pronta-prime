@@ -69,6 +69,8 @@
   --destructive: #d70015;
   --destructive-soft: #fff1f0;
   --warning: #b25000;
+  --role-admin: #164ca0;
+  --role-admin-soft: #e8f1ff;
   /* Laranja da Shopee: só no símbolo da plataforma (ícone branco, 3,6:1), nunca em ação. */
   --shopee: #ee4d2d;
 
@@ -125,6 +127,8 @@
   --destructive: #ff8077;
   --destructive-soft: #3f1d1c;
   --warning: #ff9f0a;
+  --role-admin: #a6cbff;
+  --role-admin-soft: #183455;
   --shopee: #ee4d2d;
 
   --border: #48484d;
@@ -223,6 +227,8 @@
   --color-destructive: var(--destructive);
   --color-destructive-soft: var(--destructive-soft);
   --color-warning: var(--warning);
+  --color-role-admin: var(--role-admin);
+  --color-role-admin-soft: var(--role-admin-soft);
   --color-shopee: var(--shopee);
   --color-border: var(--border);
   --color-input: var(--input);

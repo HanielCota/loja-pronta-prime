@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { AdminPage } from '@/features/admin/components/admin-shell';
 import { requireAdmin } from '@/features/admin/server/access';
 import { FocusOnArrival } from '@/features/loja-pronta/components/focus-on-arrival';
-import { panelCard } from '@/features/member/components/area-shell';
+import { adminCard } from '@/features/admin/components/admin-card';
 import {
   ADMIN_SELLBRIDGE_PATH,
   organizationViews,
@@ -129,7 +129,7 @@ export default async function SellBridgeAdminPage({
       {query && consultation && 'result' in consultation ? (
         <SellBridgeAdminResults result={consultation.result} query={query} />
       ) : query?.periodError ? null : (
-        <p className={cn(panelCard, 'text-body text-muted-foreground')}>
+        <p className={cn(adminCard, 'text-body text-muted-foreground')}>
           {consultation && 'error' in consultation
             ? errorMessages[consultation.error]
             : 'Não foi possível abrir a consulta. Escolha uma opção do SellBridge.'}
@@ -175,7 +175,7 @@ function AdminFilters({ query }: { query: AdminQuery }) {
 
   return (
     <search aria-label="Filtros da consulta">
-      <form action={ADMIN_SELLBRIDGE_PATH} method="get" className={cn(panelCard, 'gap-4')}>
+      <form action={ADMIN_SELLBRIDGE_PATH} method="get" className={cn(adminCard, 'gap-4')}>
         <input type="hidden" name="consulta" value={query.view} />
         <input type="hidden" name="organizacao" value={query.organizationId} />
         {search ? (

@@ -34,108 +34,138 @@ export function AreaTag({ area }: { area: string | null }) {
 }
 
 /** "Onde": a página em palavras e, na aula, o título dela. */
-export function PresencePlaceText({ row }: { row: PresenceRow }) {
+function PresencePlaceText({ row }: { row: PresenceRow }) {
   return (
-    <span className="flex min-w-0 flex-col">
-      <span className="truncate text-body text-foreground">{row.page}</span>
+    <span className="flex min-w-0 flex-col wrap-anywhere">
+      <span className="text-body">{row.page}</span>
       {row.lessonTitle ? (
-        <span className="truncate text-sm text-muted-foreground">{row.lessonTitle}</span>
+        <span className="text-sm text-muted-foreground">{row.lessonTitle}</span>
       ) : null}
     </span>
   );
 }
 
-/** Quem está online: tabela no computador, lista no celular. */
+function PresenceSignal({ lastSeenAt, now }: { lastSeenAt: Date; now: Date }) {
+  return (
+    <time
+      className="text-sm text-muted-foreground tabular-nums"
+      dateTime={lastSeenAt.toISOString()}
+    >
+      {formatLastSeen(lastSeenAt, now)}
+    </time>
+  );
+}
+
+const headerCell = 'border-b border-border py-3 pe-4 text-start font-semibold';
+const rowCell = 'relative border-b border-border py-4 pe-4 align-top';
+
+/** Use the table wherever its columns fit and a labeled list in narrower spaces. */
 export function PresenceTable({ rows, now }: { rows: PresenceRow[]; now: Date }) {
   return (
     <>
-      <div className="hidden overflow-x-auto md:block">
-        <table className="w-full border-collapse text-left text-body tabular-nums">
-          <thead>
-            <tr className="border-b border-border text-sm text-muted-foreground">
-              <th className="py-3 pr-4 pl-3 font-semibold" scope="col">
-                Aluna
+      <div className="hidden @min-[55rem]:block">
+        <table className="w-full table-fixed border-separate border-spacing-0 text-start text-body">
+          <caption className="sr-only">Pessoas online por conta, área e aparelho</caption>
+          <colgroup>
+            <col className="w-[26%]" />
+            <col className="w-[19%]" />
+            <col className="w-[23%]" />
+            <col className="w-[20%]" />
+            <col className="w-[12%]" />
+          </colgroup>
+          <thead className="sticky top-10 z-10 bg-card text-sm text-muted-foreground">
+            <tr>
+              <th className={headerCell} scope="col">
+                Conta
               </th>
-              <th className="py-3 pr-4 font-semibold" scope="col">
+              <th className={cn(headerCell, 'ps-3')} scope="col">
                 Área
               </th>
-              <th className="py-3 pr-4 font-semibold" scope="col">
+              <th className={headerCell} scope="col">
                 Onde está
               </th>
-              <th className="py-3 pr-4 font-semibold" scope="col">
+              <th className={headerCell} scope="col">
                 Aparelho
               </th>
-              <th className="py-3 pr-4 font-semibold whitespace-nowrap" scope="col">
+              <th className={cn(headerCell, 'pe-0 text-end')} scope="col">
                 Último sinal
-              </th>
-              <th className="py-3" scope="col">
-                <span className="sr-only">Abrir</span>
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border">
-            {rows.map((row) => (
-              <tr
-                className="hover:bg-muted has-[a:focus-visible]:bg-muted motion-safe:transition-colors motion-safe:duration-150"
-                key={row.userId}
-              >
-                <td className="relative max-w-0 py-3 pr-4 pl-3 lg:w-[26%]">
-                  <Link
-                    className="block truncate font-semibold text-foreground outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
-                    href={`/admin/contas/${row.userId}`}
-                  >
-                    {row.name}
-                  </Link>
-                  <span className="block truncate text-sm text-muted-foreground">{row.email}</span>
-                </td>
-                <td className="relative py-3 pr-4">
-                  <AreaTag area={row.area} />
-                  <RowCellLink href={`/admin/contas/${row.userId}`} />
-                </td>
-                <td className="relative max-w-0 py-3 pr-4 lg:w-[26%]">
-                  <PresencePlaceText row={row} />
-                  <RowCellLink href={`/admin/contas/${row.userId}`} />
-                </td>
-                <td className="relative max-w-0 py-3 pr-4 lg:w-[22%]">
-                  <DeviceLabel device={row.device} />
-                  <RowCellLink href={`/admin/contas/${row.userId}`} />
-                </td>
-                <td className="relative py-3 pr-4 text-sm whitespace-nowrap text-muted-foreground">
-                  {formatLastSeen(row.lastSeenAt, now)}
-                  <RowCellLink href={`/admin/contas/${row.userId}`} />
-                </td>
-                <td className="relative py-3 pr-3 text-right">
-                  <ChevronRight
-                    aria-hidden="true"
-                    className="inline size-5 text-muted-foreground"
-                  />
-                  <RowCellLink href={`/admin/contas/${row.userId}`} />
-                </td>
-              </tr>
-            ))}
+          <tbody>
+            {rows.map((row) => {
+              const href = `/admin/contas/${row.userId}`;
+
+              return (
+                <tr
+                  className="hover:bg-muted has-[a:focus-visible]:bg-muted motion-safe:transition-colors motion-safe:duration-150 last:[&>*]:border-b-0"
+                  key={row.userId}
+                >
+                  <th className={cn(rowCell, 'text-start font-normal wrap-anywhere')} scope="row">
+                    <Link
+                      className="block scroll-mt-24 font-semibold text-link outline-none after:absolute after:inset-0 after:rounded-2xl hover:underline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
+                      href={href}
+                    >
+                      {row.name}
+                    </Link>
+                    <span className="block text-sm text-muted-foreground">{row.email}</span>
+                  </th>
+                  <td className={rowCell}>
+                    <AreaTag area={row.area} />
+                    <RowCellLink href={href} />
+                  </td>
+                  <td className={rowCell}>
+                    <PresencePlaceText row={row} />
+                    <RowCellLink href={href} />
+                  </td>
+                  <td className={rowCell}>
+                    <DeviceLabel device={row.device} />
+                    <RowCellLink href={href} />
+                  </td>
+                  <td className={cn(rowCell, 'pe-0 text-end')}>
+                    <PresenceSignal lastSeenAt={row.lastSeenAt} now={now} />
+                    <RowCellLink href={href} />
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
 
-      <ul className="divide-y divide-border md:hidden">
+      <ul className="divide-y divide-border border-t border-border @min-[55rem]:hidden">
         {rows.map((row) => (
           <li key={row.userId}>
             <Link
-              className="-mx-3 flex min-h-11 items-center gap-3 rounded-2xl px-3 py-4 outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="-mx-2 grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-start gap-3 rounded-2xl px-2 py-4 outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               href={`/admin/contas/${row.userId}`}
             >
-              <span className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="truncate text-body font-semibold text-foreground">{row.name}</span>
-                <span className="flex flex-wrap items-center gap-2">
-                  <AreaTag area={row.area} />
-                  <span className="text-sm text-muted-foreground">
-                    {formatLastSeen(row.lastSeenAt, now)}
-                  </span>
-                </span>
-                <PresencePlaceText row={row} />
-                <DeviceLabel device={row.device} />
+              <span className="flex min-w-0 flex-col gap-1 wrap-anywhere">
+                <span className="text-body font-semibold text-link">{row.name}</span>
+                <span className="text-sm text-muted-foreground">{row.email}</span>
               </span>
               <ChevronRight aria-hidden="true" className="size-5 text-muted-foreground" />
+              <span className="col-span-2 flex flex-wrap items-center justify-between gap-2">
+                <AreaTag area={row.area} />
+                <span className="flex flex-wrap gap-x-2 text-sm text-muted-foreground">
+                  <span>Último sinal</span>
+                  <PresenceSignal lastSeenAt={row.lastSeenAt} now={now} />
+                </span>
+              </span>
+              <dl className="col-span-2 grid min-w-0 gap-3 @min-[32rem]:grid-cols-2">
+                <div>
+                  <dt className="text-sm font-semibold text-muted-foreground">Onde está</dt>
+                  <dd>
+                    <PresencePlaceText row={row} />
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-sm font-semibold text-muted-foreground">Aparelho</dt>
+                  <dd>
+                    <DeviceLabel device={row.device} />
+                  </dd>
+                </div>
+              </dl>
             </Link>
           </li>
         ))}

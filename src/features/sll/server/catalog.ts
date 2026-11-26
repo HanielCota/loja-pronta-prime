@@ -3,7 +3,7 @@ import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import type { learningTrackKind } from '@/server/db/schema';
-import { requireProduct } from '@/features/products/server/access';
+import { readProductAccess, requireProduct } from '@/features/products/server/access';
 import { db } from '@/server/db';
 import {
   learningLessons,
@@ -13,7 +13,7 @@ import {
   learningBanners,
   learningResources,
 } from '@/server/db/schema';
-import { getSllTrackProgress } from './progress';
+import { getSllTrackProgress, readSllTrackProgress } from './progress';
 import { storageKeyVersion } from '@/lib/storage-version';
 import { isSafeContentDestination } from '@/lib/urls';
 import { isProgressId } from '../progress-rules';
@@ -59,6 +59,29 @@ export async function getFirstSllPublishedTrack(kind: SllTrackKind) {
   await requireProduct('sll');
   const track = (await readTrackIndex(kind))[0];
   return track ? getSllTrackProgress(track.id) : null;
+}
+
+/** Preview the next available track from the lobby without recording a visit to the SLL. */
+export async function* walkSllCourseProgress() {
+  const account = await readProductAccess('sll');
+
+  if (!account) {
+    return;
+  }
+
+  for (const kind of ['welcome', 'method', 'complementary_course'] as const) {
+    const published = await readTrackIndex(kind);
+    // The welcome player only opens the first published welcome track.
+    const tracks = kind === 'welcome' ? published.slice(0, 1) : published;
+
+    for (const { id } of tracks) {
+      const track = await readSllTrackProgress(id, account.session.user.id);
+
+      if (track) {
+        yield { kind, track };
+      }
+    }
+  }
 }
 
 /** Abrir um curso não precisa carregar as aulas e o progresso de todos os outros. */

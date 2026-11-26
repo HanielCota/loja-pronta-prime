@@ -20,9 +20,13 @@ Existing cards, typography, themes and components remain in use. This supersedes
 UI and operating instructions below. Production rollout must be verified separately.
 
 The administrator-only updates page at `/admin/novidades` uses `AdminPage`, `panelCard` and
-the existing neutral status badges. Each dated card contains plain-language changes, newest
-day first, with written labels for additions, improvements and fixes. The shortcut belongs to
-the main panel navigation on desktop and the existing navigation disclosure on mobile.
+the existing neutral status badges. The November 26, 2026 redesign uses the same 1rem mobile
+and 1.5rem wide card insets as the overview. Each dated card shows the number of changes and lists
+the entries newest day first. The title and description share a leading line. The written category
+appears above the description on narrow cards and in a trailing column from 36rem of card content
+width. A GET search with `FloatingLabelInput` and `Button` matches words in titles, descriptions
+and categories and works without JavaScript. The shortcut belongs to the main panel navigation on
+desktop and the existing navigation disclosure on mobile.
 
 The independent Zé Mauro course at `/ze-mauro` reuses `SllAreaFrame`, `SllPage`, `panelCard`,
 `Button`, the Panda lesson player and the existing progress component. Its sidebar lists its
@@ -135,6 +139,9 @@ o tema escuro e o alto contraste.
   círculo no envio. Em Perfil, adicionar, trocar e remover ficam na linha "Foto de perfil", com o
   mesmo formulário expansível dos outros ajustes; o campo de arquivo tem rótulo e ajuda visíveis
   e funciona sem JavaScript.
+- Platform alignment, requested by the owner on 2026-11-26. In the account menu, the avatar and
+  action icons center in the same 2.75rem column. The name, email, and action labels share the
+  next column.
 - Lupita é o mascote das duas áreas: arte laranja com pontas roxas, cílios, barriga clara,
   etiqueta com estrela e duas estrelas ao lado. As cores são do desenho; a interface continua
   usando os tokens da marca. As artes transparentes em `components/brand/mascot/assets`
@@ -154,7 +161,7 @@ o tema escuro e o alto contraste.
 - Molduras de tela:
   - `PageShell` + `BrandCard`: telas de acesso (entrar, senha), cartão centralizado com o mascote
     no topo.
-  - `AreaShell`: a Loja Pronta e o perfil. Largura 1040px (perfil, 688px); com menu lateral
+  - `AreaShell`: a Loja Pronta e o perfil. Largura 1040px; com menu lateral
     (`sidebar`), 1440px, com o menu de 240px à esquerda (`src/lib/member-layout.ts`). No painel
     da Loja Pronta, a barra do topo (`AreaFrame`) mora no `layout.tsx` do grupo
     `loja-pronta/(painel)` e cada página usa só o conteúdo (`AreaPage`); o perfil usa o
@@ -176,6 +183,16 @@ o tema escuro e o alto contraste.
     barra de progresso.
   - `MascotBubble` (a pergunta em destaque), `StickyAction` (o botão preso embaixo no celular),
     `FocusOnArrival` (foco no título ao chegar).
+- Member product picker (`/menu` and the multi-product home, owner-selected layout on 2026-11-26):
+  the greeting starts on the shared outer edge of the two vertically stacked cards, near the top on
+  mobile. The store opens
+  the available step directly from a large card. The course uses a compact row and opens the first
+  or next available lesson by title. Both cards use a 20px inline inset, increasing to 28px when
+  the list reaches 36rem. The icon tiles share the inset line. At 36rem the store illustration appears
+  on the trailing edge and the course action sits at the end of the row. Below 36rem the store
+  action fills the text column and the course action sits below its title on the same leading edge.
+  The filled action moves to the course when the store is waiting. The store action then opens its
+  dashboard.
 - Opções de escolha: `optionFocus` / `optionChecked` (`question/option-styles.ts`).
 - No painel da Loja Pronta, o "Seu caminho" mostra as 3 etapas explicadas em duas frases cada.
   Em cima de cada barra, o número e o estado escritos: "Etapa 1 · Você está aqui" (verde, com o
@@ -230,6 +247,12 @@ o tema escuro e o alto contraste.
   (as classes do Tailwind), não `px`, pra o que deve crescer junto. Quando algo está fora do
   padrão, a última linha da Aparência é "Voltar ao padrão" (tema claro, texto normal, chaves
   desligadas); ela some quando o foco sai dela, nunca com o foco dentro.
+- Profile redesign (owner request, 2026-11-26): the account summary spans the page above the
+  settings. Section shortcuts sit alongside the cards on desktop and wrap into a grid above them
+  on smaller screens. Each shortcut focuses the target card. The support card keeps the
+  `/perfil#suporte` target. Card headings, row icons and footer notes share the 20px mobile and
+  24px desktop inset. Expanded desktop forms start at the row's text column. Preference controls
+  reflow according to their card width as text size increases.
 - Perfil, por prioridade (a ordem da conta Apple e do Google: aviso, o que ela tem, os dados dela,
   segurança, preferências, ajuda, sair): **Precisa da sua atenção** (só quando uma área acaba em
   30 dias ou menos, com "Ajuda" levando ao suporte), **Seus acessos**, Sua conta, Segurança,
@@ -239,7 +262,7 @@ o tema escuro e o alto contraste.
   acessos termina em "Compras e recibos", que abre a área de quem compra na Hotmart. Seus acessos lista cada área dela com a data final da compra ("Até 22/10/2027"); a 30 dias
   ou menos vira "Acaba em X dias", em `text-warning` com ícone de relógio (não só a cor). Liberação
   manual diz "Liberado, sem data pra acabar"; sem data conhecida, só "Liberado", nunca uma data
-  inventada. Ajuda tem o WhatsApp (só se configurado), o email do suporte e a Política de
+  inventada. Ajuda tem o WhatsApp (só se configurado) e a Política de
   Privacidade. As linhas que levam pra outro lugar usam o mesmo desenho das que abrem formulário,
   com a ação escrita à direita ("Abrir", "Escrever", "Ler").
 
@@ -332,12 +355,19 @@ o tema escuro e o alto contraste.
   “Voltar às aulas”. O teclado tem o atalho “Pular para o conteúdo”, exclusivo do SLL.
 - A busca da Biblioteca ignora acentos e maiúsculas, oferece contagem e limpeza e mantém a
   busca confirmada no endereço. O formulário GET também funciona sem JavaScript.
-- The dashboard places the store card immediately below the greeting. A student without a store
-  assembly or connection gets a link to the existing Shopee connection flow. “Seu caminho no curso”,
-  other steps and the shortcuts to published resources follow the store card. A floating support
-  link sits in the lower-right corner of the SLL dashboard and opens the existing help contacts.
-  It uses a compact icon on phones, keeps its accessible label, and leaves scroll clearance for
-  the content underneath.
+- The SLL dashboard leads with “Seu caminho no curso” and keeps the next study action on a
+  `bg-primary-soft` surface. Other study paths stay beneath it. The store card follows it in
+  reading order and sits beside it when the dashboard content reaches 56rem. A student without a
+  store assembly or connection can still open the existing Shopee connection flow. Published tool
+  shortcuts follow the cards and use four columns when their container reaches 52rem. A floating
+  support link opens the existing help contacts, keeps its accessible label on phones, and leaves
+  scroll clearance for the content underneath.
+- Dashboard alignment, requested by the owner on 2026-11-26. The study, store, and highlights
+  cards share a 1.25rem inset, rising to 1.5rem from `sm`. Study shortcut icons start on the
+  study heading's line. On narrow screens, the highlights heading, artwork, and copy share an
+  edge. The wide banner caption and the store status have their own inner insets. The main grid
+  and four-column tool grid use 1rem gutters. The two-column tool grid keeps 0.75rem gutters to
+  give labels room. Dashboard sections are 1.5rem apart, rising to 2rem from `sm`.
 - Minhas Lojas, Resources, and Complementary Courses put a platform strip below the page
   heading. The strip and the add-store picker pair official marks with readable platform names
   and label unavailable platforms “em breve”. The strip ends with a divider. Use the existing border token for dividers at meaningful section changes
@@ -347,9 +377,12 @@ o tema escuro e o alto contraste.
   see their assembly steps. Horizontal dividers separate the platform strip from the cards
   and the card's status and steps from its actions. Store cards and the dashboard use the Shopee
   mark. Brand colors stay in the original marks.
-- Meu plano leads with the current plan action, then store data and the content preference.
-  Active plans have a progress bar. The restart disclosure uses the established chevron and
-  a visible keyboard focus ring.
+- Meu plano leads with setup, the active plan, or the route into store data. From 57rem of
+  content width, store data, content preference, and restart sit beside the plan. On narrower
+  screens, those cards follow it in one column. Active plans show progress above tasks in day
+  order, with written task states and a filled button for the next pending task. Its action can
+  sit beside the task text from 32rem of list width. The restart disclosure uses the existing
+  chevron and keyboard focus ring.
 - Comparar categorias leads with the requirements or the selection form. Its primary action
   opens the existing connection page when the store is disconnected and the store data when
   the connection exists. Meu plano links to Comparar categorias in the store data section.
@@ -358,6 +391,7 @@ o tema escuro e o alto contraste.
   content width. The same cards stack in reading order on narrow screens. Unpublished lessons
   and empty schedules show their existing availability notices.
 - Resources shows calculators first, then assistant cards, partner cards, and materials.
+  Group headings align with the leading edge of the first card's icon at the shared 1.25rem inset.
   Calculators and materials use full-width cards, with matching action columns and row heights
   when the cards are wide enough. Assistant cards use two equal columns and matching heights
   when space allows. Partner cards stretch within each row. Each resource uses its published
@@ -376,9 +410,10 @@ o tema escuro e o alto contraste.
   as opcionais. A regra de progresso principal continua controlando o desbloqueio das etapas.
   Mensagens de conclusão e erro usam `LiveRegion` sempre acessível; o texto visível só aparece
   quando há mensagem, sem reservar espaço vazio nem esconder o anúncio com `display: none`.
-- The published dashboard banner uses a wide image with the call to action on an opaque card
-  aligned left from 36rem of available space. In narrow containers, the artwork appears above the
-  copy at 16:9. The carousel changes manually, with named controls and 44px targets.
+- Published banners appear under “Destaques do SLL”, after the dashboard shortcuts. The banner uses
+  a wide image with the call to action on an opaque card aligned left from 36rem of available space.
+  In narrow containers, the artwork appears above the copy at 16:9. The carousel changes manually,
+  with named controls and 44px targets.
 - Em Recursos, a calculadora sem fórmula validada aparece como aviso compacto “Em breve”. As
   ferramentas externas dizem o que fazem e mostram uma ação específica, com cartões de altura
   determinada pelo conteúdo.
@@ -386,28 +421,38 @@ o tema escuro e o alto contraste.
   directory from its dashboard and products page. The directory uses the existing area headings,
   cards, and buttons with read-only product costs and stock. The administrator consultation uses
   `AdminPage` and the existing card and filter controls.
+  In Loja Pronta, members reopen their saved selection through “Ver produtos” on the supplier card.
   Product cards show the main SellBridge photo, when available, beside the product name in a
   rounded square thumbnail. The photo fits within the square without cropping.
+  Both member directories list suppliers with active, approved products and open the first page
+  that has them. A link to a supplier that lost all its products returns to the directory with a
+  short notice. The saved selection shortcut in SLL appears when that supplier is available.
 
 ### Painel admin
 
-- The Hotmart settings form keeps both token fields masked and uses a shared instruction to
-  explain that leaving them blank preserves their saved values.
+- Hotmart purchases (`/admin/hotmart`, updated at the owner's request on 2026-11-26) group
+  three equal-size shortcuts for pending access, history and integration. Cards use 1rem mobile
+  and 1.5rem wide insets. Pending rows show the product and buyer together with the reason and
+  next action. Transaction and event identifiers open in a native disclosure. Pending and history
+  searches preserve each other's queries and align with their section titles. Wide history rows
+  align product, result and receipt time in columns, and narrow rows stack the same information.
+  The integration card groups masked tokens and product codes side by side when space allows.
+  Leaving token fields blank preserves their saved values. The overview continues to link to
+  unresolved events, and pending product configuration uses the specialist form.
 
-- Hotmart recovery uses the existing `AdminShell`, `panelCard`, `FloatingLabelInput`,
-  `Button` and disclosure patterns. Pending events appear before integration settings,
-  with product identity, buyer email, written status, search and pagination. The overview
-  links to unresolved events. Product configuration reuses the specialist form; no new
-  colors, typography, layout shell or component system is introduced.
-
-- Leads (`/leads`) reutiliza a moldura do admin (o mesmo grupo `(admin)` e o mesmo `layout.tsx`), os mesmos cartões, campos e selects. Os indicadores
-  usam números reais e as etapas usam texto junto da cor. A lista vira cartões de contato no
-  celular, sem rolagem horizontal. Cadastro, importação com prévia e contato com histórico ficam
-  em telas próprias; filtros GET e formulários continuam funcionando sem JavaScript.
+- Contacts (`/leads`, updated at the owner's request on 2026-11-26) use the existing admin frame
+  and cards with 1rem mobile and 1.5rem wide insets. The overview groups four equal-sized
+  metrics. The sales stage shortcuts and additional filters open in native disclosures. The
+  list title, search field, table header and contact names share the leading edge. At 49rem of
+  available width, a table groups the contact, stage and product, source and owner, and next
+  follow-up under sticky headings. Narrow cards use a labeled list with the same information.
+  Names and contact channels wrap, and follow-up labels apply only to active, open contacts.
+  Search and filters use GET and work without JavaScript. Contact creation, CSV import preview
+  and the contact history stay on their own routes.
 
 - Moldura própria (`AdminFrame`, no `layout.tsx`), com a mesma composição do SLL: no computador, **sem barra no
   topo**, menu lateral fixo de 288px de ponta a ponta (`bg-card` com linha à direita), com a marca
-  e o tema no alto, as seções no meio (Painel, Alunas e vendas, Conteúdo das alunas, Operação) e, no pé,
+  e o tema no alto, o menu por tarefas no meio e, no pé,
   "Ver a área das alunas" e a conta. O conteúdo vai até 1400px. No celular, volta a barra do topo
   e as seções abrem por "Seções do painel", acima do título. O que fica preso ao rolar usa
   `top-10`. A seção atual fica em `bg-primary-soft` com texto `text-link`.
@@ -418,39 +463,77 @@ o tema escuro e o alto contraste.
   preso e devolvido à ação ao fechar. O email completo no pé do admin usa uma dica estilizada
   ao passar o mouse ou focar pelo teclado. Os erros de formulário aparecem nos avisos e campos
   do painel, validados no servidor, sem os balões nativos. Estes ajustes ficam restritos ao admin.
-- Admin sidebar organization (updated at the owner's request): keep Overview and Online now
-  in the first group; place Accounts, Student access, Contacts, and Hotmart purchases under
-  "Alunas e vendas". "Conteúdo das alunas" includes specialists and videos alongside courses
-  and page content. "Operação" contains plans and the Bling connection. Both secondary groups
-  collapse independently, remember their state, and open for their active page. Mobile navigation
-  shows the current section before opening and closes when changing sections. Keep the existing
-  shell, tokens, typography, touch targets, and scrolling behavior. Use compact group spacing
-  and reserve the summary bottom gap for expanded groups.
+- The owner selected the task menu for the admin sidebar on 2026-11-26. "Painel" shows Overview,
+  Online now and Updates in an always-visible list. "Alunas" groups Accounts, Student access
+  and WhatsApp support. "Vendas" groups Contacts and Hotmart purchases. "Conteúdo" groups the
+  learning areas and content editors. "Operação" groups store deliveries and plans.
+  "Integrações" groups Bling and SellBridge. These five task groups form a native exclusive
+  accordion on each viewport. The active route opens its group, and the dashboard can restore
+  the last manually opened group. Mobile shows the current section in its menu summary and closes
+  the menu when navigating. Permission checks still determine which entries each account can see.
+- The mobile admin navigation summary uses the menu rows' 0.75rem inset so the title and icon
+  align with the expanded links.
+- Admin alignment, requested by the owner on 2026-11-26. Task groups and direct links use the
+  same 0.75rem row inset, icon column and text line. Top-level rail labels, the brand name,
+  and the account name share the same leading line. Nested link boxes and icons move one
+  icon-and-gap column (2rem) inward. Group chevrons center on the theme control in the rail and
+  on the disclosure chevron on mobile. The rail account avatar centers on the primary navigation icons.
+  The rail background and divider cover the full page height. Its inner navigation stays fixed
+  to the viewport while the content scrolls.
+- The 2026-11-26 review of the administrator navigation uses `adminCard` for the 1rem mobile
+  and 1.5rem wide panel insets. Content and operations cards follow the same edges as the
+  dashboard, and the rail brings the current section into view within its own scroll area.
+  Content introductions sit with their page titles. Plans and specialist previews use an
+  explicit disclosure arrow. The Hotmart configuration shortcut lands on purchase origins.
+  Long labels in the copy editor and purchase-origin form sit above their fields so they can wrap.
 - "Online agora" retains its automatically refreshed count in a neutral badge. The course link
   remains "Cursos" to fit on one line, and the account email remains available in full on hover.
 - Nos menus laterais fixos (admin e SLL), a lista que não cabe na altura esmaece a borda que tem
   itens escondidos (`ScrollFade`), do tamanho do que está escondido, até 2,5rem: avisa que tem
   mais mesmo onde a barra de rolagem não aparece. As barras de rolagem do app são finas, na cor
   `--track`, sem as setas do Windows.
-- `/admin` abre a **Visão geral**: seis cartões de número (contas, novas na semana, com SLL, com
-  Loja Pronta, compras ativas, bloqueadas), cada um levando à tela que o detalha, com rótulo,
-  ícone num círculo `bg-primary-soft` e o número grande (`text-title-lg`, `tabular-nums`).
-  Embaixo, três listas curtas (contas novas, acessos alterados, avisos da Hotmart) com "Ver ..."
-  no canto. Sem gráficos por enquanto. Entre os números e as listas, "Online agora" ocupa a
-  largura toda: quem está com a plataforma aberta, a área (etiqueta) e a página em palavras (na
-  aula, o título). A Visão geral se atualiza sozinha a cada 30s.
-- Online agora (`/admin/online`): a lista completa, em tabela (aluna, área, onde está, último
-  sinal, aparelho), atualizada a cada 15s, com a contagem por tipo de aparelho embaixo do total. O
-  aparelho tem ícone (celular, tablet, monitor) e o tipo escrito, e embaixo modelo, sistema e
-  navegador. A tela de uma conta mostra o "Último acesso" no resumo e um cartão "Aparelho" com
-  os detalhes que o navegador contou.
-- Contas: tabela no computador (nome e email, produtos, situação, data), com a linha toda
-  clicável (o nome é o link de verdade; cada outra célula tem `RowCellLink`, fora do teclado.
-  Nada de link esticado a partir do `<tr>`: em alguns navegadores ele cobre a tabela toda) e
-  etiquetas `rounded-full` (produto em `bg-primary-soft`, bloqueada em
-  `bg-destructive-soft`, o resto em `bg-muted`); no celular, a mesma informação em lista. A
-  busca fica no cabeçalho do cartão. A tela de uma conta tem os formulários à esquerda e o
-  resumo e o acesso à plataforma numa coluna de 400px à direita, presa ao rolar.
+- `/admin` opens **Visão geral** with **Criar conta** in the page header and a Hotmart alert when
+  events need attention. A single `panelCard` groups six linked metrics with `bg-muted` tiles,
+  `bg-primary-soft` icon circles and `text-title-lg` tabular numbers. The content width determines
+  whether the grid shows two, three or six columns, with equal-sized tiles in every layout.
+  Online presence, new accounts, access changes and Hotmart events appear in that order. The
+  cards fit their content in a single column and share the same height in the two-column grid.
+  Names, email addresses and page details can wrap. The existing 30-second refresh keeps
+  data current while the page is visible.
+- Overview card titles and activity rows share the 1rem mobile and 1.5rem wide insets. Card icons
+  sit on the trailing edge, with header actions one column inward when they fit beside the icon.
+  Wrapped actions end on the card's trailing edge. On desktop, **Criar conta** centers on the
+  title and introduction block.
+- Online now (`/admin/online`, updated at the owner's request on 2026-11-26) shows the live total
+  and four equal-sized device counts, including reports with no device information. Counts use the
+  displayed list and the page explains when it reaches its limit. The shared `panelCard` inset is
+  1rem on mobile and 1.5rem on wider screens. The list heading, account names and emails start on
+  the same line. From 55rem of content width, a table with sticky headings shows the account, area,
+  page, device and last signal. A labeled list shows the same details at narrower widths. Long
+  values wrap. The page refreshes every 15 seconds and states the configured presence window. The
+  account detail page shows "Último acesso" and "Aparelho" with the information the browser supplied.
+- Accounts (`/admin/contas`, updated at the owner's request on 2026-11-26) uses the shared
+  1rem mobile and 1.5rem wide insets for the search and results cards. The sticky table header
+  and the first account column share the results heading's leading edge. Cards narrower than
+  44rem use a labeled list with the same name, email, products, status and creation date. Names
+  and emails wrap in both layouts. The name is the keyboard link, and other desktop cells use
+  `RowCellLink`. The **Ativa** pill uses the green progress tokens with a lighter tint in light mode
+  to keep text contrast on hovered rows. The **Admin** pill uses the blue `role-admin` and
+  `role-admin-soft` tokens. The GET search can be
+  cleared from the results and stays in the URL when paging. Individual account pages keep the
+  forms on the left and the summary and access card in the sticky 400px right column.
+- Student access (`/admin/acessos`, updated at the owner's request on 2026-11-26) uses the same
+  1rem mobile and 1.5rem wide insets. From 56rem of available width, the editor and legacy review
+  share a row with equal widths and heights, followed by full-width history. The cards stack in
+  that order on narrow screens.
+  The editor starts with native release and removal choices. Its submit button changes label and uses
+  the destructive colors for removal, which also hides the deadline fields. Selection and submission
+  support the keyboard and work without JavaScript. Email and product share one row from 29rem of
+  editor content, and the two deadline controls share another. Validation preserves entered values
+  and moves focus to the error message after hydration. Legacy reviews show a count and link to the
+  account. Each review page starts with four rows and can reveal the rest with a native disclosure.
+  Wide history rows align the account, change details and date in three columns. Narrow rows stack
+  the same content in reading order.
 - O resumo da conta tem um `Button` **Ver etapa atual**. A tela da etapa (só para ver) usa
   `AdminPage`, `panelCard` e o mesmo link de voltar pra conta. Começa com a prévia ilustrativa
   do perfil e da embalagem com a marca salva (`BrandKitPreview`, o mesmo do estúdio da aluna) e,
@@ -608,11 +691,14 @@ The existing profile support card lists six subjects. As of November 3, 2026, My
 technical access, errors, and Envio Velox questions. Dani handles lesson questions, ombudsman
 requests, refunds, and Reclame Aqui questions. Account menus and store help actions link to this
 card. Unconfigured contacts show “Em breve” without an action.
-Administrators configure the numbers at `/admin/suporte`, using `AdminPage`, `panelCard`,
-`FloatingLabelInput`, and `Button`. This preserves the current colors, typography, and layout.
-There are two phone fields, one per current contact, with their assigned subjects in the existing
-fieldset legends. Each subject uses its owner's phone; retired lessons/shipping numbers are ignored
-even when still stored. No missing owner phone falls back to a retired contact.
+Administrators configure the numbers at `/admin/suporte/configuracoes` using `AdminPage`, `panelCard`,
+`FloatingLabelInput`, and `Button`. The November 26, 2026 redesign uses the shared 1rem mobile
+and 1.5rem wide panel insets. Each equal-sized contact card shows the contact name, assigned
+subjects and saved status. With 36rem of card content width, the cards sit side by side with the
+phone fields on the same line. They stack in narrower spaces. Both fields use a single save action.
+Validation errors appear by the corresponding field and preserve both submitted numbers. Each
+subject uses its owner's phone. Stored numbers for the former lessons and shipping contacts do not
+appear in this form.
 
 ### Refinamento visual (24 de outubro de 2026)
 
@@ -621,8 +707,8 @@ Mesmas molduras, cartões, textos e fluxos; só espaço, alinhamento, hierarquia
 
 - Título de cartão e de seção dentro da página usa `text-headline` (20px, entrelinha 1,3, letra
   levemente apertada), no lugar de `text-xl` solto.
-- Meu plano mantém a estrutura original, com respiro entre título, frase, perguntas e opções.
-  O "caminho" (Orgânico, Híbrido, Pago) usa o `SelectMenu` com a frase de cada um embaixo.
+- The path picker in Meu plano (Orgânico, Híbrido, Pago) uses `SelectMenu`, with an explanation
+  below each option.
 - Comparar categorias: "Ajustar anúncios" vira link no topo; antes de comparar, o cartão mostra o
   que falta em três passos (o check verde vem dos dados) e um botão principal; sem comparações,
   um estado vazio com ícone e uma frase.

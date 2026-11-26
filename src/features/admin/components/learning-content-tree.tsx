@@ -43,7 +43,7 @@ import { Button } from '@/components/ui/button';
 import { LiveRegion } from '@/components/ui/live-region';
 import { LessonEditor } from './lesson-editor';
 import { cn } from '@/lib/utils';
-import { panelCard } from '@/features/member/components/area-shell';
+import { adminCard } from '@/features/admin/components/admin-card';
 import {
   discardNodeDraft,
   publishNodeDraft,
@@ -249,7 +249,7 @@ export function LearningContentTree({
 
   if (current.level !== 'tracks' && (!track || (current.level !== 'stages' && !stage))) {
     return (
-      <section className={cn(panelCard, '!p-4 sm:!p-6')}>
+      <section className={adminCard}>
         <p className="text-body text-muted-foreground">Este conteúdo não está disponível.</p>
         <Button className="mt-4" onClick={back} type="button" variant="ghost">
           <ArrowLeft aria-hidden="true" />
@@ -675,7 +675,7 @@ function CollectionScreen({
 
   if (formTarget) {
     return (
-      <section className={cn(panelCard, '!p-4 sm:!p-6')} aria-label="Editar conteúdo">
+      <section className={adminCard} aria-label="Editar conteúdo">
         <Button className="w-fit" onClick={formCancel} type="button" variant="ghost">
           <ArrowLeft aria-hidden="true" /> Voltar à lista
         </Button>
@@ -698,11 +698,7 @@ function CollectionScreen({
   }
 
   return (
-    <section
-      className={cn(panelCard, '!p-4 sm:!p-6')}
-      aria-labelledby="content-level-heading"
-      ref={sectionRef}
-    >
+    <section className={adminCard} aria-labelledby="content-level-heading" ref={sectionRef}>
       {back ? (
         <Button
           className="mb-4 w-fit !rounded-full !px-4 text-foreground"
@@ -844,7 +840,7 @@ function LessonScreen({
   }
 
   return (
-    <section className={cn(panelCard, '!p-4 sm:!p-6')} aria-labelledby="content-level-heading">
+    <section className={adminCard} aria-labelledby="content-level-heading">
       {confirmation.dialog}
       <Button
         className="mb-4 w-fit !rounded-full !px-4 text-foreground"

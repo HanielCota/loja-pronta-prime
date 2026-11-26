@@ -1,4 +1,4 @@
-type PatchNoteDay = {
+export type PatchNoteDay = {
   date: string;
   changes: readonly {
     kind: 'Novo' | 'Melhoria' | 'Correção';
@@ -14,15 +14,135 @@ export const patchNotes: readonly PatchNoteDay[] = [
     changes: [
       {
         kind: 'Melhoria',
+        title: 'Meu plano no SLL',
+        description:
+          'Após a publicação, Meu plano mostra seu progresso e destaca a próxima tarefa. As tarefas aparecem na ordem dos dias, e os dados da loja ficam ao lado do plano no computador e abaixo dele no celular.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Alinhamentos na plataforma',
+        description:
+          'Após a publicação, o menu da conta e as seções do painel administrativo ficam mais alinhados. Os títulos em Recursos do SLL seguem a margem dos cartões.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Novo painel inicial do SLL',
+        description:
+          'Após a publicação, a próxima aula aparece em destaque no início do painel. A situação da loja, os atalhos e os banners ficam organizados com margens consistentes no celular e no computador.',
+      },
+      {
+        kind: 'Melhoria',
         title: 'Tela de produtos da Loja Pronta',
         description:
           'Após a atualização, o aviso de catálogo em preparação sai da tela de produtos. O atalho para escolher fornecedores pelo SellBridge continua disponível.',
       },
       {
         kind: 'Melhoria',
+        title: 'Lista de fornecedores da Loja Pronta',
+        description:
+          'Após a atualização, a lista de fornecedores abre sem o cartão “Sua seleção”. Para retomar uma seleção salva, toque em “Ver produtos” no fornecedor escolhido.',
+      },
+      {
+        kind: 'Melhoria',
         title: 'Fotos dos produtos dos fornecedores',
         description:
           'Após a publicação, os cartões da Loja Pronta e do SLL mostram a foto principal do produto quando ela está disponível no catálogo do SellBridge.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Fornecedores com produtos disponíveis',
+        description:
+          'Após a publicação, a Loja Pronta e o SLL mostram apenas fornecedores com produtos ativos e aprovados. Se um fornecedor ficar sem produtos, links antigos levam de volta à lista.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Visão geral do painel administrativo',
+        description:
+          'Após a publicação, será possível criar uma conta direto da Visão geral. Os indicadores ficam em blocos do mesmo tamanho, e os títulos acompanham a margem das listas. Os subitens do menu ficam recuados para indicar a qual grupo pertencem.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Tela Online agora',
+        description:
+          'Após a publicação, o total de pessoas online e a contagem por aparelho ficam em destaque. A lista mostra nome, email, página aberta e último sinal tanto no computador quanto no celular.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Busca no histórico de novidades',
+        description:
+          'Após a publicação, será possível buscar por palavra ou assunto na aba Novidades. Cada data mostra a quantidade de mudanças, e os títulos e as descrições ficam mais fáceis de ler.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Configuração do suporte no WhatsApp',
+        description:
+          'Após a publicação, os cartões de Mylena e Dani mostram os assuntos atendidos e se cada número está configurado. Se um número precisar de correção, o painel mostra o erro no campo e mantém os números digitados.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Lista de contas do painel',
+        description:
+          'Após a publicação, nomes e emails serão exibidos por inteiro. A etiqueta “Ativa” fica verde e a etiqueta “Admin” fica azul. A lista no celular mostra a situação e a data de criação de cada conta. Use “Limpar busca” para voltar à lista completa.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Acessos das alunas',
+        description:
+          'Após a publicação, as opções de liberar e remover acesso aparecerão no início do formulário. No computador, o formulário e os acessos antigos a revisar ficarão em cartões do mesmo tamanho, e o fundo da barra lateral acompanhará toda a página. O histórico mostrará a conta, o motivo e a data de cada alteração. Se houver erro no envio, o painel mantém o que foi preenchido.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Tela de contatos do painel',
+        description:
+          'Após a publicação, os indicadores ficam em blocos do mesmo tamanho. A busca fica visível, e os outros filtros abrem quando você precisar. A lista mostra email e WhatsApp quando os dois estiverem cadastrados e destaca os retornos de hoje e os que estão em atraso.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Compras da Hotmart no painel',
+        description:
+          'Após a publicação, a aba terá atalhos para pendências, histórico e integração. Cada pendência mostra o motivo e a próxima ação. As buscas de pendências e do histórico mantêm os filtros uma da outra, e os campos de integração ficam agrupados por tokens e produtos.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Alinhamento e navegação do painel',
+        description:
+          'Após a publicação, os cartões terão margens consistentes e os rótulos longos caberão no celular. A barra lateral rola até a aba aberta quando ela estiver fora da área visível. Os roteiros e as prévias indicam quando podem ser abertos, e o atalho da Hotmart leva direto à origem das compras.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Menu por tarefas no painel',
+        description:
+          'Após a publicação, Contas, Acessos e Suporte no WhatsApp ficam em Alunas. Contatos e Compras da Hotmart ficam em Vendas, e Bling e SellBridge ficam em Integrações. O grupo da aba atual abre automaticamente, no computador e no celular.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Escolha entre Loja Pronta e SLL',
+        description:
+          'Após a publicação, a tela inicial separa a etapa da sua loja das aulas do SLL. No computador, os cartões ficam do mesmo tamanho. Quando a próxima fase da loja estiver em preparação, o atalho para o curso ganha destaque.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Atalhos para a próxima aula e etapa da loja',
+        description:
+          'Após a publicação, o cartão do SLL mostra o nome da aula e abre direto nela. O cartão da Loja Pronta leva à etapa disponível para sua conta. Se essa etapa estiver em preparação, o botão abre sua loja.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Próximo passo em destaque na entrada',
+        description:
+          'Após a publicação, a Loja Pronta terá um cartão maior com a etapa atual, e a aula do SLL aparecerá em uma faixa logo abaixo. Os botões abrem a etapa ou a aula diretamente.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Novo layout do perfil',
+        description:
+          'Após a publicação, o perfil terá atalhos para acessos, dados da conta, segurança, aparelhos, aparência e suporte. As opções de cada seção ficam juntas em um cartão, no celular e no computador.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Nome e foto do perfil após salvar',
+        description:
+          'Após a publicação, o perfil mostra o nome atualizado assim que você salva. A foto do perfil também é atualizada no menu da conta.',
       },
     ],
   },

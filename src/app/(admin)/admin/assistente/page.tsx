@@ -9,7 +9,9 @@ import {
 } from '@/server/db/schema';
 import { AdminPage } from '@/features/admin/components/admin-shell';
 import { requireAdmin } from '@/features/admin/server/access';
-import { panelCard } from '@/features/member/components/area-shell';
+import { adminCard } from '@/features/admin/components/admin-card';
+import { AdminDisclosureSummary } from '@/features/admin/components/admin-disclosure-summary';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { SelectMenu } from '@/components/ui/select-menu';
 import { Textarea } from '@/components/ui/textarea';
@@ -79,9 +81,9 @@ export default async function AssistantAdminPage({
   return (
     <AdminPage title="Planos e operação">
       {result ? (
-        <output className="mb-6 text-body">{messages[result] ?? 'Confira o resultado.'}</output>
+        <output className="text-body">{messages[result] ?? 'Confira o resultado.'}</output>
       ) : null}
-      <section className={panelCard} aria-labelledby="methodology-books">
+      <section className={cn(adminCard, 'gap-4')} aria-labelledby="methodology-books">
         <h2 id="methodology-books" className="text-title font-semibold">
           Roteiros de sete dias
         </h2>
@@ -99,15 +101,18 @@ export default async function AssistantAdminPage({
           const initial = starterPlaybooks().find((book) => book.strategy === strategy)!;
           const actions = current?.actions ?? initial.actions;
           return (
-            <details key={strategy} className="mt-4 rounded-2xl border border-border p-4">
-              <summary className="min-h-11 cursor-pointer text-body font-semibold">
+            <details
+              key={strategy}
+              className="group/admin-disclosure rounded-2xl border border-border p-4"
+            >
+              <AdminDisclosureSummary>
                 {STRATEGY_LABELS[strategy]} ·{' '}
                 {current?.publishedAt
                   ? 'Versão publicada'
                   : current
                     ? 'Rascunho'
                     : 'Sugestão para revisar'}
-              </summary>
+              </AdminDisclosureSummary>
               <form action={saveAssistantPlaybook} className="mt-4 flex flex-col gap-5">
                 <input type="hidden" name="strategy" value={strategy} />
                 <FloatingLabelInput
@@ -127,7 +132,7 @@ export default async function AssistantAdminPage({
                     <FloatingLabelInput
                       id={`action-title-${strategy}-${action.day}`}
                       name={`title-${action.day}`}
-                      label="O que a aluna vai fazer"
+                      label="Ação da aluna"
                       defaultValue={action.title}
                       required
                       maxLength={160}
@@ -166,10 +171,21 @@ export default async function AssistantAdminPage({
                   </fieldset>
                 ))}
                 <div className="flex flex-wrap gap-3">
-                  <Button name="mode" value="draft" variant="soft" size="inline">
+                  <Button
+                    name="mode"
+                    value="draft"
+                    variant="soft"
+                    size="inline"
+                    className="px-4 whitespace-normal"
+                  >
                     Salvar rascunho
                   </Button>
-                  <Button name="mode" value="publish" size="inline">
+                  <Button
+                    name="mode"
+                    value="publish"
+                    size="inline"
+                    className="px-4 whitespace-normal"
+                  >
                     Publicar roteiro
                   </Button>
                 </div>
@@ -178,7 +194,7 @@ export default async function AssistantAdminPage({
           );
         })}
       </section>
-      <section className={`${panelCard} mt-6`} aria-labelledby="supplier-import">
+      <section className={cn(adminCard, 'gap-4')} aria-labelledby="supplier-import">
         <h2 id="supplier-import" className="text-title font-semibold">
           Catálogo do fornecedor
         </h2>
@@ -198,7 +214,7 @@ export default async function AssistantAdminPage({
           <FloatingLabelInput
             id="supplier-account"
             name="targetUserId"
-            label="Identificador da conta para publicação (opcional)"
+            label="Identificador da conta"
             maxLength={200}
           />
           <label className="flex min-h-12 items-start gap-3 text-body">
@@ -208,7 +224,7 @@ export default async function AssistantAdminPage({
           <Button variant="soft">Importar catálogo</Button>
         </form>
       </section>
-      <section className={`${panelCard} mt-6`} aria-labelledby="uncertain-publications">
+      <section className={cn(adminCard, 'gap-4')} aria-labelledby="uncertain-publications">
         <h2 id="uncertain-publications" className="text-title font-semibold">
           Publicações a conferir
         </h2>
@@ -242,7 +258,7 @@ export default async function AssistantAdminPage({
           </p>
         )}
       </section>
-      <section className={`${panelCard} mt-6`} aria-labelledby="operation-jobs">
+      <section className={cn(adminCard, 'gap-4')} aria-labelledby="operation-jobs">
         <h2 id="operation-jobs" className="text-title font-semibold">
           Rotinas recentes
         </h2>

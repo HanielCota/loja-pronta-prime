@@ -55,7 +55,7 @@ export function OnlineCountBadge() {
 
   if (count === null) return null;
   return (
-    <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-sm font-semibold text-foreground tabular-nums forced-colors:border forced-colors:border-[CanvasText]">
+    <span className="ms-auto inline-flex shrink-0 items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-sm font-semibold text-foreground tabular-nums forced-colors:border forced-colors:border-[CanvasText]">
       {count > 0 ? <span aria-hidden="true" className="size-2 rounded-full bg-progress" /> : null}
       {count}
       <span className="sr-only">{count === 1 ? 'pessoa online' : 'pessoas online'}</span>
