@@ -17,7 +17,7 @@ describe('chooserHeadline', () => {
     });
     expect(headline.primary).toBeUndefined();
     expect(headline.description).toContain('em preparação');
-    expect(headline.description).toContain('aulas do SLL');
+    expect(headline.description).toContain('abrir o SLL');
     expect(headline.description).not.toContain('WhatsApp');
   });
 

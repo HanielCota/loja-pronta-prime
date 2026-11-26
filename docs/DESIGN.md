@@ -135,6 +135,9 @@ o tema escuro e o alto contraste.
   círculo no envio. Em Perfil, adicionar, trocar e remover ficam na linha "Foto de perfil", com o
   mesmo formulário expansível dos outros ajustes; o campo de arquivo tem rótulo e ajuda visíveis
   e funciona sem JavaScript.
+- Platform alignment, requested by the owner on 2026-11-26. In the account menu, the avatar and
+  action icons center in the same 2.75rem column. The name, email, and action labels share the
+  next column.
 - Lupita é o mascote das duas áreas: arte laranja com pontas roxas, cílios, barriga clara,
   etiqueta com estrela e duas estrelas ao lado. As cores são do desenho; a interface continua
   usando os tokens da marca. As artes transparentes em `components/brand/mascot/assets`
@@ -154,7 +157,7 @@ o tema escuro e o alto contraste.
 - Molduras de tela:
   - `PageShell` + `BrandCard`: telas de acesso (entrar, senha), cartão centralizado com o mascote
     no topo.
-  - `AreaShell`: a Loja Pronta e o perfil. Largura 1040px (perfil, 688px); com menu lateral
+  - `AreaShell`: a Loja Pronta e o perfil. Largura 1040px; com menu lateral
     (`sidebar`), 1440px, com o menu de 240px à esquerda (`src/lib/member-layout.ts`). No painel
     da Loja Pronta, a barra do topo (`AreaFrame`) mora no `layout.tsx` do grupo
     `loja-pronta/(painel)` e cada página usa só o conteúdo (`AreaPage`); o perfil usa o
@@ -176,6 +179,16 @@ o tema escuro e o alto contraste.
     barra de progresso.
   - `MascotBubble` (a pergunta em destaque), `StickyAction` (o botão preso embaixo no celular),
     `FocusOnArrival` (foco no título ao chegar).
+- Member product picker (`/menu` and the multi-product home, owner-selected layout on 2026-11-26):
+  the greeting starts on the shared outer edge of the two vertically stacked cards, near the top on
+  mobile. The store opens
+  the available step directly from a large card. The course uses a compact row and opens the first
+  or next available lesson by title. Both cards use a 20px inline inset, increasing to 28px when
+  the list reaches 36rem. The icon tiles share the inset line. At 36rem the store illustration appears
+  on the trailing edge and the course action sits at the end of the row. Below 36rem the store
+  action fills the text column and the course action sits below its title on the same leading edge.
+  The filled action moves to the course when the store is waiting. The store action then opens its
+  dashboard.
 - Opções de escolha: `optionFocus` / `optionChecked` (`question/option-styles.ts`).
 - No painel da Loja Pronta, o "Seu caminho" mostra as 3 etapas explicadas em duas frases cada.
   Em cima de cada barra, o número e o estado escritos: "Etapa 1 · Você está aqui" (verde, com o
@@ -230,6 +243,12 @@ o tema escuro e o alto contraste.
   (as classes do Tailwind), não `px`, pra o que deve crescer junto. Quando algo está fora do
   padrão, a última linha da Aparência é "Voltar ao padrão" (tema claro, texto normal, chaves
   desligadas); ela some quando o foco sai dela, nunca com o foco dentro.
+- Profile redesign (owner request, 2026-11-26): the account summary spans the page above the
+  settings. Section shortcuts sit alongside the cards on desktop and wrap into a grid above them
+  on smaller screens. Each shortcut focuses the target card. The support card keeps the
+  `/perfil#suporte` target. Card headings, row icons and footer notes share the 20px mobile and
+  24px desktop inset. Expanded desktop forms start at the row's text column. Preference controls
+  reflow according to their card width as text size increases.
 - Perfil, por prioridade (a ordem da conta Apple e do Google: aviso, o que ela tem, os dados dela,
   segurança, preferências, ajuda, sair): **Precisa da sua atenção** (só quando uma área acaba em
   30 dias ou menos, com "Ajuda" levando ao suporte), **Seus acessos**, Sua conta, Segurança,
@@ -239,7 +258,7 @@ o tema escuro e o alto contraste.
   acessos termina em "Compras e recibos", que abre a área de quem compra na Hotmart. Seus acessos lista cada área dela com a data final da compra ("Até 22/10/2027"); a 30 dias
   ou menos vira "Acaba em X dias", em `text-warning` com ícone de relógio (não só a cor). Liberação
   manual diz "Liberado, sem data pra acabar"; sem data conhecida, só "Liberado", nunca uma data
-  inventada. Ajuda tem o WhatsApp (só se configurado), o email do suporte e a Política de
+  inventada. Ajuda tem o WhatsApp (só se configurado) e a Política de
   Privacidade. As linhas que levam pra outro lugar usam o mesmo desenho das que abrem formulário,
   com a ação escrita à direita ("Abrir", "Escrever", "Ler").
 
@@ -332,12 +351,19 @@ o tema escuro e o alto contraste.
   “Voltar às aulas”. O teclado tem o atalho “Pular para o conteúdo”, exclusivo do SLL.
 - A busca da Biblioteca ignora acentos e maiúsculas, oferece contagem e limpeza e mantém a
   busca confirmada no endereço. O formulário GET também funciona sem JavaScript.
-- The dashboard places the store card immediately below the greeting. A student without a store
-  assembly or connection gets a link to the existing Shopee connection flow. “Seu caminho no curso”,
-  other steps and the shortcuts to published resources follow the store card. A floating support
-  link sits in the lower-right corner of the SLL dashboard and opens the existing help contacts.
-  It uses a compact icon on phones, keeps its accessible label, and leaves scroll clearance for
-  the content underneath.
+- The SLL dashboard leads with “Seu caminho no curso” and keeps the next study action on a
+  `bg-primary-soft` surface. Other study paths stay beneath it. The store card follows it in
+  reading order and sits beside it when the dashboard content reaches 56rem. A student without a
+  store assembly or connection can still open the existing Shopee connection flow. Published tool
+  shortcuts follow the cards and use four columns when their container reaches 52rem. A floating
+  support link opens the existing help contacts, keeps its accessible label on phones, and leaves
+  scroll clearance for the content underneath.
+- Dashboard alignment, requested by the owner on 2026-11-26. The study, store, and highlights
+  cards share a 1.25rem inset, rising to 1.5rem from `sm`. Study shortcut icons start on the
+  study heading's line. On narrow screens, the highlights heading, artwork, and copy share an
+  edge. The wide banner caption and the store status have their own inner insets. The main grid
+  and four-column tool grid use 1rem gutters. The two-column tool grid keeps 0.75rem gutters to
+  give labels room. Dashboard sections are 1.5rem apart, rising to 2rem from `sm`.
 - Minhas Lojas, Resources, and Complementary Courses put a platform strip below the page
   heading. The strip and the add-store picker pair official marks with readable platform names
   and label unavailable platforms “em breve”. The strip ends with a divider. Use the existing border token for dividers at meaningful section changes
@@ -347,9 +373,12 @@ o tema escuro e o alto contraste.
   see their assembly steps. Horizontal dividers separate the platform strip from the cards
   and the card's status and steps from its actions. Store cards and the dashboard use the Shopee
   mark. Brand colors stay in the original marks.
-- Meu plano leads with the current plan action, then store data and the content preference.
-  Active plans have a progress bar. The restart disclosure uses the established chevron and
-  a visible keyboard focus ring.
+- Meu plano leads with setup, the active plan, or the route into store data. From 57rem of
+  content width, store data, content preference, and restart sit beside the plan. On narrower
+  screens, those cards follow it in one column. Active plans show progress above tasks in day
+  order, with written task states and a filled button for the next pending task. Its action can
+  sit beside the task text from 32rem of list width. The restart disclosure uses the existing
+  chevron and keyboard focus ring.
 - Comparar categorias leads with the requirements or the selection form. Its primary action
   opens the existing connection page when the store is disconnected and the store data when
   the connection exists. Meu plano links to Comparar categorias in the store data section.
@@ -358,6 +387,7 @@ o tema escuro e o alto contraste.
   content width. The same cards stack in reading order on narrow screens. Unpublished lessons
   and empty schedules show their existing availability notices.
 - Resources shows calculators first, then assistant cards, partner cards, and materials.
+  Group headings align with the leading edge of the first card's icon at the shared 1.25rem inset.
   Calculators and materials use full-width cards, with matching action columns and row heights
   when the cards are wide enough. Assistant cards use two equal columns and matching heights
   when space allows. Partner cards stretch within each row. Each resource uses its published
@@ -376,9 +406,10 @@ o tema escuro e o alto contraste.
   as opcionais. A regra de progresso principal continua controlando o desbloqueio das etapas.
   Mensagens de conclusão e erro usam `LiveRegion` sempre acessível; o texto visível só aparece
   quando há mensagem, sem reservar espaço vazio nem esconder o anúncio com `display: none`.
-- The published dashboard banner uses a wide image with the call to action on an opaque card
-  aligned left from 36rem of available space. In narrow containers, the artwork appears above the
-  copy at 16:9. The carousel changes manually, with named controls and 44px targets.
+- Published banners appear under “Destaques do SLL”, after the dashboard shortcuts. The banner uses
+  a wide image with the call to action on an opaque card aligned left from 36rem of available space.
+  In narrow containers, the artwork appears above the copy at 16:9. The carousel changes manually,
+  with named controls and 44px targets.
 - Em Recursos, a calculadora sem fórmula validada aparece como aviso compacto “Em breve”. As
   ferramentas externas dizem o que fazem e mostram uma ação específica, com cartões de altura
   determinada pelo conteúdo.
@@ -621,8 +652,8 @@ Mesmas molduras, cartões, textos e fluxos; só espaço, alinhamento, hierarquia
 
 - Título de cartão e de seção dentro da página usa `text-headline` (20px, entrelinha 1,3, letra
   levemente apertada), no lugar de `text-xl` solto.
-- Meu plano mantém a estrutura original, com respiro entre título, frase, perguntas e opções.
-  O "caminho" (Orgânico, Híbrido, Pago) usa o `SelectMenu` com a frase de cada um embaixo.
+- The path picker in Meu plano (Orgânico, Híbrido, Pago) uses `SelectMenu`, with an explanation
+  below each option.
 - Comparar categorias: "Ajustar anúncios" vira link no topo; antes de comparar, o cartão mostra o
   que falta em três passos (o check verde vem dos dados) e um botão principal; sem comparações,
   um estado vazio com ícone e uma frase.

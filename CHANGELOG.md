@@ -5,6 +5,14 @@ recorded separately from code integration.
 
 ## 2026-11-26
 
+- Redesign the SLL plan with a highlighted next task, day-ordered actions, and a responsive
+  column for store data and content preferences. Keep plan actions usable without JavaScript.
+- Redesign the member profile around an account summary, section shortcuts, and aligned settings
+  cards. Refresh the current request's session read after profile name and photo changes.
+- Give the store step a single featured card and place the next lesson in a compact row below it.
+- Open the next unlocked lesson and available store step directly from the member product picker.
+- Redesign the member product picker with aligned card sections, an in-card store status, and a
+  single emphasized next action. Keep product links usable with a keyboard and without scripts.
 - Show the main SellBridge photo on member supplier product cards when available. Photos use the
   supplier's organization catalog and require `catalog:read` on the runtime key. Product selection
   remains available when the photo lookup is unavailable.

@@ -28,14 +28,12 @@ const readStudentProgress = cache(async (userId: string) => {
   return { lessons, tracks };
 });
 
-/** Carrega só aulas publicadas da trilha que a aluna pode acessar. */
-// Só nesta renderização: deduplica consultas sem compartilhar progresso entre alunas.
-export const getSllTrackProgress = cache(async (trackId: string) => {
-  const { session } = await requireProduct('sll');
+/** Call only after checking the student's SLL access. Cached per request. */
+export const readSllTrackProgress = cache(async (trackId: string, userId: string) => {
   if (!isProgressId(trackId)) return null;
   const [track, progress] = await Promise.all([
     getPublishedSllTrack(trackId),
-    readStudentProgress(session.user.id),
+    readStudentProgress(userId),
   ]);
   if (!track) return null;
 
@@ -98,4 +96,9 @@ export const getSllTrackProgress = cache(async (trackId: string) => {
     currentLessonId: trackProgress?.currentLessonId ?? null,
     lastAccessedAt: trackProgress?.lastAccessedAt ?? null,
   };
+});
+
+export const getSllTrackProgress = cache(async (trackId: string) => {
+  const { session } = await requireProduct('sll');
+  return readSllTrackProgress(trackId, session.user.id);
 });

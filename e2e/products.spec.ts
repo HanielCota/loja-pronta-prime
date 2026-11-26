@@ -14,39 +14,41 @@ test('depois de criar a senha no primeiro acesso, escolhe entre a Loja Pronta e 
   await page.getByRole('button', { name: 'Salvar e entrar' }).click();
 
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { name: /Pra onde vamos/ })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Oi, Ana!' })).toBeVisible();
   await expect(page.getByRole('link', { name: /Sistema Loja Lucrativa/ })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Entrar, Loja Pronta' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Começar a conversa, Loja Pronta' })).toHaveAttribute(
+    'href',
+    '/loja-pronta/conversa',
+  );
 });
 
 test('com os dois produtos: escolhe uma área e depois a outra', async ({ page, context }) => {
   // Passa pelas duas áreas, pela escolha e por um novo login: longo de propósito.
   test.slow();
   await signIn(page, studentEmail('doisprodutos'), PASSWORD);
-  await expect(page.getByRole('heading', { name: /Pra onde vamos/ })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Oi, Ana!' })).toBeVisible();
   // No topo, a marca e a conta; sem voltar (já é o início) e sem rodapé competindo com os produtos.
   await expect(page.getByRole('banner').getByRole('button', { name: 'Sua conta' })).toBeVisible();
   await expect(
     page.getByRole('navigation', { name: 'Você está em' }).getByRole('link', { name: 'Início' }),
   ).toHaveCount(0);
   await expect(page.getByRole('contentinfo')).toHaveCount(0);
-  // Leitor de tela: cada produto é um título, o link se chama pelo que faz e o resto do cartão
+  // Leitor de tela: cada atividade é um título, o link se chama pelo que faz e o resto do cartão
   // (incluindo qual é o recomendado) vem como descrição.
-  await expect(page.getByRole('heading', { level: 2, name: 'Loja Pronta' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Entrar, Loja Pronta' })).toHaveAccessibleDescription(
-    /^Recomendado agora\. Sua loja na Shopee, passo a passo Etapa 1 de 3 Conte sobre você e sua loja Responda a algumas perguntas sobre suas preferências e seus planos/,
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Conte sobre você e sua loja' }),
+  ).toBeVisible();
+  const storeLink = page.getByRole('link', { name: 'Começar a conversa, Loja Pronta' });
+  await expect(storeLink).toHaveAccessibleDescription(
+    /^Recomendado agora\. Etapa 1 de 3 Conte sobre você e sua loja Responda a algumas perguntas sobre suas preferências e seus planos/,
   );
   // A Loja Pronta vem primeiro.
   await expect(page.getByRole('main').getByRole('link').first()).toContainText('Loja Pronta');
   // O bloco da Loja Pronta mostra a fase da loja.
-  await expect(page.getByRole('link', { name: 'Entrar, Loja Pronta' })).toContainText(
-    'Etapa 1 de 3',
-  );
-  await expect(page.getByRole('link', { name: 'Entrar, Loja Pronta' })).toContainText(
-    'Conte sobre você e sua loja',
-  );
+  await expect(storeLink).toContainText('Etapa 1 de 3');
+  await expect(storeLink).toContainText('Conte sobre você e sua loja');
   // E o que acontece agora, no lugar do resumo do produto.
-  await expect(page.getByRole('link', { name: 'Entrar, Loja Pronta' })).toContainText(
+  await expect(storeLink).toContainText(
     'Responda a algumas perguntas sobre suas preferências e seus planos.',
   );
   await expectNoA11yViolations(page);
@@ -67,7 +69,7 @@ test('com os dois produtos: escolhe uma área e depois a outra', async ({ page, 
   );
   // A marca no topo continua levando pra escolha.
   await page.getByRole('banner').getByRole('link', { name: 'Escala Shop' }).click();
-  await expect(page.getByRole('heading', { name: /Pra onde vamos/ })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Oi, Ana!' })).toBeVisible();
   await page.goto('/loja-pronta');
   // Antes de responder, a entrada apresenta as boas-vindas e o plano da loja.
   await expect(
@@ -75,21 +77,16 @@ test('com os dois produtos: escolhe uma área e depois a outra', async ({ page, 
   ).toBeVisible();
   await expectNoA11yViolations(page);
 
-  // De volta ao início, a última área aberta aparece como "Continuar". A visita é registrada
-  // logo depois da resposta, então confere recarregando.
   await page.goto('/');
-  await expect(async () => {
-    await page.reload();
-    await expect(page.getByRole('link', { name: /^Continuar, Loja Pronta$/ })).toBeVisible({
-      timeout: 1000,
-    });
-  }).toPass();
+  await expect(storeLink).toBeVisible();
   await expect(
     page.getByRole('link', { name: /^Acessar o SLL, Sistema Loja Lucrativa/ }),
   ).toBeVisible();
   // A loja dela está na fase 1, que depende dela: o texto de cima diz isso, em vez do genérico
   // "Continue de onde parou".
   await expect(page.getByText('Sua loja está esperando por você.')).toBeVisible();
+  await storeLink.press('Enter');
+  await expect(page).toHaveURL(/\/loja-pronta\/conversa\//);
 
   // Na mesma sessão, a saudação não muda; num login seguinte, ela é recebida de volta.
   await page.goto('/sll');
@@ -106,6 +103,31 @@ test('com os dois produtos: escolhe uma área e depois a outra', async ({ page, 
       .getByRole('navigation', { name: 'Suas áreas' })
       .getByRole('link', { name: 'Ir pra Minha loja' }),
   ).toBeVisible();
+});
+
+test('keeps the course beneath the featured store card and its return link', async ({ page }) => {
+  await signIn(page, studentEmail('doisprodutosmontagem'), PASSWORD, '/menu');
+  const store = page.getByRole('link', { name: 'Continuar minha marca, Loja Pronta' });
+  const revisit = page.getByRole('link', { name: /^Voltar à etapa 1/ });
+  const course = page.getByRole('link', { name: /Sistema Loja Lucrativa/ });
+  await expect(store).toBeVisible();
+  await expect(revisit).toBeVisible();
+  await expect(course).toBeVisible();
+
+  const cards = page.getByRole('main').getByRole('listitem');
+  await expect(cards).toHaveCount(2);
+  const bounds = await cards.evaluateAll((items) =>
+    items.map((item) => item.getBoundingClientRect().toJSON()),
+  );
+  expect(bounds[0].left).toBe(bounds[1].left);
+  expect(bounds[0].right).toBe(bounds[1].right);
+  expect(bounds[1].top).toBeGreaterThan(bounds[0].bottom);
+
+  await store.focus();
+  await page.keyboard.press('Tab');
+  await expect(revisit).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(course).toBeFocused();
 });
 
 test('boas-vindas mostram o plano antes da primeira pergunta, nos dois temas e tamanhos', async ({
@@ -229,14 +251,14 @@ test('menu da marca mostra a área única e permite voltar à conversa', async (
 
   await page.getByRole('banner').getByRole('link', { name: 'Escala Shop' }).click();
   await expect(page).toHaveURL(/\/menu$/);
-  await expect(page.getByRole('heading', { name: /Pra onde vamos/ })).toBeVisible();
-  await expect(page.getByRole('link', { name: /^(Entrar|Continuar), Loja Pronta$/ })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Oi, Ana!' })).toBeVisible();
+  const brand = page.getByRole('link', { name: 'Criar minha marca, Loja Pronta' });
+  await expect(brand).toHaveAttribute('href', '/loja-pronta/marca');
   await expect(page.getByRole('link', { name: /Sistema Loja Lucrativa/ })).toHaveCount(0);
   await expectNoA11yViolations(page);
 
-  await page.getByRole('link', { name: /^(Entrar|Continuar), Loja Pronta$/ }).click();
-  await page.getByRole('link', { name: 'Ver e editar: Conte sobre você e sua loja' }).click();
-  await expect(page).toHaveURL(/\/loja-pronta\/conversa/);
+  await brand.click();
+  await expect(page).toHaveURL('/loja-pronta/marca/nome');
 });
 
 test('sem nenhum produto: avisa que o acesso ainda não foi liberado', async ({ page }) => {
@@ -276,7 +298,9 @@ test('Loja Pronta mostra o que fazer agora e o caminho em 3 etapas', async ({ pa
   await expect(stages.nth(2)).toContainText('Passo 1 de 5: Conta na Shopee');
   // A conta na Shopee: um botão só, pro passo a passo (e2e/shopee.spec.ts).
   await expect(page.getByRole('heading', { name: 'Conta na Shopee' })).toBeVisible();
-  await expect(page.getByRole('main').getByRole('link')).toHaveCount(1);
+  await expect(page.getByRole('region', { name: 'Conta na Shopee' }).getByRole('link')).toHaveCount(
+    1,
+  );
   await expect(page.getByRole('link', { name: 'Abrir minha conta na Shopee' })).toHaveAttribute(
     'href',
     '/loja-pronta/shopee',

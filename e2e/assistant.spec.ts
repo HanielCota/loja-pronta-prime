@@ -46,6 +46,10 @@ test.beforeAll(async () => {
         "insert into student_products(user_id,product) values ($1,'sll'),($1,'loja-pronta')",
         [user.id],
       );
+      await database().query(
+        "insert into manual_product_grants(user_id,product) values ($1,'sll'),($1,'loja-pronta')",
+        [user.id],
+      );
       await database().query('insert into stores(user_id,phase) values($1,5)', [user.id]);
     }
   }
@@ -83,7 +87,7 @@ test.beforeAll(async () => {
     book.actions[0]!.lessonId = lessonId;
     await database().query(
       'insert into assistant_playbooks(id,title,strategy,revision,actions,published_at) values($1,$2,$3,1,$4,now())',
-      [id, `Roteiro ${run}`, book.strategy, JSON.stringify(book.actions)],
+      [id, `Roteiro ${run}`, book.strategy, JSON.stringify(book.actions.toReversed())],
     );
   }
   await mkdir('.data/assistant-screens', { recursive: true });
@@ -115,9 +119,13 @@ for (const size of [
         .check();
       await page.getByRole('button', { name: 'Organizar meu plano', exact: true }).click();
       await expect(page.getByRole('heading', { name: 'Sete dias · Orgânico' })).toBeVisible();
+      await expect(page.getByText('Dia 1 · Próxima tarefa', { exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'Marcar como feita', exact: true }).first().click();
       await expect(page.getByText('1 de 7 ações concluídas. Siga no seu ritmo.')).toBeVisible();
-      await page.reload();
+      await expect(page.getByText('Dia 2 · Próxima tarefa', { exact: true })).toBeVisible();
+      await page.getByRole('link', { name: 'Ir para a próxima tarefa' }).press('Enter');
+      await expect(page.locator('li[aria-current="step"] h3')).toBeFocused();
+      await page.goto('/sll/plano');
       await expect(page.getByText('1 de 7 ações concluídas. Siga no seu ritmo.')).toBeVisible();
       await expect(page.getByRole('link', { name: 'Ver a aula', exact: true })).toHaveAttribute(
         'href',
@@ -127,10 +135,20 @@ for (const size of [
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
+      if (size.name === 'mobile') {
+        await page.setViewportSize({ ...size, width: 320 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+          true,
+        );
+        await page.setViewportSize(size);
+      }
+
       await page.screenshot({
         path: `.data/assistant-screens/plan-${size.name}-${theme}.png`,
         fullPage: true,
       });
+      await page.getByRole('button', { name: 'Marcar como não feita', exact: true }).click();
+      await expect(page.getByText('0 de 7 ações concluídas. Siga no seu ritmo.')).toBeVisible();
       const progress = await database().query(
         'select 1 from learning_lesson_progress where user_id=$1 and lesson_id=$2 and completed_at is not null',
         [accounts.get(`${size.name}-${theme}`)!.id, lessonId],
@@ -176,6 +194,10 @@ test('sete dias exatos usa histórico e o formulário funciona sem JavaScript', 
     await expect(
       page.getByRole('heading', { name: 'Seu próximo passo começa pelos dados' }),
     ).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Conferir a conexão da loja' })).toHaveAttribute(
+      'href',
+      '/sll/minhas-lojas/conectar',
+    );
     await expect(page.getByRole('heading', { name: 'Sete dias · Orgânico' })).toHaveCount(0);
   } finally {
     await context.close();

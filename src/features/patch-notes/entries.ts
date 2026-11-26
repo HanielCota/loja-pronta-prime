@@ -14,6 +14,18 @@ export const patchNotes: readonly PatchNoteDay[] = [
     changes: [
       {
         kind: 'Melhoria',
+        title: 'Meu plano no SLL',
+        description:
+          'Após a publicação, Meu plano mostra seu progresso e destaca a próxima tarefa. As tarefas aparecem na ordem dos dias, e os dados da loja ficam ao lado do plano no computador e abaixo dele no celular.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Novo painel inicial do SLL',
+        description:
+          'Após a publicação, a próxima aula aparece em destaque no início do painel. A situação da loja, os atalhos e os banners ficam organizados com margens consistentes no celular e no computador.',
+      },
+      {
+        kind: 'Melhoria',
         title: 'Tela de produtos da Loja Pronta',
         description:
           'Após a atualização, o aviso de catálogo em preparação sai da tela de produtos. O atalho para escolher fornecedores pelo SellBridge continua disponível.',
@@ -23,6 +35,36 @@ export const patchNotes: readonly PatchNoteDay[] = [
         title: 'Fotos dos produtos dos fornecedores',
         description:
           'Após a publicação, os cartões da Loja Pronta e do SLL mostram a foto principal do produto quando ela está disponível no catálogo do SellBridge.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Escolha entre Loja Pronta e SLL',
+        description:
+          'Após a publicação, a tela inicial separa a etapa da sua loja das aulas do SLL. No computador, os cartões ficam do mesmo tamanho. Quando a próxima fase da loja estiver em preparação, o atalho para o curso ganha destaque.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Atalhos para a próxima aula e etapa da loja',
+        description:
+          'Após a publicação, o cartão do SLL mostra o nome da aula e abre direto nela. O cartão da Loja Pronta leva à etapa disponível para sua conta. Se essa etapa estiver em preparação, o botão abre sua loja.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Próximo passo em destaque na entrada',
+        description:
+          'Após a publicação, a Loja Pronta terá um cartão maior com a etapa atual, e a aula do SLL aparecerá em uma faixa logo abaixo. Os botões abrem a etapa ou a aula diretamente.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Novo layout do perfil',
+        description:
+          'Após a publicação, o perfil terá atalhos para acessos, dados da conta, segurança, aparelhos, aparência e suporte. As opções de cada seção ficam juntas em um cartão, no celular e no computador.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Nome e foto do perfil após salvar',
+        description:
+          'Após a publicação, o perfil mostra o nome atualizado assim que você salva. A foto do perfil também é atualizada no menu da conta.',
       },
     ],
   },

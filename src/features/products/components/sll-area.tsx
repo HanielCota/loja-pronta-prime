@@ -45,7 +45,7 @@ type SllAreaProps = {
   copy: SllCopy;
 };
 
-/** SLL dashboard with the store summary directly below the greeting. */
+/** SLL dashboard with a study action, store status, and published shortcuts. */
 export function SllArea({
   user,
   firstVisit,
@@ -69,18 +69,20 @@ export function SllArea({
       product="Sistema Loja Lucrativa (SLL)"
       title={`${firstVisit ? 'Boas-vindas' : 'Olá'}${name ? `, ${name}` : ''}!`}
       intro={hasLessons ? copy.dashboardIntro : copy.dashboardEmptyIntro}
-      beforeHeader={banners.length ? <SllBannerCarousel banners={banners} /> : undefined}
     >
-      <SllDashboardStoreCard summary={storeSummary} hasLojaPronta={hasLojaPronta} />
-      <div className="flex flex-col gap-8 border-t border-border pt-4 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] forced-colors:border-[CanvasText]">
-        <SllNextStepCard
-          welcomeHref={welcomeHref}
-          methodHref={methodHref}
-          coursesHref={coursesHref}
-          welcomeProgress={welcomeProgress}
-          copy={copy}
-        />
+      <div className="@container/dashboard flex flex-col gap-6 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] [--dashboard-card-inset:--spacing(5)] sm:gap-8 sm:[--dashboard-card-inset:--spacing(6)]">
+        <div className="grid gap-4 @min-[56rem]/dashboard:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+          <SllNextStepCard
+            welcomeHref={welcomeHref}
+            methodHref={methodHref}
+            coursesHref={coursesHref}
+            welcomeProgress={welcomeProgress}
+            copy={copy}
+          />
+          <SllDashboardStoreCard summary={storeSummary} hasLojaPronta={hasLojaPronta} />
+        </div>
         <SllToolShortcuts resources={resources} />
+        {banners.length ? <SllBannerCarousel banners={banners} /> : null}
       </div>
       <Button
         asChild

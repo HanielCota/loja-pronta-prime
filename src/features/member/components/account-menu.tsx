@@ -17,8 +17,12 @@ import { signOut } from '@/features/auth/server/sign-out';
 import type { StaffPanelLink } from '@/features/staff/staff-access';
 import { cn } from '@/lib/utils';
 
-const itemClass =
-  'flex min-h-11 cursor-default items-center gap-3 rounded-xl px-3 text-body font-medium text-foreground outline-none select-none data-highlighted:bg-muted forced-colors:data-highlighted:outline-2 forced-colors:data-highlighted:outline-[Highlight] forced-colors:data-highlighted:outline-solid';
+const menuRowClass = 'grid grid-cols-[--spacing(11)_minmax(0,1fr)] items-center gap-3 px-3';
+const menuIconClass = 'size-5 justify-self-center text-muted-foreground';
+const itemClass = cn(
+  menuRowClass,
+  'min-h-11 cursor-default rounded-xl text-body font-medium text-foreground outline-none select-none data-highlighted:bg-muted forced-colors:data-highlighted:outline-2 forced-colors:data-highlighted:outline-[Highlight] forced-colors:data-highlighted:outline-solid',
+);
 
 type AccountMenuProps = {
   name: string;
@@ -29,6 +33,7 @@ type AccountMenuProps = {
    * espaço, e ela confere a conta sem abrir), e o menu abre pra cima.
    */
   variant?: 'avatar' | 'sidebar';
+  triggerClassName?: string;
   /** No admin, o email completo usa a mesma superfície dos menus. */
   styledEmailTooltip?: boolean;
   /** Só pra quem é da equipe: o atalho pro painel do próprio cargo (ver `staffPanelLinkOf`). */
@@ -44,6 +49,7 @@ export function AccountMenu({
   email,
   image,
   variant = 'avatar',
+  triggerClassName,
   styledEmailTooltip = false,
   staffPanel = null,
 }: AccountMenuProps) {
@@ -62,6 +68,7 @@ export function AccountMenu({
             inSidebar
               ? 'w-full gap-3 rounded-2xl p-2 text-left hover:bg-muted data-[state=open]:bg-muted'
               : '-mr-1 gap-1 rounded-full p-1 pr-2 hover:bg-card data-[state=open]:bg-card',
+            triggerClassName,
           )}
         >
           <Avatar name={name} image={image} />
@@ -103,7 +110,7 @@ export function AccountMenu({
           className="z-50 w-72 max-w-[calc(100vw-2rem)] origin-(--radix-dropdown-menu-content-transform-origin) rounded-2xl bg-card p-1.5 shadow-card outline-none data-[state=closed]:animate-out data-[state=closed]:duration-150 data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:duration-200 data-[state=open]:ease-fluid data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 motion-reduce:data-[state=closed]:zoom-out-100 motion-reduce:data-[state=open]:zoom-in-100 forced-colors:border forced-colors:border-[CanvasText]"
         >
           {/* Quem está logada: confirma a conta antes de mexer nela (útil em computador dividido). */}
-          <div className="flex items-center gap-3 px-3 pt-2 pb-3">
+          <div className={cn(menuRowClass, 'pt-2 pb-3')}>
             <Avatar name={name} image={image} className="size-11 text-body" />
             <div className="flex min-w-0 flex-col">
               <span className="text-body font-semibold wrap-anywhere text-foreground">
@@ -120,10 +127,7 @@ export function AccountMenu({
             <>
               <DropdownMenu.Item asChild className={cn(itemClass, 'py-2')}>
                 <Link href={staffPanel.href}>
-                  <HeadsetIcon
-                    aria-hidden="true"
-                    className="size-5 shrink-0 text-muted-foreground"
-                  />
+                  <HeadsetIcon aria-hidden="true" className={menuIconClass} />
                   <span className="flex min-w-0 flex-col">
                     {staffPanel.label}
                     <span className="text-sm font-normal text-muted-foreground">
@@ -138,7 +142,7 @@ export function AccountMenu({
 
           <DropdownMenu.Item asChild className={itemClass}>
             <Link href="/perfil">
-              <UserRoundIcon aria-hidden="true" className="size-5 text-muted-foreground" />
+              <UserRoundIcon aria-hidden="true" className={menuIconClass} />
               Meu perfil
             </Link>
           </DropdownMenu.Item>
@@ -147,7 +151,7 @@ export function AccountMenu({
 
           <DropdownMenu.Item asChild className={itemClass}>
             <Link href="/perfil#suporte">
-              <MessageCircleIcon aria-hidden="true" className="size-5 text-muted-foreground" />
+              <MessageCircleIcon aria-hidden="true" className={menuIconClass} />
               Suporte no WhatsApp
             </Link>
           </DropdownMenu.Item>
@@ -204,9 +208,9 @@ function SignOutItem({ onSelect }: { onSelect: () => void }) {
       }}
     >
       {pending ? (
-        <Spinner />
+        <Spinner className={menuIconClass} />
       ) : (
-        <LogOutIcon aria-hidden="true" className="size-5 text-muted-foreground" />
+        <LogOutIcon aria-hidden="true" className={menuIconClass} />
       )}
       {pending ? 'Saindo…' : 'Sair da conta'}
     </DropdownMenu.Item>

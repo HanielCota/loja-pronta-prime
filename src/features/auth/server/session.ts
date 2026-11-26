@@ -18,6 +18,11 @@ function fetchSession(requestHeaders: Headers) {
  */
 const sessionsByRequest = new WeakMap<Headers, ReturnType<typeof fetchSession>>();
 
+/** Server Actions can rerender the current page in the same request after editing its account. */
+export async function invalidateSessionRead() {
+  sessionsByRequest.delete(await headers());
+}
+
 /** A sessão do cookie (lida uma vez por requisição, mesmo com várias guardas pedindo). */
 const readSession = cache(async () => {
   const requestHeaders = await headers();

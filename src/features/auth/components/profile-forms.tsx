@@ -50,6 +50,7 @@ import { FieldErrorMessage } from './field-error-message';
 import { PasswordField } from './password-field';
 import { PasswordStrengthMeter } from './password-strength-meter';
 import { useHydrated } from '@/hooks/use-hydrated';
+import { profileInset, profileRow, profileRowAction } from './profile-layout';
 
 type Section = 'name' | 'password' | 'photo';
 
@@ -63,12 +64,8 @@ type ProfileSettingsProps = {
   image: string | null | undefined;
   /** Como trocar o email (o link do suporte, quando existe). */
   emailHelp: ReactNode;
-  /** As áreas dela e até quando valem, antes da conta: é o que ela mais procura aqui. */
-  access?: ReactNode;
   /** Onde a conta está aberta, logo depois da senha. */
   devices?: ReactNode;
-  /** Onde pedir ajuda, no fim, antes do sair. */
-  help?: ReactNode;
 };
 
 /**
@@ -76,15 +73,7 @@ type ProfileSettingsProps = {
  * o formulário abre ali mesmo, um por vez. Fechada, a página fica limpa: trocar a senha é raro e
  * não precisa ocupar a tela o tempo todo.
  */
-export function ProfileSettings({
-  name,
-  email,
-  image,
-  emailHelp,
-  access,
-  devices,
-  help,
-}: ProfileSettingsProps) {
+export function ProfileSettings({ name, email, image, emailHelp, devices }: ProfileSettingsProps) {
   const [open, setOpen] = useState<Section | null>(null);
   const [saved, setSaved] = useState<{ section: Section; message: string } | null>(null);
   const rows = useRef<Partial<Record<Section, HTMLButtonElement | null>>>({});
@@ -115,9 +104,6 @@ export function ProfileSettings({
       <noscript>
         <style>{NO_SCRIPT_CSS}</style>
       </noscript>
-      {/* Primeiro o que ela tem e usa (as áreas), depois os dados dela: a ordem da conta Apple. */}
-      {access}
-
       <SettingsGroup id="perfil-conta" title="Sua conta" footer={emailHelp}>
         <ExpandableRow
           section="photo"
@@ -159,7 +145,7 @@ export function ProfileSettings({
             onSaved={() => onSaved('name', 'Nome salvo')}
           />
         </ExpandableRow>
-        <li className="grid grid-cols-[auto_1fr_auto] items-center gap-4 px-5 py-4 sm:px-6">
+        <li className={profileRow}>
           <RowIcon>
             <MailIcon />
           </RowIcon>
@@ -209,12 +195,10 @@ export function ProfileSettings({
       <SettingsGroup
         id="perfil-aparencia"
         title="Aparência"
-        footer="Vale só neste aparelho: no celular e no computador, você escolhe em cada um."
+        footer="Essas preferências valem só neste aparelho."
       >
         <AppearanceRows />
       </SettingsGroup>
-
-      {help}
 
       <LiveRegion>{saved?.message ?? null}</LiveRegion>
     </>
@@ -319,9 +303,9 @@ function ResetAppearanceRow({ changed, onReset }: { changed: boolean; onReset: (
  */
 function TextSizeRow({ value, onChange }: { value: TextSize; onChange: (size: TextSize) => void }) {
   return (
-    <li className="px-5 py-4 sm:px-6">
+    <li className={cn(profileInset, 'py-3.5')}>
       <div className="flex flex-col gap-3">
-        <div className="grid grid-cols-[auto_1fr] items-center gap-4">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 sm:gap-4">
           <RowIcon>
             <ALargeSmallIcon />
           </RowIcon>
@@ -341,12 +325,7 @@ function TextSizeRow({ value, onChange }: { value: TextSize; onChange: (size: Te
           role="radiogroup"
           aria-labelledby="tamanho-texto-rotulo"
           aria-describedby="tamanho-texto-descricao"
-          className={cn(
-            'grid grid-cols-3 gap-1 rounded-full bg-segment p-1 forced-colors:border forced-colors:border-[CanvasText]',
-            // Letra grande num celular bem estreito: as três palavras não cabem lado a lado, então
-            // as opções empilham (e o controle deixa de ser pílula) em vez de vazar da tela.
-            value !== 'normal' && 'max-[22rem]:grid-cols-1 max-[22rem]:rounded-3xl',
-          )}
+          className="grid grid-cols-3 gap-1 rounded-full bg-segment p-1 @max-[17rem]:grid-cols-1 @max-[17rem]:rounded-3xl forced-colors:border forced-colors:border-[CanvasText]"
         >
           {(Object.keys(TEXT_SIZES) as TextSize[]).map((size) => (
             <label
@@ -393,7 +372,10 @@ function SwitchRow({
     <li>
       <label
         htmlFor={id}
-        className="grid cursor-pointer grid-cols-[auto_1fr_auto] items-center gap-4 px-5 py-4 hover:bg-muted motion-safe:transition-colors motion-safe:duration-150 sm:px-6"
+        className={cn(
+          profileRow,
+          'cursor-pointer hover:bg-muted motion-safe:transition-colors motion-safe:duration-150',
+        )}
       >
         <RowIcon>{icon}</RowIcon>
         <span className="flex min-w-0 flex-col">
@@ -416,7 +398,7 @@ function SwitchRow({
   );
 }
 
-/** Um grupo da lista: o título pequeno em cinza em cima, as linhas num cartão e uma nota embaixo. */
+/** The heading, rows and help share the same inset inside the card. */
 export function SettingsGroup({
   id,
   title,
@@ -429,13 +411,31 @@ export function SettingsGroup({
   children: ReactNode;
 }) {
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-2">
-      <h2 id={id} className="px-5 text-sm font-semibold text-muted-foreground sm:px-6">
+    <section
+      id={id}
+      tabIndex={-1}
+      aria-labelledby={`${id}-titulo`}
+      className={cn(
+        listCard,
+        '@container min-w-0 scroll-mt-24 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+      )}
+    >
+      <h2
+        id={`${id}-titulo`}
+        className={cn(profileInset, 'pt-5 pb-2 text-headline font-semibold text-foreground')}
+      >
         {title}
       </h2>
-      <ul className={cn(listCard, 'divide-y divide-border/70')}>{children}</ul>
+      <ul className="divide-y divide-border/70">{children}</ul>
       {footer ? (
-        <p className="px-5 text-sm text-pretty text-muted-foreground sm:px-6">{footer}</p>
+        <p
+          className={cn(
+            profileInset,
+            'border-t border-border/70 pt-3 pb-4 text-sm text-pretty text-muted-foreground',
+          )}
+        >
+          {footer}
+        </p>
       ) : null}
     </section>
   );
@@ -455,8 +455,8 @@ export function RowIcon({ children }: { children: ReactNode }) {
 export function RowText({ label, value }: { label: string; value: ReactNode }) {
   return (
     <span className="flex min-w-0 flex-col">
-      <span className="text-sm text-muted-foreground">{label}</span>
-      <span className="text-body font-semibold wrap-anywhere text-foreground">{value}</span>
+      <span className="text-body font-semibold wrap-anywhere text-foreground">{label}</span>
+      <span className="text-sm wrap-anywhere text-muted-foreground">{value}</span>
     </span>
   );
 }
@@ -523,7 +523,10 @@ function ExpandableRow({
 
   /** Depois de abrir, rola só o necessário pra o formulário inteiro caber na tela. */
   function revealPanel() {
-    panel.current?.parentElement?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    panel.current?.parentElement?.scrollIntoView({
+      block: 'nearest',
+      behavior: prefersReducedMotion() ? 'instant' : 'smooth',
+    });
   }
 
   return (
@@ -534,7 +537,7 @@ function ExpandableRow({
         aria-expanded={open}
         aria-controls={panelId}
         onClick={onToggle}
-        className="grid w-full grid-cols-[auto_1fr_auto] items-center gap-4 px-5 py-4 text-left outline-none hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid motion-safe:transition-colors motion-safe:duration-150 sm:px-6"
+        className={profileRowAction}
       >
         <RowIcon>{icon}</RowIcon>
         <RowText label={label} value={value} />
@@ -574,7 +577,7 @@ function ExpandableRow({
       >
         <div className="min-h-0 overflow-hidden">
           {/* No computador, o formulário começa alinhado com o texto da linha, não com o ícone. */}
-          <div className="px-5 pt-2 pb-6 sm:pr-6 sm:pl-[4.75rem]">{children}</div>
+          <div className="px-5 pt-2 pb-6 sm:ps-19 sm:pe-6">{children}</div>
         </div>
       </div>
     </li>

@@ -26,7 +26,11 @@ const titles = [
   'Entrevista Lari e Leo',
   'Você vai agir por decisão e não por condição',
 ];
-const emails = [`e2e-welcome-${run}@teste.com`, `e2e-welcome-other-${run}@teste.com`];
+const emails = [
+  `e2e-welcome-${run}@teste.com`,
+  `e2e-welcome-other-${run}@teste.com`,
+  `e2e-welcome-shortcut-${run}@teste.com`,
+];
 const userIds: string[] = [];
 const lessonUrl = (index: number) => `/sll/comece-aqui?aula=${lessonIds[index]}`;
 const waitForLessonView = (page: Page) =>
@@ -137,6 +141,44 @@ test('link direto preserva a aula escolhida durante o login', async ({ page }) =
     'href',
     lessonUrl(2),
   );
+});
+
+test('opens the next available course lesson from the product picker', async ({ page }) => {
+  await signIn(page, emails[2]!, PASSWORD, '/menu');
+  const start = page.getByRole('link', { name: /^Começar o curso, Sistema Loja Lucrativa/ });
+  await expect(start).toContainText(titles[0]!);
+  await expect(start).toHaveAttribute('href', lessonUrl(0));
+
+  const { rows } = await database().query<{ first_visited_at: Date | null }>(
+    "select first_visited_at from student_products where user_id=$1 and product='sll'",
+    [userIds[2]],
+  );
+  expect(rows[0]?.first_visited_at).toBeNull();
+
+  const firstView = waitForLessonView(page);
+  await start.press('Enter');
+  await expect(page).toHaveURL(lessonUrl(0));
+  await firstView;
+  await page.getByRole('button', { name: 'Marcar como concluída', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'Desmarcar como concluída', exact: true }),
+  ).toBeVisible();
+  await page.goto('/menu');
+  const resume = page.getByRole('link', { name: /^Continuar aula, Sistema Loja Lucrativa/ });
+  await expect(resume).toContainText(titles[1]!);
+  await resume.press('Enter');
+  await expect(page).toHaveURL(lessonUrl(1));
+  await expect(page.locator('#lesson-title')).toHaveText(titles[1]!);
+
+  await database().query(
+    `insert into learning_lesson_progress (user_id, lesson_id, completed_at)
+      select $1, unnest($2::uuid[]), now()
+      on conflict (user_id, lesson_id) do update set completed_at = now()`,
+    [userIds[2], lessonIds],
+  );
+  await page.goto('/menu');
+  await expect(resume).toContainText('Aula do Método de teste');
+  await expect(resume).toHaveAttribute('href', `/sll/aula/${methodLessonId}`);
 });
 
 test('sequência, link antigo, recarga, Voltar, conclusão e avanço explícito', async ({ page }) => {

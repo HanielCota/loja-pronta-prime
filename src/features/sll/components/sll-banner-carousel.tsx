@@ -21,8 +21,7 @@ type Banner = {
 };
 
 /**
- * Destaques no topo do painel. Sem banner publicado, não mostra nada: um cartão grande dizendo
- * "nenhum aviso" empurrava o painel pra baixo sem dar nada pra ela fazer.
+ * Published dashboard highlights. An empty list leaves space for the study and store actions.
  */
 export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
   const [active, setActive] = useState(0);
@@ -42,14 +41,14 @@ export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
   const previous = (active - 1 + banners.length) % banners.length;
   // Claro, não roxo: no painel, o roxo é do próximo passo.
   const button = banner.destination.startsWith('/') ? (
-    <Button asChild className="mt-2 max-w-full wrap-anywhere sm:w-auto" variant="soft">
+    <Button asChild className="max-w-full wrap-anywhere sm:w-auto" variant="soft">
       <Link href={banner.destination}>
         {banner.buttonLabel}
         <ArrowRight aria-hidden="true" />
       </Link>
     </Button>
   ) : (
-    <Button asChild className="mt-2 max-w-full wrap-anywhere sm:w-auto" variant="soft">
+    <Button asChild className="max-w-full wrap-anywhere sm:w-auto" variant="soft">
       <a href={banner.destination} rel="noopener noreferrer" target="_blank">
         {banner.buttonLabel}
         <ArrowRight aria-hidden="true" />
@@ -60,10 +59,16 @@ export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
 
   return (
     <section
-      aria-label="Destaques do SLL"
+      aria-labelledby="sll-dashboard-highlights"
       aria-roledescription="carrossel"
-      className={cn(panelCard, '@container gap-4 p-4 sm:p-5')}
+      className={cn(
+        panelCard,
+        '@container gap-4 p-(--dashboard-card-inset) sm:p-(--dashboard-card-inset)',
+      )}
     >
+      <h2 id="sll-dashboard-highlights" className="text-headline font-semibold text-foreground">
+        Destaques do SLL
+      </h2>
       <div
         className="grid gap-4 motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in"
         key={banner.id}
@@ -75,21 +80,19 @@ export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
             className="absolute inset-0 size-full rounded-2xl object-cover @xl:object-right"
             width={1280}
             height={720}
-            fetchPriority="high"
+            loading="lazy"
             src={versionedSrc(`/api/sll/banner/${banner.id}`, banner.imageVersion)}
           />
         </div>
-        <div className="relative flex min-w-0 flex-col items-start gap-3 px-1 @xl:col-start-1 @xl:row-start-1 @xl:m-4 @xl:w-1/2 @xl:self-center @xl:rounded-2xl @xl:bg-card @xl:p-5 forced-colors:@xl:border forced-colors:@xl:border-[CanvasText]">
+        <div className="relative flex min-w-0 flex-col items-start gap-4 @xl:col-start-1 @xl:row-start-1 @xl:m-4 @xl:w-1/2 @xl:self-center @xl:rounded-2xl @xl:bg-card @xl:p-(--dashboard-card-inset) forced-colors:@xl:border forced-colors:@xl:border-[CanvasText]">
           {banner.label ? (
             <p className="rounded-full bg-primary-soft px-3 py-1 text-sm font-medium wrap-anywhere text-link">
               {banner.label}
             </p>
           ) : null}
-          {/* Fica antes do título da página: um parágrafo, não h2, pra não abrir a página com um
-              subtítulo antes do h1. A seção já tem nome ("Destaques do SLL"). */}
-          <p className="text-title font-semibold text-balance wrap-anywhere text-foreground @3xl:text-title-lg">
+          <h3 className="text-title font-semibold text-balance wrap-anywhere text-foreground @3xl:text-title-lg">
             {banner.title}
-          </p>
+          </h3>
           <p className="text-body text-pretty wrap-anywhere text-muted-foreground">
             {banner.description}
           </p>
