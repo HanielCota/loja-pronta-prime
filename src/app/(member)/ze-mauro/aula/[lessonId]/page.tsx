@@ -10,7 +10,7 @@ import { ZeCourseShell } from '@/features/ze-mauro/components/course-shell';
 import { ZeLessonList } from '@/features/ze-mauro/components/lesson-list';
 import { getZeLesson } from '@/features/ze-mauro/server/catalog';
 import { setZeLessonCompletion } from '@/features/ze-mauro/server/actions';
-import { zeLessonVideo } from '@/features/ze-mauro/course';
+import { ZE_PENDING_DESCRIPTION, zeLessonVideo } from '@/features/ze-mauro/course';
 
 export const metadata: Metadata = { title: 'Aula · Curso Zé Mauro' };
 
@@ -32,6 +32,8 @@ export default async function ZeLessonPage({
   );
   if (!course || !lesson || !location) notFound();
   const video = zeLessonVideo(lesson.blocks);
+  const description =
+    video && lesson.description === ZE_PENDING_DESCRIPTION ? null : lesson.description;
   const available = modules
     .flatMap(({ module }) => module.lessons)
     .filter((item) => zeLessonVideo(item.blocks));
@@ -54,8 +56,8 @@ export default async function ZeLessonPage({
       <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <section className={`${panelCard} min-w-0 gap-5`} aria-label="Conteúdo da aula">
           <SllLessonVideo title={lesson.title} data={video ?? {}} main />
-          {lesson.description ? (
-            <p className="text-body text-pretty text-muted-foreground">{lesson.description}</p>
+          {description ? (
+            <p className="text-body text-pretty text-muted-foreground">{description}</p>
           ) : null}
           {lesson.blocks
             .filter((block) => block.kind === 'text')

@@ -32,7 +32,11 @@ function deliveryDisabled() {
   return process.env.NODE_ENV !== 'production' && process.env.EMAIL_DELIVERY === 'log';
 }
 
-async function deliver(kind: AuthEmailKind, { to, url }: AuthEmail): Promise<void> {
+async function deliver(
+  kind: AuthEmailKind,
+  { to, url }: AuthEmail,
+  legacyInvitation = false,
+): Promise<void> {
   if (!env.RESEND_API_KEY || !env.EMAIL_FROM || deliveryDisabled()) {
     if (process.env.NODE_ENV === 'production') throw new EmailDeliveryError('not_configured');
     // Sem credenciais em dev, continua possível testar o acesso sem enviar emails reais.
@@ -40,7 +44,7 @@ async function deliver(kind: AuthEmailKind, { to, url }: AuthEmail): Promise<voi
     return;
   }
 
-  const message = authEmailMessage(kind, url);
+  const message = authEmailMessage(kind, url, legacyInvitation);
   // O mesmo link tem a mesma chave em todas as tentativas, sem carregar dados da aluna.
   const idempotencyKey = createHash('sha256').update(`${kind}\n${to}\n${url}`).digest('hex');
 
@@ -100,8 +104,10 @@ export function sendPasswordResetEmail(email: AuthEmail): Promise<void> {
   return deliver('password-reset', email);
 }
 
-export function sendFirstPasswordEmail(email: AuthEmail): Promise<void> {
-  return deliver('first-password', email);
+export function sendFirstPasswordEmail(
+  email: AuthEmail & { legacyInvitation: boolean },
+): Promise<void> {
+  return deliver('first-password', email, email.legacyInvitation);
 }
 
 export function sendVerificationEmail(email: AuthEmail): Promise<void> {

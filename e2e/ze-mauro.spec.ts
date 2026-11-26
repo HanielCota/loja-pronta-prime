@@ -13,6 +13,7 @@ const emails = [
   `e2e-ze-${run}@example.invalid`,
   `e2e-pri-${run}@example.invalid`,
   `e2e-admin-${run}@example.invalid`,
+  `e2e-ze-publication-${run}@example.invalid`,
 ];
 const userIds: string[] = [];
 // Local cache/IP test headers trigger CORS preflights inside the external Panda player.
@@ -45,12 +46,14 @@ test.beforeAll(async () => {
       "insert into manual_product_grants (user_id, product) values ($1, 'sll')",
       [user.id],
     );
-    if (index === 0)
+    if (index === 0 || index === 3) {
       await database().query(
         "insert into student_experiences (user_id, expert, manual_expert) values ($1, 'ze', 'ze')",
         [user.id],
       );
+    }
   }
+
   const { rows } = await database().query<{
     id: string;
     expert: string;
@@ -293,6 +296,153 @@ test('purchases from one expert cannot open the other expert course through dire
     ).toHaveAttribute('href', '/ze-mauro');
   } finally {
     await context.close();
+  }
+});
+
+test('publishes a renamed module and a pending video from the Zé course lists', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const originalTitle = 'Módulo 6 – Publicando Seu Produto';
+  const newTitle = 'Módulo 5 – Publicando Seu Produto';
+  const lessonTitle = 'Foto de capa 1-2-3-4';
+  const videoId = randomUUID();
+  const {
+    rows: [fixture],
+  } = await database().query<{ module_id: string; lesson_id: string }>(
+    `select m.id as module_id, l.id as lesson_id
+       from learning_modules m
+       join learning_stages s on s.id = m.stage_id
+       join learning_tracks t on t.id = s.track_id
+       join learning_lessons l on l.module_id = m.id
+      where t.slug = 'ze-mauro' and m.slug = 'module-06' and l.slug = 'lesson-02'`,
+  );
+  if (!fixture) {
+    throw new Error('Missing Zé course publication fixture.');
+  }
+
+  const operatorContext = await browser.newContext({ colorScheme: 'light' });
+  const operator = await operatorContext.newPage();
+  const videoPlayer = 'https://*.tv.pandavideo.com.br/**';
+  await operatorContext.route(videoPlayer, (route) => route.fulfill({ body: 'Test player' }));
+  await page.route(videoPlayer, (route) => route.fulfill({ body: 'Test player' }));
+  const studentModule = page.locator('#module-06');
+  const studentLesson = studentModule.getByRole('listitem').filter({ hasText: lessonTitle });
+  try {
+    await signIn(page, emails[3]!, PASSWORD);
+    await page.setExtraHTTPHeaders({});
+    await expect(studentModule.getByRole('heading')).toHaveText(originalTitle);
+    await expect(studentLesson.getByText('Em breve', { exact: true })).toBeVisible();
+
+    await signIn(operator, emails[2]!, PASSWORD, '/admin?area=courses');
+    await operator.setExtraHTTPHeaders({});
+    await operator.getByRole('button', { name: /^Curso Zé Mauro\./ }).click();
+    await operator.getByRole('button', { name: /^Aulas do Zé Mauro\./ }).click();
+    await operator.getByRole('button', { name: `Editar ${originalTitle}`, exact: true }).click();
+    await operator.getByLabel('Nome', { exact: true }).fill(newTitle);
+    await operator.getByRole('button', { name: 'Salvar', exact: true }).click();
+
+    const publishModule = operator.getByRole('button', {
+      name: `Publicar alterações de ${newTitle}`,
+      exact: true,
+    });
+    await expect(
+      operator.getByText(`Título para as alunas: ${originalTitle}`, { exact: false }),
+    ).toBeVisible();
+    await page.reload();
+    await expect(studentModule.getByRole('heading')).toHaveText(originalTitle);
+
+    for (const viewport of [
+      { width: 1440, height: 1000 },
+      { width: 390, height: 844 },
+    ]) {
+      await operator.setViewportSize(viewport);
+      for (const theme of ['claro', 'escuro']) {
+        const toggle = operator.getByRole('button', { name: `Ativar tema ${theme}` });
+        if (await toggle.isVisible()) {
+          await toggle.click();
+        }
+
+        await expect(operator.locator('html')).toHaveClass(
+          new RegExp(theme === 'escuro' ? 'dark' : 'light'),
+        );
+        await expect(publishModule).toBeVisible();
+        expect(
+          await operator.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+        ).toBe(true);
+      }
+    }
+
+    await publishModule.click();
+    await expect(publishModule).toHaveCount(0);
+    await expect(
+      operator.getByRole('button', { name: `Editar ${newTitle}`, exact: true }),
+    ).toBeFocused();
+    await operator
+      .locator(`summary[aria-label="Mais opções para ${newTitle}"]`)
+      .click({ timeout: 10_000 });
+    const unpublishModule = operator.getByRole('button', {
+      name: `Voltar para rascunho de ${newTitle}`,
+      exact: true,
+    });
+    await expect(unpublishModule).toHaveText('Voltar para rascunho');
+    await page.reload();
+    await expect(studentModule.getByRole('heading')).toHaveText(newTitle);
+    await expect(page.getByRole('link', { name: newTitle, exact: true })).toHaveAttribute(
+      'href',
+      '/ze-mauro#module-06',
+    );
+
+    await operator.getByRole('button', { name: new RegExp(`^${newTitle}\\.`) }).click();
+    const openLesson = operator.getByRole('button', { name: /^Abrir aula: Foto de capa/ });
+    await expect(openLesson).toHaveAccessibleName(/Publicado · Vídeo em breve/);
+    await openLesson.click();
+    await expect(operator.getByText('Publicado · Vídeo em breve', { exact: true })).toBeVisible();
+    await operator.getByRole('button', { name: 'Editar aula', exact: true }).click();
+    await operator.getByRole('button', { name: 'Adicionar vídeo', exact: true }).click();
+    await operator.getByLabel('Link ou ID do vídeo Panda').fill(videoId);
+    await operator.getByRole('button', { name: 'Salvar alterações', exact: true }).click();
+    await expect(
+      operator.getByRole('paragraph').filter({
+        hasText: 'Rascunho salvo. Publique para mostrar às alunas.',
+      }),
+    ).toBeVisible();
+    await operator.getByRole('button', { name: 'Voltar para a aula', exact: true }).click();
+    await operator.getByRole('button', { name: 'Voltar', exact: true }).click();
+    await expect(openLesson).toHaveAccessibleName(/Vídeo em breve · Alterações em rascunho/);
+
+    await page.reload();
+    await expect(studentLesson.getByText('Em breve', { exact: true })).toBeVisible();
+    const publishVideo = operator.getByRole('button', {
+      name: `Publicar alterações de ${lessonTitle}`,
+      exact: true,
+    });
+    await publishVideo.click();
+    await expect(openLesson).not.toHaveAccessibleName(/Vídeo em breve/);
+
+    await page.reload();
+    await expect(studentLesson.getByText('Em breve', { exact: true })).toHaveCount(0);
+    await expect(page.getByText(/de 58 aulas concluídas/)).toBeVisible();
+    await studentLesson.getByRole('link', { name: new RegExp(lessonTitle) }).click();
+    await expect(page).toHaveURL(`/ze-mauro/aula/${fixture.lesson_id}`);
+    await expect(page.locator('iframe')).toHaveAttribute('src', new RegExp(`[?&]v=${videoId}&`));
+    await expect(page.getByText('O vídeo desta aula estará disponível em breve.')).toHaveCount(0);
+  } finally {
+    await operatorContext.close();
+    await database().query('update learning_modules set title=$1 where id=$2', [
+      originalTitle,
+      fixture.module_id,
+    ]);
+    await database().query(
+      "delete from learning_content_blocks where lesson_id=$1 and data->>'videoId'=$2",
+      [fixture.lesson_id, videoId],
+    );
+    for (const table of ['learning_node_drafts', 'learning_node_history']) {
+      await database().query(`delete from ${table} where node_id=any($1::uuid[])`, [
+        [fixture.module_id, fixture.lesson_id],
+      ]);
+    }
   }
 });
 

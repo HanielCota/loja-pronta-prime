@@ -42,6 +42,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Quando o SellBridge atingir o limite de consultas, a plataforma aguarda o tempo indicado pelo serviço antes de enviar novas consultas.',
       },
+      {
+        kind: 'Correção',
+        title: 'Publicação do curso do Zé Mauro',
+        description:
+          'Após a atualização, use Publicar alterações na lista do curso para liberar o novo título do módulo ou um vídeo salvo em rascunho. O painel mostra o título que as alunas veem e avisa quando uma aula publicada ainda está sem vídeo. Leitores de tela anunciam as ações de publicação com o mesmo texto dos botões.',
+      },
     ],
   },
   {
@@ -177,6 +183,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         title: 'Nomes do menu do SLL como nas aulas antigas',
         description:
           'Após a atualização, o menu usará os nomes que aparecem nas aulas antigas, como Sistema Loja Lucrativa e Ferramentas Automáticas.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Primeiro acesso após a compra',
+        description:
+          'Após a atualização, o e-mail de primeiro acesso terá o botão “Criar minha senha”, válido por 24 horas. O convite também será enviado quando uma nova compra da Hotmart liberar acesso para uma conta que já existe e ainda não tem senha.',
       },
     ],
   },

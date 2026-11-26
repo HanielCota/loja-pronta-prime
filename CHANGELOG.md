@@ -16,6 +16,10 @@ recorded separately from code integration.
   ranges keep the current organization and show accessible field errors without calling the API.
 - Share the SellBridge API cooldown across member and administrator requests in each server
   process so navigation respects `Retry-After` after a rate-limit response.
+- Show the live Zé Mauro module title alongside a pending rename and expose the publish action
+  in the module and lesson lists. Flag published lessons without a playable video in the admin
+  catalog and hide the imported placeholder description once a video is published. Use the
+  visible action text in the accessible names of the publication controls.
 
 ## 2026-11-23
 
@@ -36,6 +40,9 @@ recorded separately from code integration.
 - Use the purchased course for course access and sign-in routing, including after password
   recovery, when an account also has an unassigned legacy SLL grant. Preserve explicit course
   assignments and access to both courses when both were purchased.
+- Send the Hotmart first-access invitation when a new purchase unlocks an eligible passwordless
+  account. Add a direct link in the HTML email and allow 24 hours to create the first password.
+  Keep the original one-hour lifetime and message body for invitations already in flight.
 
 ## 2026-11-17
 

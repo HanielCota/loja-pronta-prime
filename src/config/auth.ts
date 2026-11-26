@@ -8,6 +8,7 @@ export const PASSWORD_MAX_LENGTH = 128;
 
 /** Validade do link de redefinição de senha. */
 export const RESET_LINK_TTL_HOURS = 1;
+export const FIRST_PASSWORD_LINK_TTL_HOURS = 24;
 /** Validade do link de confirmação de email. */
 export const VERIFICATION_LINK_TTL_HOURS = 24;
 
