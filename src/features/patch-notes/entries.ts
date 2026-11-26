@@ -10,6 +10,17 @@ type PatchNoteDay = {
 /** Curated daily notes, newest first. Dates follow America/Sao_Paulo. */
 export const patchNotes: readonly PatchNoteDay[] = [
   {
+    date: '2026-11-26',
+    changes: [
+      {
+        kind: 'Melhoria',
+        title: 'Tela de produtos da Loja Pronta',
+        description:
+          'Após a atualização, o aviso de catálogo em preparação sai da tela de produtos. O atalho para escolher fornecedores pelo SellBridge continua disponível.',
+      },
+    ],
+  },
+  {
     date: '2026-11-25',
     changes: [
       {
