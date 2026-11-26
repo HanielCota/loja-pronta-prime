@@ -503,15 +503,15 @@ export function LearningNodeControls({
     });
   }
 
+  const publicationLabel =
+    published && node.hasDraft
+      ? 'Publicar alterações'
+      : published
+        ? 'Voltar para rascunho'
+        : 'Publicar';
   const publicationButton = (
     <Button
-      aria-label={
-        published && node.hasDraft
-          ? `Publicar alterações de ${node.title}`
-          : published
-            ? `Despublicar ${node.title}`
-            : `Publicar ${node.title}`
-      }
+      aria-label={`${publicationLabel} de ${node.title}`}
       className={cn('!px-3', showDraftPublication ? '!w-fit' : '!w-full sm:!w-fit')}
       disabled={pending}
       onClick={changePublication}
@@ -523,16 +523,12 @@ export function LearningNodeControls({
       ) : (
         <Send aria-hidden="true" data-icon="inline-start" />
       )}
-      {published && node.hasDraft
-        ? 'Publicar alterações'
-        : published
-          ? 'Voltar para rascunho'
-          : 'Publicar'}
+      {publicationLabel}
     </Button>
   );
 
   return (
-    <div className={cn('mt-2 flex items-start gap-2 pl-13', showDraftPublication && 'flex-wrap')}>
+    <div className="mt-2 flex flex-wrap items-start gap-2 pl-13">
       {confirmation.dialog}
       <Button
         aria-label={`Editar ${node.title}`}
@@ -654,7 +650,10 @@ export function LearningNodeControls({
       </details>
       {message.text ? (
         <span
-          className={cn('text-body', message.error ? 'text-destructive' : 'text-muted-foreground')}
+          className={cn(
+            'min-w-0 basis-full text-body wrap-anywhere',
+            message.error ? 'text-destructive' : 'text-muted-foreground',
+          )}
           role={message.error ? 'alert' : undefined}
         >
           {message.text}

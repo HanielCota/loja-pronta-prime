@@ -379,6 +379,14 @@ test('publishes a renamed module and a pending video from the Zé course lists',
     await expect(
       operator.getByRole('button', { name: `Editar ${newTitle}`, exact: true }),
     ).toBeFocused();
+    await operator
+      .locator(`summary[aria-label="Mais opções para ${newTitle}"]`)
+      .click({ timeout: 10_000 });
+    const unpublishModule = operator.getByRole('button', {
+      name: `Voltar para rascunho de ${newTitle}`,
+      exact: true,
+    });
+    await expect(unpublishModule).toHaveText('Voltar para rascunho');
     await page.reload();
     await expect(studentModule.getByRole('heading')).toHaveText(newTitle);
     await expect(page.getByRole('link', { name: newTitle, exact: true })).toHaveAttribute(

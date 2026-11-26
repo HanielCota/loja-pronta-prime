@@ -16,7 +16,7 @@ export const patchNotes: readonly PatchNoteDay[] = [
         kind: 'Correção',
         title: 'Publicação do curso do Zé Mauro',
         description:
-          'Após a atualização, use Publicar alterações na lista do curso para liberar o novo título do módulo ou um vídeo salvo em rascunho. O painel mostra o título que as alunas veem e avisa quando uma aula publicada ainda está sem vídeo.',
+          'Após a atualização, use Publicar alterações na lista do curso para liberar o novo título do módulo ou um vídeo salvo em rascunho. O painel mostra o título que as alunas veem e avisa quando uma aula publicada ainda está sem vídeo. Leitores de tela anunciam as ações de publicação com o mesmo texto dos botões.',
       },
     ],
   },

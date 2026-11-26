@@ -7,7 +7,8 @@ recorded separately from code integration.
 
 - Show the live Zé Mauro module title alongside a pending rename and expose the publish action
   in the module and lesson lists. Flag published lessons without a playable video in the admin
-  catalog and hide the imported placeholder description once a video is published.
+  catalog and hide the imported placeholder description once a video is published. Use the
+  visible action text in the accessible names of the publication controls.
 
 ## 2026-11-23
 
