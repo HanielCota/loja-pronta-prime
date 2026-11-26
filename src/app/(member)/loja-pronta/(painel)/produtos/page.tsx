@@ -54,7 +54,10 @@ export default async function StoreProductsPage({
     getBrand(session.user.id),
   ]);
   const initial = overview.batches.find((batch) => batch.kind === 'initial');
-  const maySelect = !initial || initial.status === 'evaluated';
+  const maySelect =
+    (!initial || initial.status === 'evaluated') &&
+    (catalog.status === 'connection' ||
+      (catalog.status === 'ready' && catalog.products.length >= (initial ? 1 : 5)));
   const result = getParam(params.resultado);
   const supplierSources =
     supplierPublicationPilot() === undefined || catalog.status === 'ready'
@@ -286,11 +289,6 @@ export default async function StoreProductsPage({
                 <Link href="/loja-pronta/shopee/conectar">Conferir conexão</Link>
               </Button>
             </>
-          ) : catalog.status !== 'ready' || catalog.products.length < (initial ? 1 : 5) ? (
-            <p className="text-body text-muted-foreground">
-              O catálogo está em preparação. Os produtos aparecem quando o fornecedor disponibilizar
-              informações atualizadas e a publicação estiver liberada para sua loja.
-            </p>
           ) : (
             <form action={submitPublicationBatch} className="flex flex-col gap-5">
               <input type="hidden" name="kind" value={initial ? 'expansion' : 'initial'} />
