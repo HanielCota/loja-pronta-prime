@@ -77,21 +77,35 @@ test('administrator publishes lessons and updates upcoming events and recordings
   page,
 }) => {
   await signIn(page, emails[0]!, PASSWORD, '/admin/mentoria');
+  await page.locator('summary').filter({ hasText: 'Aula de boas-vindas' }).press('Space');
   const welcome = page.getByRole('form', { name: 'Aula de boas-vindas' });
-  await welcome.getByLabel('Link do vídeo').fill('https://youtu.be/abcdefghijk');
+  const video = welcome.getByLabel('Link do vídeo');
+  await video.fill('https://example.com/unsupported-video');
   await welcome.getByRole('button', { name: 'Salvar aula' }).click();
-  await expect(page.getByText('Mentoria atualizada.')).toBeVisible();
+  await expect(welcome.getByRole('alert')).toContainText('use um link do YouTube ou do Panda');
+  await expect(video).toHaveValue('https://example.com/unsupported-video');
+  await video.fill('https://youtu.be/abcdefghijk');
+  await welcome.getByRole('button', { name: 'Salvar aula' }).click();
+  await expect(welcome.getByRole('paragraph')).toHaveText('Mentoria atualizada.');
+  await page
+    .locator('summary')
+    .filter({ hasText: /^Agendar live$/ })
+    .press('Space');
   const live = page.getByRole('form', { name: 'Agendar live' });
   await live.getByLabel('Título da live').fill('Live agendada');
   await live.getByLabel('Data e hora (Brasília)').fill(futureLiveTime());
   await live.getByLabel('Link da live no YouTube').fill('https://youtube.com/live/abcdefghijk');
   await live.getByRole('button', { name: 'Agendar live' }).click();
-  await expect(page.getByRole('form', { name: 'Live agendada' })).toBeVisible();
+  await expect(page.locator('summary').filter({ hasText: 'Live agendada' })).toContainText(
+    'Link da live disponível',
+  );
   await live.getByLabel('Título da live').fill('Live anterior');
   await live.getByLabel('Data e hora (Brasília)').fill('2026-01-01T19:00');
-  await live.getByLabel('Link da gravação no YouTube').fill('https://youtu.be/lmnopqrstuv');
+  await live.getByLabel('Link da gravação').fill('https://youtu.be/lmnopqrstuv');
   await live.getByRole('button', { name: 'Agendar live' }).click();
-  await expect(page.getByRole('form', { name: 'Live anterior' })).toBeVisible();
+  await expect(page.locator('summary').filter({ hasText: 'Live anterior' })).toContainText(
+    'Gravação disponível',
+  );
   await expectNoA11yViolations(page);
 });
 

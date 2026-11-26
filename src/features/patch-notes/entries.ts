@@ -14,6 +14,18 @@ export const patchNotes: readonly PatchNoteDay[] = [
     changes: [
       {
         kind: 'Melhoria',
+        title: 'Ícones nas abas de Conteúdo',
+        description:
+          'Após a publicação, os ícones ao lado dos textos ajudam a reconhecer rascunhos, conteúdo publicado, atalhos da mentoria e tipos de itens arquivados.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Edição de conteúdo no painel administrativo',
+        description:
+          'Após a publicação, as nove abas de Conteúdo terão ações mais fáceis de encontrar. As listas mostram o que está publicado ou em rascunho. A agenda da mentoria separa lives futuras e passadas, e Itens arquivados mostra a data e confirma a restauração.',
+      },
+      {
+        kind: 'Melhoria',
         title: 'Meu plano no SLL',
         description:
           'Após a publicação, Meu plano mostra seu progresso e destaca a próxima tarefa. As tarefas aparecem na ordem dos dias, e os dados da loja ficam ao lado do plano no computador e abaixo dele no celular.',

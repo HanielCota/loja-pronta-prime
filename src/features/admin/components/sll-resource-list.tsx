@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { GripVertical, Pencil } from 'lucide-react';
@@ -20,21 +21,16 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { cn } from '@/lib/utils';
+import { adminCard } from './admin-card';
+import { AdminContentStatus } from './admin-content-status';
 import { EditorActionMessage, useEditorActions } from './editor-actions';
 import { SllResourceEditor } from './sll-resource-editor';
 import { reorderSllResourcesForm, runSllResourceActionForm } from '../server/actions';
 
 type Resource = NonNullable<Parameters<typeof SllResourceEditor>[0]['resource']>;
 
-function SortableResource({
-  resource,
-  selected,
-  onSelect,
-}: {
-  resource: Resource;
-  selected: boolean;
-  onSelect: () => void;
-}) {
+function SortableResource({ resource, selected }: { resource: Resource; selected: boolean }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, isDragging } =
     useSortable({ id: resource.id });
   return (
@@ -44,7 +40,10 @@ function SortableResource({
       style={{ transform: CSS.Transform.toString(transform) }}
     >
       <div
-        className={`flex items-center gap-2 rounded-2xl border p-2 ${selected ? 'border-primary bg-primary-soft' : 'border-border bg-card'}`}
+        className={cn(
+          'flex items-center gap-1 rounded-2xl border p-1 sm:p-2',
+          selected ? 'border-primary bg-primary-soft' : 'border-border',
+        )}
       >
         <button
           {...attributes}
@@ -56,21 +55,30 @@ function SortableResource({
         >
           <GripVertical aria-hidden="true" className="size-5" />
         </button>
-        <button
+        <Link
           aria-current={selected ? 'true' : undefined}
-          className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 rounded-xl px-3 text-left text-body text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          onClick={onSelect}
-          type="button"
+          className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl px-2 py-2 text-start text-body text-foreground outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          href={`/admin/recursos?recurso=${resource.id}#resource-editor`}
         >
-          <span className="min-w-0">
+          <span className="min-w-0 wrap-anywhere">
             <span className="block font-semibold">{resource.draft?.title ?? resource.title}</span>
-            <span className="block text-sm text-muted-foreground">
-              {resource.status === 'published' ? 'Publicado' : 'Não publicado'}
-              {resource.draft ? ' · Rascunho salvo' : ''}
-            </span>
+            <AdminContentStatus state={resource.status}>
+              {resource.status === 'published' ? 'Publicado' : 'Rascunho'}
+              {resource.draft ? ' · Alterações em rascunho' : ''}
+              {(
+                resource.draft?.destination === undefined
+                  ? resource.destination
+                  : resource.draft.destination
+              )
+                ? ''
+                : ' · Sem link'}
+            </AdminContentStatus>
           </span>
-          <Pencil aria-hidden="true" className="size-5 shrink-0 text-link" />
-        </button>
+          <span className="flex shrink-0 items-center gap-2 text-sm font-semibold text-link">
+            <span className="sr-only sm:not-sr-only">Editar</span>
+            <Pencil aria-hidden="true" className="size-5" />
+          </span>
+        </Link>
       </div>
     </li>
   );
@@ -81,11 +89,13 @@ export function SllResourceList({
   groupTitle,
   resources,
   lessonOptions,
+  selectedId,
 }: {
   groupKey: string;
   groupTitle: string;
   resources: Resource[];
   lessonOptions: Array<{ id: string; trackId: string; trackTitle: string; title: string }>;
+  selectedId?: string | undefined;
 }) {
   const router = useRouter();
   const [order, setOrder] = useState(() => resources.map((resource) => resource.id));
@@ -106,7 +116,6 @@ export function SllResourceList({
     setMessage,
     messageRef,
   } = useEditorActions(runSllResourceActionForm);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -122,10 +131,17 @@ export function SllResourceList({
   const selectedResource = selectedId ? byId.get(selectedId) : undefined;
 
   function onDragEnd({ active, over }: DragEndEvent) {
-    if (!over || active.id === over.id || pending) return;
+    if (!over || active.id === over.id || pending || actionPending) {
+      return;
+    }
+
     const from = completeOrder.indexOf(String(active.id));
     const to = completeOrder.indexOf(String(over.id));
-    if (from < 0 || to < 0) return;
+
+    if (from < 0 || to < 0) {
+      return;
+    }
+
     const previous = completeOrder;
     const next = arrayMove(completeOrder, from, to);
     setOrder(next);
@@ -133,59 +149,74 @@ export function SllResourceList({
     data.set('groupKey', groupKey);
     next.forEach((id) => data.append('id', id));
     startTransition(async () => {
-      const result = await reorderSllResourcesForm(data);
-      setMessage({ text: result.message, error: !result.saved, focus: false });
-      if (result.saved) {
-        router.refresh();
-        return;
+      try {
+        const result = await reorderSllResourcesForm(data);
+        setMessage({ text: result.message, error: !result.saved, focus: false });
+
+        if (result.saved) {
+          router.refresh();
+          return;
+        }
+      } catch {
+        setMessage({
+          text: 'Não foi possível salvar a ordem. Tente novamente.',
+          error: true,
+          focus: false,
+        });
       }
+
       setOrder(previous);
     });
   }
 
   return (
-    <section aria-label={groupTitle}>
-      <h2 className="mb-3 text-title font-semibold text-foreground">{groupTitle}</h2>
-      {resources.length > 1 ? (
-        <p className="mb-3 text-body text-muted-foreground">
-          Arraste para mudar a ordem. Pelo teclado, use Espaço e as setas.
-        </p>
-      ) : null}
-      <DndContext
-        id={`sll-resources-${groupKey}`}
-        collisionDetection={closestCenter}
-        onDragEnd={onDragEnd}
-        sensors={sensors}
-      >
-        <SortableContext items={completeOrder} strategy={rectSortingStrategy}>
-          <ul aria-busy={pending} className="grid items-start gap-3">
-            {sorted.map((resource) => (
-              <SortableResource
-                selected={selectedId === resource.id}
-                onSelect={() => setSelectedId(selectedId === resource.id ? null : resource.id)}
-                key={resource.id}
-                resource={resource}
-              />
-            ))}
-          </ul>
-        </SortableContext>
-      </DndContext>
+    <>
+      <section aria-labelledby={`resource-group-${groupKey}`} className={cn(adminCard, 'gap-4')}>
+        <h2
+          id={`resource-group-${groupKey}`}
+          tabIndex={-1}
+          className="scroll-mt-10 text-title font-semibold wrap-anywhere"
+        >
+          {groupTitle}
+        </h2>
+        {resources.length > 1 ? (
+          <p className="text-sm text-muted-foreground">
+            Arraste pelo marcador ou abra um recurso para usar os botões de mover.
+          </p>
+        ) : null}
+        <DndContext
+          id={`sll-resources-${groupKey}`}
+          collisionDetection={closestCenter}
+          onDragEnd={onDragEnd}
+          sensors={sensors}
+        >
+          <SortableContext items={completeOrder} strategy={rectSortingStrategy}>
+            <ul aria-busy={pending} className="grid items-start gap-3">
+              {sorted.map((resource) => (
+                <SortableResource
+                  selected={selectedId === resource.id}
+                  key={resource.id}
+                  resource={resource}
+                />
+              ))}
+            </ul>
+          </SortableContext>
+        </DndContext>
+        <EditorActionMessage message={message} messageRef={messageRef} />
+      </section>
       {selectedResource ? (
-        <div className="mt-5" id={`resource-editor-${groupKey}`}>
-          <SllResourceEditor
-            // Recarrega só quando os valores salvos mudam (publicar, descartar, voltar). Salvar ou
-            // mover mantém o formulário e o foco onde estão.
-            key={`${selectedResource.id}:${revision}`}
-            action={run}
-            actionPending={actionPending}
-            isFirst={sorted[0]?.id === selectedId}
-            isLast={sorted.at(-1)?.id === selectedId}
-            lessonOptions={lessonOptions}
-            resource={selectedResource}
-          />
-        </div>
+        <SllResourceEditor
+          // Recarrega só quando os valores salvos mudam (publicar, descartar, voltar). Salvar ou
+          // mover mantém o formulário e o foco onde estão.
+          key={`${selectedResource.id}:${revision}`}
+          action={run}
+          actionPending={actionPending}
+          isFirst={sorted[0]?.id === selectedId}
+          isLast={sorted.at(-1)?.id === selectedId}
+          lessonOptions={lessonOptions}
+          resource={selectedResource}
+        />
       ) : null}
-      <EditorActionMessage className="mt-3" message={message} messageRef={messageRef} />
-    </section>
+    </>
   );
 }

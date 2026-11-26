@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useAdminConfirmation } from './admin-confirmation';
 import {
   Archive,
+  ChevronDown,
   Ellipsis,
   ArrowDown,
   ArrowUp,
@@ -45,6 +46,7 @@ import type {
 import { SelectMenu as Select } from '@/components/ui/select-menu';
 import { Textarea } from '@/components/ui/textarea';
 import { FileField } from '@/components/ui/file-field';
+import { AdminDisclosureSummary } from './admin-disclosure-summary';
 
 const initialState: StructureActionState = { message: '', saved: false };
 
@@ -528,7 +530,7 @@ export function LearningNodeControls({
   );
 
   return (
-    <div className="mt-2 flex flex-wrap items-start gap-2 pl-13">
+    <div className="mt-2 flex flex-wrap items-start gap-2 sm:ps-13">
       {confirmation.dialog}
       <Button
         aria-label={`Editar ${node.title}`}
@@ -545,7 +547,7 @@ export function LearningNodeControls({
       {showDraftPublication ? publicationButton : null}
       <details
         className={cn(
-          'min-w-0 flex-1 sm:flex-none sm:open:flex-1',
+          'group/options min-w-0 sm:open:flex-1',
           showDraftPublication && 'basis-full sm:basis-auto',
         )}
       >
@@ -555,6 +557,10 @@ export function LearningNodeControls({
         >
           <Ellipsis aria-hidden="true" className="size-5" />
           Mais opções
+          <ChevronDown
+            aria-hidden="true"
+            className="size-4 shrink-0 group-open/options:rotate-180 motion-safe:transition-transform"
+          />
         </summary>
         <div className="flex flex-col gap-2 border-t border-border py-3 sm:flex-row sm:flex-wrap">
           <div className="grid grid-cols-2 gap-2 sm:flex">
@@ -665,17 +671,8 @@ export function LearningNodeControls({
   );
 }
 
-export function ArchivedLearningContent({
-  items,
-  initiallyOpen = false,
-  standalone = false,
-}: {
-  items: ArchivedLearningNode[];
-  initiallyOpen?: boolean;
-  standalone?: boolean;
-}) {
+export function ArchivedLearningContent({ items }: { items: ArchivedLearningNode[] }) {
   const router = useRouter();
-  const [open, setOpen] = useState(initiallyOpen);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
 
@@ -697,48 +694,40 @@ export function ArchivedLearningContent({
   }
 
   return (
-    <section className={standalone ? '' : 'mt-5 border-t border-border pt-4'}>
-      <Button
-        aria-expanded={open}
-        className="!w-fit !px-4"
-        onClick={() => setOpen((value) => !value)}
-        type="button"
-        variant="ghost"
-      >
-        <Archive aria-hidden="true" data-icon="inline-start" />
-        {standalone ? 'Aulas e cursos' : `Itens arquivados (${items.length})`}
-      </Button>
-      {open ? (
-        items.length > 0 ? (
-          <ul className="mt-3 flex flex-col gap-3">
-            {items.map((item) => (
-              <li
-                className="flex flex-col gap-2 rounded-2xl border border-border p-3 sm:flex-row sm:items-center sm:justify-between"
-                key={item.id}
+    <details
+      className="group/admin-disclosure border-t border-border pt-3"
+      open={message ? true : undefined}
+    >
+      <AdminDisclosureSummary>Itens arquivados ({items.length})</AdminDisclosureSummary>
+      {items.length > 0 ? (
+        <ul className="mt-3 flex flex-col gap-3">
+          {items.map((item) => (
+            <li
+              className="flex flex-col gap-2 rounded-2xl border border-border p-3 sm:flex-row sm:items-center sm:justify-between"
+              key={item.id}
+            >
+              <span className="min-w-0 text-body wrap-anywhere text-foreground">
+                {item.title} <span className="text-muted-foreground">· {kindLabel[item.kind]}</span>
+              </span>
+              <Button
+                className="!w-full !px-4 sm:!w-fit"
+                aria-label={`Restaurar ${item.title}`}
+                disabled={pendingId === item.id}
+                onClick={() => restore(item)}
+                type="button"
+                variant="soft"
               >
-                <span className="text-body text-foreground">
-                  {item.title}{' '}
-                  <span className="text-muted-foreground">· {kindLabel[item.kind]}</span>
-                </span>
-                <Button
-                  className="!w-full !px-4 sm:!w-fit"
-                  disabled={pendingId === item.id}
-                  onClick={() => restore(item)}
-                  type="button"
-                  variant="soft"
-                >
-                  <RotateCcw aria-hidden="true" />
-                  Restaurar
-                </Button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-3 text-body text-muted-foreground">Nenhum item arquivado.</p>
-        )
-      ) : null}
+                <RotateCcw aria-hidden="true" />
+                Restaurar
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-3 text-body text-muted-foreground">Nenhum item arquivado.</p>
+      )}
       {message ? <p className="mt-2 text-body text-muted-foreground">{message}</p> : null}
       <LiveRegion>{message}</LiveRegion>
-    </section>
+    </details>
   );
 }

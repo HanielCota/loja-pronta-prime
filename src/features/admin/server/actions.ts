@@ -781,8 +781,16 @@ export async function runSllBannerActionForm(
   return runSllBannerAction(previous, data);
 }
 
-export async function restoreSllBannerForm(data: FormData): Promise<void> {
-  await restoreSllBanner(data);
+export async function restoreArchivedContent(data: FormData): Promise<void> {
+  const kind = data.get('kind');
+  const result =
+    kind === 'banner'
+      ? await restoreSllBanner(data)
+      : kind === 'resource'
+        ? await restoreSllResource(data)
+        : await restoreStructureNode(data);
+  const status = result.saved ? 'restaurado' : 'indisponivel';
+  redirect(`/admin/arquivados?resultado=${status}#archive-result`);
 }
 
 export async function reorderSllBannersForm(data: FormData) {
@@ -811,7 +819,13 @@ export async function saveSllResourceForm(
   previous: ResourceActionState,
   data: FormData,
 ): Promise<ResourceActionState> {
-  return saveSllResource(previous, data);
+  const result = await saveSllResource(previous, data);
+
+  if (result.saved && result.resourceId && !data.get('id')) {
+    redirect(`/admin/recursos?recurso=${result.resourceId}#resource-editor`);
+  }
+
+  return result;
 }
 
 export async function runSllResourceActionForm(
@@ -819,10 +833,6 @@ export async function runSllResourceActionForm(
   data: FormData,
 ): Promise<EditorActionState> {
   return runSllResourceAction(previous, data);
-}
-
-export async function restoreSllResourceForm(data: FormData): Promise<void> {
-  await restoreSllResource(data);
 }
 
 export type {

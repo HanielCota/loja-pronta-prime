@@ -227,16 +227,34 @@ export async function getArchivedLearningContent() {
       columns: { id: true, title: true, trackId: true, archivedAt: true },
       where: isNotNull(learningStages.archivedAt),
       orderBy: [asc(learningStages.title)],
+      with: { track: { columns: { title: true } } },
     }),
     db.query.learningModules.findMany({
       columns: { id: true, title: true, stageId: true, archivedAt: true },
       where: isNotNull(learningModules.archivedAt),
       orderBy: [asc(learningModules.title)],
+      with: {
+        stage: {
+          columns: { title: true },
+          with: { track: { columns: { title: true } } },
+        },
+      },
     }),
     db.query.learningLessons.findMany({
       columns: { id: true, title: true, moduleId: true, archivedAt: true },
       where: isNotNull(learningLessons.archivedAt),
       orderBy: [asc(learningLessons.title)],
+      with: {
+        module: {
+          columns: { title: true },
+          with: {
+            stage: {
+              columns: { title: true },
+              with: { track: { columns: { title: true } } },
+            },
+          },
+        },
+      },
     }),
   ]);
 
@@ -247,6 +265,7 @@ export async function getArchivedLearningContent() {
       kind: 'track' as const,
       parentId: null,
       trackKind: item.kind,
+      context: null,
       archivedAt: item.archivedAt!,
     })),
     ...stages.map((item) => ({
@@ -254,6 +273,7 @@ export async function getArchivedLearningContent() {
       title: item.title,
       kind: 'stage' as const,
       parentId: item.trackId,
+      context: item.track.title,
       archivedAt: item.archivedAt!,
     })),
     ...modules.map((item) => ({
@@ -261,6 +281,7 @@ export async function getArchivedLearningContent() {
       title: item.title,
       kind: 'module' as const,
       parentId: item.stageId,
+      context: `${item.stage.track.title} · ${item.stage.title}`,
       archivedAt: item.archivedAt!,
     })),
     ...lessons.map((item) => ({
@@ -268,6 +289,7 @@ export async function getArchivedLearningContent() {
       title: item.title,
       kind: 'lesson' as const,
       parentId: item.moduleId,
+      context: `${item.module.stage.track.title} · ${item.module.stage.title} · ${item.module.title}`,
       archivedAt: item.archivedAt!,
     })),
   ].toSorted((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
