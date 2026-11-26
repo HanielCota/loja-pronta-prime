@@ -13,6 +13,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-11-26',
     changes: [
       {
+        kind: 'Correção',
+        title: 'Confirmação ao remarcar uma live',
+        description:
+          'Após a publicação, a confirmação de salvamento continua visível quando uma live muda de grupo na agenda.',
+      },
+      {
         kind: 'Melhoria',
         title: 'Ícones nas abas de Conteúdo',
         description:

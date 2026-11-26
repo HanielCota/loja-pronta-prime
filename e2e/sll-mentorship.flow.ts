@@ -106,6 +106,22 @@ test('administrator publishes lessons and updates upcoming events and recordings
   await expect(page.locator('summary').filter({ hasText: 'Live anterior' })).toContainText(
     'Gravação disponível',
   );
+  const liveSummary = page.locator('summary').filter({ hasText: 'Live anterior' });
+  await liveSummary.press('Space');
+  const rescheduled = page.getByRole('form', { name: 'Live anterior' });
+  const group = liveSummary.locator('xpath=../preceding-sibling::h3[1]');
+  const date = rescheduled.getByLabel('Data e hora (Brasília)');
+  const save = rescheduled.getByRole('button', { name: 'Salvar live' });
+  await date.fill(futureLiveTime());
+  await save.click();
+  await expect(rescheduled.getByRole('paragraph')).toHaveText('Mentoria atualizada.');
+  await expect(group).toHaveText('Próximas lives');
+  await expect(save).toBeFocused();
+  await date.fill('2026-01-01T19:00');
+  await save.click();
+  await expect(rescheduled.getByRole('paragraph')).toHaveText('Mentoria atualizada.');
+  await expect(group).toHaveText('Lives anteriores');
+  await expect(save).toBeFocused();
   await expectNoA11yViolations(page);
 });
 

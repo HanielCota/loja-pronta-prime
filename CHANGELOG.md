@@ -5,6 +5,8 @@ recorded separately from code integration.
 
 ## 2026-11-26
 
+- Keep mentorship forms open and retain the save confirmation and focus when a live moves between
+  schedule groups.
 - Add consistent Lucide icons to administrator content states, mentorship and specialist
   shortcuts, and archive categories. Retain text labels and accessible names.
 - Rework the nine administrator content screens. Add URL-based resource editing, contextual

@@ -35,6 +35,10 @@ export default async function AdminMentorshipPage({
     getMentorshipSchedule(),
     searchParams,
   ]);
+  const liveGroups = [
+    { heading: 'Próximas lives', lives: upcoming },
+    { heading: 'Lives anteriores', lives: past },
+  ].filter(({ lives }) => lives.length > 0);
 
   return (
     <AdminPage title={title} intro="Agende lives e atualize os links das aulas e das gravações.">
@@ -55,32 +59,25 @@ export default async function AdminMentorshipPage({
           </p>
         ) : null}
         <MentorshipLiveForm saveAction={saveMentorshipLive.bind(null, null)} />
-        {upcoming.length > 0 ? (
-          <div className="flex flex-col gap-3">
-            <h3 className="text-body font-semibold">Próximas lives</h3>
-            {upcoming.map((live) => (
-              <MentorshipLiveForm
-                key={live.id}
-                live={live}
-                saveAction={saveMentorshipLive.bind(null, live.id)}
-                removeAction={removeMentorshipLive.bind(null, live.id)}
-              />
-            ))}
-          </div>
-        ) : (
+        {upcoming.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nenhuma live agendada.</p>
-        )}
-        {past.length > 0 ? (
+        ) : null}
+        {liveGroups.length > 0 ? (
           <div className="flex flex-col gap-3">
-            <h3 className="text-body font-semibold">Lives anteriores</h3>
-            {past.map((live) => (
-              <MentorshipLiveForm
-                key={live.id}
-                live={live}
-                saveAction={saveMentorshipLive.bind(null, live.id)}
-                removeAction={removeMentorshipLive.bind(null, live.id)}
-              />
-            ))}
+            {/* Keep the keyed forms together so rescheduling preserves their action state. */}
+            {liveGroups.flatMap(({ heading, lives }) => [
+              <h3 key={heading} className="text-body font-semibold">
+                {heading}
+              </h3>,
+              ...lives.map((live) => (
+                <MentorshipLiveForm
+                  key={live.id}
+                  live={live}
+                  saveAction={saveMentorshipLive.bind(null, live.id)}
+                  removeAction={removeMentorshipLive.bind(null, live.id)}
+                />
+              )),
+            ])}
           </div>
         ) : null}
       </section>
