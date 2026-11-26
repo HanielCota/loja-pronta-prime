@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState, useState, type FormEvent } from 'react';
-import { ChevronDown, FileX, History, Save, Send } from 'lucide-react';
+import { Eye, FileX, History, Save, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { LiveRegion } from '@/components/ui/live-region';
 import { Input } from '@/components/ui/input';
@@ -11,6 +11,8 @@ import { SLL_COPY, SLL_COPY_GROUPS, type SllCopy } from '@/features/sll/copy';
 import { EditorActionMessage, useEditorActions } from './editor-actions';
 import { runSllCopyActionForm, saveSllCopyForm } from '../server/actions';
 import { Textarea } from '@/components/ui/textarea';
+import { AdminDisclosureSummary } from './admin-disclosure-summary';
+import { AdminContentStatus } from './admin-content-status';
 
 const initialState = { saved: false, message: '' };
 
@@ -55,25 +57,20 @@ function CopyGroup({
     setDirty(true);
   }
   return (
-    <details className={`${adminCard} group`}>
-      <summary
-        className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-field text-title font-semibold text-foreground outline-none hover:text-link focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        id={`copy-group-${index}`}
-      >
-        {group.title}
-        <ChevronDown
-          aria-hidden="true"
-          className="size-6 shrink-0 text-muted-foreground group-open:rotate-180 motion-safe:transition-transform motion-safe:duration-200"
-        />
-      </summary>
-      <div className="mt-5 grid gap-6 border-t border-border pt-5 xl:grid-cols-2">
+    <details className={`${adminCard} group/admin-disclosure @container`}>
+      <AdminDisclosureSummary>
+        <span className="block text-title">{group.title}</span>
+        <AdminContentStatus state={dirty ? 'unsaved' : hasDraft ? 'draft' : 'published'}>
+          {dirty ? 'Alterações não salvas' : hasDraft ? 'Rascunho salvo' : 'Texto publicado'}
+        </AdminContentStatus>
+      </AdminDisclosureSummary>
+      <div className="mt-5 grid items-start gap-6 border-t border-border pt-5 @3xl:grid-cols-2">
         <div className="flex flex-col gap-3">
           <form
             noValidate
             action={action}
             className="flex flex-col gap-4"
             key={groupActions.revision}
-            onChange={updatePreview}
             onInput={updatePreview}
           >
             <input name="groupIndex" type="hidden" value={index} />
@@ -164,15 +161,17 @@ function CopyGroup({
           aria-label={`Prévia de ${group.title}`}
           className="rounded-2xl border border-border bg-background p-5"
         >
-          <h3 className="text-body font-semibold text-foreground">
-            Prévia dos textos{' '}
-            {dirty ? '· alterações não salvas' : hasDraft ? '· rascunho salvo' : ''}
-          </h3>
+          <h2 className="flex items-center gap-2 text-body font-semibold text-foreground">
+            <Eye aria-hidden="true" className="size-5 shrink-0" size={20} absoluteStrokeWidth />
+            Prévia dos textos
+          </h2>
           <dl className="mt-4 flex flex-col gap-4">
             {group.fields.map(({ key, label }) => (
               <div key={key}>
                 <dt className="text-sm font-semibold text-muted-foreground">{label}</dt>
-                <dd className="mt-1 text-body text-foreground">{preview[key]}</dd>
+                <dd className="mt-1 text-body wrap-anywhere whitespace-pre-wrap text-foreground">
+                  {preview[key] || 'Sem texto'}
+                </dd>
               </div>
             ))}
           </dl>

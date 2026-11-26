@@ -2,7 +2,19 @@
 
 import { useActionState, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { Archive, ArrowDown, ArrowUp, FileX, History, Save, Send, Upload } from 'lucide-react';
+import Link from 'next/link';
+import {
+  Archive,
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  Eye,
+  FileX,
+  History,
+  Save,
+  Send,
+  Upload,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { LiveRegion } from '@/components/ui/live-region';
 import { FloatingLabelInput } from '@/components/ui/floating-label-input';
@@ -162,6 +174,7 @@ export function SllBannerEditor({
     }
   }
 
+  const CopyHeading = banner ? 'h3' : 'h2';
   const editor = (
     <>
       {banner ? (
@@ -173,9 +186,9 @@ export function SllBannerEditor({
           method="post"
           onSubmit={saveImage}
         >
-          <h4 id={`banner-media-${bannerId}`} className="text-headline font-semibold">
+          <h3 id={`banner-media-${bannerId}`} className="text-headline font-semibold">
             Imagem do banner
-          </h4>
+          </h3>
           <FileField
             accept="image/png,image/jpeg,image/webp"
             buttonLabel={imageVersion ? 'Escolher nova imagem' : 'Escolher imagem'}
@@ -245,9 +258,12 @@ export function SllBannerEditor({
         }
         onChange={updatePreview}
       >
-        <h4 id={`banner-copy-${bannerId || 'new'}`} className="text-headline font-semibold">
+        <CopyHeading
+          id={`banner-copy-${bannerId || 'new'}`}
+          className="text-headline font-semibold"
+        >
           Texto e botão do banner
-        </h4>
+        </CopyHeading>
         {banner ? <input name="id" type="hidden" value={banner.id} /> : null}
         <FloatingLabelInput
           defaultValue={initial.label}
@@ -389,11 +405,29 @@ export function SllBannerEditor({
     </>
   );
   return (
-    <article className={`${adminCard} @container gap-5`}>
+    <article
+      className={
+        banner ? `${adminCard} @container gap-5` : '@container flex min-w-0 flex-col gap-5'
+      }
+    >
       <div>
-        <h3 className="text-title font-semibold text-foreground">
-          {banner ? `Editar ${banner.title}` : 'Novo banner'}
-        </h3>
+        {banner ? (
+          <>
+            <h2
+              id="banner-editor"
+              tabIndex={-1}
+              className="scroll-mt-10 text-title font-semibold wrap-anywhere"
+            >
+              Editar {banner.draft?.title ?? banner.title}
+            </h2>
+            <Button asChild size="inline" variant="ghost" className="w-fit px-3 whitespace-normal">
+              <Link href="/admin/banners#banner-list">
+                <ArrowLeft aria-hidden="true" />
+                Voltar aos banners
+              </Link>
+            </Button>
+          </>
+        ) : null}
         <p className="text-body text-muted-foreground">
           {banner?.status === 'published'
             ? 'O banner atual continua visível até você publicar as mudanças.'
@@ -406,13 +440,21 @@ export function SllBannerEditor({
           aria-label="Prévia para alunas"
           className="rounded-2xl border border-border bg-background p-5"
         >
-          <p className="text-body font-semibold text-foreground">
-            Prévia para alunas{' '}
-            {dirty || imageDirty
-              ? '· alterações não salvas'
-              : banner?.draft
-                ? '· rascunho salvo'
-                : ''}
+          <p className="flex items-start gap-2 text-body font-semibold text-foreground">
+            <Eye
+              aria-hidden="true"
+              className="mt-0.5 size-5 shrink-0"
+              size={20}
+              absoluteStrokeWidth
+            />
+            <span className="min-w-0">
+              Prévia para alunas{' '}
+              {dirty || imageDirty
+                ? '· alterações não salvas'
+                : banner?.draft
+                  ? '· rascunho salvo'
+                  : ''}
+            </span>
           </p>
           <div className="mt-4 overflow-hidden rounded-2xl bg-card shadow-card forced-colors:border forced-colors:border-[CanvasText]">
             {imageSrc ? (
@@ -425,10 +467,10 @@ export function SllBannerEditor({
             )}
             <div className="p-5">
               <p className="text-sm text-muted-foreground">{preview.label}</p>
-              <h4 className="mt-2 text-title font-semibold text-foreground">
+              <p className="mt-2 text-title font-semibold wrap-anywhere text-foreground">
                 {preview.title || 'Título do banner'}
-              </h4>
-              <p className="mt-2 text-body text-muted-foreground">
+              </p>
+              <p className="mt-2 text-body wrap-anywhere text-muted-foreground">
                 {preview.description || 'O aviso aparece aqui.'}
               </p>
               <p className="mt-4 text-body font-semibold text-link">

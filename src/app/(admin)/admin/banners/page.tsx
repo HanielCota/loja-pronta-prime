@@ -55,31 +55,29 @@ export default async function AdminBannersPage({
   return (
     <AdminPage
       title="Banners do painel"
-      intro="Crie ou escolha um banner, envie uma imagem e publique quando estiver pronto para mostrar às alunas do SLL."
+      intro="Organize os banners que aparecem no painel das alunas do SLL."
     >
-      <section aria-label="Banners em ordem">
-        {feedback && !banners.some((banner) => banner.id === selectedId) ? (
-          <p role="alert" className="mb-4 text-body text-destructive">
-            {feedback}
-          </p>
-        ) : null}
-        <SllBannerList
-          selectedId={selectedId}
-          imageFeedback={feedback ? { text: feedback, error: uploadStatus !== '200' } : undefined}
-          banners={banners.map(({ imageStorageKey, ...banner }) => {
-            const draft = draftsById.get(banner.id);
-            const { imageStorageKey: draftKey, ...draftFields } = draft ?? {};
-            const key = draftKey === undefined ? imageStorageKey : draftKey;
+      {feedback && !banners.some((banner) => banner.id === selectedId) ? (
+        <p role="alert" className="text-body text-destructive">
+          {feedback}
+        </p>
+      ) : null}
+      <SllBannerList
+        selectedId={selectedId}
+        imageFeedback={feedback ? { text: feedback, error: uploadStatus !== '200' } : undefined}
+        banners={banners.map(({ imageStorageKey, ...banner }) => {
+          const draft = draftsById.get(banner.id);
+          const { imageStorageKey: draftKey, ...draftFields } = draft ?? {};
+          const key = draftKey === undefined ? imageStorageKey : draftKey;
 
-            return {
-              ...banner,
-              draft: draft ? draftFields : null,
-              hasHistory: historyIds.has(banner.id),
-              imageVersion: key ? storageKeyVersion(key) : null,
-            };
-          })}
-        />
-      </section>
+          return {
+            ...banner,
+            draft: draft ? draftFields : null,
+            hasHistory: historyIds.has(banner.id),
+            imageVersion: key ? storageKeyVersion(key) : null,
+          };
+        })}
+      />
     </AdminPage>
   );
 }

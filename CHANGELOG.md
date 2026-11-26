@@ -5,6 +5,15 @@ recorded separately from code integration.
 
 ## 2026-11-26
 
+- Require an active learning hierarchy for archive restoration and apply repeated restore
+  requests only once.
+- Keep mentorship forms open and retain the save confirmation and focus when a live moves between
+  schedule groups.
+- Add consistent Lucide icons to administrator content states, mentorship and specialist
+  shortcuts, and archive categories. Retain text labels and accessible names.
+- Rework the nine administrator content screens. Add URL-based resource editing, contextual
+  mentorship form feedback, explicit confirmation when reverting a video replacement, and
+  restoration feedback for archived learning content, banners, and resources.
 - Redesign the SLL plan with a highlighted next task, day-ordered actions, and a responsive
   column for store data and content preferences. Keep plan actions usable without JavaScript.
 - Redesign the member profile around an account summary, section shortcuts, and aligned settings

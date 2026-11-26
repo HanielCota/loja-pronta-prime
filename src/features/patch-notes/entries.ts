@@ -13,6 +13,30 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-11-26',
     changes: [
       {
+        kind: 'Correção',
+        title: 'Restauração de conteúdo arquivado',
+        description:
+          'Após a publicação, o painel informa quando é preciso restaurar a trilha, a etapa ou o módulo de origem antes de restaurar um conteúdo.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Confirmação ao remarcar uma live',
+        description:
+          'Após a publicação, a confirmação de salvamento continua visível quando uma live muda de grupo na agenda.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Ícones nas abas de Conteúdo',
+        description:
+          'Após a publicação, os ícones ao lado dos textos ajudam a reconhecer rascunhos, conteúdo publicado, atalhos da mentoria e tipos de itens arquivados.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Edição de conteúdo no painel administrativo',
+        description:
+          'Após a publicação, as nove abas de Conteúdo terão ações mais fáceis de encontrar. As listas mostram o que está publicado ou em rascunho. A agenda da mentoria separa lives futuras e passadas, e Itens arquivados mostra a data e confirma a restauração.',
+      },
+      {
         kind: 'Melhoria',
         title: 'Meu plano no SLL',
         description:

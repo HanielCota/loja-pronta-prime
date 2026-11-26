@@ -430,6 +430,20 @@ o tema escuro e o alto contraste.
 
 ### Painel admin
 
+- The nine Content screens use the existing administrator frame, panel cards and controls.
+  Comece aqui, Método SLL and Cursos identify the current level, show publication status in
+  each row and place the add action next to the list heading. Mentorship separates upcoming
+  lives, past lives and recorded lessons, with native disclosures and feedback at the form.
+  Expert settings link to the purchase, video and manual access sections. Reverting a published
+  video is confirmed on the corresponding row. Banner and resource creation appears before
+  the lists. Each saved item links directly to its editor and back to its list. Copy groups
+  show their draft state while closed and place the preview alongside the fields when it fits.
+  The archive groups items by type, shows the archive date and confirms restoration.
+  A circled check identifies published content, a file with a pen identifies a saved draft,
+  and a pencil identifies unsaved text changes. Mentorship and expert shortcuts use icons
+  related to the task. The archive repeats the course, banner, and resource icons from the menu.
+  Labels stay visible alongside these cues.
+
 - Hotmart purchases (`/admin/hotmart`, updated at the owner's request on 2026-11-26) group
   three equal-size shortcuts for pending access, history and integration. Cards use 1rem mobile
   and 1.5rem wide insets. Pending rows show the product and buyer together with the reason and

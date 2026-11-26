@@ -12,6 +12,12 @@ export const MENTORSHIP_LESSONS = [
   'Aula 6',
 ] as const;
 
+export type MentorshipFormState = {
+  saved: boolean;
+  message: string;
+  values?: Record<string, string>;
+};
+
 export function youtubeWatchUrl(value: string): string | null {
   try {
     const url = new URL(value.trim());

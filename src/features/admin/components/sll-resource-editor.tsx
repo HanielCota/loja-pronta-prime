@@ -1,11 +1,14 @@
 'use client';
 
 import { useActionState, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import {
   Archive,
   ArrowDown,
+  ArrowLeft,
   ArrowUp,
   ExternalLink,
+  Eye,
   FileX,
   History,
   Plus,
@@ -324,33 +327,59 @@ export function SllResourceEditor({
     </>
   );
   return (
-    <article className={`${adminCard} gap-5`}>
+    <article
+      className={
+        resource ? `${adminCard} @container gap-5` : '@container flex min-w-0 flex-col gap-5'
+      }
+    >
       <div>
-        <h3 className="text-title font-semibold text-foreground">
-          {resource ? `Editar ${resource.title}` : 'Novo recurso'}
-        </h3>
+        {resource ? (
+          <>
+            <h2
+              id="resource-editor"
+              tabIndex={-1}
+              className="scroll-mt-10 text-title font-semibold wrap-anywhere"
+            >
+              Editar {resource.draft?.title ?? resource.title}
+            </h2>
+            <Button asChild size="inline" variant="ghost" className="w-fit px-3 whitespace-normal">
+              <Link href={`/admin/recursos#resource-group-${resource.groupKey}`}>
+                <ArrowLeft aria-hidden="true" />
+                Voltar ao grupo
+              </Link>
+            </Button>
+          </>
+        ) : null}
         <p className="text-body text-muted-foreground">
           {resource?.status === 'published'
             ? 'As alunas continuam vendo a versão publicada até você publicar as mudanças.'
             : 'Salve e confira antes de publicar.'}
         </p>
       </div>
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid items-start gap-6 @3xl:grid-cols-2">
         <div className="flex flex-col gap-4">{editor}</div>
         <section
           aria-label="Prévia para alunas"
           className="rounded-2xl border border-border bg-background p-5"
         >
-          <p className="text-body font-semibold text-foreground">
-            Prévia para alunas{' '}
-            {dirty ? '· alterações não salvas' : resource?.draft ? '· rascunho salvo' : ''}
+          <p className="flex items-start gap-2 text-body font-semibold text-foreground">
+            <Eye
+              aria-hidden="true"
+              className="mt-0.5 size-5 shrink-0"
+              size={20}
+              absoluteStrokeWidth
+            />
+            <span className="min-w-0">
+              Prévia para alunas{' '}
+              {dirty ? '· alterações não salvas' : resource?.draft ? '· rascunho salvo' : ''}
+            </span>
           </p>
           <div className="mt-5 rounded-2xl bg-card p-5 shadow-card forced-colors:border forced-colors:border-[CanvasText]">
             <p className="text-sm text-muted-foreground">{preview.groupTitle}</p>
-            <h4 className="mt-2 text-title font-semibold text-foreground">
+            <p className="mt-2 text-title font-semibold wrap-anywhere text-foreground">
               {preview.title || 'Nome do recurso'}
-            </h4>
-            <p className="mt-2 text-body text-muted-foreground">
+            </p>
+            <p className="mt-2 text-body wrap-anywhere text-muted-foreground">
               {preview.description || 'A descrição aparece aqui.'}
             </p>
             <p className="mt-4 text-body font-semibold text-link">

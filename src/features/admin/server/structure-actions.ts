@@ -80,16 +80,20 @@ async function unusedSlug(
   throw new Error('Não consegui criar um endereço para este conteúdo.');
 }
 
-async function nextPosition(kind: LearningNodeKind, parentId: string | null): Promise<number> {
+async function nextPosition(
+  kind: LearningNodeKind,
+  parentId: string | null,
+  reader: Pick<typeof db, 'query'> = db,
+): Promise<number> {
   if (kind === 'track') {
-    const last = await db.query.learningTracks.findFirst({
+    const last = await reader.query.learningTracks.findFirst({
       columns: { position: true },
       orderBy: [desc(learningTracks.position)],
     });
     return (last?.position ?? -1) + 1;
   }
   if (kind === 'stage') {
-    const last = await db.query.learningStages.findFirst({
+    const last = await reader.query.learningStages.findFirst({
       columns: { position: true },
       where: eq(learningStages.trackId, parentId!),
       orderBy: [desc(learningStages.position)],
@@ -97,14 +101,14 @@ async function nextPosition(kind: LearningNodeKind, parentId: string | null): Pr
     return (last?.position ?? -1) + 1;
   }
   if (kind === 'module') {
-    const last = await db.query.learningModules.findFirst({
+    const last = await reader.query.learningModules.findFirst({
       columns: { position: true },
       where: eq(learningModules.stageId, parentId!),
       orderBy: [desc(learningModules.position)],
     });
     return (last?.position ?? -1) + 1;
   }
-  const last = await db.query.learningLessons.findFirst({
+  const last = await reader.query.learningLessons.findFirst({
     columns: { position: true },
     where: eq(learningLessons.moduleId, parentId!),
     orderBy: [desc(learningLessons.position)],
@@ -346,53 +350,107 @@ async function archiveNode(
 }
 
 // Volta ao fim da lista do pai; devolve null quando o item não está arquivado.
-async function restoreNode(kind: string | null, id: string): Promise<Array<{ id: string }> | null> {
-  if (kind === 'track') {
-    const row = await db.query.learningTracks.findFirst({
-      columns: { position: true },
-      where: and(eq(learningTracks.id, id), isNotNull(learningTracks.archivedAt)),
-    });
-    if (!row) return null;
-    return db
-      .update(learningTracks)
-      .set({ archivedAt: null, position: await nextPosition('track', null) })
-      .where(eq(learningTracks.id, id))
-      .returning({ id: learningTracks.id });
-  }
-  if (kind === 'stage') {
-    const row = await db.query.learningStages.findFirst({
-      columns: { position: true, trackId: true },
-      where: and(eq(learningStages.id, id), isNotNull(learningStages.archivedAt)),
-    });
-    if (!row) return null;
-    return db
-      .update(learningStages)
-      .set({ archivedAt: null, position: await nextPosition('stage', row.trackId) })
-      .where(eq(learningStages.id, id))
-      .returning({ id: learningStages.id });
-  }
-  if (kind === 'module') {
-    const row = await db.query.learningModules.findFirst({
-      columns: { position: true, stageId: true },
-      where: and(eq(learningModules.id, id), isNotNull(learningModules.archivedAt)),
-    });
-    if (!row) return null;
-    return db
-      .update(learningModules)
-      .set({ archivedAt: null, position: await nextPosition('module', row.stageId) })
-      .where(eq(learningModules.id, id))
-      .returning({ id: learningModules.id });
-  }
-  const row = await db.query.learningLessons.findFirst({
-    columns: { position: true, moduleId: true },
-    where: and(eq(learningLessons.id, id), isNotNull(learningLessons.archivedAt)),
+async function restoreNode(
+  kind: LearningNodeKind,
+  id: string,
+): Promise<'restored' | 'archived-ancestor' | 'unavailable'> {
+  return db.transaction(async (tx) => {
+    if (kind === 'track') {
+      const [restored] = await tx
+        .update(learningTracks)
+        .set({ archivedAt: null, position: await nextPosition(kind, null, tx) })
+        .where(and(eq(learningTracks.id, id), isNotNull(learningTracks.archivedAt)))
+        .returning({ id: learningTracks.id });
+      return restored ? 'restored' : 'unavailable';
+    }
+
+    // Keep the ancestors active until the write commits. The UPDATE checks the target again
+    // so a second request cannot restore an already restored item or change its position.
+    if (kind === 'stage') {
+      const archivedStage = and(eq(learningStages.id, id), isNotNull(learningStages.archivedAt));
+      const [parent] = await tx
+        .select({ id: learningTracks.id, archivedAt: learningTracks.archivedAt })
+        .from(learningStages)
+        .innerJoin(learningTracks, eq(learningTracks.id, learningStages.trackId))
+        .where(archivedStage)
+        .for('share', { of: learningTracks });
+
+      if (!parent) {
+        return 'unavailable';
+      }
+
+      if (parent.archivedAt) {
+        return 'archived-ancestor';
+      }
+
+      const [restored] = await tx
+        .update(learningStages)
+        .set({ archivedAt: null, position: await nextPosition(kind, parent.id, tx) })
+        .where(archivedStage)
+        .returning({ id: learningStages.id });
+      return restored ? 'restored' : 'unavailable';
+    }
+
+    if (kind === 'module') {
+      const archivedModule = and(eq(learningModules.id, id), isNotNull(learningModules.archivedAt));
+      const [parent] = await tx
+        .select({
+          id: learningStages.id,
+          stageArchivedAt: learningStages.archivedAt,
+          trackArchivedAt: learningTracks.archivedAt,
+        })
+        .from(learningModules)
+        .innerJoin(learningStages, eq(learningStages.id, learningModules.stageId))
+        .innerJoin(learningTracks, eq(learningTracks.id, learningStages.trackId))
+        .where(archivedModule)
+        .for('share', { of: [learningTracks, learningStages] });
+
+      if (!parent) {
+        return 'unavailable';
+      }
+
+      if (parent.stageArchivedAt || parent.trackArchivedAt) {
+        return 'archived-ancestor';
+      }
+
+      const [restored] = await tx
+        .update(learningModules)
+        .set({ archivedAt: null, position: await nextPosition(kind, parent.id, tx) })
+        .where(archivedModule)
+        .returning({ id: learningModules.id });
+      return restored ? 'restored' : 'unavailable';
+    }
+
+    const archivedLesson = and(eq(learningLessons.id, id), isNotNull(learningLessons.archivedAt));
+    const [parent] = await tx
+      .select({
+        id: learningModules.id,
+        moduleArchivedAt: learningModules.archivedAt,
+        stageArchivedAt: learningStages.archivedAt,
+        trackArchivedAt: learningTracks.archivedAt,
+      })
+      .from(learningLessons)
+      .innerJoin(learningModules, eq(learningModules.id, learningLessons.moduleId))
+      .innerJoin(learningStages, eq(learningStages.id, learningModules.stageId))
+      .innerJoin(learningTracks, eq(learningTracks.id, learningStages.trackId))
+      .where(archivedLesson)
+      .for('share', { of: [learningTracks, learningStages, learningModules] });
+
+    if (!parent) {
+      return 'unavailable';
+    }
+
+    if (parent.moduleArchivedAt || parent.stageArchivedAt || parent.trackArchivedAt) {
+      return 'archived-ancestor';
+    }
+
+    const [restored] = await tx
+      .update(learningLessons)
+      .set({ archivedAt: null, position: await nextPosition(kind, parent.id, tx) })
+      .where(archivedLesson)
+      .returning({ id: learningLessons.id });
+    return restored ? 'restored' : 'unavailable';
   });
-  if (!row) return null;
-  return db
-    .update(learningLessons)
-    .set({ archivedAt: null, position: await nextPosition('lesson', row.moduleId) })
-    .where(eq(learningLessons.id, id))
-    .returning({ id: learningLessons.id });
 }
 
 /** Arquiva sem apagar filhos e materiais; a área de itens arquivados permite restaurar. */
@@ -415,22 +473,37 @@ export async function archiveLearningNode(data: FormData): Promise<StructureActi
 }
 
 /** Restaura só o item escolhido; os níveis filhos continuam preservados como estavam. */
-export async function restoreLearningNode(data: FormData): Promise<StructureActionState> {
+export async function restoreLearningNode(
+  data: FormData,
+): Promise<StructureActionState & { reason?: 'archived-ancestor' }> {
   await requireAdmin();
   const kind = stringField(data, 'kind');
   const id = stringField(data, 'nodeId');
   if (
     !id ||
     !uuidSchema.safeParse(id).success ||
-    !['track', 'stage', 'module', 'lesson'].includes(kind ?? '')
+    (kind !== 'track' && kind !== 'stage' && kind !== 'module' && kind !== 'lesson')
   ) {
     return { message: 'Este conteúdo não está disponível.', saved: false };
   }
-  const restored = await restoreNode(kind, id);
-  if (!restored || restored.length === 0)
+
+  const outcome = await restoreNode(kind, id);
+
+  if (outcome === 'archived-ancestor') {
+    return {
+      message: 'Restaure primeiro a trilha, etapa ou módulo de origem.',
+      saved: false,
+      reason: outcome,
+    };
+  }
+
+  if (outcome === 'unavailable') {
     return { message: 'Este conteúdo não está disponível para restauração.', saved: false };
+  }
+
   revalidateSllContent();
   revalidatePath('/admin');
+  revalidatePath('/admin/arquivados');
   return { message: 'O conteúdo foi restaurado.', saved: true };
 }
 

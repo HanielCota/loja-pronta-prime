@@ -2,6 +2,11 @@ import type { Metadata } from 'next';
 import { Plus } from 'lucide-react';
 import { asc, eq, isNull } from 'drizzle-orm';
 import { AdminPage } from '@/features/admin/components/admin-shell';
+import { adminCard } from '@/features/admin/components/admin-card';
+import { AdminDisclosureSummary } from '@/features/admin/components/admin-disclosure-summary';
+import { AdminSectionLinks } from '@/features/admin/components/admin-section-links';
+import { getParam, type SearchParams } from '@/lib/search-params';
+import { cn } from '@/lib/utils';
 import { SllResourceEditor } from '@/features/admin/components/sll-resource-editor';
 import { SllResourceList } from '@/features/admin/components/sll-resource-list';
 import { requireAdmin } from '@/features/admin/server/access';
@@ -19,8 +24,13 @@ function trackRank(kind: string) {
   return kind === 'welcome' ? 0 : kind === 'method' ? 1 : 2;
 }
 
-export default async function AdminResourcesPage() {
-  await requireAdmin();
+export default async function AdminResourcesPage({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParams>;
+}) {
+  await requireAdmin('/admin/recursos');
+  const selectedId = getParam((await searchParams).recurso);
   const [resources, drafts, history, links, lessons] = await Promise.all([
     db.query.learningResources.findMany({
       columns: {
@@ -117,35 +127,39 @@ export default async function AdminResourcesPage() {
       title="Recursos do SLL"
       intro="Edite ferramentas, parceiros e links. Recursos sem destino aparecem como “Em breve”."
     >
-      <div className="flex flex-col gap-8">
-        {groups.map((group) => (
-          <SllResourceList
-            groupKey={group.key}
-            groupTitle={group.title}
-            key={group.key}
-            resources={group.items}
+      <details className={cn(adminCard, 'group/admin-disclosure')}>
+        <AdminDisclosureSummary icon={Plus}>Adicionar recurso</AdminDisclosureSummary>
+        <div className="mt-4 border-t border-border pt-4">
+          <SllResourceEditor
+            key={resources
+              .map((resource) => resource.id)
+              .toSorted()
+              .join(':')}
             lessonOptions={lessonOptions}
           />
-        ))}
-        <section aria-label="Adicionar recurso" className="max-w-2xl">
-          <details>
-            <summary className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full px-4 text-body font-semibold text-link outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-              <Plus aria-hidden="true" className="size-5" />
-              Adicionar recurso
-            </summary>
-            <div className="mt-4">
-              {/* Novo a cada recurso criado (não a cada troca de ordem): o cartão limpa. */}
-              <SllResourceEditor
-                key={resources
-                  .map((resource) => resource.id)
-                  .toSorted()
-                  .join(':')}
-                lessonOptions={lessonOptions}
-              />
-            </div>
-          </details>
-        </section>
-      </div>
+        </div>
+      </details>
+      {groups.length > 1 ? (
+        <AdminSectionLinks
+          label="Grupos de recursos"
+          sections={groups.map(({ key, title }) => ({ id: `resource-group-${key}`, title }))}
+        />
+      ) : null}
+      {groups.map((group) => (
+        <SllResourceList
+          groupKey={group.key}
+          groupTitle={group.title}
+          key={group.key}
+          resources={group.items}
+          lessonOptions={lessonOptions}
+          selectedId={selectedId}
+        />
+      ))}
+      {groups.length === 0 ? (
+        <p className={cn(adminCard, 'text-body text-muted-foreground')}>
+          Nenhum recurso cadastrado.
+        </p>
+      ) : null}
     </AdminPage>
   );
 }

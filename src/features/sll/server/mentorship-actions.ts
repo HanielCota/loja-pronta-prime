@@ -14,6 +14,7 @@ import {
   mentorshipLessonUrl,
   parseMentorshipLiveTime,
   youtubeWatchUrl,
+  type MentorshipFormState,
 } from '../mentorship';
 
 const ADMIN_PATH = '/admin/mentoria';
@@ -23,12 +24,6 @@ function text(form: FormData, key: string) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-function saved() {
-  revalidatePath(MENTORSHIP_PATH);
-  revalidatePath(ADMIN_PATH);
-  redirect(`${ADMIN_PATH}?resultado=salvo`);
-}
-
 type AdminSession = Awaited<ReturnType<typeof requireAdmin>>;
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -36,7 +31,7 @@ async function writeMentorship(
   admin: AdminSession,
   operation: 'save-lesson' | 'save-live' | 'remove-live',
   write: (tx: Transaction) => Promise<boolean>,
-) {
+): Promise<MentorshipFormState> {
   let result: 'saved' | 'missing' | 'access' | 'error';
   try {
     result = await db.transaction(async (tx) => {
@@ -56,21 +51,30 @@ async function writeMentorship(
   }
 
   if (result === 'access') {
-    redirect(`${ADMIN_PATH}?resultado=acesso`);
+    return { saved: false, message: 'Seu acesso mudou. Entre novamente para continuar.' };
   }
 
   if (result === 'missing') {
-    redirect(`${ADMIN_PATH}?resultado=removida`);
+    return {
+      saved: false,
+      message: 'Esta live já foi removida. Atualize a agenda e tente novamente.',
+    };
   }
 
   if (result === 'error') {
-    redirect(`${ADMIN_PATH}?resultado=erro`);
+    return { saved: false, message: 'Não foi possível salvar a alteração. Tente novamente.' };
   }
 
-  saved();
+  revalidatePath(MENTORSHIP_PATH);
+  revalidatePath(ADMIN_PATH);
+  return { saved: true, message: 'Mentoria atualizada.' };
 }
 
-export async function saveMentorshipLesson(slot: number, form: FormData) {
+export async function saveMentorshipLesson(
+  slot: number,
+  _previous: MentorshipFormState,
+  form: FormData,
+): Promise<MentorshipFormState> {
   const admin = await requireAdmin(ADMIN_PATH);
   const title = text(form, 'title');
   const link = text(form, 'video');
@@ -82,27 +86,38 @@ export async function saveMentorshipLesson(slot: number, form: FormData) {
     title.length > 120 ||
     (link && !videoUrl)
   ) {
-    redirect(`${ADMIN_PATH}?resultado=aula`);
+    return {
+      saved: false,
+      message: 'Confira o título e use um link do YouTube ou do Panda.',
+      values: { title, video: link },
+    };
   }
 
   const values = { title, videoUrl: videoUrl ?? '' };
-  await writeMentorship(admin, 'save-lesson', async (tx) => {
+  const result = await writeMentorship(admin, 'save-lesson', async (tx) => {
     await tx
       .insert(mentorshipLessons)
       .values({ slot, ...values })
       .onConflictDoUpdate({ target: mentorshipLessons.slot, set: values });
     return true;
   });
+  return result.saved ? result : { ...result, values: { title, video: link } };
 }
 
-export async function saveMentorshipLive(id: string | null, form: FormData) {
+export async function saveMentorshipLive(
+  id: string | null,
+  _previous: MentorshipFormState,
+  form: FormData,
+): Promise<MentorshipFormState> {
   const admin = await requireAdmin(ADMIN_PATH);
   const title = text(form, 'title');
-  const startsAt = parseMentorshipLiveTime(text(form, 'startsAt'));
+  const time = text(form, 'startsAt');
+  const startsAt = parseMentorshipLiveTime(time);
   const live = text(form, 'live');
   const recording = text(form, 'recording');
   const liveUrl = youtubeWatchUrl(live);
   const recordingUrl = youtubeWatchUrl(recording);
+  const valuesOnError = { title, startsAt: time, live, recording };
   if (
     (id !== null && !z.uuid().safeParse(id).success) ||
     !title ||
@@ -111,11 +126,15 @@ export async function saveMentorshipLive(id: string | null, form: FormData) {
     (live && !liveUrl) ||
     (recording && !recordingUrl)
   ) {
-    redirect(`${ADMIN_PATH}?resultado=live`);
+    return {
+      saved: false,
+      message: 'Confira o título, a data e o horário de Brasília. Use links do YouTube.',
+      values: valuesOnError,
+    };
   }
 
   const values = { title, startsAt, liveUrl, recordingUrl };
-  await writeMentorship(admin, 'save-live', async (tx) => {
+  const result = await writeMentorship(admin, 'save-live', async (tx) => {
     if (id === null) {
       await tx.insert(mentorshipLives).values(values);
       return true;
@@ -128,6 +147,7 @@ export async function saveMentorshipLive(id: string | null, form: FormData) {
       .returning({ id: mentorshipLives.id });
     return Boolean(updated);
   });
+  return result.saved ? result : { ...result, values: valuesOnError };
 }
 
 export async function removeMentorshipLive(id: string) {
@@ -136,11 +156,12 @@ export async function removeMentorshipLive(id: string) {
     redirect(`${ADMIN_PATH}?resultado=removida`);
   }
 
-  await writeMentorship(admin, 'remove-live', async (tx) => {
+  const result = await writeMentorship(admin, 'remove-live', async (tx) => {
     const [removed] = await tx
       .delete(mentorshipLives)
       .where(eq(mentorshipLives.id, id))
       .returning({ id: mentorshipLives.id });
     return Boolean(removed);
   });
+  redirect(`${ADMIN_PATH}?resultado=${result.saved ? 'salvo' : 'erro'}#mentorship-calendar-editor`);
 }

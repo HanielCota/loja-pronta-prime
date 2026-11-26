@@ -21,6 +21,10 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { cn } from '@/lib/utils';
+import { adminCard } from './admin-card';
+import { AdminContentStatus } from './admin-content-status';
+import { AdminDisclosureSummary } from './admin-disclosure-summary';
 import { EditorActionMessage, useEditorActions } from './editor-actions';
 import { SllBannerEditor } from './sll-banner-editor';
 import { reorderSllBannersForm, runSllBannerActionForm } from '../server/actions';
@@ -37,7 +41,10 @@ function SortableBanner({ banner, selected }: { banner: NonNullable<Banner>; sel
       style={{ transform: CSS.Transform.toString(transform) }}
     >
       <div
-        className={`flex items-center gap-2 rounded-2xl border p-2 ${selected ? 'border-primary bg-primary-soft' : 'border-border bg-card'}`}
+        className={cn(
+          'flex items-center gap-1 rounded-2xl border p-1 sm:p-2',
+          selected ? 'border-primary bg-primary-soft' : 'border-border',
+        )}
       >
         <button
           {...attributes}
@@ -51,17 +58,20 @@ function SortableBanner({ banner, selected }: { banner: NonNullable<Banner>; sel
         </button>
         <Link
           aria-current={selected ? 'true' : undefined}
-          className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 rounded-xl px-3 text-left text-body text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl px-2 py-2 text-start text-body text-foreground outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           href={`/admin/banners?banner=${banner.id}#banner-editor`}
         >
-          <span className="min-w-0">
+          <span className="min-w-0 wrap-anywhere">
             <span className="block font-semibold">{banner.draft?.title ?? banner.title}</span>
-            <span className="block text-sm text-muted-foreground">
-              {banner.status === 'published' ? 'Publicado' : 'Não publicado'}
-              {banner.draft ? ' · Rascunho salvo' : ''}
-            </span>
+            <AdminContentStatus state={banner.status}>
+              {banner.status === 'published' ? 'Publicado' : 'Rascunho'}
+              {banner.draft ? ' · Alterações em rascunho' : ''}
+            </AdminContentStatus>
           </span>
-          <Pencil aria-hidden="true" className="size-5 shrink-0 text-link" />
+          <span className="flex shrink-0 items-center gap-2 text-sm font-semibold text-link">
+            <span className="sr-only sm:not-sr-only">Editar</span>
+            <Pencil aria-hidden="true" className="size-5" />
+          </span>
         </Link>
       </div>
     </li>
@@ -111,81 +121,104 @@ export function SllBannerList({
   const selectedBanner = selectedId ? byId.get(selectedId) : undefined;
 
   function onDragEnd({ active, over }: DragEndEvent) {
-    if (!over || active.id === over.id || pending) return;
+    if (!over || active.id === over.id || pending || actionPending) {
+      return;
+    }
+
     const from = completeOrder.indexOf(String(active.id));
     const to = completeOrder.indexOf(String(over.id));
-    if (from < 0 || to < 0) return;
+
+    if (from < 0 || to < 0) {
+      return;
+    }
+
     const previous = completeOrder;
     const next = arrayMove(completeOrder, from, to);
     setOrder(next);
     const form = new FormData();
     next.forEach((id) => form.append('id', id));
     startTransition(async () => {
-      const result = await reorderSllBannersForm(form);
-      setMessage({ text: result.message, error: !result.saved, focus: false });
-      if (result.saved) {
-        router.refresh();
-        return;
+      try {
+        const result = await reorderSllBannersForm(form);
+        setMessage({ text: result.message, error: !result.saved, focus: false });
+
+        if (result.saved) {
+          router.refresh();
+          return;
+        }
+      } catch {
+        setMessage({
+          text: 'Não foi possível salvar a ordem. Tente novamente.',
+          error: true,
+          focus: false,
+        });
       }
+
       setOrder(previous);
     });
   }
 
   return (
     <>
-      {banners.length > 1 ? (
-        <p className="mb-4 text-body text-muted-foreground">
-          Arraste um banner para trocar a ordem. Pelo teclado, use Espaço e as setas.
-        </p>
-      ) : null}
-      <DndContext
-        id="sll-banners"
-        collisionDetection={closestCenter}
-        onDragEnd={onDragEnd}
-        sensors={sensors}
-      >
-        <SortableContext items={completeOrder} strategy={rectSortingStrategy}>
-          <ul aria-busy={pending} className="grid items-start gap-3">
-            {sorted.map((banner) => (
-              <SortableBanner banner={banner} selected={selectedId === banner.id} key={banner.id} />
-            ))}
-          </ul>
-        </SortableContext>
-      </DndContext>
-      {selectedBanner ? (
-        <div id="banner-editor" className="mt-5 scroll-mt-4">
+      <details className={cn(adminCard, 'group/admin-disclosure')}>
+        <AdminDisclosureSummary icon={Plus}>Adicionar banner</AdminDisclosureSummary>
+        <div className="mt-4 border-t border-border pt-4">
           <SllBannerEditor
-            // Recarrega só quando os valores salvos mudam (publicar, descartar, voltar). Salvar ou
-            // mover mantém o formulário e o foco onde estão.
-            key={`${selectedBanner.id}:${revision}`}
-            action={run}
-            actionPending={actionPending}
-            banner={selectedBanner}
-            imageFeedback={imageFeedback}
-            isFirst={sorted[0]?.id === selectedId}
-            isLast={sorted.at(-1)?.id === selectedId}
+            key={banners
+              .map((banner) => banner.id)
+              .toSorted()
+              .join(':')}
           />
         </div>
-      ) : null}
-      <EditorActionMessage className="mt-4" message={message} messageRef={messageRef} />
-      <section aria-label="Adicionar banner" className="mt-8 max-w-2xl">
-        <details>
-          <summary className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full px-4 text-body font-semibold text-link outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-            <Plus aria-hidden="true" className="size-5" />
-            Adicionar banner
-          </summary>
-          <div className="mt-4">
-            {/* Novo a cada banner criado (não a cada troca de ordem): o cartão limpa e volta a
-                criar outro. */}
-            <SllBannerEditor
-              key={banners
-                .map((banner) => banner.id)
-                .toSorted()
-                .join(':')}
-            />
-          </div>
-        </details>
+      </details>
+      <section aria-labelledby="banner-list" className={cn(adminCard, 'gap-4')}>
+        <h2 id="banner-list" tabIndex={-1} className="scroll-mt-10 text-title font-semibold">
+          Banners cadastrados
+        </h2>
+        {banners.length > 0 ? (
+          <>
+            {banners.length > 1 ? (
+              <p className="text-sm text-muted-foreground">
+                Arraste pelo marcador ou abra um banner para usar os botões de mover.
+              </p>
+            ) : null}
+            <DndContext
+              id="sll-banners"
+              collisionDetection={closestCenter}
+              onDragEnd={onDragEnd}
+              sensors={sensors}
+            >
+              <SortableContext items={completeOrder} strategy={rectSortingStrategy}>
+                <ul aria-busy={pending} className="grid items-start gap-3">
+                  {sorted.map((banner) => (
+                    <SortableBanner
+                      banner={banner}
+                      selected={selectedId === banner.id}
+                      key={banner.id}
+                    />
+                  ))}
+                </ul>
+              </SortableContext>
+            </DndContext>
+          </>
+        ) : (
+          <p className="text-body text-muted-foreground">Nenhum banner cadastrado.</p>
+        )}
       </section>
+      {selectedBanner ? (
+        <SllBannerEditor
+          // Recarrega só quando os valores salvos mudam (publicar, descartar, voltar). Salvar ou
+          // mover mantém o formulário e o foco onde estão.
+          key={`${selectedBanner.id}:${revision}`}
+          action={run}
+          actionPending={actionPending}
+          banner={selectedBanner}
+          imageFeedback={imageFeedback}
+          isFirst={sorted[0]?.id === selectedId}
+          isLast={sorted.at(-1)?.id === selectedId}
+        />
+      ) : null}
+      <EditorActionMessage message={message} messageRef={messageRef} />
     </>
   );
 }

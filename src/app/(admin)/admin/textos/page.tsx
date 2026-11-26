@@ -8,8 +8,8 @@ import { db } from '@/server/db';
 export const metadata: Metadata = { title: 'Textos do SLL · Administração' };
 
 export default async function AdminSllCopyPage() {
-  const [, publishedCopy, drafts, history] = await Promise.all([
-    requireAdmin(),
+  await requireAdmin('/admin/textos');
+  const [publishedCopy, drafts, history] = await Promise.all([
     getSllCopy(),
     db.query.learningTextDrafts.findMany(),
     db.query.learningTextHistory.findMany(),
@@ -19,7 +19,7 @@ export default async function AdminSllCopyPage() {
   return (
     <AdminPage
       title="Textos das páginas"
-      intro="Edite os textos do painel, dos cursos, dos recursos e do menu. Salve cada grupo depois de editar."
+      intro="Escolha a seção que quer editar. Confira a prévia e publique quando os textos estiverem prontos."
     >
       <SllCopyEditor
         copy={copy}

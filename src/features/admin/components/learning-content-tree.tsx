@@ -44,6 +44,7 @@ import { LiveRegion } from '@/components/ui/live-region';
 import { LessonEditor } from './lesson-editor';
 import { cn } from '@/lib/utils';
 import { adminCard } from '@/features/admin/components/admin-card';
+import { AdminContentStatus } from './admin-content-status';
 import {
   discardNodeDraft,
   publishNodeDraft,
@@ -118,13 +119,26 @@ type NavigationStep =
   | { level: 'lessons'; trackId: string; stageId: string; moduleId: string }
   | { level: 'lesson'; trackId: string; stageId: string; moduleId: string; lessonId: string };
 
-const rowClassName =
-  'min-h-16 min-w-0 flex-1 !justify-between !rounded-2xl !px-4 !py-3 !text-left focus-visible:outline-2 focus-visible:outline-offset-2';
+const rowClassName = 'min-h-16 min-w-0 flex-1 justify-between rounded-2xl px-3 py-2 text-start';
 
 const trackKindLabel = {
   welcome: 'Boas-vindas',
   method: 'Método',
   complementary_course: 'Curso complementar',
+} as const;
+
+const partLabel = {
+  track: 'conteúdo',
+  stage: 'etapa',
+  module: 'módulo',
+  lesson: 'aula',
+} as const;
+
+const emptyCollection = {
+  track: 'Nenhum conteúdo cadastrado.',
+  stage: 'Nenhuma etapa cadastrada.',
+  module: 'Nenhum módulo cadastrado.',
+  lesson: 'Nenhuma aula cadastrada.',
 } as const;
 
 function statusText(status: PublishState): string {
@@ -218,7 +232,10 @@ export function LearningContentTree({
   const current = history[history.length - 1] ?? { level: 'tracks' as const };
 
   useEffect(() => {
-    if (focusVersion === 0) return;
+    if (focusVersion === 0) {
+      return;
+    }
+
     headingRef.current?.focus();
   }, [focusVersion]);
 
@@ -247,9 +264,14 @@ export function LearningContentTree({
       ? selectedModule?.lessons.find((item) => item.id === current.lessonId)
       : undefined;
 
-  if (current.level !== 'tracks' && (!track || (current.level !== 'stages' && !stage))) {
+  if (
+    (current.level !== 'tracks' && !track) ||
+    (['modules', 'lessons', 'lesson'].includes(current.level) && !stage) ||
+    ((current.level === 'lessons' || current.level === 'lesson') && !selectedModule) ||
+    (current.level === 'lesson' && !lesson)
+  ) {
     return (
-      <section className={adminCard}>
+      <section className={cn(adminCard, 'gap-4')}>
         <p className="text-body text-muted-foreground">Este conteúdo não está disponível.</p>
         <Button className="mt-4" onClick={back} type="button" variant="ghost">
           <ArrowLeft aria-hidden="true" />
@@ -262,14 +284,30 @@ export function LearningContentTree({
   if (current.level === 'tracks') {
     return (
       <CollectionScreen
-        heading={selectedKind === 'complementary_course' ? 'Cursos' : 'Conteúdo'}
+        heading={
+          selectedKind === 'complementary_course'
+            ? 'Cursos cadastrados'
+            : selectedKind === 'welcome'
+              ? 'Conteúdo de boas-vindas'
+              : 'Trilhas do método'
+        }
         headingRef={headingRef}
-        hint="Abra um item para ver as etapas, aulas e materiais."
         archived={archived}
         rows={tracks.map((item) => ({
           id: item.id,
           title: item.title,
-          detail: `${trackKindLabel[item.kind]} · ${statusText(item.status)}${item.hasDraft ? ' · Alterações em rascunho' : ''}`,
+          detail: [
+            item.kind === 'complementary_course'
+              ? item.expert === 'ze'
+                ? 'Zé Mauro'
+                : 'SLL'
+              : trackKindLabel[item.kind],
+            statusText(item.status),
+            item.hasDraft ? 'Alterações em rascunho' : null,
+            item.featured ? 'Em destaque' : null,
+          ]
+            .filter(Boolean)
+            .join(' · '),
           icon: <ListTree aria-hidden="true" className="size-5" />,
           onClick: () => open({ level: 'stages', trackId: item.id }),
           editable: {
@@ -295,7 +333,9 @@ export function LearningContentTree({
     );
   }
 
-  if (!track) return null;
+  if (!track) {
+    return null;
+  }
 
   if (current.level === 'stages') {
     return (
@@ -326,7 +366,9 @@ export function LearningContentTree({
     );
   }
 
-  if (!stage) return null;
+  if (!stage) {
+    return null;
+  }
 
   if (current.level === 'modules') {
     return (
@@ -368,7 +410,9 @@ export function LearningContentTree({
     );
   }
 
-  if (!selectedModule) return null;
+  if (!selectedModule) {
+    return null;
+  }
 
   if (current.level === 'lessons') {
     return (
@@ -424,7 +468,9 @@ export function LearningContentTree({
     );
   }
 
-  if (!lesson) return null;
+  if (!lesson) {
+    return null;
+  }
 
   return (
     <LessonScreen
@@ -446,7 +492,7 @@ type CollectionRow = {
   prominent?: boolean;
   highlightDraftPublication?: boolean;
   onClick: () => void;
-  editable: EditableLearningNode;
+  editable: EditableLearningNode & { status: PublishState };
 };
 
 function SortableContentRow({
@@ -473,7 +519,7 @@ function SortableContentRow({
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), zIndex: isDragging ? 1 : undefined }}
       className={cn(
-        'relative border-b border-border pb-3 last:border-b-0 motion-safe:transition-transform',
+        'relative py-3 first:pt-0 last:pb-0 motion-safe:transition-transform',
         isDragging && 'rounded-2xl bg-card shadow-card',
       )}
     >
@@ -489,6 +535,7 @@ function SortableContentRow({
           <GripVertical aria-hidden="true" className="size-5" />
         </button>
         <Button
+          size="inline"
           aria-label={`${row.action ? `${row.action}: ` : ''}${row.title}. ${row.detail}`}
           className={cn(
             rowClassName,
@@ -499,14 +546,13 @@ function SortableContentRow({
           variant="ghost"
         >
           <span className="flex min-w-0 items-center gap-3">
-            <span className="shrink-0 text-muted-foreground">{row.icon}</span>
-            <span className="min-w-0">
+            <span className="hidden shrink-0 text-muted-foreground sm:block">{row.icon}</span>
+            <span className="min-w-0 wrap-anywhere whitespace-normal">
               <span className="block text-body font-semibold text-foreground">{row.title}</span>
-              <span className="block text-sm font-normal text-muted-foreground">{row.detail}</span>
+              <AdminContentStatus state={row.editable.status}>{row.detail}</AdminContentStatus>
             </span>
           </span>
           <span className="flex shrink-0 items-center gap-2 text-sm font-medium text-link">
-            {row.action ? <span>{row.action}</span> : null}
             <ChevronRight aria-hidden="true" className="size-5" />
           </span>
         </Button>
@@ -552,26 +598,46 @@ function SortableContentList({
     .filter((row): row is CollectionRow => Boolean(row));
 
   function onDragEnd({ active, over }: DragEndEvent) {
-    if (!over || active.id === over.id || pending) return;
+    if (!over || active.id === over.id || pending) {
+      return;
+    }
+
     const from = order.indexOf(String(active.id));
     const to = order.indexOf(String(over.id));
-    if (from < 0 || to < 0) return;
+
+    if (from < 0 || to < 0) {
+      return;
+    }
+
     const previous = order;
     const next = arrayMove(order, from, to);
     setOrder(next);
     setMessage('');
     const data = new FormData();
     data.set('kind', management.kind);
-    if (management.parentId) data.set('parentId', management.parentId);
-    if (management.trackKind) data.set('trackKind', management.trackKind);
+
+    if (management.parentId) {
+      data.set('parentId', management.parentId);
+    }
+
+    if (management.trackKind) {
+      data.set('trackKind', management.trackKind);
+    }
+
     next.forEach((id) => data.append('id', id));
     startTransition(async () => {
-      const result = await reorderLearningNodes(data);
-      setMessage(result.message);
-      if (result.saved) {
-        router.refresh();
-        return;
+      try {
+        const result = await reorderLearningNodes(data);
+        setMessage(result.message);
+
+        if (result.saved) {
+          router.refresh();
+          return;
+        }
+      } catch {
+        setMessage('Não foi possível salvar a ordem. Tente novamente.');
       }
+
       setOrder(previous);
     });
   }
@@ -579,9 +645,8 @@ function SortableContentList({
   return (
     <>
       {rows.length > 1 ? (
-        <p className="mt-4 text-sm text-muted-foreground">
-          Arraste pelo marcador para mudar a ordem. Pelo teclado, use Espaço e as setas; os botões
-          Subir e Descer também funcionam.
+        <p className="text-sm text-muted-foreground">
+          Para mudar a ordem, arraste pelo marcador ou use Subir e Descer em Mais opções.
         </p>
       ) : null}
       <DndContext
@@ -591,7 +656,7 @@ function SortableContentList({
         onDragEnd={onDragEnd}
       >
         <SortableContext items={order} strategy={verticalListSortingStrategy}>
-          <ul className="mt-4 flex flex-col gap-1" aria-busy={pending}>
+          <ul className="flex flex-col divide-y divide-border" aria-busy={pending}>
             {sorted.map((row, index) => (
               <SortableContentRow
                 key={row.id}
@@ -617,7 +682,6 @@ function CollectionScreen({
   context,
   heading,
   headingRef,
-  hint,
   rows,
   management,
   archived = [],
@@ -627,7 +691,6 @@ function CollectionScreen({
   context?: string;
   heading: string;
   headingRef: RefObject<HTMLHeadingElement | null>;
-  hint?: string;
   rows: CollectionRow[];
   management: {
     kind: LearningNodeKind;
@@ -659,12 +722,8 @@ function CollectionScreen({
     target?.focus();
     returnFocusTo.current = null;
   }, [formTarget]);
-  const kindName: Record<LearningNodeKind, string> = {
-    track: management.trackKind === 'complementary_course' ? 'curso' : 'conteúdo',
-    stage: 'etapa',
-    module: 'módulo',
-    lesson: 'aula',
-  };
+  const kindName =
+    management.trackKind === 'complementary_course' ? 'curso' : partLabel[management.kind];
   // Trilhas não têm pai: sem conferir o tipo, as arquivadas de todas as áreas apareceriam aqui.
   const archivedHere = archived.filter(
     (item) =>
@@ -675,14 +734,14 @@ function CollectionScreen({
 
   if (formTarget) {
     return (
-      <section className={adminCard} aria-label="Editar conteúdo">
+      <section className={cn(adminCard, 'gap-4')} aria-label="Editar conteúdo">
         <Button className="w-fit" onClick={formCancel} type="button" variant="ghost">
           <ArrowLeft aria-hidden="true" /> Voltar à lista
         </Button>
-        <p className="mt-3 text-body text-muted-foreground">
-          {context ? `${context} · ` : ''}
-          {formTarget === 'new' ? `Novo ${kindName[management.kind]}` : formTarget.title}
-        </p>
+        {context ? <p className="text-sm wrap-anywhere text-muted-foreground">{context}</p> : null}
+        <h2 className="text-title font-semibold wrap-anywhere">
+          {formTarget === 'new' ? `Adicionar ${kindName}` : `Editar ${formTarget.title}`}
+        </h2>
         <ContentNodeForm
           {...(formTarget !== 'new' ? { initial: formTarget } : {})}
           {...(management.trackKind ? { defaultTrackKind: management.trackKind } : {})}
@@ -698,11 +757,16 @@ function CollectionScreen({
   }
 
   return (
-    <section className={adminCard} aria-labelledby="content-level-heading" ref={sectionRef}>
+    <section
+      className={cn(adminCard, 'gap-4')}
+      aria-labelledby="content-level-heading"
+      ref={sectionRef}
+    >
       {back ? (
         <Button
-          className="mb-4 w-fit !rounded-full !px-4 text-foreground"
+          className="w-fit px-4 text-foreground"
           onClick={back}
+          size="inline"
           type="button"
           variant="ghost"
         >
@@ -710,31 +774,31 @@ function CollectionScreen({
           Voltar
         </Button>
       ) : null}
-      {context ? <p className="text-sm text-muted-foreground">{context}</p> : null}
-      <h2
-        className="text-title font-semibold text-balance text-foreground"
-        id="content-level-heading"
-        ref={headingRef}
-        tabIndex={-1}
-      >
-        {heading}
-      </h2>
-      {hint ? <p className="mt-2 text-body text-muted-foreground">{hint}</p> : null}
-
-      {management.kind !== 'track' ||
-      management.trackKind === 'complementary_course' ||
-      rows.length === 0 ? (
-        <Button
-          className="mt-4 w-fit"
-          onClick={() => setFormTarget('new')}
-          ref={addButtonRef}
-          type="button"
-          variant="soft"
+      {context ? <p className="text-sm wrap-anywhere text-muted-foreground">{context}</p> : null}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2
+          className="min-w-0 text-title font-semibold text-balance text-foreground"
+          id="content-level-heading"
+          ref={headingRef}
+          tabIndex={-1}
         >
-          <Plus aria-hidden="true" data-icon="inline-start" />
-          Adicionar {kindName[management.kind]}
-        </Button>
-      ) : null}
+          {heading}
+        </h2>
+        {management.kind !== 'track' ||
+        management.trackKind === 'complementary_course' ||
+        rows.length === 0 ? (
+          <Button
+            className="w-fit"
+            onClick={() => setFormTarget('new')}
+            ref={addButtonRef}
+            type="button"
+            variant="soft"
+          >
+            <Plus aria-hidden="true" data-icon="inline-start" />
+            Adicionar {kindName}
+          </Button>
+        ) : null}
+      </div>
       {rows.length > 0 ? (
         <SortableContentList
           key={rows.map((row) => row.id).join(':')}
@@ -743,7 +807,7 @@ function CollectionScreen({
           onEdit={setFormTarget}
         />
       ) : (
-        <p className="mt-4 text-body text-muted-foreground">Nada por aqui ainda.</p>
+        <p className="text-body text-muted-foreground">{emptyCollection[management.kind]}</p>
       )}
       {archivedHere.length > 0 ? <ArchivedLearningContent items={archivedHere} /> : null}
     </section>
@@ -851,19 +915,21 @@ function LessonScreen({
         <ArrowLeft aria-hidden="true" />
         Voltar
       </Button>
-      <p className="text-sm text-muted-foreground">{context}</p>
+      <p className="text-sm wrap-anywhere text-muted-foreground">{context}</p>
       <h2
-        className="text-title font-semibold text-balance text-foreground"
+        className="text-title font-semibold text-balance wrap-anywhere text-foreground"
         id="content-level-heading"
         ref={headingRef}
         tabIndex={-1}
       >
         {lesson.title}
       </h2>
-      <p className="mt-2 text-sm text-muted-foreground">
-        {lesson.durationMinutes ? `${lesson.durationMinutes} min · ` : ''}
-        {lessonStatusText(lesson)}
-        {lesson.hasDraft ? ' · Alterações em rascunho' : ''}
+      <p className="mt-2">
+        <AdminContentStatus state={lesson.status}>
+          {lesson.durationMinutes ? `${lesson.durationMinutes} min · ` : ''}
+          {lessonStatusText(lesson)}
+          {lesson.hasDraft ? ' · Alterações em rascunho' : ''}
+        </AdminContentStatus>
       </p>
       {lesson.hasDraft ? (
         <div className="mt-4 flex flex-wrap gap-2">

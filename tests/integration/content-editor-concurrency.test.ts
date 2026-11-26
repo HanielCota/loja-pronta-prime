@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as schema from '@/server/db/schema';
+import type { LearningNodeKind } from '@/features/admin/structure-types';
 
 const applicationName = `editor-race-${randomUUID()}`;
 const pool = new Pool({
@@ -23,7 +24,8 @@ mock.module('next/cache', () => ({
   revalidateTag: () => {},
   unstable_cache: (read: (...args: unknown[]) => unknown) => read,
 }));
-const { saveLearningNode, saveLearningLesson } = await import('@/features/admin/server/actions');
+const { restoreLearningNode, saveLearningNode, saveLearningLesson } =
+  await import('@/features/admin/server/actions');
 const { saveSllBanner } = await import('@/features/admin/server/banner-actions');
 const { saveSllResource } = await import('@/features/admin/server/resource-actions');
 const tracks: string[] = [],
@@ -37,6 +39,67 @@ afterAll(async () => {
   await pool.query('delete from learning_resources where id=any($1::uuid[])', [resources]);
   await pool.end();
 });
+
+function restore(kind: LearningNodeKind, id: string) {
+  const form = new FormData();
+  form.set('kind', kind);
+  form.set('nodeId', id);
+  return restoreLearningNode(form);
+}
+
+test('restoration needs an active learning hierarchy and applies once', async () => {
+  const trackId = randomUUID();
+  const stageId = randomUUID();
+  const moduleId = randomUUID();
+  const lessonId = randomUUID();
+  const archivedAt = new Date();
+  tracks.push(trackId);
+
+  await database.insert(schema.learningTracks).values({
+    id: trackId,
+    slug: trackId,
+    kind: 'complementary_course',
+    title: 'Archived course',
+    archivedAt,
+  });
+  await database
+    .insert(schema.learningStages)
+    .values({ id: stageId, trackId, slug: stageId, title: 'Stage' });
+  await database
+    .insert(schema.learningModules)
+    .values({ id: moduleId, stageId, slug: moduleId, title: 'Module' });
+  await database
+    .insert(schema.learningLessons)
+    .values({ id: lessonId, moduleId, slug: lessonId, title: 'Archived lesson', archivedAt });
+
+  const blocked = await restore('lesson', lessonId);
+  expect(blocked).toMatchObject({ saved: false, reason: 'archived-ancestor' });
+  const archived = await database.query.learningLessons.findFirst({
+    where: (lessons, { eq }) => eq(lessons.id, lessonId),
+  });
+  expect(archived?.archivedAt).toEqual(archivedAt);
+
+  await pool.query('update learning_stages set archived_at=$1 where id=$2', [archivedAt, stageId]);
+  await pool.query('update learning_modules set archived_at=$1 where id=$2', [
+    archivedAt,
+    moduleId,
+  ]);
+  expect(await restore('stage', stageId)).toMatchObject({
+    saved: false,
+    reason: 'archived-ancestor',
+  });
+  expect((await restore('track', trackId)).saved).toBe(true);
+  expect(await restore('module', moduleId)).toMatchObject({
+    saved: false,
+    reason: 'archived-ancestor',
+  });
+  expect((await restore('stage', stageId)).saved).toBe(true);
+  expect((await restore('module', moduleId)).saved).toBe(true);
+
+  const attempts = await Promise.all([restore('lesson', lessonId), restore('lesson', lessonId)]);
+  expect(attempts.filter(({ saved }) => saved)).toHaveLength(1);
+});
+
 const kinds = [
   'track',
   'stage',
