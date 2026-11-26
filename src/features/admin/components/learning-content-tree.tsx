@@ -69,6 +69,7 @@ type LearningLesson =
 type LearningTracks = Array<{
   id: string;
   kind: 'welcome' | 'method' | 'complementary_course';
+  expert: 'pri' | 'ze';
   title: string;
   description: string | null;
   coverStorageKey: string | null;
@@ -91,6 +92,7 @@ type LearningTracks = Array<{
       status: PublishState;
       hasDraft: boolean;
       hasHistory: boolean;
+      publishedTitle: string | null;
       lessons: Array<{
         id: string;
         title: string;
@@ -98,6 +100,7 @@ type LearningTracks = Array<{
         status: PublishState;
         hasDraft: boolean;
         hasHistory: boolean;
+        videoComingSoon: boolean;
         durationMinutes: number | null;
         countsTowardProgress: boolean;
         slug: string;
@@ -126,6 +129,10 @@ const trackKindLabel = {
 
 function statusText(status: PublishState): string {
   return status === 'published' ? 'Publicado' : 'Rascunho';
+}
+
+function lessonStatusText(lesson: LearningLesson): string {
+  return lesson.videoComingSoon ? 'Publicado · Vídeo em breve' : statusText(lesson.status);
 }
 
 function readText(data: Record<string, string>, key: string): string | undefined {
@@ -332,8 +339,18 @@ export function LearningContentTree({
         rows={stage.modules.map((item) => ({
           id: item.id,
           title: item.title,
-          detail: `Módulo · ${statusText(item.status)}${item.hasDraft ? ' · Alterações em rascunho' : ''}`,
+          detail: [
+            'Módulo',
+            statusText(item.status),
+            item.hasDraft ? 'Alterações em rascunho' : null,
+            item.publishedTitle && item.publishedTitle !== item.title
+              ? `Título para as alunas: ${item.publishedTitle}`
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' · '),
           icon: <BookOpen aria-hidden="true" className="size-5" />,
+          highlightDraftPublication: track.expert === 'ze',
           onClick: () =>
             open({ level: 'lessons', trackId: track.id, stageId: stage.id, moduleId: item.id }),
           editable: {
@@ -372,7 +389,7 @@ export function LearningContentTree({
           detail: [
             `Aula ${index + 1}`,
             item.durationMinutes ? `${item.durationMinutes} min` : null,
-            statusText(item.status),
+            lessonStatusText(item),
             item.hasDraft ? 'Alterações em rascunho' : null,
           ]
             .filter(Boolean)
@@ -380,6 +397,7 @@ export function LearningContentTree({
           icon: <CirclePlay aria-hidden="true" className="size-5" />,
           action: 'Abrir aula',
           prominent: true,
+          highlightDraftPublication: track.expert === 'ze',
           onClick: () =>
             open({
               level: 'lesson',
@@ -426,6 +444,7 @@ type CollectionRow = {
   icon: ReactNode;
   action?: string;
   prominent?: boolean;
+  highlightDraftPublication?: boolean;
   onClick: () => void;
   editable: EditableLearningNode;
 };
@@ -494,6 +513,7 @@ function SortableContentRow({
       </div>
       <LearningNodeControls
         first={index === 0}
+        highlightDraftPublication={Boolean(row.highlightDraftPublication)}
         kind={management.kind}
         last={index === count - 1}
         node={row.editable}
@@ -846,7 +866,7 @@ function LessonScreen({
       </h2>
       <p className="mt-2 text-sm text-muted-foreground">
         {lesson.durationMinutes ? `${lesson.durationMinutes} min · ` : ''}
-        {statusText(lesson.status)}
+        {lessonStatusText(lesson)}
         {lesson.hasDraft ? ' · Alterações em rascunho' : ''}
       </p>
       {lesson.hasDraft ? (

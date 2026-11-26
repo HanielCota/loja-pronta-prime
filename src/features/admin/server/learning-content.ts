@@ -1,5 +1,6 @@
 import { asc, eq, isNotNull, isNull } from 'drizzle-orm';
 import { db } from '@/server/db';
+import { zeLessonVideo } from '@/features/ze-mauro/course';
 import { contentPreviewData } from '../content-preview';
 import {
   learningContentBlocks,
@@ -16,6 +17,7 @@ export async function getAdminLearningContent() {
     db.query.learningTracks.findMany({
       columns: {
         id: true,
+        expert: true,
         kind: true,
         title: true,
         description: true,
@@ -99,6 +101,7 @@ export async function getAdminLearningContent() {
       modules: stage.modules.map((group) => ({
         ...group,
         title: byKey.get(`module:${group.id}`)?.title ?? group.title,
+        publishedTitle: track.expert === 'ze' && group.status === 'published' ? group.title : null,
         description:
           byKey.get(`module:${group.id}`)?.description === undefined
             ? group.description
@@ -123,6 +126,8 @@ export async function getAdminLearningContent() {
               ? lesson.relatedLessonId
               : byKey.get(`lesson:${lesson.id}`)!.relatedLessonId!,
           hasDraft: byKey.has(`lesson:${lesson.id}`),
+          videoComingSoon:
+            track.expert === 'ze' && lesson.status === 'published' && !zeLessonVideo(lesson.blocks),
           hasHistory: historyKeys.has(`lesson:${lesson.id}`),
           blocks: (byKey.get(`lesson:${lesson.id}`)?.blocks ?? lesson.blocks).map((block) => ({
             id: block.id,

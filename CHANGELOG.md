@@ -3,6 +3,13 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-11-25
+
+- Show the live Zé Mauro module title alongside a pending rename and expose the publish action
+  in the module and lesson lists. Flag published lessons without a playable video in the admin
+  catalog and hide the imported placeholder description once a video is published. Use the
+  visible action text in the accessible names of the publication controls.
+
 ## 2026-11-23
 
 - Restore the owner-requested shared temporary password only for newly created Hotmart student

@@ -44,9 +44,12 @@ decisions. No fallback imports Pri's videos into the Zé catalog.
 
 ## Administration and deployment
 
-Edit the existing course in the normal content editor. Add missing Panda blocks there when
-the recordings are ready. Valid published video blocks become playable automatically and
-enter the available-lesson progress total unless explicitly made optional in the editor. The expert administration screen maps real Hotmart
+Edit the existing course in the normal content editor. Changes saved on a published module or
+lesson are drafts. Use **Publicar alterações** in the module or lesson list to make those edits
+visible to students. The module list shows the title students still see while a rename is pending.
+A published lesson marked **Vídeo em breve** still needs a valid Panda block in its published
+version. Once the block is published, the lesson becomes playable and enters the available-lesson
+progress total unless explicitly made optional in the editor. The expert administration screen maps real Hotmart
 offer codes to the corresponding expert and supports manual expert assignments. Its legacy
 video replacement controls now apply only to Pri's content; edit Zé's videos in his own course.
 The expert administration screen links directly to the administrator preview at `/ze-mauro`.
