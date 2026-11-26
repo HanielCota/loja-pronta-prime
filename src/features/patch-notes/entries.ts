@@ -28,7 +28,7 @@ export const patchNotes: readonly PatchNoteDay[] = [
         kind: 'Melhoria',
         title: 'Novo painel inicial do SLL',
         description:
-          'Após a publicação, os banners aparecem antes da saudação, no topo do painel. A próxima aula fica em destaque no cartão do curso, e as seções seguem as mesmas margens no celular e no computador.',
+          'Após a publicação, os banners aparecem antes da saudação, no topo do painel. O leitor de tela identifica os destaques e informa a posição de cada banner. A próxima aula fica em destaque no cartão do curso.',
       },
       {
         kind: 'Melhoria',

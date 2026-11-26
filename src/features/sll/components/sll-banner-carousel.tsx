@@ -24,7 +24,7 @@ type Banner = {
  * Published dashboard highlights. An empty list leaves space for the study and store actions.
  */
 export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
-  const [active, setActive] = useState(0);
+  const [selected, setSelected] = useState(0);
   // Só anuncia a troca que ela pediu (nada ao abrir a página). A região fica sempre montada: a
   // parte do banner é recriada a cada troca, e região recriada junto com o texto não é anunciada.
   const [announcement, setAnnouncement] = useState('');
@@ -32,9 +32,10 @@ export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
     return null;
   }
 
-  const banner = banners[active] ?? banners[0]!;
+  const active = selected < banners.length ? selected : 0;
+  const banner = banners[active]!;
   const show = (index: number) => {
-    setActive(index);
+    setSelected(index);
     setAnnouncement(`Banner ${index + 1} de ${banners.length}: ${banners[index]?.title ?? ''}`);
   };
   const next = (active + 1) % banners.length;
@@ -63,10 +64,12 @@ export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
       aria-roledescription="carrossel"
       className={cn(panelCard, '@container gap-4 p-5 sm:p-6')}
     >
-      <h2 id="sll-dashboard-highlights" className="text-headline font-semibold text-foreground">
+      <p id="sll-dashboard-highlights" className="text-headline font-semibold text-foreground">
         Destaques do SLL
-      </h2>
-      <div
+      </p>
+      <figure
+        aria-roledescription="banner"
+        aria-label={`${active + 1} de ${banners.length}`}
         className="grid gap-4 motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in"
         key={banner.id}
       >
@@ -81,21 +84,21 @@ export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
             src={versionedSrc(`/api/sll/banner/${banner.id}`, banner.imageVersion)}
           />
         </div>
-        <div className="relative flex min-w-0 flex-col items-start gap-4 @xl:col-start-1 @xl:row-start-1 @xl:m-4 @xl:w-1/2 @xl:self-center @xl:rounded-2xl @xl:bg-card @xl:p-5 sm:@xl:p-6 forced-colors:@xl:border forced-colors:@xl:border-[CanvasText]">
+        <figcaption className="relative flex min-w-0 flex-col items-start gap-4 @xl:col-start-1 @xl:row-start-1 @xl:m-4 @xl:w-1/2 @xl:self-center @xl:rounded-2xl @xl:bg-card @xl:p-5 sm:@xl:p-6 forced-colors:@xl:border forced-colors:@xl:border-[CanvasText]">
           {banner.label ? (
             <p className="rounded-full bg-primary-soft px-3 py-1 text-sm font-medium wrap-anywhere text-link">
               {banner.label}
             </p>
           ) : null}
-          <h3 className="text-title font-semibold text-balance wrap-anywhere text-foreground @3xl:text-title-lg">
+          <p className="text-title font-semibold text-balance wrap-anywhere text-foreground @3xl:text-title-lg">
             {banner.title}
-          </h3>
+          </p>
           <p className="text-body text-pretty wrap-anywhere text-muted-foreground">
             {banner.description}
           </p>
           {button}
-        </div>
-      </div>
+        </figcaption>
+      </figure>
       {banners.length > 1 ? (
         <div className="flex flex-wrap items-center justify-center gap-3">
           <Button

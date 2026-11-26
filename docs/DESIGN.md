@@ -414,7 +414,8 @@ o tema escuro e o alto contraste.
   greeting and introduction. The banner uses a wide image with the call to action on an opaque
   card aligned left from 36rem of available space.
   In narrow containers, the artwork appears above the copy at 16:9. The carousel changes manually,
-  with named controls and 44px targets.
+  with named controls and 44px targets. The highlights are a named region and each banner is a
+  figure labeled with its position. The greeting remains the first heading in the page outline.
 - Em Recursos, a calculadora sem fórmula validada aparece como aviso compacto “Em breve”. As
   ferramentas externas dizem o que fazem e mostram uma ação específica, com cartões de altura
   determinada pelo conteúdo.
