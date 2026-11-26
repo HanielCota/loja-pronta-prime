@@ -14,6 +14,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     changes: [
       {
         kind: 'Correção',
+        title: 'Restauração de conteúdo arquivado',
+        description:
+          'Após a publicação, o painel informa quando é preciso restaurar a trilha, a etapa ou o módulo de origem antes de restaurar um conteúdo.',
+      },
+      {
+        kind: 'Correção',
         title: 'Confirmação ao remarcar uma live',
         description:
           'Após a publicação, a confirmação de salvamento continua visível quando uma live muda de grupo na agenda.',

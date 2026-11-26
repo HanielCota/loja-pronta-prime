@@ -90,7 +90,9 @@ export default async function ArchivedContentPage({
             </output>
           ) : (
             <p role="alert" className="text-body text-destructive">
-              Este item não está disponível. Atualize a página e tente novamente.
+              {resultado === 'origem-arquivada'
+                ? 'Restaure primeiro a trilha, etapa ou módulo de origem.'
+                : 'Este item não está disponível. Atualize a página e tente novamente.'}
             </p>
           )}
         </div>

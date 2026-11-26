@@ -789,7 +789,11 @@ export async function restoreArchivedContent(data: FormData): Promise<void> {
       : kind === 'resource'
         ? await restoreSllResource(data)
         : await restoreStructureNode(data);
-  const status = result.saved ? 'restaurado' : 'indisponivel';
+  const status = result.saved
+    ? 'restaurado'
+    : 'reason' in result && result.reason === 'archived-ancestor'
+      ? 'origem-arquivada'
+      : 'indisponivel';
   redirect(`/admin/arquivados?resultado=${status}#archive-result`);
 }
 

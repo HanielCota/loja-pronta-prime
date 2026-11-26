@@ -5,6 +5,8 @@ recorded separately from code integration.
 
 ## 2026-11-26
 
+- Require an active learning hierarchy for archive restoration and apply repeated restore
+  requests only once.
 - Keep mentorship forms open and retain the save confirmation and focus when a live moves between
   schedule groups.
 - Add consistent Lucide icons to administrator content states, mentorship and specialist
