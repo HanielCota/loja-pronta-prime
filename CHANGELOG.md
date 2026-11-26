@@ -42,6 +42,9 @@ recorded separately from code integration.
 - Show the main SellBridge photo on member supplier product cards when available. Photos use the
   supplier's organization catalog and require `catalog:read` on the runtime key. Product selection
   remains available when the photo lookup is unavailable.
+- Hide SellBridge suppliers without active, approved products in both member directories. Check
+  across product pages, share availability checks briefly to respect the provider quota, and return
+  stale supplier links to the directory after a live check.
 
 ## 2026-11-25
 

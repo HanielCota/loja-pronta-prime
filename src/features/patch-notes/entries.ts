@@ -38,9 +38,21 @@ export const patchNotes: readonly PatchNoteDay[] = [
       },
       {
         kind: 'Melhoria',
+        title: 'Lista de fornecedores da Loja Pronta',
+        description:
+          'Após a atualização, a lista de fornecedores abre sem o cartão “Sua seleção”. Para retomar uma seleção salva, toque em “Ver produtos” no fornecedor escolhido.',
+      },
+      {
+        kind: 'Melhoria',
         title: 'Fotos dos produtos dos fornecedores',
         description:
           'Após a publicação, os cartões da Loja Pronta e do SLL mostram a foto principal do produto quando ela está disponível no catálogo do SellBridge.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Fornecedores com produtos disponíveis',
+        description:
+          'Após a publicação, a Loja Pronta e o SLL mostram apenas fornecedores com produtos ativos e aprovados. Se um fornecedor ficar sem produtos, links antigos levam de volta à lista.',
       },
       {
         kind: 'Melhoria',

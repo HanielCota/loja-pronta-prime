@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { AreaPage, panelCard } from '@/features/member/components/area-shell';
 import { SllPage } from '@/features/sll/sll-area-shell';
@@ -27,6 +28,7 @@ const selectionMessages = new Map([
   ['saved', 'Sua seleção foi salva. Você pode voltar e continuar depois.'],
   ['changed', 'A seleção mudou em outra aba ou aparelho. Confira a lista e tente novamente.'],
   ['invalid', 'Algum produto ou fornecedor ficou indisponível. Revise a sua seleção.'],
+  ['unavailable', 'Este fornecedor está sem produtos disponíveis no momento.'],
   ['busy', 'Não foi possível concluir agora. Tente novamente em alguns instantes.'],
   ['pending', 'A continuação no SellBridge está em breve. Sua seleção continua salva.'],
 ]);
@@ -61,6 +63,9 @@ export async function SupplierCatalog({
         productPage,
         supplierId,
         includePhotos: true,
+        ...(inSll && selection
+          ? { savedSupplier: { id: selection.supplierId, page: selection.supplierPage } }
+          : {}),
       }).catch((error: unknown) => {
         if (error instanceof SellBridgeError) {
           return { kind: 'error' as const, code: error.code };
@@ -69,6 +74,11 @@ export async function SupplierCatalog({
         throw error;
       })
     : { kind: 'error' as const, code: 'rate_limited' as const };
+
+  if (result.kind === 'empty') {
+    redirect(supplierCatalogHref(path, supplierPage, undefined, 1, 'unavailable'));
+  }
+
   const showProducts = result.kind === 'products';
   const showDirectory = result.kind === 'directory';
   const activeSelection =
@@ -103,7 +113,7 @@ export async function SupplierCatalog({
   const content = (
     <div className="@container flex flex-col gap-4">
       {message ? <output className={cn(panelCard, 'text-body')}>{message}</output> : null}
-      {showDirectory && selection ? (
+      {inSll && showDirectory && selection && result.savedProductPage !== null ? (
         <section className={panelCard} aria-labelledby="saved-supplier-title">
           <h2 id="saved-supplier-title" className="text-headline font-semibold">
             Sua seleção
@@ -114,7 +124,10 @@ export async function SupplierCatalog({
               : 'Você escolheu um fornecedor. Agora pode selecionar os produtos.'}
           </p>
           <Button asChild variant="soft">
-            <Link href={href(selection.supplierPage, selection.supplierId)} prefetch={false}>
+            <Link
+              href={href(selection.supplierPage, selection.supplierId, result.savedProductPage)}
+              prefetch={false}
+            >
               Retomar minha seleção
             </Link>
           </Button>
@@ -139,7 +152,10 @@ export async function SupplierCatalog({
                 ) : null}
                 <SupplierDeadlines supplier={supplier} />
                 <Button asChild variant="soft" className="mt-auto">
-                  <Link href={href(supplierPage, supplier.id)} prefetch={false}>
+                  <Link
+                    href={href(supplierPage, supplier.id, supplier.firstProductPage)}
+                    prefetch={false}
+                  >
                     Ver produtos <span className="sr-only">de {supplier.name}</span>
                   </Link>
                 </Button>
@@ -148,24 +164,34 @@ export async function SupplierCatalog({
           })}
         </ul>
       ) : null}
-      {showProducts && context ? (
+      {showProducts && context && result.products.length > 0 ? (
         <>
           <SupplierDeadlines supplier={result.supplier} />
           <SupplierSelectionPanel context={context} selection={selection} />
-          {result.products.length > 0 ? (
-            <SupplierProducts
-              products={result.products}
-              selection={activeSelection}
-              context={context}
-            />
-          ) : null}
+          <SupplierProducts
+            products={result.products}
+            selection={activeSelection}
+            context={context}
+          />
         </>
       ) : null}
       {showDirectory && !result.suppliers.length ? (
         <CatalogNotice>Nenhum fornecedor disponível nesta página.</CatalogNotice>
       ) : null}
       {showProducts && !result.products.length ? (
-        <CatalogNotice>Nenhum produto disponível nesta página.</CatalogNotice>
+        <section className={panelCard}>
+          <p className="text-body text-muted-foreground">
+            Os produtos desta página ficaram indisponíveis.
+          </p>
+          <Button asChild variant="soft">
+            <Link
+              href={href(supplierPage, result.supplier.id, result.firstProductPage)}
+              prefetch={false}
+            >
+              Ver produtos disponíveis
+            </Link>
+          </Button>
+        </section>
       ) : null}
       {result.kind === 'missing' || (result.kind === 'error' && result.code === 'not_found') ? (
         <CatalogNotice>Fornecedor indisponível. Volte à lista para escolher outro.</CatalogNotice>
