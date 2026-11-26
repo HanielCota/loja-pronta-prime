@@ -91,7 +91,7 @@ test('password recovery opens the purchased Zé Mauro course despite a legacy gr
     user.id,
   ]);
   await db.$client.query(
-    "insert into hotmart_product_mappings (product_ucode, access, expert) values ($1, 'sll', 'ze')",
+    "insert into hotmart_product_mappings (product_ucode, access, expert, \"primary\") values ($1, 'sll', 'ze', false)",
     [code],
   );
 
