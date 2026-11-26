@@ -61,10 +61,7 @@ export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
     <section
       aria-labelledby="sll-dashboard-highlights"
       aria-roledescription="carrossel"
-      className={cn(
-        panelCard,
-        '@container gap-4 p-(--dashboard-card-inset) sm:p-(--dashboard-card-inset)',
-      )}
+      className={cn(panelCard, '@container gap-4 p-5 sm:p-6')}
     >
       <h2 id="sll-dashboard-highlights" className="text-headline font-semibold text-foreground">
         Destaques do SLL
@@ -80,11 +77,11 @@ export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
             className="absolute inset-0 size-full rounded-2xl object-cover @xl:object-right"
             width={1280}
             height={720}
-            loading="lazy"
+            fetchPriority={active === 0 ? 'high' : undefined}
             src={versionedSrc(`/api/sll/banner/${banner.id}`, banner.imageVersion)}
           />
         </div>
-        <div className="relative flex min-w-0 flex-col items-start gap-4 @xl:col-start-1 @xl:row-start-1 @xl:m-4 @xl:w-1/2 @xl:self-center @xl:rounded-2xl @xl:bg-card @xl:p-(--dashboard-card-inset) forced-colors:@xl:border forced-colors:@xl:border-[CanvasText]">
+        <div className="relative flex min-w-0 flex-col items-start gap-4 @xl:col-start-1 @xl:row-start-1 @xl:m-4 @xl:w-1/2 @xl:self-center @xl:rounded-2xl @xl:bg-card @xl:p-5 sm:@xl:p-6 forced-colors:@xl:border forced-colors:@xl:border-[CanvasText]">
           {banner.label ? (
             <p className="rounded-full bg-primary-soft px-3 py-1 text-sm font-medium wrap-anywhere text-link">
               {banner.label}
