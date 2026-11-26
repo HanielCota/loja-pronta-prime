@@ -3,6 +3,12 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-11-26
+
+- Show the main SellBridge photo on member supplier product cards when available. Photos use the
+  supplier's organization catalog and require `catalog:read` on the runtime key. Product selection
+  remains available when the photo lookup is unavailable.
+
 ## 2026-11-25
 
 - Show supplier acceptance and dispatch times and save product selections per member and area.

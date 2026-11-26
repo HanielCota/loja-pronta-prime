@@ -4,19 +4,13 @@ import { SELLBRIDGE_MAX_PAGE } from '../catalog-links';
 import {
   getSellBridgeMe,
   readSellBridge,
+  sellBridgeOrganizationId,
   sellBridgePageOptions,
   type SellBridgeOptions,
 } from './client';
 import { paginationSchema } from './suppliers';
 
 export const ADMIN_SELLBRIDGE_PATH = '/admin/sellbridge';
-
-export const sellBridgeOrganizationId = z
-  .string()
-  .min(1)
-  .max(64)
-  .regex(/^[^/\\%\p{Cc}]+$/u)
-  .refine((value) => value !== '.' && value !== '..' && value.isWellFormed());
 
 export const organizationViews = {
   organizacao: 'Visão geral',

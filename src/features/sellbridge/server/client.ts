@@ -6,6 +6,13 @@ const BASE_URL = 'https://app.sellbridge.com.br/api/dev/v1';
 const MAX_ATTEMPTS = 3;
 const MAX_TIMER_MS = 2_147_483_647;
 
+export const sellBridgeOrganizationId = z
+  .string()
+  .min(1)
+  .max(64)
+  .regex(/^[^/\\%\p{Cc}]+$/u)
+  .refine((value) => value !== '.' && value !== '..' && value.isWellFormed());
+
 const meResponseSchema = z.object({
   data: z.object({
     key: z.object({
