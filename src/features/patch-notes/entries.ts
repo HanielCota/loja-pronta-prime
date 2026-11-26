@@ -14,6 +14,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     changes: [
       {
         kind: 'Novo',
+        title: 'Seleção de fornecedor e produtos',
+        description:
+          'Após a publicação, alunas poderão comparar os prazos dos fornecedores e salvar os produtos escolhidos na Loja Pronta e no SLL. A continuação no SellBridge depende da permissão para criar links de entrada.',
+      },
+      {
+        kind: 'Novo',
         title: 'Verificação da chave SellBridge',
         description:
           'O painel administrativo permite conferir a validade e as permissões da chave do SellBridge quando ela está configurada.',

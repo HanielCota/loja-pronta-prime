@@ -8,14 +8,28 @@ import { cn } from '@/lib/utils';
 import {
   SELLBRIDGE_MAX_PAGE,
   SLL_SUPPLIERS_PATH,
+  supplierCatalogHref,
+  supplierSelectionLimits,
   type SupplierCatalogPath,
 } from '../catalog-links';
+import { SelectionSubmit } from '../components/selection-submit';
 import { consumeAttempt } from '@/server/auth/rate-limit';
 import { SellBridgeError } from './client';
+import { readSupplierSelection } from './selection';
+import { saveSupplierSelection, type SelectionContext } from './selection-actions';
+import { SupplierSelectionPanel } from './selection-panel';
 import { readMemberSupplierCatalog } from './suppliers';
 
 const cardGrid = 'grid gap-4 @lg:grid-cols-2';
 const stockNumber = new Intl.NumberFormat('pt-BR');
+
+const selectionMessages = new Map([
+  ['saved', 'Sua seleção foi salva. Você pode voltar e continuar depois.'],
+  ['changed', 'A seleção mudou em outra aba ou aparelho. Confira a lista e tente novamente.'],
+  ['invalid', 'Algum produto ou fornecedor ficou indisponível. Revise a sua seleção.'],
+  ['busy', 'Não foi possível concluir agora. Tente novamente em alguns instantes.'],
+  ['pending', 'A continuação no SellBridge está em breve. Sua seleção continua salva.'],
+]);
 
 export async function SupplierCatalog({
   hasChoice,
@@ -33,24 +47,15 @@ export async function SupplierCatalog({
   const supplierPage = Math.min(parsePageNumber(params.pagina), SELLBRIDGE_MAX_PAGE);
   const productPage = Math.min(parsePageNumber(params.produtos), SELLBRIDGE_MAX_PAGE);
   const supplierId = getParam(params.fornecedor);
-  const href = (page: number, supplier?: string, products = 1) => {
-    const search = new URLSearchParams();
-
-    if (page > 1) {
-      search.set('pagina', String(page));
-    }
-
-    if (supplier) {
-      search.set('fornecedor', supplier);
-    }
-
-    if (products > 1) {
-      search.set('produtos', String(products));
-    }
-
-    return search.size ? `${path}?${search}` : path;
-  };
-  const result = (await consumeAttempt('sellBridgePerUser', userId))
+  const inSll = path === SLL_SUPPLIERS_PATH;
+  const area = inSll ? 'sll' : 'loja-pronta';
+  const href = (page: number, supplier?: string, products = 1) =>
+    supplierCatalogHref(path, page, supplier, products);
+  const [selection, allowed] = await Promise.all([
+    readSupplierSelection(userId, area),
+    consumeAttempt('sellBridgePerUser', userId),
+  ]);
+  const result = allowed
     ? await readMemberSupplierCatalog({ supplierPage, productPage, supplierId }).catch(
         (error: unknown) => {
           if (error instanceof SellBridgeError) {
@@ -63,7 +68,22 @@ export async function SupplierCatalog({
     : { kind: 'error' as const, code: 'rate_limited' as const };
   const showProducts = result.kind === 'products';
   const showDirectory = result.kind === 'directory';
-  const inSll = path === SLL_SUPPLIERS_PATH;
+  const activeSelection =
+    showProducts && selection?.supplierId === result.supplier.id ? selection : undefined;
+  const context: SelectionContext | undefined = showProducts
+    ? {
+        area,
+        supplierId: result.supplier.id,
+        supplierPage,
+        productPage,
+        version: selection?.version ?? 0,
+      }
+    : undefined;
+  const status = getParam(params.selecao);
+  const message =
+    status === 'limit'
+      ? `Você pode salvar até ${supplierSelectionLimits[area]} produtos. Retire algum da seleção para escolher outro.`
+      : selectionMessages.get(status ?? '');
   const title = showProducts ? result.supplier.name : 'Fornecedores';
   const backLink = supplierId
     ? { href: href(supplierPage), label: 'Voltar aos fornecedores' }
@@ -72,13 +92,31 @@ export async function SupplierCatalog({
       : { href: '/loja-pronta', label: 'Voltar para minha loja' };
   const intro = showProducts
     ? 'Confira o custo e o estoque informado pelo fornecedor.'
-    : 'Explore os fornecedores do SellBridge e veja os produtos de cada um.';
+    : 'Compare os fornecedores do SellBridge e escolha de quem você quer vender.';
   const pagination = showProducts || showDirectory ? result.pagination : null;
   const page = showProducts ? productPage : supplierPage;
   const pageHref = (next: number) =>
     showProducts ? href(supplierPage, result.supplier.id, next) : href(next);
   const content = (
     <div className="@container flex flex-col gap-4">
+      {message ? <output className={cn(panelCard, 'text-body')}>{message}</output> : null}
+      {showDirectory && selection ? (
+        <section className={panelCard} aria-labelledby="saved-supplier-title">
+          <h2 id="saved-supplier-title" className="text-headline font-semibold">
+            Sua seleção
+          </h2>
+          <p className="text-body text-muted-foreground">
+            {selection.products.length > 0
+              ? `Produtos salvos: ${selection.products.length}.`
+              : 'Você escolheu um fornecedor. Agora pode selecionar os produtos.'}
+          </p>
+          <Button asChild variant="soft">
+            <Link href={href(selection.supplierPage, selection.supplierId)} prefetch={false}>
+              Retomar minha seleção
+            </Link>
+          </Button>
+        </section>
+      ) : null}
       {showDirectory && result.suppliers.length > 0 ? (
         // oxlint-disable-next-line jsx-a11y/no-redundant-roles -- Safari drops list semantics for grid lists.
         <ul role="list" className={cardGrid}>
@@ -96,6 +134,7 @@ export async function SupplierCatalog({
                 {supplier.description ? (
                   <p className="text-body text-pretty wrap-anywhere">{supplier.description}</p>
                 ) : null}
+                <SupplierDeadlines supplier={supplier} />
                 <Button asChild variant="soft" className="mt-auto">
                   <Link href={href(supplierPage, supplier.id)} prefetch={false}>
                     Ver produtos <span className="sr-only">de {supplier.name}</span>
@@ -106,38 +145,18 @@ export async function SupplierCatalog({
           })}
         </ul>
       ) : null}
-      {showProducts && result.products.length > 0 ? (
-        // oxlint-disable-next-line jsx-a11y/no-redundant-roles -- Safari drops list semantics for grid lists.
-        <ul role="list" className={cardGrid}>
-          {result.products.map((product) => (
-            <li key={product.id} className={cn(panelCard, 'min-w-0 gap-3')}>
-              <h2 className="text-headline font-semibold wrap-anywhere">{product.title}</h2>
-              {product.color || product.size || product.sku ? (
-                <p className="text-body wrap-anywhere text-muted-foreground">
-                  {[product.color, product.size, product.sku && `Código ${product.sku}`]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </p>
-              ) : null}
-              <dl className="mt-auto flex flex-col gap-2 text-body">
-                <div className="flex flex-wrap justify-between gap-x-3">
-                  <dt>Custo no fornecedor</dt>
-                  <dd className="font-semibold">{formatCentsBRL(product.costCents)}</dd>
-                </div>
-                {product.suggestedPriceCents === null ? null : (
-                  <div className="flex flex-wrap justify-between gap-x-3">
-                    <dt>Preço sugerido</dt>
-                    <dd>{formatCentsBRL(product.suggestedPriceCents)}</dd>
-                  </div>
-                )}
-                <div className="flex flex-wrap justify-between gap-x-3">
-                  <dt>Estoque</dt>
-                  <dd>{product.stock > 0 ? stockNumber.format(product.stock) : 'Sem estoque'}</dd>
-                </div>
-              </dl>
-            </li>
-          ))}
-        </ul>
+      {showProducts && context ? (
+        <>
+          <SupplierDeadlines supplier={result.supplier} />
+          <SupplierSelectionPanel context={context} selection={selection} />
+          {result.products.length > 0 ? (
+            <SupplierProducts
+              products={result.products}
+              selection={activeSelection}
+              context={context}
+            />
+          ) : null}
+        </>
       ) : null}
       {showDirectory && !result.suppliers.length ? (
         <CatalogNotice>Nenhum fornecedor disponível nesta página.</CatalogNotice>
@@ -201,6 +220,123 @@ export async function SupplierCatalog({
 
 function CatalogNotice({ children }: { children: string }) {
   return <p className={cn(panelCard, 'text-body text-muted-foreground')}>{children}</p>;
+}
+
+type CatalogProducts = Extract<
+  Awaited<ReturnType<typeof readMemberSupplierCatalog>>,
+  { kind: 'products' }
+>['products'];
+
+function SupplierProducts({
+  products,
+  selection,
+  context,
+}: {
+  products: CatalogProducts;
+  selection: Awaited<ReturnType<typeof readSupplierSelection>>;
+  context: SelectionContext;
+}) {
+  const selected = new Set(selection?.products.map(({ id }) => id));
+  const list = (
+    // oxlint-disable-next-line jsx-a11y/no-redundant-roles -- Safari drops list semantics for grid lists.
+    <ul role="list" className={cardGrid}>
+      {products.map((product) => (
+        <li key={product.id} className={cn(panelCard, 'min-w-0 gap-3')}>
+          <h2 className="text-headline font-semibold wrap-anywhere">{product.title}</h2>
+          {product.color || product.size || product.sku ? (
+            <p className="text-body wrap-anywhere text-muted-foreground">
+              {[product.color, product.size, product.sku && `Código ${product.sku}`]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          ) : null}
+          <dl className="mt-auto flex flex-col gap-2 text-body">
+            <div className="flex flex-wrap justify-between gap-x-3">
+              <dt>Custo no fornecedor</dt>
+              <dd className="font-semibold">{formatCentsBRL(product.costCents)}</dd>
+            </div>
+            {product.suggestedPriceCents === null ? null : (
+              <div className="flex flex-wrap justify-between gap-x-3">
+                <dt>Preço sugerido</dt>
+                <dd>{formatCentsBRL(product.suggestedPriceCents)}</dd>
+              </div>
+            )}
+            <div className="flex flex-wrap justify-between gap-x-3">
+              <dt>Estoque</dt>
+              <dd>{product.stock > 0 ? stockNumber.format(product.stock) : 'Sem estoque'}</dd>
+            </div>
+          </dl>
+          {selection ? (
+            <label className="flex min-h-12 items-center gap-3 text-body">
+              <input
+                type="checkbox"
+                className="size-5 shrink-0"
+                name="product"
+                value={product.id}
+                defaultChecked={selected.has(product.id)}
+              />
+              Selecionar{' '}
+              <span className="sr-only">
+                {product.title} {product.sku}
+              </span>
+            </label>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+
+  if (!selection) {
+    return list;
+  }
+
+  return (
+    <form
+      key={`${context.supplierId}:${context.productPage}:${context.version}`}
+      action={saveSupplierSelection.bind(
+        null,
+        { ...context, pageProductIds: products.map(({ id }) => id) },
+        'products',
+      )}
+      className="flex flex-col gap-4"
+      aria-labelledby="supplier-products-title"
+    >
+      <fieldset className="min-w-0">
+        <legend id="supplier-products-title" className="mb-3 text-headline font-semibold">
+          Produtos do fornecedor
+        </legend>
+        {list}
+      </fieldset>
+      <SelectionSubmit>Salvar produtos desta página</SelectionSubmit>
+    </form>
+  );
+}
+
+function SupplierDeadlines({
+  supplier,
+}: {
+  supplier: { acceptWithinHours?: number; dispatchWithinHours?: number };
+}) {
+  return (
+    <dl className="flex flex-col gap-2 text-body">
+      <div className="flex flex-wrap justify-between gap-x-3">
+        <dt>Prazo para aceitar o pedido</dt>
+        <dd>{formatDeadline(supplier.acceptWithinHours)}</dd>
+      </div>
+      <div className="flex flex-wrap justify-between gap-x-3">
+        <dt>Prazo para despachar</dt>
+        <dd>{formatDeadline(supplier.dispatchWithinHours)}</dd>
+      </div>
+    </dl>
+  );
+}
+
+function formatDeadline(hours: number | undefined) {
+  if (hours === undefined || hours <= 0) {
+    return 'Não informado';
+  }
+
+  return `Até ${stockNumber.format(hours)} ${hours === 1 ? 'hora' : 'horas'}`;
 }
 
 export function SellBridgePagination({

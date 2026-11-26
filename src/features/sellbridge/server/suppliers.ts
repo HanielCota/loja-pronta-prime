@@ -11,6 +11,8 @@ const supplierSchema = z.object({
   description: z.string(),
   state: z.string(),
   city: z.string(),
+  acceptWithinHours: z.number().int().nullish(),
+  dispatchWithinHours: z.number().int().nullish(),
   active: z.boolean(),
   approvalStatus: z.string(),
   private: z.boolean(),
@@ -69,14 +71,18 @@ export async function readMemberSupplierCatalog(
         supplier.ownerOrganizationId === null &&
         !testSupplierNames.has(supplier.name.trim().normalize('NFC').toLocaleLowerCase('pt-BR')),
     )
-    .map(({ id, name, niche, description, city, state }) => ({
-      id,
-      name,
-      niche,
-      description,
-      city,
-      state,
-    }));
+    .map(
+      ({ id, name, niche, description, city, state, acceptWithinHours, dispatchWithinHours }) => ({
+        id,
+        name,
+        niche,
+        description,
+        city,
+        state,
+        ...(acceptWithinHours == null ? {} : { acceptWithinHours }),
+        ...(dispatchWithinHours == null ? {} : { dispatchWithinHours }),
+      }),
+    );
 
   if (!supplierId) {
     return { kind: 'directory' as const, suppliers, pagination: directory.pagination };

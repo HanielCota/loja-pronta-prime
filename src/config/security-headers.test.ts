@@ -46,3 +46,15 @@ test('as demais rotas preservam a política geral e formulários só para o pró
     expect(response.headers.get('Content-Security-Policy')).toEndWith("form-action 'self'");
   }
 });
+
+test('only the member supplier catalogs allow form redirects to SellBridge', async () => {
+  for (const path of ['/loja-pronta/fornecedores', '/sll/recursos/fornecedores']) {
+    const response = await responseFor(`${path}?fornecedor=example`);
+    expect(response.headers.get('Content-Security-Policy')).toEndWith(
+      "form-action 'self' https://app.sellbridge.com.br https://sellbridge.com.br",
+    );
+  }
+
+  const resources = await responseFor('/sll/recursos');
+  expect(resources.headers.get('Content-Security-Policy')).toEndWith("form-action 'self'");
+});

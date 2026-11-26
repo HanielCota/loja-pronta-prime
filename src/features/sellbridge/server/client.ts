@@ -71,12 +71,30 @@ export async function readSellBridge<T>(
   path: `/${string}`,
   schema: z.ZodType<T>,
   query?: URLSearchParams,
+  options?: SellBridgeOptions,
+) {
+  return requestSellBridge(path, schema, query, options);
+}
+
+export async function postSellBridgeEntryLink<T>(
+  selection: { supplierId: string; productIds: string[] },
+  schema: z.ZodType<T>,
+  options?: SellBridgeOptions,
+) {
+  return requestSellBridge('/entry-links', schema, undefined, options, JSON.stringify(selection));
+}
+
+async function requestSellBridge<T>(
+  path: `/${string}`,
+  schema: z.ZodType<T>,
+  query: URLSearchParams | undefined,
   {
     fetcher = fetch,
     wait = delay,
     maxRateLimitDelayMs = MAX_TIMER_MS,
     cooldown,
   }: SellBridgeOptions = {},
+  body?: string,
 ) {
   const key = process.env.SELLBRIDGE_DEV_API_KEY;
 
@@ -85,6 +103,7 @@ export async function readSellBridge<T>(
   }
 
   const url = new URL(`${BASE_URL}${path}`);
+  const writing = body !== undefined;
 
   if (query) {
     url.search = query.toString();
@@ -98,8 +117,12 @@ export async function readSellBridge<T>(
     let response: Response;
     try {
       response = await fetcher(url.href, {
-        method: 'GET',
-        headers: { Authorization: `Bearer ${key}` },
+        method: writing ? 'POST' : 'GET',
+        headers: {
+          Authorization: `Bearer ${key}`,
+          ...(writing ? { 'Content-Type': 'application/json' } : {}),
+        },
+        ...(writing ? { body } : {}),
         cache: 'no-store',
         redirect: 'error',
         signal: AbortSignal.timeout(10_000),
@@ -110,7 +133,7 @@ export async function readSellBridge<T>(
 
     const { headers, status } = response;
 
-    if (status === 200) {
+    if (status === (writing ? 201 : 200)) {
       try {
         const bytes = await readLimitedBody(response, 1024 * 1024);
         const result = schema.parse(JSON.parse(new TextDecoder().decode(bytes)));
@@ -142,7 +165,11 @@ export async function readSellBridge<T>(
         cooldown.retryAt = Math.max(cooldown.retryAt, Date.now() + Math.min(waitMs, MAX_TIMER_MS));
       }
 
-      if (attempt >= MAX_ATTEMPTS || waitMs > Math.min(maxRateLimitDelayMs, MAX_TIMER_MS)) {
+      if (
+        writing ||
+        attempt >= MAX_ATTEMPTS ||
+        waitMs > Math.min(maxRateLimitDelayMs, MAX_TIMER_MS)
+      ) {
         throw new SellBridgeError('rate_limited', status);
       }
 
@@ -151,7 +178,7 @@ export async function readSellBridge<T>(
     }
 
     if (status >= 500 && status <= 599) {
-      if (attempt >= MAX_ATTEMPTS) {
+      if (writing || attempt >= MAX_ATTEMPTS) {
         throw new SellBridgeError('unavailable', status);
       }
 

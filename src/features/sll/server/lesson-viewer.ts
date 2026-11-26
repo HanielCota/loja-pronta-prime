@@ -40,7 +40,14 @@ const readPublishedLesson = unstable_cache(
       ),
       with: {
         module: {
-          columns: { id: true, title: true, position: true, status: true, archivedAt: true },
+          columns: {
+            id: true,
+            slug: true,
+            title: true,
+            position: true,
+            status: true,
+            archivedAt: true,
+          },
           with: {
             stage: {
               columns: { id: true, title: true, status: true, archivedAt: true },
@@ -80,7 +87,7 @@ const readPublishedLesson = unstable_cache(
       },
     });
   },
-  ['sll-published-lesson', DATABASE_CACHE_SCOPE],
+  ['sll-published-lesson-v2', DATABASE_CACHE_SCOPE],
   { revalidate: SLL_CONTENT_SECONDS, tags: [SLL_CONTENT_TAG] },
 );
 
@@ -200,6 +207,7 @@ export async function getSllLessonViewer(lessonId: string) {
     },
     module: {
       id: lesson.module.id,
+      slug: lesson.module.slug,
       title: lesson.module.title,
       number: stage.modules.findIndex((item) => item.id === lesson.module.id) + 1,
     },

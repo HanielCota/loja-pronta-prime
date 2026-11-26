@@ -1,0 +1,184 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { z } from 'zod';
+import { requireProductAction } from '@/features/products/server/access';
+import { getSllPublishedResources } from '@/features/sll/server/catalog';
+import { runAsStudent } from '@/features/staff/server/impersonation';
+import { consumeAttempt } from '@/server/auth/rate-limit';
+import {
+  supplierCatalogHref,
+  supplierCatalogPaths,
+  supplierSelectionLimits,
+  type SupplierCatalogArea,
+} from '../catalog-links';
+import { SellBridgeError } from './client';
+import { canCreateSellBridgeEntryLink, createSellBridgeEntryLink } from './entry-link';
+import { readSupplierSelection, writeSupplierSelection } from './selection';
+import { readMemberSupplierCatalog } from './suppliers';
+
+export type SelectionContext = {
+  area: SupplierCatalogArea;
+  supplierId: string;
+  supplierPage: number;
+  productPage: number;
+  version: number;
+  pageProductIds?: string[];
+};
+
+function selectionHref(context: SelectionContext, status: string) {
+  return supplierCatalogHref(
+    supplierCatalogPaths[context.area],
+    context.supplierPage,
+    context.supplierId,
+    context.productPage,
+    status,
+  );
+}
+
+async function requireSelectionAccess(area: SupplierCatalogArea) {
+  const { userId } = await requireProductAction(area);
+
+  if (area === 'sll') {
+    const resources = await getSllPublishedResources();
+
+    if (!resources.some((resource) => resource.slug === 'sellbridge' && resource.destination)) {
+      redirect('/sll/recursos');
+    }
+  }
+
+  return userId;
+}
+
+export async function saveSupplierSelection(
+  context: SelectionContext,
+  intent: 'choose' | 'products' | 'remove',
+  formData: FormData,
+) {
+  return runAsStudent('saveSupplierSelection', async () => {
+    const { area, supplierId, supplierPage, version } = context;
+    const userId = await requireSelectionAccess(area);
+    const previous = await readSupplierSelection(userId, area);
+    const productIds = z
+      .array(z.uuid())
+      .max(supplierSelectionLimits[area])
+      .safeParse(formData.getAll('product'));
+
+    if ((previous?.version ?? 0) !== version) {
+      redirect(selectionHref(context, 'changed'));
+    }
+
+    if (intent !== 'choose' && previous?.supplierId !== supplierId) {
+      redirect(selectionHref(context, 'changed'));
+    }
+
+    if (!productIds.success) {
+      redirect(selectionHref(context, 'limit'));
+    }
+
+    const selected = new Set(productIds.data);
+    let products: NonNullable<typeof previous>['products'] = [];
+
+    if (intent === 'remove') {
+      products = (previous?.products ?? []).filter((product) => !selected.has(product.id));
+    } else {
+      if (!(await consumeAttempt('sellBridgePerUser', userId))) {
+        redirect(selectionHref(context, 'busy'));
+      }
+
+      const catalog = await readMemberSupplierCatalog(context).catch((error: unknown) => {
+        if (error instanceof SellBridgeError) {
+          redirect(selectionHref(context, 'busy'));
+        }
+
+        throw error;
+      });
+
+      if (catalog.kind !== 'products') {
+        redirect(selectionHref(context, 'invalid'));
+      }
+
+      if (intent === 'choose' && previous?.supplierId === supplierId) {
+        products = previous.products;
+      }
+
+      if (intent === 'products') {
+        const displayed = new Set(context.pageProductIds);
+        const checked = catalog.products.filter(
+          (product) => displayed.has(product.id) && selected.has(product.id),
+        );
+
+        if (checked.length !== selected.size) {
+          redirect(selectionHref(context, 'invalid'));
+        }
+
+        products = [
+          ...(previous?.products ?? []).filter((product) => !displayed.has(product.id)),
+          ...checked.map(({ id, title }) => ({ id, title })),
+        ];
+      }
+    }
+
+    if (products.length > supplierSelectionLimits[area]) {
+      redirect(selectionHref(context, 'limit'));
+    }
+
+    const written = await writeSupplierSelection(
+      { userId, area, supplierId, supplierPage, products },
+      version,
+    );
+
+    if (written) {
+      revalidatePath(supplierCatalogPaths[area]);
+    }
+
+    redirect(selectionHref(context, written ? 'saved' : 'changed'));
+  });
+}
+
+export async function continueSupplierSelection(context: SelectionContext) {
+  return runAsStudent('continueSupplierSelection', async () => {
+    const { area, supplierId, version } = context;
+    const userId = await requireSelectionAccess(area);
+    const selection = await readSupplierSelection(userId, area);
+
+    if (
+      selection?.version !== version ||
+      selection.supplierId !== supplierId ||
+      !selection.products.length
+    ) {
+      redirect(selectionHref(context, 'changed'));
+    }
+
+    if (!(await consumeAttempt('sellBridgeEntryPerUser', userId))) {
+      redirect(selectionHref(context, 'busy'));
+    }
+
+    if (!(await canCreateSellBridgeEntryLink())) {
+      redirect(selectionHref(context, 'pending'));
+    }
+
+    // The provider verifies that every ID still belongs to this open supplier and is active and approved.
+    const destination = await createSellBridgeEntryLink({
+      supplierId,
+      productIds: selection.products.map(({ id }) => id),
+    }).catch((error: unknown) => {
+      if (error instanceof SellBridgeError) {
+        if (error.code === 'forbidden' || error.code === 'invalid_token') {
+          redirect(selectionHref(context, 'pending'));
+        }
+
+        if (error.code === 'not_found' || error.status === 400 || error.status === 422) {
+          redirect(selectionHref(context, 'invalid'));
+        }
+
+        redirect(selectionHref(context, 'busy'));
+      }
+
+      throw error;
+    });
+
+    redirect(destination);
+  });
+}

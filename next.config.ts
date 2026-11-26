@@ -2,6 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import type { NextConfig } from 'next';
 import { PHASE_PRODUCTION_BUILD, PHASE_PRODUCTION_SERVER } from 'next/constants';
+import {
+  LOJA_PRONTA_SUPPLIERS_PATH,
+  SELLBRIDGE_ENTRY_ORIGINS,
+  SLL_SUPPLIERS_PATH,
+} from './src/features/sellbridge/catalog-links';
 
 const contentPolicy = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'";
 
@@ -102,6 +107,16 @@ const nextConfig: NextConfig = {
           {
             key: 'Content-Security-Policy',
             value: `${contentPolicy}; form-action 'self' https://open.shopee.com https://open.sandbox.test-stable.shopee.com`,
+          },
+        ],
+      })),
+      // Allow the 303 from a native selection form to the partner's one-time URL.
+      ...[LOJA_PRONTA_SUPPLIERS_PATH, SLL_SUPPLIERS_PATH].map((source) => ({
+        source,
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            value: `${contentPolicy}; form-action 'self' ${SELLBRIDGE_ENTRY_ORIGINS.join(' ')}`,
           },
         ],
       })),
