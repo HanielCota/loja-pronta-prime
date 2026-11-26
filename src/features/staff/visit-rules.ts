@@ -62,6 +62,7 @@ export const BLOCKED_DURING_VISIT: Readonly<Record<string, BlockedAction>> = {
   completeManualShopeeAuthorization: SHOPEE_LINK,
   disconnectShopee: SHOPEE_LINK,
   shopeeCallback: SHOPEE_LINK,
+  continueSupplierSelection: { what: 'abrir o SellBridge com os produtos da aluna' },
   // Publica ou muda a loja pública dela (e o consentimento da publicação é dela).
   startRecoveredPublication: SHOPEE_PUBLISH,
   confirmRecoveredPublicationAction: SHOPEE_PUBLISH,

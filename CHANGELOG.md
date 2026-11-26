@@ -5,6 +5,10 @@ recorded separately from code integration.
 
 ## 2026-11-25
 
+- Show supplier acceptance and dispatch times and save product selections per member and area.
+  Link the SLL supplier lessons and the Loja Pronta product step to the catalog. The handoff
+  requires `links:create` on the runtime SellBridge key and generates a one-use link on demand.
+  Migration `0089_sellbridge-supplier-selection` is required before serving the new catalog.
 - Integrate the SellBridge developer API with SLL and Loja Pronta supplier catalogs. Member
   pages recheck supplier eligibility on each request, hide provider test records, and list only
   active, approved products from public, active, approved suppliers.

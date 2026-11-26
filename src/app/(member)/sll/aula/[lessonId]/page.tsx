@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { SllPage } from '@/features/sll/sll-area-shell';
 import { SllLessonViewer } from '@/features/sll/components/sll-lesson-viewer';
+import { getSllPublishedResources } from '@/features/sll/server/catalog';
 import { getSllLessonViewer } from '@/features/sll/server/lesson-viewer';
 import { safeSllReturnHref, sllLessonHref } from '@/features/sll/lesson-navigation';
 
@@ -24,6 +25,14 @@ export default async function SllLessonPage({
   // Links antigos continuam abrindo a mesma aula, agora dentro da trilha de boas-vindas.
   if (data.track.kind === 'welcome') redirect(sllLessonHref('welcome', data.lesson.id));
   const isMethodLesson = data.track.kind === 'method';
+  const isSupplierLesson =
+    isMethodLesson && data.stage.slug === 'etapa-1' && data.module.slug === 'passo-2';
+  const hasSupplierCatalog =
+    isSupplierLesson &&
+    data.stage.access.isUnlocked &&
+    (await getSllPublishedResources()).some(
+      (resource) => resource.slug === 'sellbridge' && resource.destination,
+    );
   const context = isMethodLesson
     ? `Método SLL › Etapa ${data.stage.number}${data.stage.slug === 'etapa-3' ? '' : ` › Passo ${data.module.number}`}`
     : 'Cursos complementares';
@@ -46,7 +55,11 @@ export default async function SllLessonPage({
           : defaultBackLink
       }
     >
-      <SllLessonViewer key={data.lesson.id} data={{ ...data, returnHref }} />
+      <SllLessonViewer
+        key={data.lesson.id}
+        data={{ ...data, returnHref }}
+        hasSupplierCatalog={hasSupplierCatalog}
+      />
       {/* Lesson help uses the same WhatsApp contacts as the profile. */}
       <p className="text-body text-muted-foreground">
         Problema com esta aula?{' '}

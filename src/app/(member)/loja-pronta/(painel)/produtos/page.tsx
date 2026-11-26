@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { SelectMenu } from '@/components/ui/select-menu';
 import { AreaPage, panelCard } from '@/features/member/components/area-shell';
 import { requireProduct } from '@/features/products/server/access';
-import { LojaProntaSuppliersLink } from '@/features/sellbridge/components/catalog-link';
+import { LOJA_PRONTA_SUPPLIERS_PATH } from '@/features/sellbridge/catalog-links';
 import { availableSupplierProducts } from '@/features/assistant/server/catalog';
 import { publicationOverview } from '@/features/assistant/server/operations';
 import { publicationCorrections } from '@/features/assistant/server/corrections';
@@ -69,6 +69,20 @@ export default async function StoreProductsPage({
       title="Produtos da minha loja"
       intro="Comece com cinco produtos. Acompanhe o que acontece antes de ampliar sua seleção."
     >
+      <section className={panelCard} aria-labelledby="sellbridge-selection">
+        <h2 id="sellbridge-selection" className="text-title font-semibold">
+          Escolha pelo SellBridge
+        </h2>
+        <p className="text-body text-muted-foreground">
+          Compare os fornecedores e salve até cinco produtos para começar. A seleção fica salva para
+          você retomar depois.
+        </p>
+        <Button asChild variant="soft">
+          <Link href={LOJA_PRONTA_SUPPLIERS_PATH} prefetch={false}>
+            Escolher fornecedor e produtos
+          </Link>
+        </Button>
+      </section>
       <section className={panelCard} aria-labelledby="store-brand-send">
         <h2 id="store-brand-send" className="text-title font-semibold">
           Marca na Shopee
@@ -340,7 +354,6 @@ export default async function StoreProductsPage({
       <Button asChild variant="soft">
         <Link href="/loja-pronta">Voltar para minha loja</Link>
       </Button>
-      <LojaProntaSuppliersLink />
     </AreaPage>
   );
 }

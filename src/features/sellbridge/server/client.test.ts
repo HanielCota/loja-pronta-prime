@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { getSellBridgeMe } from './client';
+import { createSellBridgeEntryLink } from './entry-link';
 
 const testKey = 'sb_dev_example-key';
 const data = {
@@ -13,6 +14,11 @@ const data = {
 };
 
 const originalKey = process.env.SELLBRIDGE_DEV_API_KEY;
+
+const selection = {
+  supplierId: '5bf31864-4776-4be7-9658-19de13a02a80',
+  productIds: ['b3377560-bfa3-44d1-bae9-4d60dd2839f1'],
+};
 
 beforeEach(() => {
   process.env.SELLBRIDGE_DEV_API_KEY = testKey;
@@ -138,4 +144,53 @@ test('fails safely when the environment key is missing or the response shape is 
 
   process.env.SELLBRIDGE_DEV_API_KEY = testKey;
   await expect(getSellBridgeMe({ fetcher })).rejects.toMatchObject({ code: 'invalid_response' });
+});
+
+test('posts the saved IDs and accepts only an HTTPS SellBridge destination', async () => {
+  const url = 'https://app.sellbridge.com.br/onboarding?link=example';
+  const expiresAt = new Date(Date.now() + 300_000).toISOString();
+  const fetcher = mock(async () => Response.json({ data: { url, expiresAt } }, { status: 201 }));
+  await expect(createSellBridgeEntryLink(selection, { fetcher })).resolves.toBe(url);
+  expect(fetcher).toHaveBeenCalledWith(
+    'https://app.sellbridge.com.br/api/dev/v1/entry-links',
+    expect.objectContaining({
+      method: 'POST',
+      headers: { Authorization: `Bearer ${testKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(selection),
+      redirect: 'error',
+    }),
+  );
+
+  const unexpectedUrl = mock(async () =>
+    Response.json(
+      {
+        data: { url: 'https://app.sellbridge.com.br.example.invalid/link', expiresAt },
+      },
+      { status: 201 },
+    ),
+  );
+  await expect(
+    createSellBridgeEntryLink(selection, { fetcher: unexpectedUrl }),
+  ).rejects.toMatchObject({
+    code: 'invalid_response',
+  });
+});
+
+test('never retries link creation after a server error or rate limit', async () => {
+  for (const [status, code] of [
+    [503, 'unavailable'],
+    [429, 'rate_limited'],
+  ] as const) {
+    const fetcher = mock(
+      async () => new Response(null, { status, headers: { 'retry-after': '1' } }),
+    );
+    const wait = mock(async () => {});
+    const cooldown = { retryAt: 0 };
+    await expect(
+      createSellBridgeEntryLink(selection, { fetcher, wait, cooldown }),
+    ).rejects.toMatchObject({ code, status });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(wait).not.toHaveBeenCalled();
+    expect(cooldown.retryAt > 0).toBe(status === 429);
+  }
 });

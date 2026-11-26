@@ -20,6 +20,7 @@ import { panelCard } from '@/features/member/components/area-shell';
 import { prefersReducedMotion } from '@/lib/reduced-motion';
 import { versionedSrc } from '@/lib/storage-version';
 import { cn } from '@/lib/utils';
+import { SLL_SUPPLIERS_PATH } from '@/features/sellbridge/catalog-links';
 import { SllProgress } from './sll-progress';
 import { SllLessonVideo } from './sll-lesson-video';
 import { sllLessonHref, sllLibraryReturnHref } from '../lesson-navigation';
@@ -85,6 +86,7 @@ export type SllLessonViewerData = {
 
 type SllLessonViewerProps = {
   data: SllLessonViewerData;
+  hasSupplierCatalog?: boolean;
   progress?: { completedCount: number; totalCount: number };
   completedHref?: string | null;
   trackIntro?: string | undefined;
@@ -111,6 +113,7 @@ const openLesson = (lessonId: string) => (event: MouseEvent<HTMLAnchorElement>) 
 /** Tela comum de aula: vídeo em destaque, aulas do módulo e conclusão acessível. */
 export function SllLessonViewer({
   data,
+  hasSupplierCatalog = false,
   progress,
   completedHref,
   trackIntro,
@@ -139,7 +142,8 @@ export function SllLessonViewer({
     data.lesson.unavailableMaterial ||
     data.blocks.some((block) => block.id !== firstVideo?.id || block.data.note),
   );
-  const hasLessonResources = hasSupplementaryContent || data.resources.length > 0;
+  const hasLessonResources =
+    hasSupplementaryContent || hasSupplierCatalog || data.resources.length > 0;
   const isCompleted = completion.completed ?? data.lesson.completed;
   // A contagem que vem do servidor (Comece aqui) só inclui aulas que contam no progresso:
   // concluir uma aula de apoio não pode virar "4 de 3 aulas concluídas".
@@ -444,6 +448,19 @@ export function SllLessonViewer({
               <h2 id="lesson-resources-title" className="text-headline font-semibold">
                 {hasSupplementaryContent ? 'Materiais e recursos' : 'Recursos desta aula'}
               </h2>
+              {hasSupplierCatalog ? (
+                <div className="flex flex-col gap-3">
+                  <p className="text-body text-muted-foreground">
+                    A aula mostra a Envio Velox. Para praticar com o SellBridge, compare os
+                    fornecedores e salve os produtos que quer vender.
+                  </p>
+                  <Button asChild variant="soft">
+                    <Link href={SLL_SUPPLIERS_PATH} prefetch={false}>
+                      Escolher fornecedor e produtos
+                    </Link>
+                  </Button>
+                </div>
+              ) : null}
               {hasSupplementaryContent ? (
                 <LessonBlocks
                   blocks={data.blocks}
