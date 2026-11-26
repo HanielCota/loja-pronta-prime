@@ -113,6 +113,22 @@ test('retries 5xx responses with increasing delays and stops after three attempt
   expect(wait.mock.calls).toEqual([[1000], [2000]]);
 });
 
+test('new page requests honor the shared provider cooldown before calling SellBridge', async () => {
+  const fetcher = mock(async () => Response.json({ data })).mockImplementationOnce(
+    async () => new Response(null, { status: 429, headers: { 'retry-after': '20' } }),
+  );
+  const cooldown = { retryAt: 0 };
+  const options = { fetcher, cooldown, maxRateLimitDelayMs: 2000 };
+
+  await expect(getSellBridgeMe(options)).rejects.toMatchObject({ code: 'rate_limited' });
+  await expect(getSellBridgeMe(options)).rejects.toMatchObject({ code: 'rate_limited' });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+
+  cooldown.retryAt = Date.now() - 1;
+  await expect(getSellBridgeMe(options)).resolves.toMatchObject({ data });
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
 test('fails safely when the environment key is missing or the response shape is invalid', async () => {
   const fetcher = mock(async () => Response.json({ data: {} }));
   delete process.env.SELLBRIDGE_DEV_API_KEY;

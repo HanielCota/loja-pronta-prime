@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import { getParam, parsePageNumber, type SearchParams } from '@/lib/search-params';
 import { SELLBRIDGE_MAX_PAGE } from '../catalog-links';
-import { getSellBridgeMe, readSellBridge, type SellBridgeOptions } from './client';
+import {
+  getSellBridgeMe,
+  readSellBridge,
+  sellBridgePageOptions,
+  type SellBridgeOptions,
+} from './client';
 import { paginationSchema } from './suppliers';
 
 export const ADMIN_SELLBRIDGE_PATH = '/admin/sellbridge';
@@ -291,13 +296,13 @@ export async function readSellBridgeOrganizationName(organizationId: string) {
     `/organizations/${encodeURIComponent(sellBridgeOrganizationId.parse(organizationId))}`,
     z.object({ data: z.object({ name: z.string() }) }),
     undefined,
-    { maxRateLimitDelayMs: 2000 },
+    sellBridgePageOptions,
   );
   return result.data.name;
 }
 
 export async function readSellBridgeAdmin(query: AdminQuery, options?: SellBridgeOptions) {
-  const requestOptions = { maxRateLimitDelayMs: 2000, ...options };
+  const requestOptions = { ...sellBridgePageOptions, ...options };
 
   if (query.view === 'chave') {
     const { data } = await getSellBridgeMe(requestOptions);

@@ -36,6 +36,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'O painel mantém a consulta aberta quando um período precisa de correção. Ao voltar de um registro, a busca, o período e a página da lista são preservados.',
       },
+      {
+        kind: 'Correção',
+        title: 'Pausa nas consultas do SellBridge',
+        description:
+          'Quando o SellBridge atingir o limite de consultas, a plataforma aguarda o tempo indicado pelo serviço antes de enviar novas consultas.',
+      },
     ],
   },
   {

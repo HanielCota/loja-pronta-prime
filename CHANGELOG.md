@@ -14,6 +14,8 @@ recorded separately from code integration.
   expiration, and limits. The current key supports read-only operations.
 - Preserve SellBridge list filters and pagination when returning from details. Invalid date
   ranges keep the current organization and show accessible field errors without calling the API.
+- Share the SellBridge API cooldown across member and administrator requests in each server
+  process so navigation respects `Retry-After` after a rate-limit response.
 
 ## 2026-11-23
 

@@ -43,6 +43,15 @@ export type SellBridgeOptions = {
   fetcher?: (url: string, init: RequestInit) => Promise<Response>;
   wait?: (milliseconds: number) => Promise<void>;
   maxRateLimitDelayMs?: number;
+  cooldown?: { retryAt: number };
+};
+
+const runtime = globalThis as typeof globalThis & { sellBridgeCooldown?: { retryAt: number } };
+
+// Keep the cooldown shared by all route bundles using the same key in this server process.
+export const sellBridgePageOptions: SellBridgeOptions = {
+  maxRateLimitDelayMs: 2000,
+  cooldown: (runtime.sellBridgeCooldown ??= { retryAt: 0 }),
 };
 
 export async function getSellBridgeMe(options?: SellBridgeOptions) {
@@ -62,7 +71,12 @@ export async function readSellBridge<T>(
   path: `/${string}`,
   schema: z.ZodType<T>,
   query?: URLSearchParams,
-  { fetcher = fetch, wait = delay, maxRateLimitDelayMs = MAX_TIMER_MS }: SellBridgeOptions = {},
+  {
+    fetcher = fetch,
+    wait = delay,
+    maxRateLimitDelayMs = MAX_TIMER_MS,
+    cooldown,
+  }: SellBridgeOptions = {},
 ) {
   const key = process.env.SELLBRIDGE_DEV_API_KEY;
 
@@ -77,6 +91,10 @@ export async function readSellBridge<T>(
   }
 
   for (let attempt = 1; ; attempt++) {
+    if (cooldown && Date.now() < cooldown.retryAt) {
+      throw new SellBridgeError('rate_limited', 429);
+    }
+
     let response: Response;
     try {
       response = await fetcher(url.href, {
@@ -119,6 +137,10 @@ export async function readSellBridge<T>(
     if (status === 429) {
       const retryAfter = headers.get('retry-after') ?? headers.get('ratelimit-reset') ?? '';
       const waitMs = /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : 60_000;
+
+      if (cooldown) {
+        cooldown.retryAt = Math.max(cooldown.retryAt, Date.now() + Math.min(waitMs, MAX_TIMER_MS));
+      }
 
       if (attempt >= MAX_ATTEMPTS || waitMs > Math.min(maxRateLimitDelayMs, MAX_TIMER_MS)) {
         throw new SellBridgeError('rate_limited', status);

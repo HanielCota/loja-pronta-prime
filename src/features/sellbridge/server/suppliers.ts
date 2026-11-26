@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { readSellBridge, type SellBridgeOptions } from './client';
+import { readSellBridge, sellBridgePageOptions, type SellBridgeOptions } from './client';
 
 // These provider test records are marked active and approved in the live API.
 const testSupplierNames = new Set(['teste', 'teste - não publicar']);
@@ -53,7 +53,7 @@ export async function readMemberSupplierCatalog(
   { supplierPage, productPage, supplierId }: CatalogPage,
   options?: SellBridgeOptions,
 ) {
-  const requestOptions = { maxRateLimitDelayMs: 2000, ...options };
+  const requestOptions = { ...sellBridgePageOptions, ...options };
   const { result: directory } = await readSellBridge(
     '/suppliers',
     supplierPageSchema,
