@@ -93,7 +93,7 @@ export default async function SllResourcesPage() {
 function ResourceCard({ resource, wide }: { resource: PublishedResource; wide: boolean }) {
   const href = resourceHref(resource);
   const external = Boolean(href && !href.startsWith('/'));
-  const label = resource.buttonLabel?.trim() || 'Abrir recurso';
+  const label = resource.buttonLabel?.trim() || `Abrir ${resource.title}`;
   const arrow = external ? <ArrowUpRight aria-hidden="true" /> : <ArrowRight aria-hidden="true" />;
   const actionAlignment = cn('mt-auto', wide && '@xl:mt-0');
 

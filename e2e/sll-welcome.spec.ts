@@ -457,7 +457,9 @@ test('matriz visual, teclado, texto maior, contraste e movimento reduzido', asyn
   await nav.focus();
   await page.keyboard.press('Enter');
   await expect(sections).toHaveAttribute('open', '');
-  await expect(page.getByRole('link', { name: 'Método SLL', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'SLL - Sistema Loja Lucrativa', exact: true }),
+  ).toBeVisible();
   await expectNoA11yViolations(page);
   await page.keyboard.press('Enter');
   await expect(sections).not.toHaveAttribute('open', '');

@@ -108,9 +108,7 @@ for (const size of [
       await page.setViewportSize(size);
       await page.addInitScript((value) => localStorage.setItem('theme', value), theme);
       await signIn(page, accounts.get(`${size.name}-${theme}`)!.email, PASSWORD, '/sll/plano');
-      await expect(
-        page.getByRole('heading', { name: 'Vamos organizar seu próximo passo' }),
-      ).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Monte seu plano' })).toBeVisible();
       await expectNoA11yViolations(page);
       await page
         .getByRole('radio', { name: 'Ainda não abri ou abri há menos de 7 dias', exact: true })

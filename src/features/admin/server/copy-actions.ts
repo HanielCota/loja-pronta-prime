@@ -24,11 +24,18 @@ export async function saveSllCopy(
   const values = group.fields.map(({ key }) => ({ key, value: form.get(key) }));
   if (
     values.some(
-      ({ value }) => typeof value !== 'string' || !value.trim() || value.trim().length > 600,
+      ({ key, value }) =>
+        typeof value !== 'string' ||
+        (SLL_COPY[key] !== '' && !value.trim()) ||
+        value.trim().length > 600,
     )
   ) {
-    return { saved: false, message: 'Preencha todos os textos com até 600 caracteres.' };
+    return {
+      saved: false,
+      message: 'Preencha os campos obrigatórios. Cada texto pode ter até 600 caracteres.',
+    };
   }
+
   await db.transaction(async (tx) => {
     // O primeiro campo identifica o grupo; salvar, publicar e descartar usam o mesmo bloqueio.
     await tx.execute(

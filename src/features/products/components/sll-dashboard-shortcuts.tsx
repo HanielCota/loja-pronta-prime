@@ -16,10 +16,9 @@ export function SllDashboardStoreCard({
   hasLojaPronta: boolean;
 }) {
   const canStartConnection = !summary.failed && !summary.connected && !summary.assembly;
-  const title = canStartConnection
-    ? 'Conecte sua loja Shopee'
-    : (summary.assembly?.name ?? 'Sua loja na Shopee');
+  const title = summary.assembly?.name ?? 'Sua loja na Shopee';
   const badge = storeBadge(summary);
+  const detail = storeDetail(summary, hasLojaPronta);
 
   return (
     <section
@@ -33,9 +32,7 @@ export function SllDashboardStoreCard({
         <h2 id="sll-sua-loja" className="text-headline font-semibold text-foreground">
           {title}
         </h2>
-        <p className="text-body text-pretty text-muted-foreground">
-          {storeDetail(summary, hasLojaPronta)}
-        </p>
+        {detail ? <p className="text-body text-pretty text-muted-foreground">{detail}</p> : null}
         {badge && !canStartConnection ? <span className={statusBadge}>{badge}</span> : null}
         <Button asChild className="mt-1 w-fit max-w-full" variant="soft">
           <Link
@@ -54,12 +51,22 @@ export function SllDashboardStoreCard({
   );
 }
 
-function storeDetail(summary: SllStoreSummary, hasLojaPronta: boolean): string {
-  if (summary.failed) return 'Não deu pra carregar agora. Toque pra tentar de novo.';
-  if (summary.assembly) return `Montagem: ${summary.assembly.phaseTitle}`;
-  if (summary.connected) return 'Conectada. Veja os próximos passos.';
-  if (hasLojaPronta) return 'Monte sua loja ou conecte uma que você já tem.';
-  return 'Conecte sua loja pra acompanhar tudo por aqui.';
+function storeDetail(summary: SllStoreSummary, hasLojaPronta: boolean): string | undefined {
+  if (summary.failed) {
+    return 'Não foi possível carregar a loja.';
+  }
+
+  if (summary.assembly) {
+    return `Montagem: ${summary.assembly.phaseTitle}`;
+  }
+
+  if (summary.connected) {
+    return undefined;
+  }
+
+  return hasLojaPronta
+    ? 'Conecte uma loja existente ou monte uma pela Loja Pronta.'
+    : 'Depois de conectar, consulte os dados de vendas em Meu plano.';
 }
 
 function storeBadge(summary: SllStoreSummary): string | null {
@@ -76,7 +83,7 @@ type ShortcutResource = {
   href: string | null;
 };
 
-/** As ferramentas que a aluna mais procura no começo, com o nome curto do que ela quer fazer. */
+/** Selected shortcuts from the published SLL resources. */
 const FEATURED_TOOLS: Array<{ slug: string; label: string }> = [
   { slug: 'calculadora-preco-shopee', label: 'Calcular preço' },
   { slug: 'simulador-descontos', label: 'Simular desconto' },
@@ -99,13 +106,13 @@ export function SllToolShortcuts({ resources }: { resources: ShortcutResource[] 
     <section aria-labelledby="sll-ferramentas" className="flex flex-col gap-3">
       <div className="flex items-baseline justify-between gap-3 px-2">
         <h2 id="sll-ferramentas" className="text-body font-semibold text-foreground">
-          Ferramentas mais usadas
+          Ferramentas
         </h2>
         <Link
           className="inline-flex min-h-11 items-center rounded-md text-body font-medium text-link outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           href="/sll/recursos"
         >
-          Ver todas
+          Ver todos os recursos
         </Link>
       </div>
       <ul className="grid auto-rows-fr grid-cols-2 gap-3 lg:grid-cols-4">

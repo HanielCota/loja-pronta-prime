@@ -120,6 +120,29 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a atualização, a compra do curso do Zé Mauro vai valer também para contas com uma liberação antiga sem curso definido. Ao entrar, inclusive depois de redefinir a senha, essas contas verão as aulas do Zé Mauro.',
       },
+      {
+        kind: 'Melhoria',
+        title: 'Menu lateral mais largo no SLL',
+        description:
+          'Após a atualização, o menu lateral do SLL terá mais espaço no computador para ler os nomes das seções e das etapas.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Cantos dos cartões do SLL mais discretos',
+        description: 'Após a atualização, os cartões do SLL terão cantos menos arredondados.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Textos mais diretos nas telas do SLL',
+        description:
+          'Após a atualização, o painel, o Método e os catálogos terão menos frases repetidas. Os botões vão indicar com mais clareza o que será aberto.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Nomes do menu do SLL como nas aulas antigas',
+        description:
+          'Após a atualização, o menu usará os nomes que aparecem nas aulas antigas, como Sistema Loja Lucrativa e Ferramentas Automáticas.',
+      },
     ],
   },
   {

@@ -1,9 +1,8 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowRightIcon, CheckIcon, CircleAlertIcon, PlusIcon, StoreIcon } from 'lucide-react';
+import { ArrowRightIcon, CheckIcon, PlusIcon, StoreIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { panelCard, statusBadge } from '@/features/member/components/area-shell';
 import { SllPage } from '@/features/sll/sll-area-shell';
 import { getSllStoreSummary } from '@/features/sll/server/store-overview';
@@ -90,7 +89,6 @@ export default async function SllStoresPage() {
     <SllPage
       hasChoice={products.length > 1}
       title="Minhas Lojas"
-      intro="Sua loja e o que falta pra ela vender."
       backLink={{ href: '/sll', label: 'Voltar ao painel' }}
     >
       <div className="flex max-w-4xl flex-col gap-4">
@@ -184,12 +182,11 @@ function StoreCard({
         </Link>
       </Button>
 
-      {summary.connected ? null : (
+      {!summary.connected && hasLojaPronta ? (
         <p className="text-sm text-pretty text-muted-foreground">
-          Conecte a Shopee para ver seus dados de vendas.
-          {hasLojaPronta ? ' A conexão vale pro SLL e pra Loja Pronta.' : ''}
+          A mesma conexão vale para o SLL e a Loja Pronta.
         </p>
-      )}
+      ) : null}
     </section>
   );
 }
@@ -206,12 +203,6 @@ function StoreLoadFailure() {
           Não foi possível carregar suas lojas
         </h2>
       </div>
-      <Alert>
-        <CircleAlertIcon aria-hidden="true" />
-        <AlertDescription className="text-body">
-          A falha de leitura não significa que você não tenha uma loja. Tente de novo.
-        </AlertDescription>
-      </Alert>
       <Button asChild className="w-full sm:w-fit" variant="soft">
         {/* Uma falha de leitura precisa de outra requisição, mesmo estando nesta página. */}
         {/* oxlint-disable-next-line next/no-html-link-for-pages */}

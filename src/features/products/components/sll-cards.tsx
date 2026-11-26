@@ -62,7 +62,9 @@ function RowText({ title, detail }: { title: ReactNode; detail: string }) {
   return (
     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
       <span className="text-body font-semibold text-foreground">{title}</span>
-      <span className="text-body text-pretty text-muted-foreground">{detail}</span>
+      {detail ? (
+        <span className="text-body text-pretty text-muted-foreground">{detail}</span>
+      ) : null}
     </span>
   );
 }
@@ -108,7 +110,6 @@ function OtherSteps({ steps, welcomeDone }: { steps: PathStep[]; welcomeDone: bo
   if (!steps.length) return null;
   return (
     <div className="flex flex-col gap-2 border-t border-border pt-6 lg:w-80 lg:shrink-0 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
-      <h3 className="text-sm font-semibold text-muted-foreground">Também no seu caminho</h3>
       <ol className="-mx-4 flex flex-col">
         {steps.map((step) => {
           const detail = step.id === 'welcome' && welcomeDone ? 'Concluída' : step.detail;
@@ -203,9 +204,11 @@ export function SllNextStepCard({
           <p className="text-title font-semibold text-balance text-foreground sm:text-title-lg">
             {current ? current.title : 'As aulas abrem em breve'}
           </p>
-          <p className="max-w-[48ch] text-body text-pretty text-muted-foreground">
-            {current ? current.detail : 'Quando a primeira aula sair, ela aparece aqui.'}
-          </p>
+          {current?.detail ? (
+            <p className="max-w-[48ch] text-body text-pretty text-muted-foreground">
+              {current.detail}
+            </p>
+          ) : null}
         </div>
         {showProgress ? <WelcomeProgress progress={welcomeProgress} /> : null}
         {next && current ? (

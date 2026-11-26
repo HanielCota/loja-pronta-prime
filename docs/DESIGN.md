@@ -266,10 +266,16 @@ o tema escuro e o alto contraste.
 - Toque: resposta no instante (`active:scale-[0.97]`, 100 a 150ms). Escolher uma opção só marca a
   resposta; a pessoa confirma no botão principal, também pelo teclado.
 - Larguras: acesso 480 a 640px; passo a passo 560 a 680px (mais largo no estúdio do logo); áreas
-  1040px; SLL: menu lateral de 240px e conteúdo até 1200px.
+  1040px; SLL: menu lateral de 272–288px e conteúdo até 1200px.
 
 ### Área SLL
 
+- SLL card surfaces use the 16px radius from `rounded-2xl` through the existing `rounded-card`
+  class. Buttons and badges keep their existing shapes.
+- SLL sidebar labels for the Method, its three original stages, tools and complementary courses
+  follow the welcome video. Default page intros and card descriptions appear when they add
+  instructions, context or status. Optional copy fields left empty in the editor render without a
+  paragraph. Published administrator copy remains supported.
 - The visual reference reviewed on October 6, 2026 is in `docs/SLL-REFERENCIA-VISUAL.md`.
   The composition follows the earlier SLL; colors, typography, shells and components retain
   the Escala Shop design system. This adaptation is limited to SLL.
@@ -277,14 +283,14 @@ o tema escuro e o alto contraste.
   lesson (5:51), resources (6:15), and course catalog (8:33) shown in “Boas-vindas ao SLL”. It uses
   the current theme tokens, typography, and published media. Main sections link back to the panel.
 - O SLL tem moldura própria (`SllAreaFrame`, no `layout.tsx`), separada da Loja Pronta: um painel (dashboard). No
-  computador, **sem barra no topo**: um menu lateral fixo de 240px, de ponta a ponta na altura da
+  computador, **sem barra no topo**: um menu lateral fixo de 272–288px, de ponta a ponta na altura da
   tela (`bg-card` com linha à direita), com a marca e o tema no topo, as seções no meio e, no pé,
   "Ir pra Minha loja" (quem tem os dois produtos) e a conta (foto, nome e email; o menu abre pra
   cima). O conteúdo começa no alto, à direita, até 1200px. No celular, volta a barra do topo de
   sempre (com as abas das áreas) e as seções abrem pelo controle “Seções do SLL”, acima do título.
   O conteúdo usa os tokens, a fonte, os cartões e os botões deste projeto.
-- O menu mostra Painel, Minhas Lojas, Comece aqui, Método, etapas publicadas, Recursos e Cursos
-  complementares. A seção atual fica identificada; etapas em rascunho não viram links para alunas.
+- The menu shows the published stages under SLL - Sistema Loja Lucrativa. Ferramentas Automáticas
+  and Cursos Complementares follow as separate links. The sidebar highlights the current section.
 - The SLL sidebar uses compact link rows grouped under Minha operação and Aprender. Spacing and
   a fine line beside the Aprender label separate the groups. Dividers frame the brand and account
   areas. The selected row uses a purple marker and tint. Resources always follows the Method as a
@@ -292,7 +298,8 @@ o tema escuro e o alto contraste.
   list. The stages open by default on the Method overview, stage, and lesson pages. On desktop,
   only the link list scrolls if the fixed sidebar runs out of height. The mobile disclosure
   separates its heading from the menu groups. Links and controls use at least 16px text and 44px
-  targets.
+  targets. The rail is 17rem from the `lg` breakpoint and 18rem from `xl`, leaving the remaining
+  width for lesson and dashboard content.
   No celular, o controle mostra a seção atual e volta fechado ao navegar, para deixar
   o conteúdo à vista.
 - The layout shown at 5:48–5:51 puts the 16:9 player in the wider left column and the compact
@@ -359,10 +366,10 @@ o tema escuro e o alto contraste.
   [Shopee](https://shopee.com.br/), [TikTok Shop](https://seller-br.tiktok.com/),
   [Mercado Livre](https://www.mercadolivre.com.br/), [SellBridge](https://sellbridge.com.br/),
   [ChatGPT](https://chatgpt.com/pt-BR/pricing/), and [Bling](https://www.bling.com.br/).
-- The complementary course catalog places an optional route back to the Method above the
+- The complementary course catalog places a compact link to the Method above the
   featured course. The full library below includes the featured course. It uses the same card
   width and cover-first layout, with each course's own counts and progress. A missing cover keeps
-  the same 16:9 area with a “Capa em breve” label. Published covers keep their ratio and appear
+  the same 16:9 area with a decorative book icon. Published covers keep their ratio and appear
   above the course's numbered lesson list, alongside progress when space allows. Durations
   use `formatDuration` (“45 min”, “2 h 47 min”).
 - No catálogo e na lista de um curso, a contagem considera todas as aulas publicadas, inclusive

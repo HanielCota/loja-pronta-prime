@@ -86,7 +86,6 @@ export default async function AssistantPlanPage({
     <SllPage
       hasChoice={products.length > 1}
       title="Meu plano"
-      intro="Escolha o próximo passo para sua loja e acompanhe suas ações."
       backLink={{ href: '/sll', label: 'Voltar ao painel' }}
     >
       {message ? (
@@ -102,7 +101,7 @@ export default async function AssistantPlanPage({
       {!plan && !history ? (
         <section className={cn(panelCard, 'gap-3')} aria-labelledby="plan-start">
           <h2 id="plan-start" className="text-headline font-semibold text-balance">
-            Vamos organizar seu próximo passo
+            Monte seu plano
           </h2>
           <p className="border-b border-border pb-4 text-body text-muted-foreground forced-colors:border-[CanvasText]">
             Para uma loja nova, escolha um roteiro de sete dias. Com sete dias ou mais, começamos
@@ -157,7 +156,7 @@ export default async function AssistantPlanPage({
             Sete dias · {STRATEGY_LABELS[plan.strategy]}
           </h2>
           <p className="text-body text-muted-foreground">
-            {completedIds.length} de {plan.actions.length} ações concluídas. Siga no seu ritmo.
+            {completedIds.length} de {plan.actions.length} ações concluídas.
           </p>
           <SllProgress
             label="Progresso do plano"
