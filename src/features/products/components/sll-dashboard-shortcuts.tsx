@@ -15,7 +15,7 @@ export function SllDashboardStoreCard({
   summary: SllStoreSummary;
   hasLojaPronta: boolean;
 }) {
-  const canStartConnection = !summary.failed && !summary.connected && !summary.assembly;
+  const canStartConnection = !summary.failed && !summary.connection && !summary.assembly;
   const title = summary.assembly?.name ?? 'Sua loja na Shopee';
   const badge = storeBadge(summary);
   const detail = storeDetail(summary, hasLojaPronta);
@@ -77,8 +77,8 @@ function storeDetail(summary: SllStoreSummary, hasLojaPronta: boolean): string |
     return `Montagem: ${summary.assembly.phaseTitle}`;
   }
 
-  if (summary.connected) {
-    return undefined;
+  if (summary.connection) {
+    return summary.connected ? undefined : 'Abra Minhas Lojas para conferir a conexão.';
   }
 
   return hasLojaPronta
@@ -87,8 +87,18 @@ function storeDetail(summary: SllStoreSummary, hasLojaPronta: boolean): string |
 }
 
 function storeBadge(summary: SllStoreSummary): string | null {
-  if (summary.failed) return null;
-  if (summary.connected) return 'Shopee conectada';
+  if (summary.failed) {
+    return null;
+  }
+
+  if (summary.connected) {
+    return 'Shopee conectada';
+  }
+
+  if (summary.connection) {
+    return 'Conexão precisa de atenção';
+  }
+
   return 'Shopee não conectada';
 }
 

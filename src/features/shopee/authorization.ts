@@ -164,6 +164,7 @@ const SHOPEE_RESULT_MESSAGES: Record<string, string> = {
   'shop-used': 'Essa loja já está vinculada a outra conta na plataforma.',
   unavailable: 'A conexão com a Shopee ainda está em breve.',
   limited: 'Aguarde um minuto antes de tentar novamente.',
+  'connection-changed': 'A conexão mudou. Confira a loja atual antes de tentar de novo.',
   disconnected:
     'A conexão foi removida daqui. Você também pode revogar o Escala Shop na Central do Vendedor.',
 };

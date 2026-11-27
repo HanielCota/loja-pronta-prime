@@ -6,6 +6,7 @@ import { BrandCard } from '@/components/brand/brand-card';
 import { CardHeading } from '@/components/brand/card-heading';
 import { Button } from '@/components/ui/button';
 import type { ProductId } from '@/config/products';
+import { HOTMART_PURCHASES_URL } from '@/config/hotmart';
 import { CenteredMemberPage } from '@/features/member/components/area-shell';
 import { ProductChooser } from '@/features/products/components/product-chooser';
 import { chooserHeadline, type ProductStatus } from '@/features/products/chooser';
@@ -66,13 +67,22 @@ export async function ProductLobby({ enterSingleProduct = false }: ProductLobbyP
           <BrandCard expression="happy" compact>
             <CardHeading
               title="Seu acesso ainda não foi liberado"
-              description="Confira se este é o email da compra. Se o acesso não aparecer, consulte a compra na Hotmart e use os contatos do produtor."
+              description="Confira se você entrou com o mesmo email que usou na compra. Se a compra estiver aprovada e o acesso ainda não aparecer, peça ajuda."
             />
             {/* Link comum (recarrega a página): funciona sem JavaScript. */}
             <Button asChild>
               {/* Recarregar é necessário para consultar um acesso recém-liberado, sem o cache da navegação. */}
               {/* oxlint-disable-next-line next/no-html-link-for-pages */}
               <a href="/menu">Verificar de novo</a>
+            </Button>
+            <Button asChild variant="soft">
+              <a href={HOTMART_PURCHASES_URL} target="_blank" rel="noreferrer">
+                Conferir minha compra na Hotmart
+                <span className="sr-only"> (abre em outra aba)</span>
+              </a>
+            </Button>
+            <Button asChild variant="link">
+              <Link href="/suporte/acesso#whatsapp-alternatives">Pedir ajuda com o acesso</Link>
             </Button>
           </BrandCard>
         </CenteredMemberPage>

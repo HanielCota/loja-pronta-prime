@@ -230,7 +230,7 @@ test('leitura da conexão não renova o token e só vale para o mesmo aplicativo
     return new Response(null, { status: 429 });
   });
   try {
-    expect(await getShopeeStatus(userId, config)).toEqual({
+    expect(await getShopeeStatus(userId, config)).toMatchObject({
       connected: true,
       saved: true,
       shopId: 987123456,
@@ -269,7 +269,7 @@ test('falha no refresh deixa bloqueio durável e não tenta o token antigo de no
       ?.revokedAt,
   ).toBeInstanceOf(Date);
   expect(await hasShopeeConnection(userId, config)).toBe(false);
-  expect(await getShopeeStatus(userId, config)).toEqual({ connected: false, saved: true });
+  expect(await getShopeeStatus(userId, config)).toMatchObject({ connected: false, saved: true });
 });
 
 test('sandbox não avança loja real e tokens não podem cruzar ambientes', async () => {

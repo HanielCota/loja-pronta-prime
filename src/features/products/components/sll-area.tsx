@@ -8,7 +8,11 @@ import { SllDashboardStoreCard, SllToolShortcuts } from './sll-dashboard-shortcu
 import type { SllStoreSummary } from '@/features/sll/store-overview';
 import { SllBannerCarousel } from '@/features/sll/components/sll-banner-carousel';
 import type { SllCopy } from '@/features/sll/copy';
-import type { SllWelcomeProgress } from '@/features/sll/dashboard-next-step';
+import {
+  chooseSllNextStep,
+  sllNextStepLabel,
+  type SllWelcomeProgress,
+} from '@/features/sll/dashboard-next-step';
 
 type SllAreaProps = {
   user: { name: string; email: string; preferredName?: string | null | undefined };
@@ -62,6 +66,14 @@ export function SllArea({
 }: SllAreaProps) {
   const name = greetingName(user);
   const hasLessons = Boolean(welcomeHref || methodHref || coursesHref);
+  const nextStep = chooseSllNextStep(
+    [
+      { id: 'welcome', href: welcomeHref },
+      { id: 'method', href: methodHref },
+      { id: 'courses', href: coursesHref },
+    ],
+    welcomeProgress,
+  );
 
   return (
     <SllPage
@@ -69,7 +81,16 @@ export function SllArea({
       product="Sistema Loja Lucrativa (SLL)"
       title={`${firstVisit ? 'Boas-vindas' : 'Olá'}${name ? `, ${name}` : ''}!`}
       intro={hasLessons ? copy.dashboardIntro : copy.dashboardEmptyIntro}
-      beforeHeader={banners.length ? <SllBannerCarousel banners={banners} /> : undefined}
+      beforeHeader={
+        banners.length ? (
+          <SllBannerCarousel
+            banners={banners}
+            studyAction={
+              nextStep ? { href: nextStep.href, label: sllNextStepLabel(nextStep) } : null
+            }
+          />
+        ) : undefined
+      }
     >
       <div className="@container/dashboard flex flex-col gap-6 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] [--dashboard-card-inset:--spacing(5)] sm:gap-8 sm:[--dashboard-card-inset:--spacing(6)]">
         <div className="grid gap-4 @min-[56rem]/dashboard:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
@@ -78,6 +99,7 @@ export function SllArea({
             methodHref={methodHref}
             coursesHref={coursesHref}
             welcomeProgress={welcomeProgress}
+            next={nextStep}
             copy={copy}
           />
           <SllDashboardStoreCard summary={storeSummary} hasLojaPronta={hasLojaPronta} />

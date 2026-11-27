@@ -221,6 +221,7 @@ export async function getSllLessonViewer(lessonId: string) {
         : getSllExpectedMaterial(lesson.sourceNumber),
       durationMinutes: lesson.durationMinutes,
       countsTowardProgress: lesson.countsTowardProgress,
+      positionSeconds: currentProgress?.lastPositionSeconds ?? 0,
       completed:
         currentProgress?.completedAt !== null && currentProgress?.completedAt !== undefined,
       previousId: adjacent.previous?.id ?? null,

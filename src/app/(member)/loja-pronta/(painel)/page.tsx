@@ -14,6 +14,8 @@ import { LegacyStoreHistory } from '@/features/legacy-stores/components/store-hi
 import { AreaPage, panelCard } from '@/features/member/components/area-shell';
 import { CONVERSATION_PATH } from '@/features/loja-pronta/steps';
 import { getAssistedDeliveryStatus } from '@/features/loja-pronta/server/assisted-delivery';
+import { canUseShopee } from '@/features/shopee/authorization';
+import { getShopeeConfiguration } from '@/features/shopee/server/client';
 
 export const metadata: Metadata = {
   title: PRODUCTS['loja-pronta'].title,
@@ -64,6 +66,7 @@ export default async function Page() {
       hasChoice={products.length > 1}
       phase={phase}
       deliveryStatus={deliveryStatus}
+      connectionOpen={canUseShopee(getShopeeConfiguration(), session.user.id, session.user.role)}
       conversation={conversation}
       previousStores={
         <LegacyStoreHistory

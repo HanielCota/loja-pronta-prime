@@ -13,8 +13,9 @@ import { disconnectShopee } from '@/features/shopee/server/actions';
 import { getShopeeConfiguration } from '@/features/shopee/server/client';
 import { getShopeeStatus } from '@/features/shopee/server/connection';
 import { getParam, type SearchParams } from '@/lib/search-params';
+import { ConfirmAction } from '@/features/staff/components/confirm-action';
 
-export const metadata: Metadata = { title: 'Conectar minha loja · SLL' };
+export const metadata: Metadata = { title: 'Conexão com a Shopee · SLL' };
 
 export default async function SllConnectPage({
   searchParams,
@@ -26,48 +27,57 @@ export default async function SllConnectPage({
   const enabled = canUseShopee(config, session.user.id, session.user.role);
   const status = config
     ? await getShopeeStatus(session.user.id, config)
-    : { connected: false as const, saved: false };
+    : { connected: false as const, saved: false as const };
   const connected = enabled && status.connected;
   const result = getParam((await searchParams).resultado);
   const environment = config?.SHOPEE_ENVIRONMENT;
   const sandbox = environment === 'sandbox';
   const message = getShopeeResultMessage(result, connected, environment);
+  const replacing = result === 'disconnected' && !status.saved;
+  const connectLabel = replacing ? 'Conectar outra loja' : undefined;
   return (
     <SllPage
       hasChoice={products.length > 1}
-      title="Conecte sua loja"
+      title={status.saved ? 'Gerenciar conexão com a Shopee' : 'Conecte sua loja'}
       backLink={{ href: '/sll/minhas-lojas', label: 'Voltar para minhas lojas' }}
     >
-      <section className={panelCard} aria-labelledby="seller-registration">
-        <h2 id="seller-registration" className="text-title font-semibold">
-          Primeiro, o cadastro de vendedora
-        </h2>
-        <p className="text-body text-muted-foreground">
-          Complete seu cadastro na Central do Vendedor da Shopee. Se você já tem loja, pode seguir
-          para a autorização abaixo. Esse passo faz parte do SLL e não exige comprar a Loja Pronta.
-        </p>
-        <Button asChild variant="soft">
-          <a href={SHOPEE_SELLER_URL} target="_blank" rel="noreferrer">
-            Abrir a Central do Vendedor<span className="sr-only"> (abre em outra aba)</span>
-          </a>
-        </Button>
-      </section>
+      {!status.saved && !replacing ? (
+        <section className={panelCard} aria-labelledby="seller-registration">
+          <h2 id="seller-registration" className="text-title font-semibold">
+            Primeiro, o cadastro de vendedora
+          </h2>
+          <p className="text-body text-muted-foreground">
+            Complete seu cadastro na Central do Vendedor da Shopee. Se você já tem loja, pode seguir
+            para a autorização abaixo. Esse passo faz parte do SLL e não exige comprar a Loja
+            Pronta.
+          </p>
+          <Button asChild variant="soft">
+            <a href={SHOPEE_SELLER_URL} target="_blank" rel="noreferrer">
+              Abrir a Central do Vendedor<span className="sr-only"> (abre em outra aba)</span>
+            </a>
+          </Button>
+        </section>
+      ) : null}
       <section className={panelCard} aria-labelledby="store-authorization">
         <h2 id="store-authorization" className="text-title font-semibold">
           {connected
             ? sandbox
               ? 'Loja de teste conectada'
               : 'Loja conectada'
-            : enabled
-              ? 'Autorize o acesso à sua loja'
-              : 'Conexão em preparação'}
+            : status.saved
+              ? 'Confira a conexão da sua loja'
+              : enabled
+                ? 'Autorize o acesso à sua loja'
+                : 'Conexão em preparação'}
         </h2>
         <p className="text-body text-muted-foreground">
           {connected
             ? sandbox
               ? `A loja de teste ${status.shopId} está autorizada na Shopee.`
               : `A loja ${status.shopId} está autorizada. Essa conexão é compartilhada com a Loja Pronta quando você tem os dois produtos.`
-            : 'A autorização acontece no site da Shopee. Sua senha fica com você. Você confere as permissões e pode revogar o acesso na Central do Vendedor.'}
+            : status.saved
+              ? `A loja ${status.shopId} ainda está registrada aqui. Para reconectar ou trocar de loja, desconecte esta primeiro.`
+              : 'A autorização acontece no site da Shopee. Sua senha fica com você. Você confere as permissões e pode revogar o acesso na Central do Vendedor.'}
         </p>
         {message && result ? (
           <SllFlashMessage
@@ -75,21 +85,34 @@ export default async function SllConnectPage({
             failed={!['connected', 'sandbox', 'disconnected'].includes(result)}
           />
         ) : null}
-        {enabled && !connected ? (
+        {enabled && !status.saved ? (
           config?.SHOPEE_CALLBACK_MODE === 'manual' ? (
-            <ManualConnectionForm origin="sll" sandbox={sandbox} />
+            <ManualConnectionForm origin="sll" sandbox={sandbox} connectLabel={connectLabel} />
           ) : (
-            <ShopeeAuthorizationForm origin="sll" sandbox={sandbox} />
+            <ShopeeAuthorizationForm origin="sll" sandbox={sandbox} connectLabel={connectLabel} />
           )
         ) : null}
         {status.saved ? (
-          <form action={disconnectShopee}>
-            <input type="hidden" name="origin" value="sll" />
-            <p className="mb-3 text-body text-muted-foreground">
-              Desconectar remove o acesso à loja nesta plataforma, inclusive na Loja Pronta.
-            </p>
-            <Button variant="soft">Desconectar desta plataforma</Button>
-          </form>
+          <ConfirmAction
+            label="Desconectar desta plataforma"
+            title={`Desconectar a loja ${status.shopId}?`}
+            description="A plataforma perde o acesso a esta loja no SLL e na Loja Pronta. Sua loja continua na Shopee. Depois, você pode conectar outra loja."
+            variant="soft"
+            cancelLabel="Manter conexão"
+          >
+            <form action={disconnectShopee}>
+              <input type="hidden" name="origin" value="sll" />
+              <input type="hidden" name="authorizationId" value={status.authorizationId} />
+              <Button
+                type="submit"
+                variant="destructive"
+                size="inline"
+                className="px-4 whitespace-normal hover:bg-destructive-soft hover:underline"
+              >
+                Confirmar desconexão
+              </Button>
+            </form>
+          </ConfirmAction>
         ) : null}
         {!enabled ? (
           <p className="text-body text-muted-foreground">

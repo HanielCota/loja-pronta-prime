@@ -3,6 +3,7 @@
 import { runAsStudent } from '@/features/staff/server/impersonation';
 import { and, eq } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
+import { z } from 'zod';
 import { env } from '@/config/env';
 import { SHOPEE_CONNECT_PATH } from '@/config/shopee';
 import { shopeeEntry, shopeeConnectionPath, shopeeEntryProduct } from '../entry';
@@ -138,9 +139,18 @@ export async function disconnectShopee(formData: FormData): Promise<void> {
     const origin = shopeeEntry(formData.get('origin'));
     const { userId } = await requireProductAction(shopeeEntryProduct(origin));
     const config = getShopeeConfiguration();
-    if (!config) redirect(`${shopeeConnectionPath(origin)}?resultado=unavailable`);
-    await removeShopeeConnection(userId, config);
-    redirect(`${shopeeConnectionPath(origin)}?resultado=disconnected`);
+    const path = shopeeConnectionPath(origin);
+    if (!config) {
+      redirect(`${path}?resultado=unavailable`);
+    }
+
+    const authorizationId = z.uuid().safeParse(formData.get('authorizationId'));
+    if (origin === 'sll' && !authorizationId.success) {
+      redirect(`${path}?resultado=connection-changed`);
+    }
+
+    const removed = await removeShopeeConnection(userId, config, authorizationId.data);
+    redirect(`${path}?resultado=${removed ? 'disconnected' : 'connection-changed'}`);
   });
 }
 

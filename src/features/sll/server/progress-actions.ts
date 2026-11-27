@@ -117,43 +117,31 @@ export async function saveSllLessonPosition(
       const location = parseProgressLocation(trackId, lessonId);
       const position = parseProgressPosition(rawPositionSeconds);
       const lesson = location ? await lessonIsAvailable(location.trackId, location.lessonId) : null;
-      if (!location || position === null || !lesson)
+      if (!location || position === null || !lesson) {
         return { saved: false, message: 'Não foi possível salvar o ponto da aula.' };
+      }
+
       const lockMessage = await getLessonLockMessage(
         userId,
         location.trackId,
         lesson.stageId,
         location.lessonId,
       );
-      if (lockMessage) return { saved: false, message: lockMessage };
+      if (lockMessage) {
+        return { saved: false, message: lockMessage };
+      }
 
-      const now = new Date();
-      await db.transaction(async (tx) => {
-        await tx
-          .insert(learningLessonProgress)
-          .values({
-            userId,
-            lessonId: location.lessonId,
-            lastPositionSeconds: position,
-            lastViewedAt: now,
-          })
-          .onConflictDoUpdate({
-            target: [learningLessonProgress.userId, learningLessonProgress.lessonId],
-            set: { lastPositionSeconds: position, lastViewedAt: now, updatedAt: now },
-          });
-        await tx
-          .insert(learningTrackProgress)
-          .values({
-            userId,
-            trackId: location.trackId,
-            currentLessonId: location.lessonId,
-            lastAccessedAt: now,
-          })
-          .onConflictDoUpdate({
-            target: [learningTrackProgress.userId, learningTrackProgress.trackId],
-            set: { currentLessonId: location.lessonId, lastAccessedAt: now, updatedAt: now },
-          });
-      });
+      // Position updates can arrive after a lesson switch or completion. Only opening a
+      // lesson changes the active lesson, and completed lessons keep their reset position.
+      await db
+        .insert(learningLessonProgress)
+        .values({ userId, lessonId: location.lessonId, lastPositionSeconds: position })
+        .onConflictDoUpdate({
+          target: [learningLessonProgress.userId, learningLessonProgress.lessonId],
+          set: { lastPositionSeconds: position, updatedAt: new Date() },
+          setWhere: isNull(learningLessonProgress.completedAt),
+        });
+
       return { saved: true, message: '' };
     },
     { saved: false, message: '' },

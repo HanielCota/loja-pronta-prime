@@ -14,9 +14,11 @@ import {
 export function ManualConnectionForm({
   origin = 'loja-pronta',
   sandbox,
+  connectLabel = 'Conectar minha loja',
 }: {
   origin?: 'sll' | 'loja-pronta' | 'recovered';
   sandbox: boolean;
+  connectLabel?: string | undefined;
 }) {
   const [start, startAction, starting] = useActionState(startManualShopeeAuthorization, undefined);
   const [result, completeAction, completing] = useActionState(
@@ -34,7 +36,7 @@ export function ManualConnectionForm({
         </p>
         <FieldError>{start?.error}</FieldError>
         <Button type="submit" loading={starting} loadingText="Preparando…">
-          Conectar minha loja
+          {connectLabel}
         </Button>
       </form>
     );

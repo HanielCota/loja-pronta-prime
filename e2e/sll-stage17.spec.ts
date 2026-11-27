@@ -6,8 +6,11 @@ test('adicionar ou conectar loja usa um fluxo único e reaproveita a montagem', 
   await signIn(page, studentEmail('doisprodutos'), PASSWORD, '/sll');
   await expect(page).toHaveURL(/\/sll$/);
 
-  const mobileMenu = page.getByRole('button', { name: /Seções do SLL/ });
-  if (await mobileMenu.isVisible()) await mobileMenu.click();
+  const mobileMenu = page.locator('summary').filter({ hasText: 'Seções do SLL' });
+  if (await mobileMenu.isVisible()) {
+    await mobileMenu.click();
+  }
+
   await page
     .getByRole('link', { name: 'Minhas Lojas', exact: true })
     .filter({ visible: true })

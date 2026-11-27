@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { panelCard } from '@/features/member/components/area-shell';
 import type { SllCopy } from '@/features/sll/copy';
 import {
-  chooseSllNextStep,
+  sllNextStepLabel,
   type SllNextStep,
   type SllPathStepId,
   type SllWelcomeProgress,
@@ -18,24 +18,6 @@ type PathStep = {
   title: string;
   detail: string;
 };
-
-const NEXT_STEP_LABEL: Record<SllNextStep['mode'], string> = {
-  start: 'Começar',
-  continue: 'Continuar',
-  review: 'Rever as aulas',
-  open: 'Abrir',
-};
-
-const OPEN_LABEL: Record<SllPathStepId, string> = {
-  welcome: 'Abrir',
-  method: 'Ver o método',
-  courses: 'Ver os cursos',
-};
-
-function nextStepLabel(step: SllNextStep): string {
-  if (step.mode === 'open') return OPEN_LABEL[step.id];
-  return NEXT_STEP_LABEL[step.mode];
-}
 
 const rowLinkClass =
   'group flex h-full min-h-16 items-center gap-3 rounded-2xl px-3 py-2 outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid motion-safe:transition-colors motion-safe:duration-150';
@@ -144,12 +126,14 @@ export function SllNextStepCard({
   methodHref,
   coursesHref,
   welcomeProgress,
+  next,
   copy,
 }: {
   welcomeHref: string | null;
   methodHref: string | null;
   coursesHref: string | null;
   welcomeProgress: SllWelcomeProgress | null;
+  next: SllNextStep | null;
   copy: SllCopy;
 }) {
   const steps: PathStep[] = [
@@ -172,7 +156,6 @@ export function SllNextStepCard({
       detail: copy.dashboardCoursesDetail,
     },
   ];
-  const next = chooseSllNextStep(steps, welcomeProgress);
   const current = steps.find((step) => step.id === next?.id) ?? null;
   const others = steps.filter((step) => step.id !== current?.id);
   const welcomeDone = Boolean(
@@ -214,7 +197,7 @@ export function SllNextStepCard({
         {next && current ? (
           <Button asChild className="@min-[28rem]/study:w-fit @min-[28rem]/study:min-w-48">
             <Link href={next.href}>
-              {nextStepLabel(next)}
+              {sllNextStepLabel(next)}
               <span className="sr-only">: {current.title}</span>
               <ArrowRight aria-hidden="true" />
             </Link>

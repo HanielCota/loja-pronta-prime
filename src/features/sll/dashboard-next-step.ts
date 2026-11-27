@@ -9,6 +9,7 @@ export type SllPathStepInput = {
 export type SllWelcomeProgress = {
   completed: number;
   total: number;
+  started?: boolean;
 };
 
 export type SllNextStep = {
@@ -17,6 +18,19 @@ export type SllNextStep = {
   /** Como o botão chama: começar do zero, continuar ou rever o que já terminou. */
   mode: 'start' | 'continue' | 'review' | 'open';
 };
+
+export function sllNextStepLabel(step: SllNextStep): string {
+  switch (step.mode) {
+    case 'start':
+      return 'Começar as aulas';
+    case 'continue':
+      return 'Continuar aula';
+    case 'review':
+      return 'Rever as aulas';
+    case 'open':
+      return step.id === 'method' ? 'Ver o método' : 'Ver os cursos';
+  }
+}
 
 type OpenSllPathStep = SllPathStepInput & { href: string };
 
@@ -40,9 +54,7 @@ function isWelcomeDone(progress: SllWelcomeProgress | null): boolean {
 }
 
 function welcomeMode(progress: SllWelcomeProgress | null): SllNextStep['mode'] {
-  if (!progress) return 'start';
-  if (safeCount(progress.completed) === 0) return 'start';
-  return 'continue';
+  return progress && (progress.started || safeCount(progress.completed) > 0) ? 'continue' : 'start';
 }
 
 /**

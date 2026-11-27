@@ -23,7 +23,13 @@ type Banner = {
 /**
  * Published dashboard highlights. An empty list leaves space for the study and store actions.
  */
-export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
+export function SllBannerCarousel({
+  banners,
+  studyAction,
+}: {
+  banners: Banner[];
+  studyAction?: { href: string; label: string } | null;
+}) {
   const [selected, setSelected] = useState(0);
   // Só anuncia a troca que ela pediu (nada ao abrir a página). A região fica sempre montada: a
   // parte do banner é recriada a cada troca, e região recriada junto com o texto não é anunciada.
@@ -64,9 +70,24 @@ export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
       aria-roledescription="carrossel"
       className={cn(panelCard, '@container gap-4 p-5 sm:p-6')}
     >
-      <p id="sll-dashboard-highlights" className="text-headline font-semibold text-foreground">
-        Destaques do SLL
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <p id="sll-dashboard-highlights" className="text-headline font-semibold text-foreground">
+          Destaques do SLL
+        </p>
+        {studyAction ? (
+          <Button
+            asChild
+            variant="link"
+            size="inline"
+            className="text-sm whitespace-normal sm:hidden"
+          >
+            <Link href={studyAction.href}>
+              {studyAction.label}
+              <ArrowRight aria-hidden="true" />
+            </Link>
+          </Button>
+        ) : null}
+      </div>
       <figure
         aria-roledescription="banner"
         aria-label={`${active + 1} de ${banners.length}`}

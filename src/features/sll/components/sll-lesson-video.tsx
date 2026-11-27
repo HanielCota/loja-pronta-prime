@@ -1,6 +1,19 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
 import { preconnect } from 'react-dom';
 import { CirclePlay } from 'lucide-react';
 import { PANDA_PLAYER_ORIGIN, pandaVideoEmbedUrl } from '../panda-video';
+import { parseProgressPosition } from '../progress-rules';
+
+const SAVE_INTERVAL_MS = 15_000;
+
+type PlaybackProgress = {
+  trackId: string;
+  lessonId: string;
+  positionSeconds: number;
+  enabled: boolean;
+};
 
 // O Panda precisa da própria origem para desenhar os ícones SVG. O src sempre usa o domínio
 // externo conferido em pandaVideoEmbedUrl, mantendo o player separado da origem da aplicação.
@@ -15,14 +28,105 @@ export function SllLessonVideo({
   data,
   title,
   main = false,
+  progress,
 }: {
   data: Record<string, unknown>;
   title: string;
   main?: boolean;
+  progress?: PlaybackProgress;
 }) {
-  const src = pandaVideoEmbedUrl(data);
-  if (src && main) preconnect(PANDA_PLAYER_ORIGIN);
-  if (!src)
+  const embedUrl = pandaVideoEmbedUrl(data);
+  const [startTime] = useState(() => parseProgressPosition(progress?.positionSeconds) ?? 0);
+  const src =
+    embedUrl && progress ? `${embedUrl}&saveProgress=false&startTime=${startTime}` : embedUrl;
+  const iframe = useRef<HTMLIFrameElement>(null);
+  const { trackId, lessonId, enabled } = progress ?? {};
+
+  useEffect(() => {
+    if (!embedUrl || !enabled || !trackId || !lessonId) {
+      return;
+    }
+
+    let latest = startTime;
+    let submitted = startTime;
+    let lastRequest = performance.now();
+
+    function save() {
+      if (latest === submitted) {
+        return;
+      }
+
+      const position = latest;
+      const previous = submitted;
+      submitted = position;
+      lastRequest = performance.now();
+      void fetch('/api/sll/progress/view', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ trackId, lessonId, position }),
+        keepalive: true,
+      }).then(
+        (response) => {
+          if (!response.ok && submitted === position) {
+            submitted = previous;
+          }
+        },
+        () => {
+          if (submitted === position) {
+            submitted = previous;
+          }
+        },
+      );
+    }
+
+    function receive(event: MessageEvent) {
+      if (event.origin !== PANDA_PLAYER_ORIGIN || event.source !== iframe.current?.contentWindow) {
+        return;
+      }
+
+      const { message, currentTime } = event.data ?? {};
+      if (message === 'panda_ended') {
+        latest = 0;
+        save();
+      } else if (
+        message === 'panda_timeupdate' ||
+        message === 'panda_pause' ||
+        message === 'panda_seeked'
+      ) {
+        const seconds =
+          typeof currentTime === 'number' ? parseProgressPosition(Math.floor(currentTime)) : null;
+        if (seconds !== null && (seconds > 0 || message === 'panda_seeked')) {
+          latest = seconds;
+        }
+
+        if (message !== 'panda_timeupdate' || performance.now() - lastRequest >= SAVE_INTERVAL_MS) {
+          save();
+        }
+      }
+    }
+
+    function saveWhenHidden() {
+      if (document.visibilityState === 'hidden') {
+        save();
+      }
+    }
+
+    window.addEventListener('message', receive);
+    window.addEventListener('pagehide', save);
+    document.addEventListener('visibilitychange', saveWhenHidden);
+    return () => {
+      window.removeEventListener('message', receive);
+      window.removeEventListener('pagehide', save);
+      document.removeEventListener('visibilitychange', saveWhenHidden);
+      save();
+    };
+  }, [embedUrl, enabled, trackId, lessonId, startTime]);
+
+  if (src && main) {
+    preconnect(PANDA_PLAYER_ORIGIN);
+  }
+
+  if (!src) {
     return (
       <section
         className="flex items-start gap-3 rounded-card border border-border bg-muted p-4 forced-colors:border forced-colors:border-[CanvasText]"
@@ -37,6 +141,7 @@ export function SllLessonVideo({
         </div>
       </section>
     );
+  }
 
   return (
     <div className="aspect-video overflow-hidden rounded-2xl border border-border bg-muted forced-colors:border-[CanvasText]">
@@ -47,6 +152,7 @@ export function SllLessonVideo({
         className="h-full w-full border-0"
         loading={main ? 'eager' : 'lazy'}
         referrerPolicy="strict-origin-when-cross-origin"
+        ref={iframe}
         sandbox="allow-scripts allow-same-origin allow-presentation"
         src={src}
         title={`Vídeo da aula: ${title}`}

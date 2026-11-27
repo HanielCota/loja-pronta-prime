@@ -55,12 +55,17 @@ export async function startAssistedDelivery(form: FormData) {
   redirect(`${DELIVERY_QUEUE_PATH}/${id.data}?resultado=${saved ? 'started' : 'unavailable'}`);
 }
 
-export async function cancelOwnAssistedDelivery() {
+export async function cancelOwnAssistedDelivery(form: FormData) {
   return runAsStudent('cancelOwnAssistedDelivery', async () => {
     const { userId } = await requireProductAction('loja-pronta');
-    const canceled = await cancelAssistedDelivery(userId);
+    const id = z.uuid().safeParse(form.get('deliveryId'));
+    if (!id.success) {
+      redirect(`${ASSISTED_DELIVERY_PATH}?resultado=cancel-changed`);
+    }
+
+    const result = await cancelAssistedDelivery(userId, id.data);
     revalidatePath(DELIVERY_QUEUE_PATH);
-    redirect(canceled ? '/loja-pronta' : ASSISTED_DELIVERY_PATH);
+    redirect(`${ASSISTED_DELIVERY_PATH}?resultado=cancel-${result}`);
   });
 }
 

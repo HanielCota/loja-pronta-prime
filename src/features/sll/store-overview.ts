@@ -19,6 +19,7 @@ export type StoreAssembly = {
 export type SllStoreSummary = {
   assembly: StoreAssembly | null;
   connected: boolean;
+  connection: { shopId: number; sandbox: boolean } | null;
   /** A leitura falhou: não dá pra afirmar que não há loja nem conexão. */
   failed: boolean;
 };

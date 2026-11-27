@@ -17,6 +17,7 @@ export const metadata: Metadata = { title: 'Minhas Lojas · SLL' };
 
 /** Já com a Shopee escolhida: a escolha de plataforma ainda não tem outra opção funcionando. */
 const CONNECT_PATH = '/sll/minhas-lojas/adicionar?plataforma=shopee';
+const MANAGE_PATH = '/sll/minhas-lojas/conectar';
 
 type Step = {
   title: string;
@@ -74,8 +75,14 @@ function storeSteps(summary: SllStoreSummary, hasLojaPronta: boolean): Step[] {
 
 /** A ação principal é o primeiro passo que falta: um botão roxo só. */
 function mainAction(summary: SllStoreSummary) {
-  if (summary.assembly) return { href: '/loja-pronta', label: 'Continuar montagem' };
-  if (summary.connected) return { href: '/sll/plano', label: 'Ver meu plano' };
+  if (summary.assembly) {
+    return { href: '/loja-pronta', label: 'Continuar montagem' };
+  }
+
+  if (summary.connection) {
+    return { href: MANAGE_PATH, label: 'Gerenciar conexão' };
+  }
+
   return { href: CONNECT_PATH, label: 'Conectar minha loja' };
 }
 
@@ -98,7 +105,7 @@ export default async function SllStoresPage() {
         ) : (
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] gap-4">
             <StoreCard summary={summary} hasLojaPronta={hasLojaPronta} />
-            {!summary.connected ? (
+            {!summary.connection ? (
               <Link
                 href="/sll/minhas-lojas/adicionar"
                 className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-card border border-dashed border-border p-5 text-body font-semibold text-link outline-none hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring forced-colors:border-[CanvasText]"
@@ -125,6 +132,7 @@ function StoreCard({
 }) {
   const steps = hasLojaPronta ? storeSteps(summary, hasLojaPronta) : [];
   const action = mainAction(summary);
+  const connectionLabel = summary.connection?.sandbox ? 'Loja de teste Shopee' : 'Loja Shopee';
 
   return (
     <section aria-labelledby="store-title" className={cn(panelCard, '@container gap-4 p-5 sm:p-5')}>
@@ -146,9 +154,18 @@ function StoreCard({
         <div className="flex w-full flex-wrap gap-2">
           {summary.assembly ? <span className={statusBadge}>Em montagem</span> : null}
           <span className={statusBadge}>
-            {summary.connected ? 'Shopee conectada' : 'Shopee não conectada'}
+            {summary.connected
+              ? 'Shopee conectada'
+              : summary.connection
+                ? 'Conexão precisa de atenção'
+                : 'Shopee não conectada'}
           </span>
         </div>
+        {summary.connection ? (
+          <p className="text-body text-muted-foreground">
+            {connectionLabel} {summary.connection.shopId}
+          </p>
+        ) : null}
       </header>
 
       {steps.length ? (
@@ -176,11 +193,23 @@ function StoreCard({
         </div>
       ) : null}
 
-      <Button asChild className="w-full @xs:w-fit">
-        <Link href={action.href}>
-          {action.label} <ArrowRightIcon aria-hidden="true" />
-        </Link>
-      </Button>
+      <div className="flex flex-wrap gap-3">
+        <Button asChild className="w-full @xs:w-fit">
+          <Link href={action.href}>
+            {action.label} <ArrowRightIcon aria-hidden="true" />
+          </Link>
+        </Button>
+        {summary.connection && summary.assembly ? (
+          <Button asChild variant="soft" className="w-full @xs:w-fit">
+            <Link href={MANAGE_PATH}>Gerenciar conexão</Link>
+          </Button>
+        ) : null}
+        {summary.connected && !summary.assembly ? (
+          <Button asChild variant="soft" className="w-full @xs:w-fit">
+            <Link href="/sll/plano">Ver meu plano</Link>
+          </Button>
+        ) : null}
+      </div>
 
       {!summary.connected && hasLojaPronta ? (
         <p className="text-sm text-pretty text-muted-foreground">

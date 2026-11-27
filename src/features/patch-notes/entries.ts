@@ -168,6 +168,30 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a publicação, o perfil mostra o nome atualizado assim que você salva. A foto do perfil também é atualizada no menu da conta.',
       },
+      {
+        kind: 'Melhoria',
+        title: 'Troca de loja da Shopee',
+        description:
+          'Após a publicação, Minhas Lojas mostra qual loja está vinculada e tem um botão para gerenciar a conexão. Você confirma a desconexão antes de conectar outra loja. O SLL e a Loja Pronta usam a mesma conexão.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Ajuda com a compra e o acesso',
+        description:
+          'Após a publicação, você pode conferir a compra na Hotmart e pedir ajuda da tela de acesso. Se o email de senha não chegar, também pode abrir o suporte sem voltar ao login.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Próximo passo e cancelamento da entrega',
+        description:
+          'Após a publicação, a Loja Pronta avisa quando há algo pra você fazer ou acompanhar. Ao cancelar uma entrega, você confirma o pedido e vê o resultado na mesma tela.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Continue sua aula no SLL',
+        description:
+          'Após a publicação, o celular mostra um atalho de estudo junto aos destaques e o menu chama as etapas de Método SLL. A posição do vídeo principal de uma aula em andamento fica salva na sua conta.',
+      },
     ],
   },
   {
