@@ -1,9 +1,19 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { auth } from '@/server/auth/auth';
 import { SUPPORT_CONTACTS, SUPPORT_TOPICS } from '@/features/support/contacts';
 import { closeDatabase, database, PASSWORD, studentEmail } from './support/students';
 import { expectNoA11yViolations, signIn } from './support/auth';
+import { assertTestDatabase } from './support/cleanup';
 
+test.afterEach(async () => {
+  assertTestDatabase();
+  await database().query(
+    `delete from support_contacts where (topic, phone) in
+      (('lessons','11999990002'), ('shipping','11999990003'),
+       ('technical','11999991230'), ('technical',''), ('ombudsman','11999991231'))`,
+  );
+});
 test.afterAll(closeDatabase);
 test.setTimeout(120_000);
 
@@ -11,7 +21,8 @@ test('administrators configure support contacts and students see the saved depar
   page,
   browser,
 }) => {
-  const email = studentEmail('support-admin');
+  const attempt = randomUUID();
+  const email = studentEmail(`support-admin-${attempt}`);
   await auth.api.createUser({
     body: {
       email,
@@ -21,7 +32,7 @@ test('administrators configure support contacts and students see the saved depar
       data: { emailVerified: true, mustChangePassword: false },
     },
   });
-  const memberEmail = studentEmail('support-member');
+  const memberEmail = studentEmail(`support-member-${attempt}`);
   const { user: member } = await auth.api.createUser({
     body: {
       email: memberEmail,
@@ -175,9 +186,11 @@ test('administrators configure support contacts and students see the saved depar
       }
     }
 
+    await student.goto('/sll/cursos');
     await student.getByRole('button', { name: 'Sua conta' }).click();
     await student.getByRole('menuitem', { name: 'Suporte no WhatsApp' }).click();
     await expect(student).toHaveURL(/\/perfil#suporte$/);
+    await expect(student).toHaveTitle(/^Seu perfil/);
     await expectNoA11yViolations(student);
 
     const noJsContext = await browser.newContext({ javaScriptEnabled: false });
