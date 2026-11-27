@@ -198,6 +198,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a publicação, uma atualização atrasada não substitui o ponto mais recente. Se o vídeo da aula for trocado, a reprodução começa no início do vídeo novo.',
       },
+      {
+        kind: 'Correção',
+        title: 'Troca de loja em outra aba',
+        description:
+          'Após a publicação, uma tela antiga avisa quando a conexão mudou. A nova loja continua conectada.',
+      },
     ],
   },
   {

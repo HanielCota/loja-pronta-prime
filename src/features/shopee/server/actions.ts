@@ -145,7 +145,7 @@ export async function disconnectShopee(formData: FormData): Promise<void> {
     }
 
     const authorizationId = z.uuid().safeParse(formData.get('authorizationId'));
-    if (origin === 'sll' && !authorizationId.success) {
+    if (!authorizationId.success) {
       redirect(`${path}?resultado=connection-changed`);
     }
 

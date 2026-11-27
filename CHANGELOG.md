@@ -7,6 +7,8 @@ recorded separately from code integration.
 
 - Scope SLL playback checkpoints to the published video and discard out-of-order updates.
   Run the browser coverage for SLL welcome and playback in CI.
+- Validate the displayed Shopee authorization before disconnecting from any entry point, so
+  stale forms cannot remove a replacement store.
 
 - Show the saved Shopee shop and a management link in SLL. Confirm disconnection against the
   displayed authorization and offer a new connection on the same screen.

@@ -25,7 +25,7 @@ export default async function ConnectRecoveredCatalogPage({
   const enabled = canUseShopee(config, session.user.id, session.user.role);
   const status = config
     ? await getShopeeStatus(session.user.id, config)
-    : { connected: false as const, saved: false };
+    : { connected: false as const, saved: false as const };
   const connected = enabled && status.connected;
   const result = getParam((await searchParams).resultado);
   const environment = config?.SHOPEE_ENVIRONMENT;
@@ -65,6 +65,7 @@ export default async function ConnectRecoveredCatalogPage({
         {status.saved ? (
           <form action={disconnectShopee} className="flex flex-col gap-3">
             <input type="hidden" name="origin" value="recovered" />
+            <input type="hidden" name="authorizationId" value={status.authorizationId} />
             <p id="disconnect-recovered-help" className="text-body text-muted-foreground">
               Para trocar de loja, remova o vínculo e autorize a loja certa. Essa conexão também é
               usada na Loja Pronta e no SLL.

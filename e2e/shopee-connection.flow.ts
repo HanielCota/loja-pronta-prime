@@ -104,6 +104,11 @@ test('recovered products can switch shops before store setup is complete', async
   await expect(disconnect).toHaveAccessibleDescription(/Para trocar de loja/);
   await expectNoA11yViolations(page);
 
+  const staleTab = await page.context().newPage();
+  await staleTab.goto(recoveredPath);
+  await expect(
+    staleTab.getByText(`A loja ${firstShop} está vinculada.`, { exact: false }),
+  ).toBeVisible();
   await database().query('update shopee_connections set revoked_at = now() where user_id = $1', [
     userId,
   ]);
@@ -118,6 +123,13 @@ test('recovered products can switch shops before store setup is complete', async
   await expect(
     page.getByText(`A loja ${secondShop} está vinculada.`, { exact: false }),
   ).toBeVisible();
+  await staleTab.getByRole('button', { name: 'Desconectar desta plataforma' }).click();
+  await expect(staleTab).toHaveURL(/resultado=connection-changed$/);
+  await expect(staleTab.getByText('A conexão mudou.', { exact: false })).toBeVisible();
+  await expect(
+    staleTab.getByText(`A loja ${secondShop} está vinculada.`, { exact: false }),
+  ).toBeVisible();
+  await staleTab.close();
   expect(
     (await database().query('select phase from stores where user_id = $1', [userId])).rowCount,
   ).toBe(0);
