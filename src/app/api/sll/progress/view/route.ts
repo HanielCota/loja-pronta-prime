@@ -1,8 +1,8 @@
 import { getActiveSession, needsFirstPassword } from '@/features/auth/server/session';
 import { getStudentProducts } from '@/features/products/server/access';
-import { parseProgressLocation } from '@/features/sll/progress-rules';
+import { parsePlaybackCheckpoint, parseProgressLocation } from '@/features/sll/progress-rules';
 import { visitForRoute } from '@/features/staff/server/impersonation';
-import { recordSllLessonView } from '@/features/sll/server/progress-actions';
+import { recordSllLessonView, saveSllLessonPosition } from '@/features/sll/server/progress-actions';
 import { hasTrustedOrigin } from '@/server/request/origin';
 import { readLimitedBody, RequestBodyTooLargeError } from '@/lib/request-body';
 
@@ -23,11 +23,18 @@ export async function POST(request: Request) {
   if (!(await getStudentProducts(session.user.id)).products.includes('sll'))
     return failure('Este curso não está disponível para esta conta.', 403);
   let location;
+  let checkpoint: ReturnType<typeof parsePlaybackCheckpoint> = null;
   try {
     const data = JSON.parse(
       new TextDecoder('utf-8', { fatal: true }).decode(await readLimitedBody(request, 2048)),
     );
     location = parseProgressLocation(data?.trackId, data?.lessonId);
+    if (data && Object.hasOwn(data, 'position')) {
+      checkpoint = parsePlaybackCheckpoint(data.position, data.videoId, data.observedAt);
+      if (!checkpoint) {
+        return failure('Não foi possível salvar o ponto da aula.', 400);
+      }
+    }
   } catch (error) {
     return failure(
       'Não foi possível identificar esta aula.',
@@ -36,9 +43,20 @@ export async function POST(request: Request) {
   }
   if (!location) return failure('Não foi possível identificar esta aula.', 400);
   try {
-    const result = await recordSllLessonView(location.trackId, location.lessonId);
+    const result = checkpoint
+      ? await saveSllLessonPosition(
+          location.trackId,
+          location.lessonId,
+          checkpoint.position,
+          checkpoint.videoId,
+          checkpoint.observedAt,
+        )
+      : await recordSllLessonView(location.trackId, location.lessonId);
     return Response.json(result, { status: result.saved ? 200 : 409, headers });
   } catch {
-    return failure('Não foi possível registrar a abertura da aula. Tente de novo.', 503);
+    const message = checkpoint
+      ? 'Não foi possível salvar o ponto da aula.'
+      : 'Não foi possível registrar a abertura da aula. Tente de novo.';
+    return failure(message, 503);
   }
 }

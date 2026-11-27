@@ -1,6 +1,7 @@
 export type LessonProgressRecord = {
   lessonId: string;
   lastPositionSeconds: number;
+  positionVideoId?: string | null;
   completedAt: Date | null;
   lastViewedAt: Date | null;
 };
@@ -86,6 +87,21 @@ export function parseProgressPosition(value: unknown): number | null {
     : null;
 }
 
+export function parsePlaybackCheckpoint(position: unknown, videoId: unknown, observedAt: unknown) {
+  const seconds = parseProgressPosition(position);
+  if (
+    seconds === null ||
+    !isProgressId(videoId) ||
+    typeof observedAt !== 'number' ||
+    !Number.isSafeInteger(observedAt) ||
+    observedAt <= 0
+  ) {
+    return null;
+  }
+
+  return { position: seconds, videoId: videoId.toLowerCase(), observedAt };
+}
+
 /** Soma as aulas disponíveis e escolhe um ponto de retomada sem contar conteúdo não publicado. */
 export function summarizeTrackProgress(
   lessons: TrackLessonRecord[],
@@ -99,6 +115,7 @@ export function summarizeTrackProgress(
       lessonId: lesson.id,
       completedAt: saved?.completedAt ?? null,
       lastPositionSeconds: saved?.lastPositionSeconds ?? 0,
+      positionVideoId: saved?.positionVideoId ?? null,
       lastViewedAt: saved?.lastViewedAt ?? null,
     };
   });

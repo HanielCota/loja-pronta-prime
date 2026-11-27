@@ -1,15 +1,23 @@
 'use server';
 
 import { runAsStudent } from '@/features/staff/server/impersonation';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { refresh } from 'next/cache';
 import { redirect, unstable_rethrow } from 'next/navigation';
 import { requireProductAction } from '@/features/products/server/access';
 import { db } from '@/server/db';
-import { learningLessonProgress, learningLessons, learningTrackProgress } from '@/server/db/schema';
 import {
+  learningContentBlocks,
+  learningLessonProgress,
+  learningLessons,
+  learningTrackProgress,
+  learningVideoVariants,
+} from '@/server/db/schema';
+import { expertContentData } from '../experience';
+import { pandaPlaybackVideoId } from '../panda-video';
+import {
+  parsePlaybackCheckpoint,
   parseProgressLocation,
-  parseProgressPosition,
   undoCompletionMessage,
 } from '../progress-rules';
 import { getLessonLockMessage, getTrackStageAccess } from './stage-lock';
@@ -52,6 +60,28 @@ async function lessonIsAvailable(trackId: string, lessonId: string) {
   );
   if (!available || !lesson) return null;
   return { stageId: lesson.module.stage.id, trackKind: lesson.module.stage.track.kind };
+}
+
+async function primaryPlaybackVideoId(lessonId: string) {
+  const [block] = await db
+    .select({ data: learningContentBlocks.data, videoId: learningVideoVariants.publishedVideoId })
+    .from(learningContentBlocks)
+    .leftJoin(
+      learningVideoVariants,
+      and(
+        eq(learningVideoVariants.blockId, learningContentBlocks.id),
+        eq(learningVideoVariants.expert, 'pri'),
+      ),
+    )
+    .where(
+      and(eq(learningContentBlocks.lessonId, lessonId), eq(learningContentBlocks.kind, 'video')),
+    )
+    .orderBy(asc(learningContentBlocks.position), asc(learningContentBlocks.id))
+    .limit(1);
+
+  return block
+    ? pandaPlaybackVideoId(expertContentData('video', block.data, 'pri', block.videoId))
+    : null;
 }
 
 /** Registra a aula aberta sem apagar a posição ou a conclusão já salvas. */
@@ -109,51 +139,54 @@ export async function saveSllLessonPosition(
   trackId: string,
   lessonId: string,
   rawPositionSeconds: number,
+  rawVideoId: string,
+  rawObservedAt: number,
 ): Promise<SllProgressActionResult> {
   return runAsStudent(
     'saveSllLessonPosition',
     async () => {
       const { userId } = await requireProductAction('sll');
       const location = parseProgressLocation(trackId, lessonId);
-      const position = parseProgressPosition(rawPositionSeconds);
+      const checkpoint = parsePlaybackCheckpoint(rawPositionSeconds, rawVideoId, rawObservedAt);
       const lesson = location ? await lessonIsAvailable(location.trackId, location.lessonId) : null;
-      if (!location || position === null || !lesson)
+      if (!location || !checkpoint || !lesson) {
         return { saved: false, message: 'Não foi possível salvar o ponto da aula.' };
-      const lockMessage = await getLessonLockMessage(
-        userId,
-        location.trackId,
-        lesson.stageId,
-        location.lessonId,
-      );
-      if (lockMessage) return { saved: false, message: lockMessage };
+      }
+
+      const [lockMessage, videoId] = await Promise.all([
+        getLessonLockMessage(userId, location.trackId, lesson.stageId, location.lessonId),
+        primaryPlaybackVideoId(location.lessonId),
+      ]);
+      if (lockMessage) {
+        return { saved: false, message: lockMessage };
+      }
+
+      if (checkpoint.videoId !== videoId) {
+        return { saved: false, message: 'O vídeo desta aula mudou. Atualize a página.' };
+      }
 
       const now = new Date();
-      await db.transaction(async (tx) => {
-        await tx
-          .insert(learningLessonProgress)
-          .values({
-            userId,
-            lessonId: location.lessonId,
-            lastPositionSeconds: position,
-            lastViewedAt: now,
-          })
-          .onConflictDoUpdate({
-            target: [learningLessonProgress.userId, learningLessonProgress.lessonId],
-            set: { lastPositionSeconds: position, lastViewedAt: now, updatedAt: now },
-          });
-        await tx
-          .insert(learningTrackProgress)
-          .values({
-            userId,
-            trackId: location.trackId,
-            currentLessonId: location.lessonId,
-            lastAccessedAt: now,
-          })
-          .onConflictDoUpdate({
-            target: [learningTrackProgress.userId, learningTrackProgress.trackId],
-            set: { currentLessonId: location.lessonId, lastAccessedAt: now, updatedAt: now },
-          });
-      });
+      const observedAt = new Date(Math.min(checkpoint.observedAt, now.getTime()));
+      const position = {
+        lastPositionSeconds: checkpoint.position,
+        positionVideoId: videoId,
+        positionObservedAt: observedAt,
+      };
+
+      // A pause or page exit can reach the server before an earlier background request.
+      // Compare the observation inside the upsert so delayed requests cannot move it backwards.
+      await db
+        .insert(learningLessonProgress)
+        .values({ userId, lessonId: location.lessonId, ...position })
+        .onConflictDoUpdate({
+          target: [learningLessonProgress.userId, learningLessonProgress.lessonId],
+          set: { ...position, updatedAt: now },
+          setWhere: sql`${learningLessonProgress.completedAt} is null and (
+            ${learningLessonProgress.positionObservedAt} is null
+            or ${learningLessonProgress.positionObservedAt} < excluded.position_observed_at
+          )`,
+        });
+
       return { saved: true, message: '' };
     },
     { saved: false, message: '' },
@@ -198,7 +231,11 @@ export async function setSllLessonCompletion(
         lesson.trackKind === 'method' ? await getTrackStageAccess(userId, location.trackId) : null;
       await db
         .update(learningLessonProgress)
-        .set({ completedAt: null, updatedAt: now })
+        .set({
+          completedAt: null,
+          positionObservedAt: wasCompleted ? now : undefined,
+          updatedAt: now,
+        })
         .where(
           and(
             eq(learningLessonProgress.userId, userId),
@@ -223,6 +260,7 @@ export async function setSllLessonCompletion(
           userId,
           lessonId: location.lessonId,
           lastPositionSeconds: 0,
+          positionObservedAt: now,
           completedAt: now,
           lastViewedAt: now,
         })
@@ -230,6 +268,8 @@ export async function setSllLessonCompletion(
           target: [learningLessonProgress.userId, learningLessonProgress.lessonId],
           set: {
             lastPositionSeconds: 0,
+            positionVideoId: null,
+            positionObservedAt: now,
             completedAt: sql`coalesce(${learningLessonProgress.completedAt}, ${now})`,
             lastViewedAt: now,
             updatedAt: now,

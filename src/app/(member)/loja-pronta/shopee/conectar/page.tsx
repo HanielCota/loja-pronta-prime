@@ -72,7 +72,7 @@ export default async function ShopeeConnectPage({
   const enabled = canUseShopee(config, session.user.id, session.user.role);
   const status = config
     ? await getShopeeStatus(session.user.id, config)
-    : { connected: false as const, saved: false };
+    : { connected: false as const, saved: false as const };
   const connected = enabled && status.connected;
   const result = getParam((await searchParams).resultado);
   const environment = config?.SHOPEE_ENVIRONMENT;
@@ -152,6 +152,7 @@ export default async function ShopeeConnectPage({
         ) : null}
         {status.saved ? (
           <form action={disconnectShopee}>
+            <input type="hidden" name="authorizationId" value={status.authorizationId} />
             <Button type="submit" variant="soft" className="w-full">
               Desconectar desta plataforma
             </Button>

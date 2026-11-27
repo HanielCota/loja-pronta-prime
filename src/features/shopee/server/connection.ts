@@ -332,18 +332,31 @@ export async function getShopeeStatus(userId: string, config: ShopeeConfiguratio
   const [stored] = await db
     .select({
       shopId: shopeeConnections.shopId,
+      authorizationId: shopeeConnections.authorizationId,
       revokedAt: shopeeConnections.revokedAt,
       accessTokenEncrypted: shopeeConnections.accessTokenEncrypted,
       refreshTokenEncrypted: shopeeConnections.refreshTokenEncrypted,
     })
     .from(shopeeConnections)
     .where(shopeeConnectionFor(userId, shopeeApplicationId(config)));
-  if (!stored || stored.revokedAt) return { connected: false as const, saved: Boolean(stored) };
+  if (!stored) {
+    return { connected: false as const, saved: false as const };
+  }
+
+  const saved = {
+    saved: true as const,
+    shopId: stored.shopId,
+    authorizationId: stored.authorizationId,
+  };
+  if (stored.revokedAt) {
+    return { ...saved, connected: false as const };
+  }
+
   try {
     decryptStoredTokens(userId, config, stored);
-    return { connected: true as const, saved: true, shopId: stored.shopId };
+    return { ...saved, connected: true as const };
   } catch {
-    return { connected: false as const, saved: true };
+    return { ...saved, connected: false as const };
   }
 }
 
@@ -394,11 +407,28 @@ export function guardShopeeWrites(
 }
 
 /** A remoção local não revoga autorizações de outros sistemas que usam o mesmo aplicativo. */
-export async function removeShopeeConnection(userId: string, config: ShopeeConfiguration) {
+export async function removeShopeeConnection(
+  userId: string,
+  config: ShopeeConfiguration,
+  authorizationId?: string,
+) {
   const applicationId = shopeeApplicationId(config);
-  await locked(userId, undefined, (connection) =>
+  return locked(userId, undefined, (connection) =>
     connection.transaction(async (tx) => {
-      await tx.delete(shopeeConnections).where(shopeeConnectionFor(userId, applicationId));
+      const [removed] = await tx
+        .delete(shopeeConnections)
+        .where(
+          and(
+            shopeeConnectionFor(userId, applicationId),
+            authorizationId ? eq(shopeeConnections.authorizationId, authorizationId) : undefined,
+          ),
+        )
+        .returning({ shopId: shopeeConnections.shopId });
+
+      if (authorizationId && !removed) {
+        return false;
+      }
+
       await tx
         .update(shopeeAuthorizationStates)
         .set({ consumedAt: new Date() })
@@ -409,6 +439,7 @@ export async function removeShopeeConnection(userId: string, config: ShopeeConfi
             isNull(shopeeAuthorizationStates.consumedAt),
           ),
         );
+      return true;
     }),
   );
 }

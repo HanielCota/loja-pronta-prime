@@ -1,6 +1,6 @@
 import { STORE_PHASES, STORE_STAGES } from '@/config/store-phases';
 import type { ProductStatus } from '@/features/products/chooser';
-import { storeNextAction, type DeliveryStatus } from './next-step';
+import { DELIVERY_NEXT_STEP, storeNextAction, type DeliveryStatus } from './next-step';
 import type { ConversationStatus } from './store-phase';
 import { CONVERSATION_PATH } from './steps';
 import { stageNumber } from './stages';
@@ -53,8 +53,8 @@ export function storeChooserCard(
     label = 'Falta o logo';
     detail = MISSING_LOGO_DETAIL;
   } else if (deliveryStatus) {
-    label = deliveryStatus === 'completed' ? 'Sua loja está pronta' : 'Entrega da sua loja';
-    detail = 'Confira os produtos e o andamento da entrega.';
+    label = DELIVERY_NEXT_STEP[deliveryStatus].title;
+    detail = DELIVERY_NEXT_STEP[deliveryStatus].text;
   } else if (phase === 3) {
     label = 'Abra sua conta na Shopee';
     detail = 'Siga o passo a passo para criar sua conta de vendedora.';
@@ -62,7 +62,7 @@ export function storeChooserCard(
     label = connectionOpen ? 'Conexão com a Shopee' : 'Conexão com a Shopee em preparação';
     detail = connectionOpen
       ? 'Confira a conexão da sua loja com a plataforma.'
-      : 'Você poderá autorizar a conexão da sua conta no site da Shopee.';
+      : 'Sua marca está salva. A conexão ainda está em preparação.';
   } else if (phase >= 5) {
     label = 'Produtos da sua loja';
     detail = 'Confira os produtos e acompanhe a publicação.';
@@ -87,6 +87,7 @@ export function storeChooserCard(
     waitsOnStudent:
       missingLogo ||
       deliveryStatus === 'available' ||
+      deliveryStatus === 'review' ||
       (phase === 4 && connectionOpen && !deliveryStatus) ||
       (current?.needsStudent ?? false),
     inPreparation: !action,

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { HOTMART_PURCHASES_URL } from '@/config/hotmart';
 import type { ProductId } from '@/config/products';
 import { SUPPORT_TOPICS, type SupportPhones } from '@/features/support/contacts';
 import { whatsappLink } from '@/features/loja-pronta/whatsapp';
@@ -27,9 +28,6 @@ import type { AccountDevice } from '../account-device';
 import { RowIcon, RowText, SettingsGroup } from './profile-forms';
 import { profileRow, profileRowAction } from './profile-layout';
 import { SignOutOthersRow } from './sign-out-button';
-
-/** Onde a compradora vê as compras, recibos e reembolsos (área de quem compra na Hotmart). */
-const HOTMART_PURCHASES_URL = 'https://consumer.hotmart.com/';
 
 const PRODUCT_ICONS: Record<ProductId, LucideIcon> = {
   'loja-pronta': StoreIcon,

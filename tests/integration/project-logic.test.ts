@@ -190,6 +190,14 @@ test('a aula de apoio abre com seus materiais e progresso sem liberar as outras 
       },
     })),
   );
+  const videoId = randomUUID();
+  await database.insert(schema.learningContentBlocks).values(
+    [lessons[2]!, lessons[3]!].map((lessonId) => ({
+      lessonId,
+      kind: 'video' as const,
+      data: { provider: 'pandavideo' as const, videoId },
+    })),
+  );
   await database
     .insert(schema.learningLessonProgress)
     .values({ userId, lessonId: lessons[0]!, completedAt: new Date() });
@@ -203,7 +211,7 @@ test('a aula de apoio abre com seus materiais e progresso sem liberar as outras 
   const material = (id: string) =>
     GET(new Request('http://localhost/material'), { params: Promise.resolve({ blockId: id }) });
   expect((await getTrackStageAccess(userId, trackId))?.stages[2]?.isUnlocked).toBe(false);
-  expect((await getSllLessonViewer(lessons[2]!))?.blocks).toHaveLength(1);
+  expect((await getSllLessonViewer(lessons[2]!))?.blocks).toHaveLength(2);
   expect((await getSllLessonViewer(lessons[2]!))?.lessons.map((item) => item.id)).toEqual([
     lessons[2]!,
   ]);
@@ -211,8 +219,13 @@ test('a aula de apoio abre com seus materiais e progresso sem liberar as outras 
   expect((await getSllLessonViewer(lessons[3]!))?.blocks).toHaveLength(0);
   expect((await recordSllLessonView(trackId, lessons[2]!)).saved).toBe(true);
   expect((await recordSllLessonView(trackId, lessons[3]!)).saved).toBe(false);
-  expect((await saveSllLessonPosition(trackId, lessons[2]!, 30)).saved).toBe(true);
-  expect((await saveSllLessonPosition(trackId, lessons[3]!, 30)).saved).toBe(false);
+  const observedAt = Date.now();
+  expect((await saveSllLessonPosition(trackId, lessons[2]!, 30, videoId, observedAt)).saved).toBe(
+    true,
+  );
+  expect((await saveSllLessonPosition(trackId, lessons[3]!, 30, videoId, observedAt)).saved).toBe(
+    false,
+  );
   expect((await setSllLessonCompletion(trackId, lessons[2]!, true)).saved).toBe(true);
   expect((await setSllLessonCompletion(trackId, lessons[3]!, true)).saved).toBe(false);
   expect((await material(blocks[0]!)).status).toBe(200);

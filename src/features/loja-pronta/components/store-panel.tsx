@@ -21,7 +21,12 @@ import { canReviseDonePhases } from '../editing';
 import { REVIEW_STEP, stepPath } from '../steps';
 import type { ConversationStatus } from '../store-phase';
 import { StoreWelcome } from './store-welcome';
-import { storeNextAction, type DeliveryStatus, type StoreAction } from '../next-step';
+import {
+  DELIVERY_NEXT_STEP,
+  storeNextAction,
+  type DeliveryStatus,
+  type StoreAction,
+} from '../next-step';
 
 type StorePanelProps = {
   user: { name: string; email: string; preferredName?: string | null | undefined };
@@ -29,6 +34,7 @@ type StorePanelProps = {
   hasChoice: boolean;
   phase: number;
   deliveryStatus?: DeliveryStatus | undefined;
+  connectionOpen: boolean;
   conversation: ConversationStatus;
   /**
    * A marca, quando já tem: o nome vira o título e o logo aparece no destaque. `logoSrc`: a
@@ -52,6 +58,7 @@ export function StorePanel({
   brand,
   previousStores,
   deliveryStatus,
+  connectionOpen,
 }: StorePanelProps) {
   // Quem ainda não respondeu vê o plano primeiro; respostas salvas continuam abrindo a retomada.
   if (phase === 1 && conversation === 'nao-comecou') {
@@ -85,6 +92,7 @@ export function StorePanel({
         conversation={conversation}
         brand={brand}
         deliveryStatus={deliveryStatus}
+        connectionOpen={connectionOpen}
       />
       {brand.confirmed && brand.logoSrc ? (
         <Button asChild variant="soft">
@@ -128,6 +136,7 @@ function heroFor(
   phase: number,
   conversation: ConversationStatus,
   brand: StorePanelProps['brand'],
+  connectionOpen: boolean,
 ): Hero {
   const action = storeNextAction({
     phase,
@@ -175,15 +184,20 @@ function heroFor(
   if (phase === 4) {
     return {
       eyebrow: stageEyebrow(3),
-      title: current?.title ?? '',
-      text: 'Confira a disponibilidade e autorize a conexão da sua loja com a plataforma.',
+      title: connectionOpen ? (current?.title ?? '') : 'Conexão com a Shopee em preparação',
+      text: connectionOpen
+        ? 'Sua marca está salva. Confira a conexão da sua loja para seguir aos produtos.'
+        : 'Sua marca está salva. Por enquanto, aguarde a conexão ficar disponível. Você pode conferir como ela vai funcionar.',
       action,
     };
   }
   return {
     eyebrow: stageEyebrow(3),
     title: phase >= 6 ? 'Acompanhe os produtos da sua loja' : 'Escolha os cinco primeiros produtos',
-    text: 'Confira os produtos disponíveis e acompanhe a publicação e o período de observação.',
+    text:
+      phase >= 6
+        ? 'Confira quais anúncios foram publicados e se há algo a fazer nos seus produtos.'
+        : 'Sua loja já passou pela conexão. Abra os produtos para escolher os primeiros anúncios.',
     action,
   };
 }
@@ -197,26 +211,23 @@ function NextStep({
   conversation,
   brand,
   deliveryStatus,
+  connectionOpen,
 }: {
   phase: number;
   conversation: ConversationStatus;
   brand: StorePanelProps['brand'];
   deliveryStatus: StorePanelProps['deliveryStatus'];
+  connectionOpen: boolean;
 }) {
   const hero: Hero =
     deliveryStatus && brand.logoSrc
       ? {
           eyebrow: stageEyebrow(3),
-          title: deliveryStatus === 'completed' ? 'Sua loja está pronta' : 'Entrega da sua loja',
-          text:
-            deliveryStatus === 'completed'
-              ? 'Sua marca e os cinco primeiros anúncios estão na Shopee.'
-              : deliveryStatus === 'available'
-                ? 'Confira os primeiros produtos e solicite a publicação na Shopee.'
-                : 'Acompanhe a aplicação da sua marca e a publicação dos seus anúncios.',
+          title: DELIVERY_NEXT_STEP[deliveryStatus].title,
+          text: DELIVERY_NEXT_STEP[deliveryStatus].text,
           action: storeNextAction({ phase, conversation, deliveryStatus }),
         }
-      : heroFor(phase, conversation, brand);
+      : heroFor(phase, conversation, brand, connectionOpen);
   const showLogo = phase >= 3 && brand.logoSrc && brand.name;
 
   return (

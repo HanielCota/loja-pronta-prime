@@ -5,6 +5,20 @@ recorded separately from code integration.
 
 ## 2026-11-26
 
+- Scope SLL playback checkpoints to the published video and discard out-of-order updates.
+  Run the browser coverage for SLL welcome and playback in CI.
+- Validate the displayed Shopee authorization before disconnecting from any entry point, so
+  stale forms cannot remove a replacement store.
+
+- Show the saved Shopee shop and a management link in SLL. Confirm disconnection against the
+  displayed authorization and offer a new connection on the same screen.
+- Link to Hotmart purchases and technical access support from the account and password recovery
+  flows, with purchase support details as a fallback when WhatsApp is unavailable.
+- Confirm assisted delivery cancellation against the displayed request, report its outcome, and
+  show whether the student must act or wait in the store dashboard.
+- Name the SLL Method consistently, surface the study action above mobile banner artwork, and save
+  primary SLL lesson playback positions to the student account using Panda player events.
+
 - Require an active learning hierarchy for archive restoration and apply repeated restore
   requests only once.
 - Keep mentorship forms open and retain the save confirmation and focus when a live moves between

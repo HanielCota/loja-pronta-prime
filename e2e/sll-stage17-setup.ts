@@ -41,6 +41,10 @@ export default async function globalSetup() {
       `insert into student_products (user_id, product) values ($1, 'sll'), ($1, 'loja-pronta')`,
       [user.id],
     );
+    await db.query(
+      `insert into manual_product_grants (user_id, product) values ($1, 'sll'), ($1, 'loja-pronta')`,
+      [user.id],
+    );
 
     if (kind === 'doisprodutosmontagem') {
       await db.query(`insert into stores (user_id, phase) values ($1, 2)`, [user.id]);

@@ -34,7 +34,11 @@ export default async function Page() {
     ? sllLessonHref('welcome', welcome.resumeLessonId)
     : null;
   const welcomeProgress = welcome
-    ? { completed: welcome.completedCount, total: welcome.totalCount }
+    ? {
+        completed: welcome.completedCount,
+        total: welcome.totalCount,
+        started: Boolean(welcome.currentLessonId),
+      }
     : null;
   const methodHref = method ? '/sll/metodo' : null;
   const coursesHref = courses ? '/sll/cursos' : null;

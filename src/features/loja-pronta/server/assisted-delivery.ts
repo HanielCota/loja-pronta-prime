@@ -95,8 +95,8 @@ async function currentBrand(userId: string, executor: Reader = db) {
   return approvedBrand(brand);
 }
 
-export async function ownAssistedDelivery(userId: string) {
-  const [delivery] = await db
+export async function ownAssistedDelivery(userId: string, executor: Reader = db) {
+  const [delivery] = await executor
     .select()
     .from(assistedDeliveries)
     .where(eq(assistedDeliveries.userId, userId));
@@ -114,6 +114,10 @@ export async function getAssistedDeliveryStatus(
   const delivery = await ownAssistedDelivery(userId);
   if (delivery?.completedAt) {
     return 'completed';
+  }
+
+  if (delivery?.offerReviewId) {
+    return 'review';
   }
 
   if (delivery?.startedAt) {
@@ -292,14 +296,23 @@ export async function requestAssistedDelivery(
   });
 }
 
-export async function cancelAssistedDelivery(userId: string) {
+export async function cancelAssistedDelivery(userId: string, deliveryId: string) {
   return db.transaction(async (tx) => {
     await lockDeliveryUser(tx, userId);
+    const current = await ownAssistedDelivery(userId, tx);
+    if (current?.id !== deliveryId) {
+      return 'changed';
+    }
+
+    if (current.startedAt) {
+      return 'started';
+    }
+
     const [removed] = await tx
       .delete(assistedDeliveries)
-      .where(and(eq(assistedDeliveries.userId, userId), isNull(assistedDeliveries.startedAt)))
+      .where(and(eq(assistedDeliveries.id, deliveryId), isNull(assistedDeliveries.startedAt)))
       .returning({ id: assistedDeliveries.id });
-    return Boolean(removed);
+    return removed ? 'canceled' : 'changed';
   });
 }
 

@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { storeBrand, storeOnboarding, stores } from '@/server/db/schema';
 import { getShopeeConfiguration } from '@/features/shopee/server/client';
-import { hasShopeeConnection } from '@/features/shopee/server/connection';
+import { getShopeeStatus } from '@/features/shopee/server/connection';
 import { canUseShopee } from '@/features/shopee/authorization';
 import {
   buildSllStoreOverview,
@@ -65,22 +65,31 @@ export async function getSllStoreSummary(
   return {
     assembly: overview.assembly,
     connected: connection.connected,
+    connection: connection.saved,
     failed: overview.connected.status === 'failure' || connection.failed,
   };
 }
 
 /**
- * Só lê se a conexão existe, sem renovar o token: abrir o painel não pode revogar a loja se a
- * Shopee falhar naquela hora. Falha de leitura vira "não deu pra conferir", nunca "não conectada".
+ * Read the saved shop and its local status without renewing tokens. A failed read stays
+ * distinct from a confirmed absence of a connection.
  */
 async function readShopeeConnection(user: { id: string; role?: string | null | undefined }) {
   const config = getShopeeConfiguration();
-  if (!config || !canUseShopee(config, user.id, user.role)) {
-    return { connected: false, failed: false };
+  if (!config) {
+    return { connected: false, saved: null, failed: false };
   }
+
   try {
-    return { connected: await hasShopeeConnection(user.id, config), failed: false };
+    const status = await getShopeeStatus(user.id, config);
+    return {
+      connected: status.connected && canUseShopee(config, user.id, user.role),
+      saved: status.saved
+        ? { shopId: status.shopId, sandbox: config.SHOPEE_ENVIRONMENT === 'sandbox' }
+        : null,
+      failed: false,
+    };
   } catch {
-    return { connected: false, failed: true };
+    return { connected: false, saved: null, failed: true };
   }
 }

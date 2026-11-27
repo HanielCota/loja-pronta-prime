@@ -5,7 +5,35 @@ import type { ConversationStatus } from './store-phase';
 import { CONVERSATION_PATH } from './steps';
 
 export type StoreAction = { href: string; label: string };
-export type DeliveryStatus = 'available' | 'requested' | 'started' | 'completed';
+export type DeliveryStatus = 'available' | 'requested' | 'started' | 'review' | 'completed';
+
+export const DELIVERY_NEXT_STEP = {
+  available: {
+    title: 'Confira os dados para a entrega',
+    text: 'Confira os produtos e os dados da sua loja antes de solicitar a entrega.',
+    label: 'Conferir a entrega',
+  },
+  requested: {
+    title: 'Entrega solicitada',
+    text: 'Sua solicitação foi registrada. Abra a entrega para acompanhar o que falta.',
+    label: 'Ver a entrega',
+  },
+  started: {
+    title: 'Publicação em andamento',
+    text: 'Você pode acompanhar quais anúncios já foram confirmados na Shopee.',
+    label: 'Acompanhar a publicação',
+  },
+  review: {
+    title: 'Confira os produtos restantes',
+    text: 'Precisamos da sua aprovação para continuar a publicação. Os anúncios confirmados continuam na Shopee.',
+    label: 'Revisar produtos',
+  },
+  completed: {
+    title: 'Sua loja está pronta',
+    text: 'Sua marca e os cinco primeiros anúncios estão na Shopee.',
+    label: 'Ver a entrega',
+  },
+} satisfies Record<DeliveryStatus, { title: string; text: string; label: string }>;
 
 export function storeNextAction({
   phase,
@@ -45,7 +73,7 @@ export function storeNextAction({
   }
 
   if (deliveryStatus) {
-    return { href: ASSISTED_DELIVERY_PATH, label: 'Ver a entrega' };
+    return { href: ASSISTED_DELIVERY_PATH, label: DELIVERY_NEXT_STEP[deliveryStatus].label };
   }
 
   if (phase === 4) {

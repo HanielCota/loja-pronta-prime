@@ -286,6 +286,8 @@ export const learningLessonProgress = pgTable(
       .notNull()
       .references(() => learningLessons.id, { onDelete: 'cascade' }),
     lastPositionSeconds: integer('last_position_seconds').default(0).notNull(),
+    positionVideoId: uuid('position_video_id'),
+    positionObservedAt: timestamp('position_observed_at', { withTimezone: true }),
     completedAt: timestamp('completed_at'),
     lastViewedAt: timestamp('last_viewed_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at')

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { connection } from 'next/server';
 import { BrandCard } from '@/components/brand/brand-card';
 import { CardHeading } from '@/components/brand/card-heading';
+import { HOTMART_PURCHASES_URL } from '@/config/hotmart';
 import { WhatsappAlternatives } from '@/features/support/components/whatsapp-alternatives';
 import { getSupportPhones } from '@/features/support/server/contacts';
 import { whatsappContacts } from '@/features/support/whatsapp';
@@ -32,6 +33,18 @@ export default async function PublicAccessPage() {
           .
         </p>
         <WhatsappAlternatives contacts={contacts} source="login" title="Suporte no WhatsApp" />
+        {!contacts.some((contact) => contact.phone) ? (
+          <p className="text-body text-pretty text-muted-foreground">
+            Você também pode abrir{' '}
+            <a
+              href={HOTMART_PURCHASES_URL}
+              className="font-semibold text-link underline underline-offset-4"
+            >
+              minhas compras na Hotmart
+            </a>{' '}
+            e consultar o contato de suporte nos detalhes da compra.
+          </p>
+        ) : null}
         <Link
           href="/entrar"
           className="inline-flex min-h-11 items-center justify-center text-body font-semibold text-link underline underline-offset-4"

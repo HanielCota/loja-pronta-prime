@@ -53,6 +53,7 @@ export type SllLessonViewerData = {
     /** Ausente (cache antigo) conta como aula que entra no progresso, o padrão do banco. */
     countsTowardProgress?: boolean;
     completed: boolean;
+    positionSeconds?: number;
     previousId: string | null;
     nextId: string | null;
     previousModuleId?: string | null;
@@ -266,7 +267,18 @@ export function SllLessonViewer({
           >
             {hasPrimaryPlayer ? null : lessonHeading}
             {firstVideo ? (
-              <SllLessonVideo data={firstVideo.data} main title={data.lesson.title} />
+              <SllLessonVideo
+                key={firstVideo.data.videoId}
+                data={firstVideo.data}
+                main
+                title={data.lesson.title}
+                progress={{
+                  trackId: data.track.id,
+                  lessonId: data.lesson.id,
+                  positionSeconds: isCompleted ? 0 : (data.lesson.positionSeconds ?? 0),
+                  enabled: !isCompleted,
+                }}
+              />
             ) : null}
             {hasPrimaryPlayer ? lessonHeading : null}
             {description ? (

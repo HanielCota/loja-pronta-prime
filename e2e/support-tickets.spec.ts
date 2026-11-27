@@ -1,13 +1,22 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { auth } from '@/server/auth/auth';
 import { closeDatabase, database, PASSWORD, studentEmail } from './support/students';
 import { expectNoA11yViolations, signIn } from './support/auth';
+import { assertTestDatabase } from './support/cleanup';
 
+test.afterEach(async () => {
+  assertTestDatabase();
+  await database().query(
+    `delete from support_contacts where (topic, phone) in
+      (('technical','11999991234'), ('technical','11999994321'), ('ombudsman',''))`,
+  );
+});
 test.afterAll(closeDatabase);
 test.setTimeout(240_000);
 
 async function createAccount(kind: string, role: 'user' | 'admin' = 'user') {
-  const email = studentEmail(kind);
+  const email = studentEmail(`${kind}-${randomUUID()}`);
   await auth.api.createUser({
     body: {
       email,
@@ -27,6 +36,8 @@ test('retired ticket URLs lead to WhatsApp help and cannot accept new messages',
   await signIn(page, email, PASSWORD, '/perfil');
   await expect(page.locator('a[href^="mailto:"]')).toHaveCount(0);
   await expect(page.getByRole('link', { name: /Email do suporte/ })).toHaveCount(0);
+  await page.goto('/suporte/acesso');
+  await expect(page.getByRole('link', { name: 'minhas compras na Hotmart' })).toBeVisible();
   await page.goto('/privacidade');
   await expect(page.locator('a[href^="mailto:"]')).toHaveCount(0);
   await expect(page.getByText('Contato pelo WhatsApp em breve')).toHaveCount(2);

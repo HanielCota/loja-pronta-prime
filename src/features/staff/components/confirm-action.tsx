@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, type ReactNode } from 'react';
+import { ChevronDownIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 /**
@@ -13,24 +14,30 @@ export function ConfirmAction({
   title,
   description,
   variant = 'ghost',
+  cancelLabel = 'Cancelar',
   children,
 }: {
   label: string;
   title: string;
   description: string;
   variant?: 'ghost' | 'soft' | 'destructive';
+  cancelLabel?: string;
   children: ReactNode;
 }) {
   const box = useRef<HTMLDetailsElement>(null);
+  const trigger = useRef<HTMLElement>(null);
   return (
-    <details ref={box} className="w-fit">
+    <details ref={box} data-instant-disclosure className="group w-fit max-w-full">
       <Button
         asChild
         variant={variant}
         size="inline"
-        className="w-fit cursor-pointer list-none px-4 [&::-webkit-details-marker]:hidden"
+        className="w-fit max-w-full cursor-pointer list-none px-4 whitespace-normal [&::-webkit-details-marker]:hidden"
       >
-        <summary>{label}</summary>
+        <summary ref={trigger}>
+          {label}
+          <ChevronDownIcon aria-hidden="true" className="group-open:rotate-180" />
+        </summary>
       </Button>
       <div className="mt-2 flex flex-col gap-3 rounded-2xl bg-muted p-4">
         <p className="text-body font-semibold">{title}</p>
@@ -42,9 +49,12 @@ export function ConfirmAction({
             variant="ghost"
             size="inline"
             className="w-fit px-4"
-            onClick={() => box.current?.removeAttribute('open')}
+            onClick={() => {
+              box.current?.removeAttribute('open');
+              trigger.current?.focus();
+            }}
           >
-            Cancelar
+            {cancelLabel}
           </Button>
         </div>
       </div>

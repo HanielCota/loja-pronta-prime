@@ -16,7 +16,8 @@ import { closeDatabase, database, PASSWORD } from './support/students';
 const catalogPath = '/loja-pronta/produtos/recovered';
 const recoveredPath = `${catalogPath}/connect`;
 const sllPath = '/sll/minhas-lojas/conectar';
-const authorize = (page: Page) => page.getByRole('button', { name: 'Autorizar na Shopee' });
+const authorize = (page: Page) =>
+  page.getByRole('button', { name: /^(Autorizar na Shopee|Conectar outra loja)$/ });
 
 test.afterAll(closeDatabase);
 
@@ -103,6 +104,11 @@ test('recovered products can switch shops before store setup is complete', async
   await expect(disconnect).toHaveAccessibleDescription(/Para trocar de loja/);
   await expectNoA11yViolations(page);
 
+  const staleTab = await page.context().newPage();
+  await staleTab.goto(recoveredPath);
+  await expect(
+    staleTab.getByText(`A loja ${firstShop} está vinculada.`, { exact: false }),
+  ).toBeVisible();
   await database().query('update shopee_connections set revoked_at = now() where user_id = $1', [
     userId,
   ]);
@@ -117,6 +123,13 @@ test('recovered products can switch shops before store setup is complete', async
   await expect(
     page.getByText(`A loja ${secondShop} está vinculada.`, { exact: false }),
   ).toBeVisible();
+  await staleTab.getByRole('button', { name: 'Desconectar desta plataforma' }).click();
+  await expect(staleTab).toHaveURL(/resultado=connection-changed$/);
+  await expect(staleTab.getByText('A conexão mudou.', { exact: false })).toBeVisible();
+  await expect(
+    staleTab.getByText(`A loja ${secondShop} está vinculada.`, { exact: false }),
+  ).toBeVisible();
+  await staleTab.close();
   expect(
     (await database().query('select phase from stores where user_id = $1', [userId])).rowCount,
   ).toBe(0);
@@ -140,6 +153,65 @@ test('an older authorization returns an SLL-only account to SLL with the expiry 
     (await database().query('select 1 from shopee_connections where user_id = $1', [userId]))
       .rowCount,
   ).toBe(0);
+});
+
+test('SLL manages a connected shop from My Stores and confirms a replacement', async ({
+  page,
+}, info) => {
+  test.setTimeout(75_000);
+  const offset = info.config.projects.findIndex((project) => project.name === info.project.name);
+  const shopId = 460000 + offset;
+  const userId = await signInWithProduct(page, `manage-${info.project.name}`, 'sll', sllPath);
+  await selectTheme(page, info.project.name);
+  const first = await beginAuthorization(page, shopId);
+  await page.goto(first.toString());
+  await page.goto('/sll/minhas-lojas');
+  await expect(page.getByText(`Loja Shopee ${shopId}`, { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Gerenciar conexão' }).click();
+  const trigger = page.locator('summary').filter({ hasText: 'Desconectar desta plataforma' });
+  const confirm = page.getByRole('button', { name: 'Confirmar desconexão' });
+  await expect(confirm).toBeHidden();
+  await trigger.press('Enter');
+  await expect(confirm).toBeVisible();
+  if (info.project.name.startsWith('desktop')) {
+    await confirm.hover();
+  }
+
+  await expectNoA11yViolations(page);
+  await page.getByRole('button', { name: 'Manter conexão' }).click();
+  await expect(trigger).toBeFocused();
+  await expect(confirm).toBeHidden();
+
+  const context = page.context();
+  const withoutJavaScript = await context.browser()!.newContext({
+    baseURL: new URL(page.url()).origin,
+    viewport: page.viewportSize(),
+    storageState: await context.storageState(),
+    javaScriptEnabled: false,
+  });
+  try {
+    const other = await withoutJavaScript.newPage();
+    await other.goto(sllPath);
+    await other.locator('summary').filter({ hasText: 'Desconectar desta plataforma' }).click();
+    await other.getByRole('button', { name: 'Confirmar desconexão' }).click();
+    await expect(other).toHaveURL(/resultado=disconnected$/);
+  } finally {
+    await withoutJavaScript.close();
+  }
+
+  await page.goto(`${sllPath}?resultado=disconnected`);
+  await expect(page).toHaveURL(/resultado=disconnected$/);
+  await expect(page.getByRole('button', { name: 'Conectar outra loja' })).toBeVisible();
+  const second = await beginAuthorization(page, shopId + 10);
+  await page.goto(second.toString());
+  await expect(
+    page.getByText(`A loja ${shopId + 10} está autorizada.`, { exact: false }),
+  ).toBeVisible();
+  const { rows } = await database().query<{ shop_id: number }>(
+    'select shop_id from shopee_connections where user_id = $1',
+    [userId],
+  );
+  expect(rows.map((row) => Number(row.shop_id))).toEqual([shopId + 10]);
 });
 
 test('reconnecting the same shop removes the old confirmation button', async ({ page }, info) => {

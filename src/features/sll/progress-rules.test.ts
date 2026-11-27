@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import {
   isProgressId,
+  parsePlaybackCheckpoint,
   parseProgressLocation,
   parseProgressPosition,
   resolveSequentialStageAccess,
@@ -26,6 +27,14 @@ describe('progresso da trilha', () => {
     expect(parseProgressPosition(-1)).toBeNull();
     expect(parseProgressPosition(2.5)).toBeNull();
     expect(parseProgressPosition(86_401)).toBeNull();
+    const videoId = '44408d11-f282-4a43-9949-8b3c44b94ee4';
+    expect(parsePlaybackCheckpoint(0, videoId.toUpperCase(), 1_700_000_000_000)).toEqual({
+      position: 0,
+      videoId,
+      observedAt: 1_700_000_000_000,
+    });
+    expect(parsePlaybackCheckpoint(73, videoId, Infinity)).toBeNull();
+    expect(parsePlaybackCheckpoint(73, 'outro', 1_700_000_000_000)).toBeNull();
   });
 
   it('conta aulas concluídas e retoma a aula atual no ponto salvo', () => {

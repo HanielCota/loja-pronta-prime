@@ -312,7 +312,7 @@ o tema escuro e o alto contraste.
   cima). O conteúdo começa no alto, à direita, até 1200px. No celular, volta a barra do topo de
   sempre (com as abas das áreas) e as seções abrem pelo controle “Seções do SLL”, acima do título.
   O conteúdo usa os tokens, a fonte, os cartões e os botões deste projeto.
-- The menu shows the published stages under SLL - Sistema Loja Lucrativa. Ferramentas Automáticas
+- The menu shows the published stages under Método SLL. Ferramentas Automáticas
   and Cursos Complementares follow as separate links. The sidebar highlights the current section.
 - The SLL sidebar uses compact link rows grouped under Minha operação and Aprender. Spacing and
   a fine line beside the Aprender label separate the groups. Dividers frame the brand and account
@@ -336,6 +336,9 @@ o tema escuro e o alto contraste.
 - O vídeo usa o player Panda da conta conferida, com início apenas ao tocar em reproduzir.
   O mesmo player aparece nas prévias do admin. O campo “Link ou ID do vídeo Panda” aceita o
   endereço do player ou seu ID; o servidor confere o endereço e salva somente o ID.
+- The main video in an unfinished SLL lesson resumes at the position saved for the student.
+  Opening a lesson and saving its playback position are separate. The video still waits for
+  the student to start playback.
 - Stage 1 uses compact disclosures with a step title, lesson count, and real progress visible
   even when closed. The resume lesson determines the step initially open. Stage 2 keeps its
   disclosure-based priorities. The library offers category shortcuts above the results and
@@ -362,6 +365,8 @@ o tema escuro e o alto contraste.
   shortcuts follow the cards and use four columns when their container reaches 52rem. A floating
   support link opens the existing help contacts, keeps its accessible label on phones, and leaves
   scroll clearance for the content underneath.
+- When highlights are published, their label sits beside a short study link on phones. It opens
+  the same destination as the featured study button. The highlights stay at the top.
 - Dashboard alignment, requested by the owner on 2026-11-26. The study, store, and highlights
   cards share a 1.25rem inset, rising to 1.5rem from `sm`. Study shortcut icons start on the
   study heading's line. On narrow screens, the highlights heading, artwork, and copy share an
@@ -377,6 +382,9 @@ o tema escuro e o alto contraste.
   see their assembly steps. Horizontal dividers separate the platform strip from the cards
   and the card's status and steps from its actions. Store cards and the dashboard use the Shopee
   mark. Brand colors stay in the original marks.
+- A saved Shopee connection shows its store ID and a “Gerenciar conexão” action. It stays
+  available beside “Continuar montagem” when the account also has an assembly. Disconnecting
+  uses the existing inline confirmation. The next action offers to connect another store.
 - Meu plano leads with setup, the active plan, or the route into store data. From 57rem of
   content width, store data, content preference, and restart sit beside the plan. On narrower
   screens, those cards follow it in one column. Active plans show progress above tasks in day
@@ -768,6 +776,12 @@ inside it: a short heading, a numbered list with the Shopee menu names in bold, 
 buttons that open the Seller Centre and the sub-account platform in a new tab, then a
 `FloatingLabelInput` for the member ID and a `PasswordInput`, before the existing approval button.
 The operator page adds one `panelCard` with the ID and a native “Mostrar senha” disclosure.
+
+The member dashboard and delivery page state whether the student has an action or can wait.
+Cancellation uses the same native confirmation disclosure as other consequential actions.
+The delivery page reports the cancellation or explains why the request could no longer be canceled.
+Confirmation disclosures open immediately so their actions can receive focus and clicks as soon
+as they appear, including without JavaScript.
 
 ### Continuing a previous store (October 27, 2026)
 

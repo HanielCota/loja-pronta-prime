@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { FloatingLabelInput } from '@/components/ui/floating-label-input';
 import { brandStepPath } from '@/features/brand/steps';
@@ -26,8 +27,14 @@ import { AreaPage, panelCard } from '@/features/member/components/area-shell';
 import { requireProduct } from '@/features/products/server/access';
 import { getParam, type SearchParams } from '@/lib/search-params';
 import { formatCentsBRL } from '@/lib/format-money';
+import { ConfirmAction } from '@/features/staff/components/confirm-action';
 
 export const metadata: Metadata = { title: 'Entrega da minha loja' };
+
+const CANCEL_FAILURES = {
+  'cancel-started': 'A entrega já começou. Acompanhe a publicação nesta página.',
+  'cancel-changed': 'A solicitação mudou desde que você abriu a página. Confira a situação atual.',
+} as const;
 
 export default async function AssistedDeliveryPage({
   searchParams,
@@ -52,6 +59,8 @@ export default async function AssistedDeliveryPage({
       ? await assistedDeliveryReview(session.user.id, requestedReview)
       : null;
   const result = getParam((await searchParams).resultado);
+  const cancelFailure =
+    result === 'cancel-started' || result === 'cancel-changed' ? CANCEL_FAILURES[result] : null;
 
   return (
     <AreaPage
@@ -61,6 +70,16 @@ export default async function AssistedDeliveryPage({
       title="Entrega da minha loja"
       intro="Acompanhe a aplicação da sua marca e a publicação dos primeiros anúncios."
     >
+      {!delivery && result === 'cancel-canceled' ? (
+        <output className="rounded-2xl bg-primary-soft p-5 text-body">
+          Sua solicitação de entrega foi cancelada. Sua marca continua salva.
+        </output>
+      ) : null}
+      {cancelFailure ? (
+        <Alert>
+          <AlertDescription>{cancelFailure}</AlertDescription>
+        </Alert>
+      ) : null}
       {result === 'invalid' || result === 'unavailable' ? (
         <p role="alert" className="text-body text-destructive">
           {result === 'invalid'
@@ -85,25 +104,42 @@ export default async function AssistedDeliveryPage({
               : requestedReview
                 ? 'Os anúncios confirmados foram preservados. Confira os produtos que ainda precisam ser publicados.'
                 : delivery.startedAt
-                  ? `${delivery.itemIds.filter(Boolean).length} de 5 anúncios confirmados na Shopee.`
+                  ? `${delivery.itemIds.filter(Boolean).length} de 5 anúncios confirmados na Shopee. Por enquanto, é só acompanhar.`
                   : readiness === 'brand' || readiness === 'offers'
                     ? 'A marca ou os produtos mudaram. Confira os dados atuais antes de atualizar sua aprovação.'
-                    : 'O próximo passo é conferir o acesso à sua loja na Shopee.'}
+                    : 'Sua aprovação está registrada. Por enquanto, aguarde a publicação começar.'}
           </p>
           {delivery.completedAt ? (
             <Button asChild variant="soft">
               <a href={shopeeDeliveryShopUrl(delivery.shopId)}>Ver minha loja na Shopee</a>
             </Button>
           ) : !delivery.startedAt ? (
-            <form action={cancelOwnAssistedDelivery}>
-              <Button variant="ghost">Cancelar solicitação</Button>
-            </form>
+            <ConfirmAction
+              label="Cancelar solicitação"
+              title="Cancelar a entrega da sua loja?"
+              description="A publicação desta solicitação será cancelada. Sua marca continua salva e você poderá solicitar a entrega de novo."
+              variant="soft"
+              cancelLabel="Manter solicitação"
+            >
+              <form action={cancelOwnAssistedDelivery}>
+                <input type="hidden" name="deliveryId" value={delivery.id} />
+                <Button
+                  type="submit"
+                  variant="destructive"
+                  size="inline"
+                  className="px-4 whitespace-normal hover:bg-destructive-soft hover:underline"
+                >
+                  Confirmar cancelamento
+                </Button>
+              </form>
+            </ConfirmAction>
           ) : null}
         </section>
       ) : null}
       {!delivery && !enabled ? (
         <p className={`${panelCard} text-body text-muted-foreground`}>
-          A entrega assistida estará disponível em breve.
+          Seu progresso está salvo. A entrega assistida ainda está em preparação. Por enquanto, você
+          pode voltar ao painel para acompanhar sua loja.
         </p>
       ) : null}
       {review && !review.brand ? (
@@ -122,8 +158,8 @@ export default async function AssistedDeliveryPage({
           <h2 className="text-title font-semibold">Produtos em preparação</h2>
           <p className="text-body text-muted-foreground">
             {requestedReview
-              ? 'A revisão abre quando houver produtos suficientes com preço, estoque e fotos prontos.'
-              : 'Sua marca está salva. A solicitação abre quando houver cinco produtos com preço, estoque e fotos prontos.'}
+              ? 'Os anúncios confirmados continuam na Shopee. Aguarde até que os produtos restantes tenham preço, estoque e fotos para aprová-los.'
+              : 'Sua marca está salva. Aguarde até que os cinco produtos tenham preço, estoque e fotos para poder solicitar a entrega.'}
           </p>
         </section>
       ) : null}

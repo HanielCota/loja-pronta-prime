@@ -23,6 +23,7 @@ const template = await zip.generateAsync({ type: 'uint8array' });
 mock.module('@/server/storage', () => ({ storage: () => ({ get: async () => template }) }));
 const {
   assistedDeliveryReview,
+  cancelAssistedDelivery,
   claimAssistedDelivery,
   confirmAssistedItems,
   deliveryMemberAccess,
@@ -122,11 +123,20 @@ test('the first request keeps the member access encrypted until the delivery end
     password: null,
   });
 
-  expect(await claimAssistedDelivery(saved.id, operatorId)).toBe(true);
+  expect(await cancelAssistedDelivery(studentId, '995d63eb-163b-4d68-9cde-792c0001b0ac')).toBe(
+    'changed',
+  );
+  expect(await cancelAssistedDelivery(studentId, saved.id)).toBe('canceled');
+  expect(await ownAssistedDelivery(studentId)).toBeNull();
+  expect(await requestAssistedDelivery(studentId, shopId, approval, access)).toBe(true);
+  const requestedAgain = (await ownAssistedDelivery(studentId))!;
+  expect(await cancelAssistedDelivery(studentId, saved.id)).toBe('changed');
+  expect(await claimAssistedDelivery(requestedAgain.id, operatorId)).toBe(true);
+  expect(await cancelAssistedDelivery(studentId, requestedAgain.id)).toBe('started');
   const claimed = (await ownAssistedDelivery(studentId))!;
   expect(
     await confirmAssistedItems(
-      saved.id,
+      claimed.id,
       operatorId,
       deliveryReconciliationFingerprint(claimed),
       ['11', '22', '33', '44', '55'],

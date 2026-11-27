@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
 import { auth } from '@/server/auth/auth';
+import { PANDA_PLAYER_ORIGIN } from '@/features/sll/panda-video';
 import { assertTestDatabase } from './support/cleanup';
 import { closeDatabase, database, PASSWORD } from './support/students';
 import { expectNoA11yViolations, signIn } from './support/auth';
@@ -30,6 +31,7 @@ const emails = [
   `e2e-welcome-${run}@teste.com`,
   `e2e-welcome-other-${run}@teste.com`,
   `e2e-welcome-shortcut-${run}@teste.com`,
+  `e2e-welcome-position-${run}@teste.com`,
 ];
 const userIds: string[] = [];
 const lessonUrl = (index: number) => `/sll/comece-aqui?aula=${lessonIds[index]}`;
@@ -39,6 +41,18 @@ const waitForLessonView = (page: Page) =>
       response.request().method() === 'POST' &&
       new URL(response.url()).pathname === '/api/sll/progress/view' &&
       Boolean(response.request().postData()?.includes(trackId)),
+  );
+const mockPlayer = (context: ReturnType<Page['context']>) =>
+  context.route(`${PANDA_PLAYER_ORIGIN}/embed/**`, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<button type="button">Pausar</button>
+        <script>
+          document.querySelector('button').onclick = () => {
+            window.parent.postMessage({ message: 'panda_pause', currentTime: 42.6 }, window.location.ancestorOrigins[0]);
+          };
+        </script>`,
+    }),
   );
 
 test.describe.configure({ mode: 'serial' });
@@ -499,9 +513,7 @@ test('matriz visual, teclado, texto maior, contraste e movimento reduzido', asyn
   await nav.focus();
   await page.keyboard.press('Enter');
   await expect(sections).toHaveAttribute('open', '');
-  await expect(
-    page.getByRole('link', { name: 'SLL - Sistema Loja Lucrativa', exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Método SLL', exact: true })).toBeVisible();
   await expectNoA11yViolations(page);
   await page.keyboard.press('Enter');
   await expect(sections).not.toHaveAttribute('open', '');
@@ -531,6 +543,95 @@ test('matriz visual, teclado, texto maior, contraste e movimento reduzido', asyn
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(lessonUrl(4));
   await expect(page.locator('#lesson-title')).toBeFocused();
+});
+
+test('resumes playback across browsers and rejects stale checkpoints', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const videoId = '9d49ad09-6743-43db-9672-d9a90c68575d';
+  await database().query(
+    "update learning_content_blocks set data = $2 where lesson_id = $1 and kind = 'video'",
+    [lessonIds[1], { provider: 'pandavideo', videoId }],
+  );
+  const { rows } = await database().query<{ id: string }>(
+    `insert into learning_banners (slug, title, description, button_label, destination, image_storage_key, status)
+     values ($1, 'Destaque publicado', 'Conheça os recursos.', 'Ver recursos', '/sll/recursos', 'test/banner.png', 'published') returning id`,
+    [`e2e-position-${run}`],
+  );
+  const banner = rows[0]!;
+  const email = emails[3]!;
+  await mockPlayer(page.context());
+  const viewed = waitForLessonView(page);
+  await signIn(page, email, PASSWORD, lessonUrl(1));
+  await viewed;
+  await expect(page.locator('iframe')).toHaveAttribute(
+    'src',
+    /autoplay=false&saveProgress=false&startTime=0$/,
+  );
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/sll/progress/view') &&
+      response.request().postDataJSON()?.position === 42,
+  );
+  await page.frameLocator('iframe').getByRole('button', { name: 'Pausar' }).click();
+  const savedResponse = await saved;
+  expect(savedResponse.ok()).toBe(true);
+  const checkpoint = savedResponse.request().postDataJSON();
+  expect(checkpoint.videoId).toBe(videoId);
+  const delayed = await page.request.post('/api/sll/progress/view', {
+    headers: { Origin: new URL(page.url()).origin },
+    data: { ...checkpoint, position: 95, observedAt: checkpoint.observedAt - 5_000 },
+  });
+  expect(delayed.ok()).toBe(true);
+
+  const mobile = await browser.newContext({
+    baseURL: baseURL!,
+    viewport: { width: 320, height: 720 },
+    colorScheme: 'dark',
+    extraHTTPHeaders: { 'Cache-Control': 'no-cache' },
+  });
+  try {
+    await mobile.route('**/api/sll/banner/**', (route) =>
+      route.fulfill({ path: 'public/brand/mascote.png', contentType: 'image/png' }),
+    );
+    await mockPlayer(mobile);
+    const nextPage = await mobile.newPage();
+    await signIn(nextPage, email, PASSWORD, '/sll');
+    const shortcut = nextPage
+      .getByRole('region', { name: 'Destaques do SLL' })
+      .getByRole('link', { name: 'Continuar aula', exact: true });
+    await expect(shortcut).toBeVisible();
+    await expect(shortcut).toHaveAttribute('href', lessonUrl(1));
+    expect((await shortcut.boundingBox())!.y).toBeLessThan(400);
+    expect(await nextPage.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await expectNoA11yViolations(nextPage);
+    await shortcut.click();
+    await expect(nextPage.locator('iframe')).toHaveAttribute(
+      'src',
+      /autoplay=false&saveProgress=false&startTime=42$/,
+    );
+    const replacementId = '0bebd2fd-4c28-47d5-b570-459e5ba74133';
+    await database().query(
+      `insert into learning_video_variants (block_id, expert, published_video_id)
+       select id, 'pri', $2 from learning_content_blocks where lesson_id = $1 and kind = 'video'`,
+      [lessonIds[1], replacementId],
+    );
+    const oldPlayer = await page.request.post('/api/sll/progress/view', {
+      headers: { Origin: new URL(page.url()).origin },
+      data: { ...checkpoint, position: 120, observedAt: Date.now() },
+    });
+    expect(oldPlayer.status()).toBe(409);
+    await nextPage.reload();
+    await expect(nextPage.locator('iframe')).toHaveAttribute(
+      'src',
+      new RegExp(`v=${replacementId}&autoplay=false&saveProgress=false&startTime=0$`),
+    );
+  } finally {
+    await mobile.close();
+    await database().query('delete from learning_banners where id = $1', [banner.id]);
+  }
 });
 
 test('catálogo em rascunho conserva o estado de conteúdo indisponível', async ({ page }) => {
