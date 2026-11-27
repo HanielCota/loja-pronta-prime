@@ -19,6 +19,7 @@ import { resourceHref } from '../tools/catalog';
 import { isPlanReferenceAvailable } from '../lesson-access';
 import { studentContentBlocks } from './experience';
 import { hasAssistantLessonReference } from '@/features/assistant/server/plans';
+import { pandaPlaybackVideoId } from '../panda-video';
 
 // A leitura comum fica em cache; publicação e acesso da aluna são conferidos abaixo.
 const readPublishedLesson = unstable_cache(
@@ -188,6 +189,8 @@ export async function getSllLessonViewer(lessonId: string) {
     isUnlocked ? readLessonResources(lesson.id) : [],
     studentContentBlocks(session.user.id, isUnlocked ? lesson.blocks : []),
   ]);
+  const primaryVideo = blocks.find((block) => block.kind === 'video');
+  const videoId = primaryVideo ? pandaPlaybackVideoId(primaryVideo.data) : null;
 
   return {
     user: session.user,
@@ -221,7 +224,10 @@ export async function getSllLessonViewer(lessonId: string) {
         : getSllExpectedMaterial(lesson.sourceNumber),
       durationMinutes: lesson.durationMinutes,
       countsTowardProgress: lesson.countsTowardProgress,
-      positionSeconds: currentProgress?.lastPositionSeconds ?? 0,
+      positionSeconds:
+        videoId && currentProgress?.positionVideoId === videoId
+          ? currentProgress.lastPositionSeconds
+          : 0,
       completed:
         currentProgress?.completedAt !== null && currentProgress?.completedAt !== undefined,
       previousId: adjacent.previous?.id ?? null,

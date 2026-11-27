@@ -192,6 +192,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a publicação, o celular mostra um atalho de estudo junto aos destaques e o menu chama as etapas de Método SLL. A posição do vídeo principal de uma aula em andamento fica salva na sua conta.',
       },
+      {
+        kind: 'Correção',
+        title: 'Ponto de retomada das aulas',
+        description:
+          'Após a publicação, uma atualização atrasada não substitui o ponto mais recente. Se o vídeo da aula for trocado, a reprodução começa no início do vídeo novo.',
+      },
     ],
   },
   {

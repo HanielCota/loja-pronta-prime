@@ -5,6 +5,9 @@ recorded separately from code integration.
 
 ## 2026-11-26
 
+- Scope SLL playback checkpoints to the published video and discard out-of-order updates.
+  Run the browser coverage for SLL welcome and playback in CI.
+
 - Show the saved Shopee shop and a management link in SLL. Confirm disconnection against the
   displayed authorization and offer a new connection on the same screen.
 - Link to Hotmart purchases and technical access support from the account and password recovery

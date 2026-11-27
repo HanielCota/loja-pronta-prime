@@ -545,7 +545,7 @@ test('matriz visual, teclado, texto maior, contraste e movimento reduzido', asyn
   await expect(page.locator('#lesson-title')).toBeFocused();
 });
 
-test('resumes the SLL lesson and video position in a second browser context', async ({
+test('resumes playback across browsers and rejects stale checkpoints', async ({
   page,
   browser,
   baseURL,
@@ -576,7 +576,15 @@ test('resumes the SLL lesson and video position in a second browser context', as
       response.request().postDataJSON()?.position === 42,
   );
   await page.frameLocator('iframe').getByRole('button', { name: 'Pausar' }).click();
-  expect((await saved).ok()).toBe(true);
+  const savedResponse = await saved;
+  expect(savedResponse.ok()).toBe(true);
+  const checkpoint = savedResponse.request().postDataJSON();
+  expect(checkpoint.videoId).toBe(videoId);
+  const delayed = await page.request.post('/api/sll/progress/view', {
+    headers: { Origin: new URL(page.url()).origin },
+    data: { ...checkpoint, position: 95, observedAt: checkpoint.observedAt - 5_000 },
+  });
+  expect(delayed.ok()).toBe(true);
 
   const mobile = await browser.newContext({
     baseURL: baseURL!,
@@ -603,6 +611,22 @@ test('resumes the SLL lesson and video position in a second browser context', as
     await expect(nextPage.locator('iframe')).toHaveAttribute(
       'src',
       /autoplay=false&saveProgress=false&startTime=42$/,
+    );
+    const replacementId = '0bebd2fd-4c28-47d5-b570-459e5ba74133';
+    await database().query(
+      `insert into learning_video_variants (block_id, expert, published_video_id)
+       select id, 'pri', $2 from learning_content_blocks where lesson_id = $1 and kind = 'video'`,
+      [lessonIds[1], replacementId],
+    );
+    const oldPlayer = await page.request.post('/api/sll/progress/view', {
+      headers: { Origin: new URL(page.url()).origin },
+      data: { ...checkpoint, position: 120, observedAt: Date.now() },
+    });
+    expect(oldPlayer.status()).toBe(409);
+    await nextPage.reload();
+    await expect(nextPage.locator('iframe')).toHaveAttribute(
+      'src',
+      new RegExp(`v=${replacementId}&autoplay=false&saveProgress=false&startTime=0$`),
     );
   } finally {
     await mobile.close();

@@ -631,6 +631,13 @@
       "when": 1795656230719,
       "tag": "0089_sellbridge-supplier-selection",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1795742948807,
+      "tag": "0090_scope_sll_playback_checkpoints",
+      "breakpoints": true
     }
   ]
 }

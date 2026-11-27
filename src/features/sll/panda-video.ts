@@ -22,10 +22,20 @@ export function pandaVideoId(value: string): string | null {
 }
 
 /** Usa o player da conta conferida, sem aceitar endereços externos no conteúdo da aula. */
+export function pandaPlaybackVideoId(data: Record<string, unknown>): string | null {
+  if (data.provider !== 'pandavideo' || typeof data.videoId !== 'string') {
+    return null;
+  }
+
+  return pandaVideoId(data.videoId)?.toLowerCase() ?? null;
+}
+
 export function pandaVideoEmbedUrl(data: Record<string, unknown>): string | null {
-  if (data.provider !== 'pandavideo' || typeof data.videoId !== 'string') return null;
-  const id = pandaVideoId(data.videoId);
-  if (!id) return null;
+  const id = pandaPlaybackVideoId(data);
+  if (!id) {
+    return null;
+  }
+
   // A aula só começa quando a aluna escolhe reproduzir, inclusive com animações reduzidas.
   return `${PANDA_PLAYER_ORIGIN}/embed/?v=${id}&autoplay=false`;
 }

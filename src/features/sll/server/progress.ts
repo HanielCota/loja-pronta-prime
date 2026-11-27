@@ -17,7 +17,13 @@ import {
 const readStudentProgress = cache(async (userId: string) => {
   const [lessons, tracks] = await Promise.all([
     db.query.learningLessonProgress.findMany({
-      columns: { lessonId: true, lastPositionSeconds: true, completedAt: true, lastViewedAt: true },
+      columns: {
+        lessonId: true,
+        lastPositionSeconds: true,
+        positionVideoId: true,
+        completedAt: true,
+        lastViewedAt: true,
+      },
       where: eq(learningLessonProgress.userId, userId),
     }),
     db.query.learningTrackProgress.findMany({
@@ -87,6 +93,7 @@ export const readSllTrackProgress = cache(async (trackId: string, userId: string
           ...(progressByLesson.get(lesson.id) ?? {
             completedAt: null,
             lastPositionSeconds: 0,
+            positionVideoId: null,
             lastViewedAt: null,
           }),
         })),

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { preconnect } from 'react-dom';
 import { CirclePlay } from 'lucide-react';
-import { PANDA_PLAYER_ORIGIN, pandaVideoEmbedUrl } from '../panda-video';
+import { PANDA_PLAYER_ORIGIN, pandaPlaybackVideoId, pandaVideoEmbedUrl } from '../panda-video';
 import { parseProgressPosition } from '../progress-rules';
 
 const SAVE_INTERVAL_MS = 15_000;
@@ -41,42 +41,49 @@ export function SllLessonVideo({
     embedUrl && progress ? `${embedUrl}&saveProgress=false&startTime=${startTime}` : embedUrl;
   const iframe = useRef<HTMLIFrameElement>(null);
   const { trackId, lessonId, enabled } = progress ?? {};
+  const videoId = progress ? pandaPlaybackVideoId(data) : null;
 
   useEffect(() => {
-    if (!embedUrl || !enabled || !trackId || !lessonId) {
+    if (!videoId || !enabled || !trackId || !lessonId) {
       return;
     }
 
-    let latest = startTime;
-    let submitted = startTime;
+    let latest = { position: startTime, observedAt: 0 };
+    let submitted = latest;
     let lastRequest = performance.now();
 
     function save() {
-      if (latest === submitted) {
+      if (latest.position === submitted.position) {
         return;
       }
 
-      const position = latest;
+      const checkpoint = latest;
       const previous = submitted;
-      submitted = position;
+      submitted = checkpoint;
       lastRequest = performance.now();
       void fetch('/api/sll/progress/view', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ trackId, lessonId, position }),
+        body: JSON.stringify({ trackId, lessonId, videoId, ...checkpoint }),
         keepalive: true,
       }).then(
         (response) => {
-          if (!response.ok && submitted === position) {
+          if (!response.ok && submitted === checkpoint) {
             submitted = previous;
           }
         },
         () => {
-          if (submitted === position) {
+          if (submitted === checkpoint) {
             submitted = previous;
           }
         },
       );
+    }
+
+    function observe(position: number) {
+      if (position !== latest.position) {
+        latest = { position, observedAt: Math.max(Date.now(), latest.observedAt + 1) };
+      }
     }
 
     function receive(event: MessageEvent) {
@@ -86,7 +93,7 @@ export function SllLessonVideo({
 
       const { message, currentTime } = event.data ?? {};
       if (message === 'panda_ended') {
-        latest = 0;
+        observe(0);
         save();
       } else if (
         message === 'panda_timeupdate' ||
@@ -96,7 +103,7 @@ export function SllLessonVideo({
         const seconds =
           typeof currentTime === 'number' ? parseProgressPosition(Math.floor(currentTime)) : null;
         if (seconds !== null && (seconds > 0 || message === 'panda_seeked')) {
-          latest = seconds;
+          observe(seconds);
         }
 
         if (message !== 'panda_timeupdate' || performance.now() - lastRequest >= SAVE_INTERVAL_MS) {
@@ -120,7 +127,7 @@ export function SllLessonVideo({
       document.removeEventListener('visibilitychange', saveWhenHidden);
       save();
     };
-  }, [embedUrl, enabled, trackId, lessonId, startTime]);
+  }, [enabled, trackId, lessonId, startTime, videoId]);
 
   if (src && main) {
     preconnect(PANDA_PLAYER_ORIGIN);
