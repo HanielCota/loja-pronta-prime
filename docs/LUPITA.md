@@ -11,7 +11,6 @@ As artes foram preparadas com a ferramenta integrada de imagem do Codex, em 7 de
 - `mascote-rosto.png`: desenho completo, para a barra do topo e usos pequenos.
 - `mascote-base.png`: olhos brancos e cílios, sem pupilas, sobrancelhas ou boca.
 - `mascote-corpo.png`: mesma base sem os braços, para receber as articulações por cima.
-- `mascote-bracos.png`: braços isolados da pose original; referência para preparar a pose relaxada.
 - `mascote-bracos-relaxados.png`: dois braços curtos já apontando para baixo, com mãos roxas
   arredondadas, polegar discreto e pontas suaves. Cada lado tem sua própria forma e iluminação.
   Em `art.ts`, o tamanho e a posição alinham os ombros com o corpo; o braço esquerdo fica sobre ele.
