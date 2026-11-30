@@ -198,6 +198,7 @@ export async function SupplierCatalog({
                 : {}),
             }}
             selection={groupedSelection ?? selection}
+            groupedShopeePublicationEnabled={result.groupedShopeePublicationEnabled}
           />
           <SupplierProducts
             products={result.products}

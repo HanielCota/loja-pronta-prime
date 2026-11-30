@@ -13,9 +13,11 @@ import {
 export async function SupplierSelectionPanel({
   context,
   selection,
+  groupedShopeePublicationEnabled,
 }: {
   context: SelectionContext;
   selection: { supplierId: string; products: SavedSupplierProduct[] } | null | undefined;
+  groupedShopeePublicationEnabled: boolean;
 }) {
   const limit = supplierSelectionLimits[context.area];
 
@@ -43,7 +45,8 @@ export async function SupplierSelectionPanel({
 
   const count = selection.products.length;
   const hasVariations = selection.products.some((product) => product.hasVariations);
-  const canContinue = count > 0 && !hasVariations && (await canCreateSellBridgeEntryLink());
+  const variationsPending = hasVariations && !groupedShopeePublicationEnabled;
+  const canContinue = count > 0 && !variationsPending && (await canCreateSellBridgeEntryLink());
 
   return (
     <section className={panelCard} aria-labelledby="chosen-products-title">
@@ -98,7 +101,7 @@ export async function SupplierSelectionPanel({
         </form>
       ) : count > 0 ? (
         <p className="text-body text-muted-foreground">
-          {hasVariations
+          {variationsPending
             ? 'O envio de produtos com variações para a Shopee pelo SellBridge está em breve. Sua seleção continua salva.'
             : 'Continuar com a seleção no SellBridge estará disponível em breve.'}
         </p>

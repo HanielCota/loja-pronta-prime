@@ -75,6 +75,7 @@ const groupedProductPageSchema = z.object({
     }),
   ),
   selected: z.array(z.object({ requestedId: z.uuid(), product: supplierChoiceSchema })),
+  groupedShopeePublicationEnabled: z.boolean().default(false),
   pagination: paginationSchema,
 });
 const catalogPhotoSchema = z.object({
@@ -162,6 +163,7 @@ async function readApprovedProductPage(
       return {
         products: result.data,
         selected: result.selected,
+        groupedShopeePublicationEnabled: result.groupedShopeePublicationEnabled,
         pagination: result.pagination,
       };
     }
@@ -177,6 +179,7 @@ async function readApprovedProductPage(
         (product) => product.active && product.reviewStatus === 'approved',
       ),
       selected: [],
+      groupedShopeePublicationEnabled: false,
       pagination: result.pagination,
     };
   } catch (error) {
@@ -217,7 +220,7 @@ export async function readGroupedSupplierSelections(supplierId: string, selected
     selectedIds,
     sellBridgePageOptions,
   );
-  return result.selected;
+  return result;
 }
 
 async function firstAvailableProductPage(
@@ -398,6 +401,7 @@ export async function readMemberSupplierCatalog(
     supplier: memberSupplier(supplier),
     products,
     selected: result.selected,
+    groupedShopeePublicationEnabled: result.groupedShopeePublicationEnabled,
     firstProductPage,
     pagination: result.pagination,
   };

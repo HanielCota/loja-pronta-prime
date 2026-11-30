@@ -436,8 +436,8 @@ o tema escuro e o alto contraste.
   rounded square thumbnail. The photo fits within the square without cropping.
   Loja Pronta shows one card and one selection checkbox per product model. A native disclosure
   lists the available color and size combinations. Each model counts once toward the 25-product
-  limit. The selection explains that sending products with variations to Shopee through SellBridge
-  is pending.
+  limit. The selection links to SellBridge when its grouped Shopee publication is enabled and
+  otherwise shows the pending message for products with variations.
   Both member directories list suppliers with active, approved products and open the first page
   that has them. A link to a supplier that lost all its products returns to the directory with a
   short notice. The saved selection shortcut in SLL appears when that supplier is available.

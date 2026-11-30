@@ -174,25 +174,40 @@ export async function continueSupplierSelection(context: SelectionContext) {
       redirect(selectionHref(context, 'busy'));
     }
 
-    if (area === 'loja-pronta') {
-      const resolved = await readGroupedSupplierSelections(
-        supplierId,
-        selection.products.map(({ id }) => id),
-      ).catch((error: unknown) => {
-        if (error instanceof SellBridgeError) {
-          redirect(selectionHref(context, error.code === 'not_found' ? 'invalid' : 'busy'));
-        }
+    let productIds = selection.products.map(({ id }) => id);
 
-        throw error;
+    if (area === 'loja-pronta') {
+      const resolved = await readGroupedSupplierSelections(supplierId, productIds).catch(
+        (error: unknown) => {
+          if (error instanceof SellBridgeError) {
+            redirect(selectionHref(context, error.code === 'not_found' ? 'invalid' : 'busy'));
+          }
+
+          throw error;
+        },
+      );
+
+      const resolvedById = new Map(
+        resolved.selected.map(({ requestedId, product }) => [requestedId, product]),
+      );
+      const products = productIds.flatMap((id) => {
+        const product = resolvedById.get(id);
+
+        return product ? [product] : [];
       });
 
-      if (resolved.some(({ product }) => product.hasVariations)) {
+      if (products.length !== productIds.length) {
+        redirect(selectionHref(context, 'invalid'));
+      }
+
+      if (
+        !resolved.groupedShopeePublicationEnabled &&
+        products.some(({ hasVariations }) => hasVariations)
+      ) {
         redirect(selectionHref(context, 'variations'));
       }
 
-      if (resolved.length !== selection.products.length) {
-        redirect(selectionHref(context, 'invalid'));
-      }
+      productIds = [...new Set(products.map(({ id }) => id))];
     }
 
     if (!(await canCreateSellBridgeEntryLink())) {
@@ -202,7 +217,7 @@ export async function continueSupplierSelection(context: SelectionContext) {
     // The provider verifies that every ID still belongs to this open supplier and is active and approved.
     const destination = await createSellBridgeEntryLink({
       supplierId,
-      productIds: selection.products.map(({ id }) => id),
+      productIds,
     }).catch((error: unknown) => {
       if (error instanceof SellBridgeError) {
         if (error.code === 'forbidden' || error.code === 'invalid_token') {

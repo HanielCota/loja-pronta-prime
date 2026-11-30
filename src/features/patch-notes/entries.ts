@@ -28,7 +28,7 @@ export const patchNotes: readonly PatchNoteDay[] = [
         kind: 'Correção',
         title: 'Cores e tamanhos contam como um produto',
         description:
-          'Após a atualização da Loja Pronta e do SellBridge, a aluna poderá salvar até 25 produtos de um fornecedor. Cada modelo ocupa uma vaga e inclui suas variações. O envio de produtos com variações para a Shopee pelo SellBridge está em breve.',
+          'Após a atualização da Loja Pronta e do SellBridge, a aluna poderá salvar até 25 produtos de um fornecedor. Cada modelo ocupa uma vaga. Quando a publicação estiver liberada no SellBridge, todas as cores e tamanhos do modelo sairão em um único anúncio na Shopee.',
       },
     ],
   },
