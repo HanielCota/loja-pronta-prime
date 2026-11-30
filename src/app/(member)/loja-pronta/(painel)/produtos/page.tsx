@@ -4,7 +4,10 @@ import { Button } from '@/components/ui/button';
 import { SelectMenu } from '@/components/ui/select-menu';
 import { AreaPage, panelCard } from '@/features/member/components/area-shell';
 import { requireProduct } from '@/features/products/server/access';
-import { LOJA_PRONTA_SUPPLIERS_PATH } from '@/features/sellbridge/catalog-links';
+import {
+  LOJA_PRONTA_SUPPLIERS_PATH,
+  supplierSelectionLimits,
+} from '@/features/sellbridge/catalog-links';
 import { SellBridgeAccessLink } from '@/features/sellbridge/server/access-link';
 import { availableSupplierProducts } from '@/features/assistant/server/catalog';
 import { publicationOverview } from '@/features/assistant/server/operations';
@@ -71,15 +74,15 @@ export default async function StoreProductsPage({
       area="loja-pronta"
       crumb="Produtos"
       title="Produtos da minha loja"
-      intro="Comece com cinco produtos. Acompanhe o que acontece antes de ampliar sua seleção."
+      intro="Escolha os produtos da sua loja e acompanhe a publicação."
     >
       <section className={panelCard} aria-labelledby="sellbridge-selection">
         <h2 id="sellbridge-selection" className="text-title font-semibold">
           Escolha pelo SellBridge
         </h2>
         <p className="text-body text-muted-foreground">
-          Compare os fornecedores e salve até cinco produtos para começar. A seleção fica salva para
-          você retomar depois.
+          Escolha até {supplierSelectionLimits['loja-pronta']} produtos de um fornecedor. Cada
+          modelo conta como um produto e reúne todas as cores e tamanhos disponíveis no catálogo.
         </p>
         <Button asChild variant="soft">
           <Link href={LOJA_PRONTA_SUPPLIERS_PATH} prefetch={false}>

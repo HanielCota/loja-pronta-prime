@@ -24,6 +24,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Quando a integração estiver ativa, o link do email leva ao login da Loja Pronta e continua para o SellBridge depois que a aluna entra.',
       },
+      {
+        kind: 'Correção',
+        title: 'Cores e tamanhos contam como um produto',
+        description:
+          'Após a atualização da Loja Pronta e do SellBridge, a aluna poderá salvar até 25 produtos de um fornecedor. Cada modelo ocupa uma vaga. Quando a publicação estiver liberada no SellBridge, todas as cores e tamanhos do modelo sairão em um único anúncio na Shopee.',
+      },
     ],
   },
   {
