@@ -6,6 +6,7 @@ import { SllLessonViewer } from '@/features/sll/components/sll-lesson-viewer';
 import { getSllPublishedResources } from '@/features/sll/server/catalog';
 import { getSllLessonViewer } from '@/features/sll/server/lesson-viewer';
 import { safeSllReturnHref, sllLessonHref } from '@/features/sll/lesson-navigation';
+import { SellBridgeAccessLink } from '@/features/sellbridge/server/access-link';
 
 export const metadata: Metadata = { title: 'Aula do SLL' };
 
@@ -60,6 +61,7 @@ export default async function SllLessonPage({
         data={{ ...data, returnHref }}
         hasSupplierCatalog={hasSupplierCatalog}
       />
+      {isSupplierLesson && data.stage.access.isUnlocked ? <SellBridgeAccessLink /> : null}
       {/* Lesson help uses the same WhatsApp contacts as the profile. */}
       <p className="text-body text-muted-foreground">
         Problema com esta aula?{' '}

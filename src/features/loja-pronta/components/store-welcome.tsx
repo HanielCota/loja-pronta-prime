@@ -6,11 +6,20 @@ import { AreaPage, panelCard } from '@/features/member/components/area-shell';
 import type { NavbarAccount } from '@/features/member/components/member-navbar';
 import { greetingName } from '@/features/products/names';
 import { LojaProntaSuppliersLink } from '@/features/sellbridge/components/catalog-link';
+import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { CONVERSATION_PATH } from '../steps';
 
 /** Antes da primeira resposta, apresenta o caminho sem pedir uma decisão sobre a marca ainda. */
-export function StoreWelcome({ user, hasChoice }: { user: NavbarAccount; hasChoice: boolean }) {
+export function StoreWelcome({
+  user,
+  hasChoice,
+  sellBridgeLink,
+}: {
+  user: NavbarAccount;
+  hasChoice: boolean;
+  sellBridgeLink?: ReactNode;
+}) {
   const name = greetingName(user);
   const welcome = name ? `Bem-vinda, ${name}.` : 'Bem-vinda.';
 
@@ -102,6 +111,7 @@ export function StoreWelcome({ user, hasChoice }: { user: NavbarAccount; hasChoi
         </Button>
       </section>
       <LojaProntaSuppliersLink />
+      {sellBridgeLink}
     </AreaPage>
   );
 }

@@ -1,0 +1,38 @@
+import { getActiveSession, needsFirstPassword } from '@/features/auth/server/session';
+import {
+  bridgeToken,
+  createSellBridgeCode,
+  findLojaProntaPurchase,
+  sellBridgeConnection,
+} from '@/features/sellbridge/server/loja-pronta-bridge';
+import { consumeAttempt } from '@/server/auth/rate-limit';
+
+export async function GET(request: Request) {
+  const connection = sellBridgeConnection();
+  const query = new URL(request.url).searchParams;
+  const state = bridgeToken.safeParse(query.get('state'));
+  const challenge = bridgeToken.safeParse(query.get('challenge'));
+  const headers = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
+
+  if (!connection || !state.success || !challenge.success) {
+    return new Response(null, { status: 400, headers });
+  }
+
+  const callback = new URL('/api/auth/loja-pronta/callback', connection.origin);
+  callback.searchParams.set('state', state.data);
+  const session = await getActiveSession();
+
+  if (
+    !session ||
+    needsFirstPassword(session.user) ||
+    session.session.impersonatedBy ||
+    !(await consumeAttempt('sellBridgeEntryPerUser', session.user.id)) ||
+    !(await findLojaProntaPurchase(session.user.id, session.session.id))
+  ) {
+    return new Response(null, { status: 303, headers: { ...headers, Location: callback.href } });
+  }
+
+  const code = await createSellBridgeCode(session.user.id, session.session.id, challenge.data);
+  callback.searchParams.set('code', code);
+  return new Response(null, { status: 303, headers: { ...headers, Location: callback.href } });
+}

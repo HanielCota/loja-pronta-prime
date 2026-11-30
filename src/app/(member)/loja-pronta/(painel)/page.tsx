@@ -9,6 +9,7 @@ import { getStoreOverview } from '@/features/loja-pronta/server/overview';
 import { PRODUCTS } from '@/features/products/catalog';
 import { requireProduct } from '@/features/products/server/access';
 import { LojaProntaSuppliersLink } from '@/features/sellbridge/components/catalog-link';
+import { SellBridgeAccessLink } from '@/features/sellbridge/server/access-link';
 import { listLegacyStoresForUser } from '@/features/legacy-stores/server/queries';
 import { LegacyStoreHistory } from '@/features/legacy-stores/components/store-history';
 import { AreaPage, panelCard } from '@/features/member/components/area-shell';
@@ -56,6 +57,7 @@ export default async function Page() {
           </Button>
         </details>
         <LojaProntaSuppliersLink />
+        <SellBridgeAccessLink />
       </AreaPage>
     );
   }
@@ -68,6 +70,7 @@ export default async function Page() {
       deliveryStatus={deliveryStatus}
       connectionOpen={canUseShopee(getShopeeConfiguration(), session.user.id, session.user.role)}
       conversation={conversation}
+      sellBridgeLink={<SellBridgeAccessLink />}
       previousStores={
         <LegacyStoreHistory
           stores={previousStores}

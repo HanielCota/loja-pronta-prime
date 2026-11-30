@@ -437,6 +437,10 @@ o tema escuro e o alto contraste.
   Both member directories list suppliers with active, approved products and open the first page
   that has them. A link to a supplier that lost all its products returns to the directory with a
   short notice. The saved selection shortcut in SLL appears when that supplier is available.
+- An active Loja Pronta purchase shows a secondary SellBridge access button on its dashboard,
+  products page, and orientation video. The supplier lesson in SLL shows the same button to
+  eligible buyers when the lesson is unlocked. Existing course and dashboard actions keep
+  their visual priority.
 
 ### Painel admin
 
