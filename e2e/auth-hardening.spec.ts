@@ -10,6 +10,16 @@ async function fillLogin(page: Page, email: string, password: string) {
   await page.getByRole('button', { name: 'Entrar' }).click();
 }
 
+test('the SellBridge email entry preserves its destination through sign-in and recovery', async ({
+  page,
+}) => {
+  await page.goto('/loja-pronta/sellbridge');
+  await expect(page).toHaveURL(/\/entrar\?next=%2Floja-pronta%2Fsellbridge$/);
+  await expect(page.getByLabel('Email da compra')).toBeVisible();
+  await page.getByRole('link', { name: 'Esqueceu a senha ou quer criar a primeira?' }).click();
+  await expect(page).toHaveURL(/\/recuperar-senha\?next=%2Floja-pronta%2Fsellbridge$/);
+});
+
 test('senhas erradas de um lugar não travam a conta pra quem entra de outro', async ({
   browser,
 }) => {

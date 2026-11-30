@@ -18,6 +18,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Quando a integração for ativada, quem tem uma compra ativa da Loja Pronta poderá usar o plano Essencial do SellBridge sem cobrança extra. O atalho aparece no painel e nas aulas de orientação e fornecedores. Depois de vincular a conta uma vez, a aluna entra pelo atalho.',
       },
+      {
+        kind: 'Correção',
+        title: 'Acesso ao SellBridge pelo link do email',
+        description:
+          'Quando a integração estiver ativa, o link do email leva ao login da Loja Pronta e continua para o SellBridge depois que a aluna entra.',
+      },
     ],
   },
   {

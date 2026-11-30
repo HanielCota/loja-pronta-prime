@@ -1,9 +1,11 @@
+import { authHref } from '@/features/auth/links';
 import { getActiveSession, needsFirstPassword } from '@/features/auth/server/session';
 import {
   bridgeToken,
   createSellBridgeCode,
   findLojaProntaPurchase,
   sellBridgeConnection,
+  sellBridgeStartPath,
 } from '@/features/sellbridge/server/loja-pronta-bridge';
 import { consumeAttempt } from '@/server/auth/rate-limit';
 
@@ -22,9 +24,13 @@ export async function GET(request: Request) {
   callback.searchParams.set('state', state.data);
   const session = await getActiveSession();
 
+  if (!session || needsFirstPassword(session.user)) {
+    // Start with a fresh challenge after login, even if first access or password recovery takes longer.
+    const location = authHref(session ? '/primeiro-acesso' : '/entrar', sellBridgeStartPath);
+    return new Response(null, { status: 303, headers: { ...headers, Location: location } });
+  }
+
   if (
-    !session ||
-    needsFirstPassword(session.user) ||
     session.session.impersonatedBy ||
     !(await consumeAttempt('sellBridgeEntryPerUser', session.user.id)) ||
     !(await findLojaProntaPurchase(session.user.id, session.session.id))

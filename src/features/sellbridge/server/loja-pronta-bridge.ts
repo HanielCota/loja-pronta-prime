@@ -13,6 +13,7 @@ import {
 
 const CODE_PREFIX = 'sellbridge-loja-pronta:';
 const CODE_LIFETIME_MS = 2 * 60_000;
+export const sellBridgeStartPath = '/loja-pronta/sellbridge';
 export const bridgeToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const bridgeSubject = z.string().min(1).max(128);
 
