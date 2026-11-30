@@ -146,6 +146,10 @@ Older and newer active Hotmart purchases qualify under the same rules. The benef
 latest expiry among active Loja Pronta purchases and stops when no eligible purchase remains.
 SellBridge caches eligibility for up to 15 seconds and keeps any independent subscription.
 
+Use [the SellBridge entry link](https://app.sellbridge.com.br/api/auth/loja-pronta/start) for email
+campaigns after verifying the bridge in production. In a signed-out browser, it opens Loja Pronta
+sign-in and starts a fresh SellBridge authorization after login or first access.
+
 ## Banco, rede e persistência
 
 Use o banco da aplicação, nunca o banco interno do Coolify. Se ainda não existir, crie um

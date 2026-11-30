@@ -5,6 +5,8 @@ recorded separately from code integration.
 
 ## 2026-11-30
 
+- Resume the SellBridge benefit link after sign-in or first access with a fresh authorization
+  challenge, so a reusable email link works from a signed-out browser.
 - Let buyers with an active Loja Pronta purchase activate the SellBridge Essencial plan from
   the dashboard, products page, or relevant lessons. The benefit uses the Hotmart access term
   and a one-time account link. Rollout requires the corresponding SellBridge migration and a
