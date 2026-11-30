@@ -307,6 +307,11 @@ export default async function StoreProductsPage({
                     ? 'Selecione os produtos para ampliar seu catálogo.'
                     : 'Selecione exatamente cinco produtos.'}
                 </legend>
+                {catalog.products.some((product) => product.variants.length > 0) ? (
+                  <p className="text-body text-muted-foreground">
+                    Cada produto vira um único anúncio. As variações ficam juntas no anúncio.
+                  </p>
+                ) : null}
                 {catalog.products.map((product) => (
                   <label
                     key={JSON.stringify([product.supplierId, product.sku])}

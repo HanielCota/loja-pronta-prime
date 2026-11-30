@@ -18,6 +18,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Quando a integração for ativada, quem tem uma compra ativa da Loja Pronta poderá usar o plano Essencial do SellBridge sem cobrança extra. O atalho aparece no painel e nas aulas de orientação e fornecedores. Depois de vincular a conta uma vez, a aluna entra pelo atalho.',
       },
+      {
+        kind: 'Correção',
+        title: 'Cores e tamanhos juntos na seleção',
+        description:
+          'Após a atualização da Loja Pronta e do SellBridge, cada modelo conta como um produto na seleção. Você pode conferir as cores e os tamanhos antes de salvar. O envio de produtos com variações para a Shopee pelo SellBridge está em breve.',
+      },
     ],
   },
   {

@@ -5,6 +5,9 @@ recorded separately from code integration.
 
 ## 2026-11-30
 
+- Group Loja Pronta supplier choices by the SellBridge model before pagination. Resolve previously
+  saved SKU selections to their current model and keep the Shopee handoff pending for selections
+  with variation grids. Deploy the SellBridge supplier choices endpoint before this update.
 - Let buyers with an active Loja Pronta purchase activate the SellBridge Essencial plan from
   the dashboard, products page, or relevant lessons. The benefit uses the Hotmart access term
   and a one-time account link. Rollout requires the corresponding SellBridge migration and a

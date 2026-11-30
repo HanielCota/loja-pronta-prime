@@ -14,6 +14,7 @@ import {
   type SupplierCatalogPath,
 } from '../catalog-links';
 import { SelectionSubmit } from '../components/selection-submit';
+import { resolveSavedSupplierChoices } from '../supplier-choices';
 import { consumeAttempt } from '@/server/auth/rate-limit';
 import { SellBridgeError } from './client';
 import { readSupplierSelection } from './selection';
@@ -31,6 +32,10 @@ const selectionMessages = new Map([
   ['unavailable', 'Este fornecedor está sem produtos disponíveis no momento.'],
   ['busy', 'Não foi possível concluir agora. Tente novamente em alguns instantes.'],
   ['pending', 'A continuação no SellBridge está em breve. Sua seleção continua salva.'],
+  [
+    'variations',
+    'Sua seleção continua salva. O envio de produtos com variações para a Shopee pelo SellBridge ainda está em breve.',
+  ],
 ]);
 
 export async function SupplierCatalog({
@@ -63,12 +68,18 @@ export async function SupplierCatalog({
         productPage,
         supplierId,
         includePhotos: true,
+        grouped: !inSll,
+        selectedIds:
+          !inSll && selection && selection.supplierId === supplierId
+            ? selection.products.map(({ id }) => id)
+            : [],
         ...(inSll && selection
           ? { savedSupplier: { id: selection.supplierId, page: selection.supplierPage } }
           : {}),
       }).catch((error: unknown) => {
         if (error instanceof SellBridgeError) {
-          return { kind: 'error' as const, code: error.code };
+          const code = !inSll && error.code === 'not_found' ? 'not_configured' : error.code;
+          return { kind: 'error' as const, code };
         }
 
         throw error;
@@ -83,6 +94,13 @@ export async function SupplierCatalog({
   const showDirectory = result.kind === 'directory';
   const activeSelection =
     showProducts && selection?.supplierId === result.supplier.id ? selection : undefined;
+  const groupedSelection =
+    showProducts && activeSelection && !inSll
+      ? {
+          ...activeSelection,
+          products: resolveSavedSupplierChoices(activeSelection.products, result.selected),
+        }
+      : undefined;
   const context: SelectionContext | undefined = showProducts
     ? {
         area,
@@ -167,10 +185,23 @@ export async function SupplierCatalog({
       {showProducts && context && result.products.length > 0 ? (
         <>
           <SupplierDeadlines supplier={result.supplier} />
-          <SupplierSelectionPanel context={context} selection={selection} />
+          <SupplierSelectionPanel
+            context={{
+              ...context,
+              ...(groupedSelection
+                ? {
+                    removalAliases: result.selected.map(({ requestedId, product }) => [
+                      requestedId,
+                      product.id,
+                    ]),
+                  }
+                : {}),
+            }}
+            selection={groupedSelection ?? selection}
+          />
           <SupplierProducts
             products={result.products}
-            selection={activeSelection}
+            selection={groupedSelection ?? activeSelection}
             context={context}
           />
         </>
@@ -296,10 +327,30 @@ function SupplierProducts({
               ) : null}
             </div>
           </div>
+          {product.variations?.length ? (
+            <details className="text-body">
+              <summary className="min-h-11 cursor-pointer py-2 font-semibold">
+                Ver{' '}
+                {product.variations.length === 1
+                  ? '1 variação'
+                  : `${product.variations.length} variações`}
+              </summary>
+              <ul className="list-disc space-y-1 pl-6 text-muted-foreground">
+                {product.variations.map(({ id, color, size }) => (
+                  <li className="wrap-anywhere" key={id}>
+                    {[color, size].filter(Boolean).join(' · ')}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
           <dl className="mt-auto flex flex-col gap-2 text-body">
             <div className="flex flex-wrap justify-between gap-x-3">
               <dt>Custo no fornecedor</dt>
-              <dd className="font-semibold">{formatCentsBRL(product.costCents)}</dd>
+              <dd className="font-semibold">
+                {product.hasVariations ? 'A partir de ' : ''}
+                {formatCentsBRL(product.costCents)}
+              </dd>
             </div>
             {product.suggestedPriceCents === null ? null : (
               <div className="flex flex-wrap justify-between gap-x-3">
@@ -308,7 +359,7 @@ function SupplierProducts({
               </div>
             )}
             <div className="flex flex-wrap justify-between gap-x-3">
-              <dt>Estoque</dt>
+              <dt>{product.hasVariations ? 'Estoque total' : 'Estoque'}</dt>
               <dd>{product.stock > 0 ? stockNumber.format(product.stock) : 'Sem estoque'}</dd>
             </div>
           </dl>
@@ -320,6 +371,7 @@ function SupplierProducts({
                 name="product"
                 value={product.id}
                 defaultChecked={selected.has(product.id)}
+                aria-describedby={product.hasVariations ? 'supplier-variations-hint' : undefined}
               />
               Selecionar{' '}
               <span className="sr-only">
@@ -351,6 +403,11 @@ function SupplierProducts({
         <legend id="supplier-products-title" className="mb-3 text-headline font-semibold">
           Produtos do fornecedor
         </legend>
+        {context.area === 'loja-pronta' && products.some(({ hasVariations }) => hasVariations) ? (
+          <p id="supplier-variations-hint" className="mb-3 text-body text-muted-foreground">
+            Cada modelo conta como um produto. Ao selecioná-lo, você salva todas as variações dele.
+          </p>
+        ) : null}
         {list}
       </fieldset>
       <SelectionSubmit>Salvar produtos desta página</SelectionSubmit>
