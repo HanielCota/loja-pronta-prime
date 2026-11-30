@@ -3,6 +3,13 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-11-30
+
+- Let buyers with an active Loja Pronta purchase activate the SellBridge Essencial plan from
+  the dashboard, products page, or relevant lessons. The benefit uses the Hotmart access term
+  and a one-time account link. Rollout requires the corresponding SellBridge migration and a
+  shared server-side secret. See [deployment configuration](docs/DEPLOY-COOLIFY.md#sellbridge-purchase-benefit).
+
 ## 2026-11-26
 
 - Scope SLL playback checkpoints to the published video and discard out-of-order updates.

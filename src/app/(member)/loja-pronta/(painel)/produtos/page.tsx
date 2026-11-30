@@ -5,6 +5,7 @@ import { SelectMenu } from '@/components/ui/select-menu';
 import { AreaPage, panelCard } from '@/features/member/components/area-shell';
 import { requireProduct } from '@/features/products/server/access';
 import { LOJA_PRONTA_SUPPLIERS_PATH } from '@/features/sellbridge/catalog-links';
+import { SellBridgeAccessLink } from '@/features/sellbridge/server/access-link';
 import { availableSupplierProducts } from '@/features/assistant/server/catalog';
 import { publicationOverview } from '@/features/assistant/server/operations';
 import { publicationCorrections } from '@/features/assistant/server/corrections';
@@ -85,6 +86,7 @@ export default async function StoreProductsPage({
             Escolher fornecedor e produtos
           </Link>
         </Button>
+        <SellBridgeAccessLink />
       </section>
       <section className={panelCard} aria-labelledby="store-brand-send">
         <h2 id="store-brand-send" className="text-title font-semibold">

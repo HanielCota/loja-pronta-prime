@@ -131,6 +131,21 @@ Railpack lê Node `24.x` de `engines.node` e Bun `1.4.2` de `packageManager`. Co
 versões no log do build. Se precisar corrigir a detecção na versão instalada do Coolify, use
 `RAILPACK_NODE_VERSION=24` e `RAILPACK_BUN_VERSION=1.4.2` como **Build Variable**.
 
+## SellBridge purchase benefit
+
+Deploy the related SellBridge change and apply migration `0124_loja_pronta_links` before
+setting `SELLBRIDGE_BRIDGE_SECRET` in both applications. Generate a separate random value of
+at least 32 characters and set the same value in the SellBridge web and worker runtimes.
+SellBridge uses `LOJA_PRONTA_BRIDGE_ORIGIN` (default `https://membros.escalashop.com.br`)
+to authorize the buyer and check purchase eligibility. Loja Pronta uses `SELLBRIDGE_BRIDGE_ORIGIN`
+(default `https://app.sellbridge.com.br`). Set each origin without any path or trailing slash so
+the browser returns to the origin that set the app's session cookies.
+
+A buyer activates the benefit once using a verified SellBridge seller account with the same email.
+Older and newer active Hotmart purchases qualify under the same rules. The benefit follows the
+latest expiry among active Loja Pronta purchases and stops when no eligible purchase remains.
+SellBridge caches eligibility for up to 15 seconds and keeps any independent subscription.
+
 ## Banco, rede e persistência
 
 Use o banco da aplicação, nunca o banco interno do Coolify. Se ainda não existir, crie um

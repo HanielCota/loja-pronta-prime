@@ -10,6 +10,17 @@ export type PatchNoteDay = {
 /** Curated daily notes, newest first. Dates follow America/Sao_Paulo. */
 export const patchNotes: readonly PatchNoteDay[] = [
   {
+    date: '2026-11-30',
+    changes: [
+      {
+        kind: 'Novo',
+        title: 'SellBridge incluído na Loja Pronta',
+        description:
+          'Quando a integração for ativada, quem tem uma compra ativa da Loja Pronta poderá usar o plano Essencial do SellBridge sem cobrança extra. O atalho aparece no painel e nas aulas de orientação e fornecedores. Depois de vincular a conta uma vez, a aluna entra pelo atalho.',
+      },
+    ],
+  },
+  {
     date: '2026-11-26',
     changes: [
       {

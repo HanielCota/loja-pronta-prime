@@ -42,6 +42,7 @@ type StorePanelProps = {
    */
   brand: { name: string | null; logoSrc: string | null; started: boolean; confirmed: boolean };
   previousStores?: ReactNode;
+  sellBridgeLink?: ReactNode;
 };
 
 /**
@@ -59,10 +60,11 @@ export function StorePanel({
   previousStores,
   deliveryStatus,
   connectionOpen,
+  sellBridgeLink,
 }: StorePanelProps) {
   // Quem ainda não respondeu vê o plano primeiro; respostas salvas continuam abrindo a retomada.
   if (phase === 1 && conversation === 'nao-comecou') {
-    return <StoreWelcome user={user} hasChoice={hasChoice} />;
+    return <StoreWelcome user={user} hasChoice={hasChoice} sellBridgeLink={sellBridgeLink} />;
   }
   // Com os dois produtos, ela chega aqui pela escolha de área, que já disse "Oi": sem repetir.
   const name = hasChoice ? '' : greetingName(user);
@@ -112,6 +114,7 @@ export function StorePanel({
         }
       />
       <LojaProntaSuppliersLink />
+      {sellBridgeLink}
     </AreaPage>
   );
 }

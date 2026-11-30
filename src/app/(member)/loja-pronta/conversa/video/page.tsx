@@ -12,6 +12,7 @@ import {
 } from '@/features/loja-pronta/steps';
 import { greetingName } from '@/features/products/names';
 import { requireProduct } from '@/features/products/server/access';
+import { SellBridgeAccessLink } from '@/features/sellbridge/server/access-link';
 import { VideoGate } from '@/features/videos/components/video-gate';
 import { getVideo } from '@/features/videos/server/videos';
 
@@ -67,6 +68,7 @@ export default async function OrientationVideoPage() {
           minWatch={minWatch}
           next={DONE_PATH}
         />
+        <SellBridgeAccessLink />
       </div>
     </ConversationLayout>
   );
