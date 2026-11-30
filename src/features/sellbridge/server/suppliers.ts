@@ -54,6 +54,29 @@ const supplierPageSchema = z.object({
   pagination: paginationSchema,
 });
 const productPageSchema = z.object({ data: z.array(productSchema), pagination: paginationSchema });
+const supplierChoiceSchema = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  hasVariations: z.boolean(),
+});
+const groupedProductPageSchema = z.object({
+  data: z.array(
+    supplierChoiceSchema.extend({
+      sku: z.string().nullable(),
+      color: z.string().nullable(),
+      size: z.string().nullable(),
+      costCents: z.number().int(),
+      suggestedPriceCents: z.number().int().nullable(),
+      stock: z.number().int().nonnegative(),
+      imageUrls: z.array(z.string()),
+      variations: z.array(
+        z.object({ id: z.uuid(), color: z.string().nullable(), size: z.string().nullable() }),
+      ),
+    }),
+  ),
+  selected: z.array(z.object({ requestedId: z.uuid(), product: supplierChoiceSchema })),
+  pagination: paginationSchema,
+});
 const catalogPhotoSchema = z.object({
   id: z.uuid(),
   supplier: z.object({ id: z.uuid() }),
@@ -68,6 +91,8 @@ type CatalogPage = {
   supplierId: string | undefined;
   includePhotos?: boolean;
   savedSupplier?: { id: string; page: number };
+  grouped?: boolean;
+  selectedIds?: string[];
 };
 
 type AvailabilityCheck = { expiresAt: number; page: Promise<number | null> };
@@ -122,8 +147,25 @@ async function readApprovedProductPage(
   supplierId: string,
   page: number,
   options: SellBridgeOptions,
+  grouped: boolean,
+  selectedIds: string[] = [],
 ) {
   try {
+    if (grouped) {
+      const { result } = await readGroupedProductPage(
+        supplierId,
+        page,
+        productPageSize,
+        selectedIds,
+        options,
+      );
+      return {
+        products: result.data,
+        selected: result.selected,
+        pagination: result.pagination,
+      };
+    }
+
     const { result } = await readSellBridge(
       `/suppliers/${supplierId}/products`,
       productPageSchema,
@@ -134,10 +176,11 @@ async function readApprovedProductPage(
       products: result.data.filter(
         (product) => product.active && product.reviewStatus === 'approved',
       ),
+      selected: [],
       pagination: result.pagination,
     };
   } catch (error) {
-    if (error instanceof SellBridgeError && error.code === 'not_found') {
+    if (!grouped && error instanceof SellBridgeError && error.code === 'not_found') {
       return null;
     }
 
@@ -145,9 +188,42 @@ async function readApprovedProductPage(
   }
 }
 
+function readGroupedProductPage(
+  supplierId: string,
+  page: number,
+  pageSize: string,
+  selectedIds: string[],
+  options: SellBridgeOptions,
+) {
+  const query = new URLSearchParams({ page: String(page), pageSize });
+
+  if (selectedIds.length) {
+    query.set('selected', selectedIds.join(','));
+  }
+
+  return readSellBridge(
+    `/suppliers/${supplierId}/choices`,
+    groupedProductPageSchema,
+    query,
+    options,
+  );
+}
+
+export async function readGroupedSupplierSelections(supplierId: string, selectedIds: string[]) {
+  const { result } = await readGroupedProductPage(
+    supplierId,
+    1,
+    '1',
+    selectedIds,
+    sellBridgePageOptions,
+  );
+  return result.selected;
+}
+
 async function firstAvailableProductPage(
   supplierId: string,
   options: SellBridgeOptions,
+  grouped: boolean,
   checked?: {
     page: number;
     result: NonNullable<Awaited<ReturnType<typeof readApprovedProductPage>>>;
@@ -159,7 +235,7 @@ async function firstAvailableProductPage(
     const result =
       checked?.page === page
         ? checked.result
-        : await readApprovedProductPage(supplierId, page, options);
+        : await readApprovedProductPage(supplierId, page, options, grouped);
 
     if (!result) {
       return null;
@@ -176,8 +252,13 @@ async function firstAvailableProductPage(
 }
 
 // Directory checks share the provider's quota. Opening a supplier still checks its products live.
-function cachedFirstAvailableProductPage(supplierId: string) {
-  const cached = productAvailability.get(supplierId);
+function availabilityKey(supplierId: string, grouped: boolean) {
+  return grouped ? `choices:${supplierId}` : supplierId;
+}
+
+function cachedFirstAvailableProductPage(supplierId: string, grouped: boolean) {
+  const key = availabilityKey(supplierId, grouped);
+  const cached = productAvailability.get(key);
 
   if (cached && cached.expiresAt > Date.now()) {
     return cached.page;
@@ -193,20 +274,30 @@ function cachedFirstAvailableProductPage(supplierId: string) {
 
   const check = {
     expiresAt: Date.now() + 60_000,
-    page: firstAvailableProductPage(supplierId, sellBridgePageOptions).catch((error: unknown) => {
-      if (productAvailability.get(supplierId) === check) {
-        productAvailability.delete(supplierId);
-      }
+    page: firstAvailableProductPage(supplierId, sellBridgePageOptions, grouped).catch(
+      (error: unknown) => {
+        if (productAvailability.get(key) === check) {
+          productAvailability.delete(key);
+        }
 
-      throw error;
-    }),
+        throw error;
+      },
+    ),
   };
-  productAvailability.set(supplierId, check);
+  productAvailability.set(key, check);
   return check.page;
 }
 
 export async function readMemberSupplierCatalog(
-  { supplierPage, productPage, supplierId, includePhotos, savedSupplier }: CatalogPage,
+  {
+    supplierPage,
+    productPage,
+    supplierId,
+    includePhotos,
+    savedSupplier,
+    grouped = false,
+    selectedIds,
+  }: CatalogPage,
   options?: SellBridgeOptions,
 ) {
   const requestOptions = { ...sellBridgePageOptions, ...options };
@@ -214,8 +305,8 @@ export async function readMemberSupplierCatalog(
 
   if (!supplierId) {
     const checkAvailability = options
-      ? (id: string) => firstAvailableProductPage(id, requestOptions)
-      : cachedFirstAvailableProductPage;
+      ? (id: string) => firstAvailableProductPage(id, requestOptions, grouped)
+      : (id: string) => cachedFirstAvailableProductPage(id, grouped);
     const available = await Promise.all(
       directory.suppliers.map(async (supplier) => {
         const firstProductPage = await checkAvailability(supplier.id);
@@ -251,21 +342,30 @@ export async function readMemberSupplierCatalog(
     return { kind: 'missing' as const };
   }
 
-  const result = await readApprovedProductPage(supplier.id, productPage, requestOptions);
+  const result = await readApprovedProductPage(
+    supplier.id,
+    productPage,
+    requestOptions,
+    grouped,
+    selectedIds,
+  );
   const firstProductPage = result?.products.length
     ? productPage
     : result &&
-      (await firstAvailableProductPage(supplier.id, requestOptions, { page: productPage, result }));
+      (await firstAvailableProductPage(supplier.id, requestOptions, grouped, {
+        page: productPage,
+        result,
+      }));
 
   if (!result || firstProductPage === null) {
     if (!options) {
-      productAvailability.delete(supplier.id);
+      productAvailability.delete(availabilityKey(supplier.id, grouped));
     }
 
     return { kind: 'empty' as const };
   }
 
-  const organizationId = includePhotos ? supplier.organizationId : undefined;
+  const organizationId = includePhotos && !grouped ? supplier.organizationId : undefined;
   const photos =
     organizationId && result.products.length
       ? await readSupplierPhotos(
@@ -276,8 +376,10 @@ export async function readMemberSupplierCatalog(
           requestOptions,
         )
       : undefined;
-  const products = result.products.map(
-    ({ id, title, sku, color, size, costCents, suggestedPriceCents, stock }) => ({
+  const products = result.products.map((product) => {
+    const { id, title, sku, color, size, costCents, suggestedPriceCents, stock } = product;
+    const choice = 'variations' in product ? product : undefined;
+    return {
       id,
       title,
       sku,
@@ -286,14 +388,16 @@ export async function readMemberSupplierCatalog(
       costCents,
       suggestedPriceCents,
       stock,
-      imageUrl: photos?.get(id),
-    }),
-  );
+      imageUrl: choice && includePhotos ? firstPhotoUrl(choice.imageUrls) : photos?.get(id),
+      ...(choice ? { hasVariations: choice.hasVariations, variations: choice.variations } : {}),
+    };
+  });
 
   return {
     kind: 'products' as const,
     supplier: memberSupplier(supplier),
     products,
+    selected: result.selected,
     firstProductPage,
     pagination: result.pagination,
   };

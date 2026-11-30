@@ -13,10 +13,11 @@ import {
   supplierSelectionLimits,
   type SupplierCatalogArea,
 } from '../catalog-links';
+import { resolveSavedSupplierChoices } from '../supplier-choices';
 import { SellBridgeError } from './client';
 import { canCreateSellBridgeEntryLink, createSellBridgeEntryLink } from './entry-link';
 import { readSupplierSelection, writeSupplierSelection } from './selection';
-import { readMemberSupplierCatalog } from './suppliers';
+import { readGroupedSupplierSelections, readMemberSupplierCatalog } from './suppliers';
 
 export type SelectionContext = {
   area: SupplierCatalogArea;
@@ -25,6 +26,7 @@ export type SelectionContext = {
   productPage: number;
   version: number;
   pageProductIds?: string[];
+  removalAliases?: [string, string][];
 };
 
 function selectionHref(context: SelectionContext, status: string) {
@@ -81,13 +83,22 @@ export async function saveSupplierSelection(
     let products: NonNullable<typeof previous>['products'] = [];
 
     if (intent === 'remove') {
-      products = (previous?.products ?? []).filter((product) => !selected.has(product.id));
+      const aliases = new Map(context.removalAliases);
+      products = (previous?.products ?? []).filter(
+        (product) => !selected.has(aliases.get(product.id) ?? product.id),
+      );
     } else {
       if (!(await consumeAttempt('sellBridgePerUser', userId))) {
         redirect(selectionHref(context, 'busy'));
       }
 
-      const catalog = await readMemberSupplierCatalog(context).catch((error: unknown) => {
+      const grouped = area === 'loja-pronta';
+      const previousProducts = previous?.products ?? [];
+      const catalog = await readMemberSupplierCatalog({
+        ...context,
+        grouped,
+        selectedIds: grouped && intent === 'products' ? previousProducts.map(({ id }) => id) : [],
+      }).catch((error: unknown) => {
         if (error instanceof SellBridgeError) {
           redirect(selectionHref(context, 'busy'));
         }
@@ -114,7 +125,9 @@ export async function saveSupplierSelection(
         }
 
         products = [
-          ...(previous?.products ?? []).filter((product) => !displayed.has(product.id)),
+          ...resolveSavedSupplierChoices(previousProducts, catalog.selected).filter(
+            (product) => !displayed.has(product.id),
+          ),
           ...checked.map(({ id, title }) => ({ id, title })),
         ];
       }
@@ -125,7 +138,13 @@ export async function saveSupplierSelection(
     }
 
     const written = await writeSupplierSelection(
-      { userId, area, supplierId, supplierPage, products },
+      {
+        userId,
+        area,
+        supplierId,
+        supplierPage,
+        products: products.map(({ id, title }) => ({ id, title })),
+      },
       version,
     );
 
@@ -153,6 +172,27 @@ export async function continueSupplierSelection(context: SelectionContext) {
 
     if (!(await consumeAttempt('sellBridgeEntryPerUser', userId))) {
       redirect(selectionHref(context, 'busy'));
+    }
+
+    if (area === 'loja-pronta') {
+      const resolved = await readGroupedSupplierSelections(
+        supplierId,
+        selection.products.map(({ id }) => id),
+      ).catch((error: unknown) => {
+        if (error instanceof SellBridgeError) {
+          redirect(selectionHref(context, error.code === 'not_found' ? 'invalid' : 'busy'));
+        }
+
+        throw error;
+      });
+
+      if (resolved.some(({ product }) => product.hasVariations)) {
+        redirect(selectionHref(context, 'variations'));
+      }
+
+      if (resolved.length !== selection.products.length) {
+        redirect(selectionHref(context, 'invalid'));
+      }
     }
 
     if (!(await canCreateSellBridgeEntryLink())) {

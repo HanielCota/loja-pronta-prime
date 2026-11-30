@@ -2,8 +2,8 @@ import { Button } from '@/components/ui/button';
 import { panelCard } from '@/features/member/components/area-shell';
 import { supplierSelectionLimits } from '../catalog-links';
 import { SelectionSubmit } from '../components/selection-submit';
+import type { SavedSupplierProduct } from '../supplier-choices';
 import { canCreateSellBridgeEntryLink } from './entry-link';
-import type { readSupplierSelection } from './selection';
 import {
   continueSupplierSelection,
   saveSupplierSelection,
@@ -15,7 +15,7 @@ export async function SupplierSelectionPanel({
   selection,
 }: {
   context: SelectionContext;
-  selection: Awaited<ReturnType<typeof readSupplierSelection>>;
+  selection: { supplierId: string; products: SavedSupplierProduct[] } | null | undefined;
 }) {
   const limit = supplierSelectionLimits[context.area];
 
@@ -42,7 +42,8 @@ export async function SupplierSelectionPanel({
   }
 
   const count = selection.products.length;
-  const canContinue = count > 0 && (await canCreateSellBridgeEntryLink());
+  const hasVariations = selection.products.some((product) => product.hasVariations);
+  const canContinue = count > 0 && !hasVariations && (await canCreateSellBridgeEntryLink());
 
   return (
     <section className={panelCard} aria-labelledby="chosen-products-title">
@@ -65,7 +66,10 @@ export async function SupplierSelectionPanel({
                 key={product.id}
                 className="flex flex-wrap items-center justify-between gap-x-4 py-1 text-body"
               >
-                <span className="min-w-0 wrap-anywhere">{product.title}</span>
+                <span className="min-w-0 wrap-anywhere">
+                  {product.title}
+                  {product.hasVariations ? ' · Com variações' : ''}
+                </span>
                 <Button
                   type="submit"
                   name="product"
@@ -94,7 +98,9 @@ export async function SupplierSelectionPanel({
         </form>
       ) : count > 0 ? (
         <p className="text-body text-muted-foreground">
-          Continuar com a seleção no SellBridge estará disponível em breve.
+          {hasVariations
+            ? 'O envio de produtos com variações para a Shopee pelo SellBridge está em breve. Sua seleção continua salva.'
+            : 'Continuar com a seleção no SellBridge estará disponível em breve.'}
         </p>
       ) : null}
     </section>

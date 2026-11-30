@@ -14,7 +14,7 @@ export const supplierCatalogPaths = {
   sll: SLL_SUPPLIERS_PATH,
 } as const;
 
-export const supplierSelectionLimits = { 'loja-pronta': 5, sll: 100 } as const;
+export const supplierSelectionLimits = { 'loja-pronta': 25, sll: 100 } as const;
 
 export function supplierCatalogHref(
   path: SupplierCatalogPath,

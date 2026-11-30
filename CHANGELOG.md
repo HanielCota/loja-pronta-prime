@@ -5,6 +5,9 @@ recorded separately from code integration.
 
 ## 2026-11-30
 
+- Count up to 25 supplier models in a Loja Pronta selection. Show the available colors and sizes
+  together and resolve legacy SKU choices to their current model. The SellBridge supplier choices
+  endpoint must be released first. Shopee publication of grouped SellBridge products is pending.
 - Resume the SellBridge benefit link after sign-in or first access with a fresh authorization
   challenge, so a reusable email link works from a signed-out browser.
 - Let buyers with an active Loja Pronta purchase activate the SellBridge Essencial plan from
