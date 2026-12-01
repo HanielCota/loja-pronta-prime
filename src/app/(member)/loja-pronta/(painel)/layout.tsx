@@ -3,7 +3,10 @@ import { NavigationPending } from '@/components/ui/navigation-pending';
 import { PageLoading } from '@/components/ui/page-loading';
 import { PageMain } from '@/components/ui/page-main';
 import { AreaFrame } from '@/features/member/components/area-shell';
+import { PreferredCourseArea } from '@/features/member/components/area-switcher';
+import { PRODUCTS, ZE_MAURO_PRODUCT } from '@/features/products/catalog';
 import { readProductAccess } from '@/features/products/server/access';
+import { getStudentExperience } from '@/features/sll/server/experience';
 import { MEMBER_AREA_GUTTERS } from '@/lib/member-layout';
 import { cn } from '@/lib/utils';
 
@@ -20,22 +23,32 @@ export default async function LojaProntaPanelLayout({ children }: { children: Re
     return children;
   }
 
+  const experience = access.products.includes('sll')
+    ? await getStudentExperience(access.session.user.id)
+    : null;
+  const course = experience?.expert === 'ze' ? ZE_MAURO_PRODUCT : PRODUCTS.sll;
+
   return (
-    <AreaFrame account={access.session.user} communityTab="link">
-      <NavigationPending
-        fallback={
-          // O mesmo id do <main> das páginas: o "Pular para o conteúdo" do topo cai aqui também.
-          <PageMain
-            id="area-content"
-            tabIndex={-1}
-            className={cn('mx-auto w-full max-w-[1040px] pt-6 pb-12 sm:pt-8', MEMBER_AREA_GUTTERS)}
-          >
-            <PageLoading />
-          </PageMain>
-        }
-      >
-        {children}
-      </NavigationPending>
-    </AreaFrame>
+    <PreferredCourseArea course={{ href: course.path, label: course.name }}>
+      <AreaFrame account={access.session.user} communityTab="link">
+        <NavigationPending
+          fallback={
+            // O mesmo id do <main> das páginas: o "Pular para o conteúdo" do topo cai aqui também.
+            <PageMain
+              id="area-content"
+              tabIndex={-1}
+              className={cn(
+                'mx-auto w-full max-w-[1040px] pt-6 pb-12 sm:pt-8',
+                MEMBER_AREA_GUTTERS,
+              )}
+            >
+              <PageLoading />
+            </PageMain>
+          }
+        >
+          {children}
+        </NavigationPending>
+      </AreaFrame>
+    </PreferredCourseArea>
   );
 }

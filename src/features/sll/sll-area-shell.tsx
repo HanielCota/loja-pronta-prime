@@ -4,7 +4,7 @@ import { ArrowLeft, MessageSquare } from 'lucide-react';
 import { BrandLink } from '@/components/brand/site-navbar';
 import { Button } from '@/components/ui/button';
 import { AccountMenu } from '@/features/member/components/account-menu';
-import { AreaSwitcher } from '@/features/member/components/area-nav';
+import { AreaSwitcher } from '@/features/member/components/area-switcher';
 import { staffPanelLinkOf } from '@/features/staff/staff-access';
 import { MemberNavbar, type NavbarAccount } from '@/features/member/components/member-navbar';
 import { cn } from '@/lib/utils';

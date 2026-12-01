@@ -227,9 +227,9 @@ o tema escuro e o alto contraste.
   Members with both products see “Loja Pronta” and “SLL” above the area content on desktop and
   mobile. Both options are links with store and graduation icons and 44px touch targets. The
   rounded track uses `bg-segment` and the current area uses `bg-segment-thumb`, a small
-  shadow and `aria-current`. The independent course uses “Curso Zé Mauro” for its active
-  course link. The brand still opens the product lobby, and the community link remains in
-  the area navigation.
+  shadow and `aria-current`. The store takes its course label and destination from the member's
+  preferred course. “Curso Zé Mauro” identifies the independent course in both directions. The
+  brand still opens the product lobby, and the community link remains in the area navigation.
 - A linha de baixo da barra do topo é fina (1px, `border-border`).
 - Nas áreas (`AreaShell`), do tablet pra cima, a barra fica **presa no topo** ao rolar, com fundo
   `bg-background/80` desfocado; com "Mais contraste" ou menos transparência no aparelho, o fundo
@@ -358,7 +358,8 @@ o tema escuro e o alto contraste.
   No celular, o controle mostra a seção atual e volta fechado ao navegar, para deixar
   o conteúdo à vista.
 - The Zé Mauro course shares the mobile section disclosure and highlights the lesson's module
-  in the menu. The module and support anchors keep their existing destinations.
+  in the menu. Existing module and support anchors keep their destinations. Additional modules
+  with a repeated slug use a distinct fragment linked to their stable ID.
 - The layout shown at 5:48–5:51 puts the 16:9 player in the wider left column and the compact
   lesson sequence beside it from 42rem of content width. The Method header shows the stage and
   step above the player. In welcome, Method, and complementary lessons, the lesson number and

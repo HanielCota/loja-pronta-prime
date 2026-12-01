@@ -6,7 +6,8 @@ import { cn } from '@/lib/utils';
 import { Breadcrumb, type Crumb } from './breadcrumb';
 import type { ProductId } from '@/config/products';
 import { MemberNavbar, type NavbarAccount } from './member-navbar';
-import { AreaSwitcher, type CommunityTab } from './area-nav';
+import type { CommunityTab } from './area-nav';
+import { AreaSwitcher } from './area-switcher';
 import {
   MEMBER_AREA_COLUMN_GAP,
   MEMBER_AREA_GUTTERS,

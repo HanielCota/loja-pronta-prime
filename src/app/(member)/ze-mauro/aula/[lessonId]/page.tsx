@@ -52,7 +52,7 @@ export default async function ZeLessonPage({
       product="Curso Zé Mauro"
       title={lesson.title}
       intro={location.module.title}
-      backLink={{ href: `/ze-mauro#${location.module.slug}`, label: 'Voltar às aulas' }}
+      backLink={{ href: `/ze-mauro#${location.module.anchor}`, label: 'Voltar às aulas' }}
     >
       <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <section className={`${panelCard} min-w-0 gap-5`} aria-label="Conteúdo da aula">

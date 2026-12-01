@@ -15,7 +15,7 @@ import { getBrand } from '@/features/brand/server/brand';
 import { getStoreOverview } from '@/features/loja-pronta/server/overview';
 import { storeChooserCard } from '@/features/loja-pronta/store-card';
 import { greetingName } from '@/features/products/names';
-import { PRODUCTS } from '@/features/products/catalog';
+import { PRODUCTS, ZE_MAURO_PRODUCT } from '@/features/products/catalog';
 import { requireStudent } from '@/features/products/server/access';
 import { StaffVisitBanner } from '@/features/staff/server/staff-visit-banner';
 import { listLegacyStoresForUser } from '@/features/legacy-stores/server/queries';
@@ -39,15 +39,7 @@ export async function ProductLobby({ enterSingleProduct = false }: ProductLobbyP
     hasMentorshipPurchase(session.user.id),
   ]);
   const showMentorship = mentorshipAccess && experience?.expert !== 'pri';
-  const course =
-    experience?.expert === 'ze'
-      ? {
-          ...PRODUCTS.sll,
-          title: 'Curso Zé Mauro',
-          path: '/ze-mauro' as const,
-          pitch: 'Assista às aulas do Zé Mauro para preparar sua loja e vender na Shopee.',
-        }
-      : undefined;
+  const course = experience?.expert === 'ze' ? ZE_MAURO_PRODUCT : undefined;
   const [onlyProduct] = products;
   if (enterSingleProduct && mentorshipAccess && !onlyProduct) {
     redirect(MENTORSHIP_PATH);

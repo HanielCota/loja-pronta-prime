@@ -6,6 +6,8 @@ recorded separately from code integration.
 ## 2026-12-01
 
 - Match the presentation video's segmented switcher for members with access to Loja Pronta and SLL.
+  The store switcher identifies the member's preferred course and links to it directly. Repeated
+  module slugs in the Zé Mauro course have distinct anchors while existing links keep working.
 - Align the course sidebar controls and make SLL tools accessible from a top-level link.
   Keep the plan active on related store workflows and highlight the current Zé Mauro module.
   Clear the scroll fade while navigating the rail with a keyboard or forced colors.

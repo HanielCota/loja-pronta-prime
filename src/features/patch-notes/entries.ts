@@ -22,7 +22,7 @@ export const patchNotes: readonly PatchNoteDay[] = [
         kind: 'Melhoria',
         title: 'Troca entre Loja Pronta e SLL',
         description:
-          'Após a atualização, quem tem os dois acessos verá o mesmo seletor do vídeo acima do conteúdo. A opção destacada mostra onde você está. Toque na outra para mudar de área.',
+          'Após a atualização, quem tem os dois acessos verá o mesmo seletor do vídeo acima do conteúdo. A opção destacada mostra onde você está. Toque na outra para mudar de área ou entrar direto no seu curso.',
       },
       {
         kind: 'Correção',

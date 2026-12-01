@@ -7,9 +7,10 @@ import { panelCard } from '@/features/member/components/area-shell';
 import { Button } from '@/components/ui/button';
 import type { NavbarAccount } from '@/features/member/components/member-navbar';
 import { CourseSectionDisclosure } from '@/features/member/components/course-section-disclosure';
+import { ZE_MAURO_PRODUCT } from '@/features/products/catalog';
 import { cn } from '@/lib/utils';
 
-type Section = { slug: string; title: string };
+type Section = { id: string; anchor: string; title: string };
 
 const courseLinkClass =
   'flex min-h-11 items-center gap-2 rounded-xl px-2.5 py-1.5 text-sm font-medium leading-snug wrap-anywhere outline-none hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring';
@@ -39,12 +40,12 @@ function CourseNavigation({
           </Link>
         </li>
         {stages.map((stage) => {
-          const current = stage.slug === currentModule?.slug;
+          const current = stage.id === currentModule?.id;
 
           return (
-            <li key={stage.slug}>
+            <li key={stage.id}>
               <Link
-                href={'/ze-mauro#' + stage.slug}
+                href={'/ze-mauro#' + stage.anchor}
                 aria-current={current ? 'location' : undefined}
                 className={cn(courseLinkClass, current && currentCourseLinkClass)}
               >
@@ -101,7 +102,7 @@ export function ZeCourseShell({
     <SllAreaFrame
       account={account}
       hasChoice={props.hasChoice}
-      courseArea={{ href: '/ze-mauro', label: 'Curso Zé Mauro' }}
+      courseArea={{ href: ZE_MAURO_PRODUCT.path, label: ZE_MAURO_PRODUCT.name }}
       navigation={{
         label: 'Navegação do curso do Zé Mauro',
         rail: navigation,

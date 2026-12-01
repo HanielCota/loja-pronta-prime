@@ -38,3 +38,10 @@ export const PRODUCTS: Record<ProductId, Product> = {
     pitch: 'Crie sua marca e prepare sua conta. A conexão e a publicação na Shopee estão em breve.',
   },
 };
+
+export const ZE_MAURO_PRODUCT = {
+  name: 'Curso Zé Mauro',
+  title: 'Curso Zé Mauro',
+  path: '/ze-mauro',
+  pitch: 'Assista às aulas do Zé Mauro para preparar sua loja e vender na Shopee.',
+} as const satisfies Pick<Product, 'name' | 'title' | 'path' | 'pitch'>;
