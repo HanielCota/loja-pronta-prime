@@ -7,11 +7,25 @@ import { z } from 'zod';
 import { runAsStudent } from '@/features/staff/server/impersonation';
 import { consumeAttempt } from '@/server/auth/rate-limit';
 import { db } from '@/server/db';
-import { communityPosts } from '@/server/db/schema';
-import { COMMUNITY_PATH, COMMUNITY_POST_MAX_LENGTH, type CommunityPostState } from '../model';
+import { communityComments, communityPostLikes, communityPosts } from '@/server/db/schema';
+import {
+  COMMUNITY_COMMENT_MAX_LENGTH,
+  COMMUNITY_PATHS,
+  COMMUNITY_POST_MAX_LENGTH,
+  communityPath,
+  type CommunityCommentState,
+  type CommunityPostState,
+} from '../model';
 import { requireCommunityAccess } from './access';
 
 const postBody = z.string().trim().min(1).max(COMMUNITY_POST_MAX_LENGTH);
+const commentBody = z.string().trim().min(1).max(COMMUNITY_COMMENT_MAX_LENGTH);
+const rowId = z.int32().positive();
+
+/** O mural aparece em dois endereços (área geral e SLL): os dois precisam da versão nova. */
+function refreshFeeds() {
+  for (const path of COMMUNITY_PATHS) revalidatePath(path);
+}
 
 export async function publishCommunityPost(
   _previous: CommunityPostState,
@@ -78,12 +92,12 @@ export async function publishCommunityPost(
       return { ...draft, error: 'Não foi possível publicar agora. Tente de novo.' };
     }
 
-    revalidatePath(COMMUNITY_PATH);
+    refreshFeeds();
     return { submissionId: crypto.randomUUID(), body: '', published: true };
   });
 }
 
-export async function removeCommunityPost(postId: number): Promise<void> {
+export async function removeCommunityPost(postId: number, returnTo: string): Promise<void> {
   return runAsStudent('removeCommunityPost', async () => {
     const { session, canModerate } = await requireCommunityAccess();
     const id = z.int32().positive().safeParse(postId);
@@ -108,12 +122,151 @@ export async function removeCommunityPost(postId: number): Promise<void> {
           error: error instanceof Error ? error.name : 'Unknown error',
         });
 
-        redirect(`${COMMUNITY_PATH}?resultado=erro-remocao#publicacoes`);
+        redirect(`${communityPath(returnTo)}?resultado=erro-remocao#publicacoes`);
       });
 
     if (removed.length) {
-      revalidatePath(COMMUNITY_PATH);
-      redirect(`${COMMUNITY_PATH}?resultado=removida#publicacoes`);
+      refreshFeeds();
+      redirect(`${communityPath(returnTo)}?resultado=removida#publicacoes`);
+    }
+  });
+}
+
+/** A publicação ainda está no mural (não foi removida). */
+async function isVisiblePost(postId: number) {
+  const [post] = await db
+    .select({ id: communityPosts.id })
+    .from(communityPosts)
+    .where(and(eq(communityPosts.id, postId), isNotNull(communityPosts.body)));
+  return Boolean(post);
+}
+
+/** Curtir ou desfazer a curtida. Funciona como formulário comum, sem JavaScript. */
+export async function toggleCommunityLike(postId: number): Promise<void> {
+  return runAsStudent('toggleCommunityLike', async () => {
+    const { session } = await requireCommunityAccess();
+    const userId = session.user.id;
+    const id = rowId.safeParse(postId);
+
+    if (!id.success || !(await consumeAttempt('communityLikePerUser', userId))) {
+      return;
+    }
+
+    try {
+      if (!(await isVisiblePost(id.data))) return;
+      const removed = await db
+        .delete(communityPostLikes)
+        .where(and(eq(communityPostLikes.postId, id.data), eq(communityPostLikes.userId, userId)))
+        .returning({ postId: communityPostLikes.postId });
+
+      if (!removed.length) {
+        await db
+          .insert(communityPostLikes)
+          .values({ postId: id.data, userId })
+          .onConflictDoNothing();
+      }
+    } catch (error) {
+      console.error('[community] Like toggle failed', {
+        error: error instanceof Error ? error.name : 'Unknown error',
+      });
+      return;
+    }
+
+    refreshFeeds();
+  });
+}
+
+export async function publishCommunityComment(
+  postId: number,
+  _previous: CommunityCommentState,
+  form: FormData,
+): Promise<CommunityCommentState> {
+  return runAsStudent('publishCommunityComment', async () => {
+    const { session } = await requireCommunityAccess();
+    const authorId = session.user.id;
+    const post = rowId.safeParse(postId);
+    const request = z.uuid().safeParse(form.get('submissionId'));
+    const value = form.get('body');
+    const body = commentBody.safeParse(value);
+    const draft = {
+      submissionId: request.success ? request.data : crypto.randomUUID(),
+      body: typeof value === 'string' ? value.slice(0, COMMUNITY_COMMENT_MAX_LENGTH) : '',
+    };
+
+    if (!post.success || !request.success) {
+      return { ...draft, error: 'Não foi possível comentar agora. Tente de novo.' };
+    }
+
+    if (!body.success || body.data.includes('\0')) {
+      return {
+        ...draft,
+        fieldInvalid: true,
+        error: 'Escreva um comentário com até 1.000 caracteres.',
+      };
+    }
+
+    if (!(await consumeAttempt('communityCommentPerUser', authorId))) {
+      return { ...draft, error: 'Aguarde um minuto para comentar de novo.' };
+    }
+
+    try {
+      if (!(await isVisiblePost(post.data))) {
+        return { ...draft, error: 'Esta publicação foi removida.' };
+      }
+
+      // A mesma chave de envio não cria o comentário duas vezes (duplo clique ou reenvio).
+      await db
+        .insert(communityComments)
+        .values({ postId: post.data, authorId, submissionId: request.data, body: body.data })
+        .onConflictDoNothing({
+          target: [communityComments.authorId, communityComments.submissionId],
+        });
+    } catch (error) {
+      console.error('[community] Comment creation failed', {
+        error: error instanceof Error ? error.name : 'Unknown error',
+      });
+
+      return { ...draft, error: 'Não foi possível comentar agora. Tente de novo.' };
+    }
+
+    refreshFeeds();
+    return { submissionId: crypto.randomUUID(), body: '', published: true };
+  });
+}
+
+export async function removeCommunityComment(commentId: number, returnTo: string): Promise<void> {
+  return runAsStudent('removeCommunityComment', async () => {
+    const { session, canModerate } = await requireCommunityAccess();
+    const id = rowId.safeParse(commentId);
+
+    if (!id.success) {
+      return;
+    }
+
+    const removed = await db
+      .update(communityComments)
+      .set({ body: null })
+      .where(
+        and(
+          eq(communityComments.id, id.data),
+          isNotNull(communityComments.body),
+          canModerate ? undefined : eq(communityComments.authorId, session.user.id),
+        ),
+      )
+      .returning({ postId: communityComments.postId })
+      .catch((error: unknown) => {
+        console.error('[community] Comment removal failed', {
+          error: error instanceof Error ? error.name : 'Unknown error',
+        });
+
+        redirect(`${communityPath(returnTo)}?resultado=erro-comentario#publicacoes`);
+      });
+
+    if (removed[0]) {
+      refreshFeeds();
+      redirect(
+        `${communityPath(returnTo)}?resultado=comentario-removido#publicacao-${removed[0].postId}`,
+      );
     }
   });
 }

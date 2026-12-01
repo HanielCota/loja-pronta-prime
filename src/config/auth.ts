@@ -46,6 +46,9 @@ export const RATE_LIMITS_PER_MINUTE = {
   speechPerUser: 6,
   representativePerUser: 5,
   communityPostPerUser: 5,
+  communityCommentPerUser: 10,
+  /** Curtir e descurtir: evita cliques automáticos em sequência. */
+  communityLikePerUser: 40,
 } as const;
 
 /**
