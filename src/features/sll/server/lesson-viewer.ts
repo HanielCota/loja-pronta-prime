@@ -213,6 +213,8 @@ export async function getSllLessonViewer(lessonId: string) {
       slug: lesson.module.slug,
       title: lesson.module.title,
       number: stage.modules.findIndex((item) => item.id === lesson.module.id) + 1,
+      // Os passos da etapa, sem as ações complementares (que não são um passo numerado).
+      count: stage.modules.filter((item) => item.slug !== 'acoes-complementares').length,
     },
     lesson: {
       id: lesson.id,

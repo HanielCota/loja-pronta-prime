@@ -3,7 +3,6 @@ import { NavigationPending } from '@/components/ui/navigation-pending';
 import { PageLoading } from '@/components/ui/page-loading';
 import { PageMain } from '@/components/ui/page-main';
 import { AreaFrame } from '@/features/member/components/area-shell';
-import { PreferredCourseArea } from '@/features/member/components/area-switcher';
 import { MemberSidebar } from '@/features/member/components/member-sidebar';
 import { PRODUCTS, ZE_MAURO_PRODUCT } from '@/features/products/catalog';
 import { readProductAccess } from '@/features/products/server/access';
@@ -28,28 +27,22 @@ export default async function LojaProntaPanelLayout({ children }: { children: Re
   const course = experience?.expert === 'ze' ? ZE_MAURO_PRODUCT : PRODUCTS.sll;
 
   return (
-    <PreferredCourseArea course={{ href: course.path, label: course.name }}>
-      <AreaFrame
-        account={access.session.user}
-        memberNavigation={
-          <MemberSidebar current="store" hasStore course={experience ? course : undefined} />
+    <AreaFrame
+      account={access.session.user}
+      memberNavigation={
+        <MemberSidebar current="store" hasStore course={experience ? course : undefined} />
+      }
+    >
+      <NavigationPending
+        fallback={
+          // O mesmo id do <main> das páginas: o "Pular para o conteúdo" do topo cai aqui também.
+          <PageMain id="area-content" tabIndex={-1} className="mx-auto w-full max-w-[1040px] pb-12">
+            <PageLoading />
+          </PageMain>
         }
       >
-        <NavigationPending
-          fallback={
-            // O mesmo id do <main> das páginas: o "Pular para o conteúdo" do topo cai aqui também.
-            <PageMain
-              id="area-content"
-              tabIndex={-1}
-              className="mx-auto w-full max-w-[1040px] pb-12"
-            >
-              <PageLoading />
-            </PageMain>
-          }
-        >
-          {children}
-        </NavigationPending>
-      </AreaFrame>
-    </PreferredCourseArea>
+        {children}
+      </NavigationPending>
+    </AreaFrame>
   );
 }

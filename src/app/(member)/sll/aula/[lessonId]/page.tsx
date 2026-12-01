@@ -37,6 +37,8 @@ export default async function SllLessonPage({
   const context = isMethodLesson
     ? `Método › Etapa ${data.stage.number}${data.stage.slug === 'etapa-3' ? '' : ` › Passo ${data.module.number}`}`
     : 'Cursos complementares';
+  const isNumberedStep =
+    isMethodLesson && data.stage.slug !== 'etapa-3' && data.module.slug !== 'acoes-complementares';
   const defaultBackLink = isMethodLesson
     ? { href: `/sll/metodo/etapa/${data.stage.id}`, label: 'Voltar às aulas da etapa' }
     : { href: `/sll/cursos/${data.track.slug}`, label: 'Voltar às aulas do curso' };
@@ -47,6 +49,7 @@ export default async function SllLessonPage({
       hasChoice={data.hasChoice}
       title={isMethodLesson ? data.module.title : data.track.title}
       context={context}
+      eyebrow={isNumberedStep ? `Passo ${data.module.number} de ${data.module.count}` : undefined}
       backLink={
         returnHref
           ? {

@@ -4,7 +4,6 @@ import { ArrowLeft, MessageSquare } from 'lucide-react';
 import { BrandLink } from '@/components/brand/site-navbar';
 import { Button } from '@/components/ui/button';
 import { AccountMenu } from '@/features/member/components/account-menu';
-import { AreaSwitcher } from '@/features/member/components/area-switcher';
 import { staffPanelLinkOf } from '@/features/staff/staff-access';
 import { MemberNavbar, type NavbarAccount } from '@/features/member/components/member-navbar';
 import { cn } from '@/lib/utils';
@@ -22,6 +21,8 @@ type SllPageProps = {
   product?: string | undefined;
   title: string;
   context?: string | undefined;
+  /** Rótulo curto em roxo logo acima do título, como “Etapa 1” ou “Passo 2 de 4” no vídeo. */
+  eyebrow?: string | undefined;
   intro?: string | undefined;
   divideHeader?: boolean;
   titleClassName?: string;
@@ -41,6 +42,7 @@ export function SllPage({
   product,
   title,
   context,
+  eyebrow,
   intro,
   divideHeader = false,
   titleClassName,
@@ -76,6 +78,11 @@ export function SllPage({
         {context ? (
           <p className="text-sm font-medium text-pretty text-muted-foreground">{context}</p>
         ) : null}
+        {eyebrow ? (
+          <p className="text-sm font-semibold tracking-wide text-pretty text-link uppercase">
+            {eyebrow}
+          </p>
+        ) : null}
         <h1
           className={cn(
             'text-title font-semibold text-balance in-[.sll-reference]:font-bold sm:text-title-lg',
@@ -96,10 +103,9 @@ export function SllPage({
 type SllAreaFrameProps = {
   /** Quem está logada (o pé do menu lateral, ou a barra do topo no celular). */
   account: NavbarAccount;
-  /** Members with both products can switch areas above the content. */
+  /** Members with both products reach the other area from the side menu. */
   hasChoice: boolean;
   navigation?: { rail: ReactNode; disclosure: ReactNode; label: string };
-  courseArea?: { href: string; label: string };
   children: ReactNode;
 };
 
@@ -121,13 +127,7 @@ function SllSupportLink({ className }: { className?: string }) {
 }
 
 /** The layout keeps navigation mounted while the current course page loads. */
-export function SllAreaFrame({
-  account,
-  hasChoice,
-  navigation,
-  courseArea,
-  children,
-}: SllAreaFrameProps) {
+export function SllAreaFrame({ account, navigation, children }: SllAreaFrameProps) {
   const accountName = account.preferredName?.trim() || account.name;
 
   return (
@@ -220,7 +220,6 @@ export function SllAreaFrame({
               {navigation ? null : <SllSupportLink className="pt-4" />}
             </div>
             <div className="flex min-w-0 flex-col gap-2">
-              {hasChoice ? <AreaSwitcher current="sll" courseArea={courseArea} /> : null}
               <div
                 id="sll-page-content"
                 tabIndex={-1}

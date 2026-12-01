@@ -186,7 +186,7 @@ o tema escuro e o alto contraste.
 - Pri's SLL dashboard is the member home when Pri is the preferred course. Both `/` and `/menu`
   open `/sll`, including for members who also have Loja Pronta. This follows Pri's welcome tour
   at 4:51. The dashboard shows the published banners, greeting and Shopee card in that order.
-  Use the area switcher to open Loja Pronta or the SLL sidebar to open Communities.
+  Use the SLL sidebar to open Loja Pronta (under Outras áreas) or Communities.
 - The member product picker remains available to accounts whose preferred course is Zé Mauro or
   that use `/menu` to open their Loja Pronta or mentorship shortcuts. In the picker,
   the greeting starts on the shared outer edge of the two vertically stacked cards, near the top on
@@ -228,19 +228,28 @@ o tema escuro e o alto contraste.
   escuro e o sol acompanha o claro; tocar alterna para o outro tema. Ele usa a mesma preferência
   local dos ajustes em Perfil; a pessoa ainda pode escolher "Automático" ou ajustar o tema escuro
   por lá.
-- The area switcher follows the presentation video at 52 seconds (`video/src/screens/area.tsx`).
-  Members with both products see “Loja Pronta” and “SLL” above the area content on desktop and
-  mobile. Both options are links with store and graduation icons and 44px touch targets. The
-  rounded track uses `bg-segment` and the current area uses `bg-segment-thumb`, a small
-  shadow and `aria-current`. The store takes its course label and destination from the member's
-  preferred course. “Curso Zé Mauro” identifies the independent course in both directions. The
-  brand opens the member home through `/menu`, and the community link remains in the area navigation.
+- On December 1, 2026, the owner removed the area switcher above the content. Members with both
+  products move between areas from the side menus: the member sidebar lists Loja Pronta and the
+  preferred course, the SLL sidebar adds an “Outras áreas” group with Loja Pronta and the Zé Mauro
+  course, and the Zé Mauro menu links to Pri's course and Loja Pronta. The brand opens the member
+  home through `/menu`.
 - Communities is an item in the member sidebar. The Loja Pronta panel, product lobby and
   Communities page share a 240px rail on desktop and the existing native section disclosure
   below the header on mobile. The SLL and Zé Mauro rails keep their own navigation. The header
   holds the brand, theme and account controls. The community feed has a soft-purple heading,
   a composer card, and chronological post cards with initials, name, date and body. Removal
   retains its confirmation, and older pages retain their pagination controls.
+- On December 1, 2026, the owner asked for a course-community feed like Hotmart's. Each post card
+  shows the like and comment totals under the text, an action row with “Curtir” (a toggle with
+  `aria-pressed` and a filled heart in the brand purple) and “Comentar” (a pointer shortcut to the
+  comment field), and the conversation below. The last three comments appear in muted bubbles
+  with initials, name and date; “Ver os N comentários anteriores” opens the rest. Each card ends
+  with a compact comment field and a round send button. Likes, comments and removals work as
+  plain forms without JavaScript.
+- The owner asked to keep the community inside each course frame. The SLL sidebar opens
+  `/sll/comunidade` and the Zé Mauro menu opens `/ze-mauro/comunidade`, each with its own menu and
+  the community link marked as current. `/comunidades` keeps the member frame for Loja Pronta.
+  The three pages render the same feed component, and every action returns to the page it came from.
 - A linha de baixo da barra do topo é fina (1px, `border-border`).
 - Nas áreas (`AreaShell`), do tablet pra cima, a barra fica **presa no topo** ao rolar, com fundo
   `bg-background/80` desfocado; com "Mais contraste" ou menos transparência no aparelho, o fundo
@@ -308,14 +317,18 @@ o tema escuro e o alto contraste.
   in `globals.css`. Cards use a 16px radius and filled and soft actions use a 12px radius. The
   graphite theme, increased contrast, focus styles, readable text sizes and touch targets apply
   to the restored layout.
-- The desktop rail is 16rem wide with the recorded Escala Shop wordmark. Minha operação shows
-  Painel and Minhas Lojas. Aprender shows SLL - Sistema Loja Lucrativa and Cursos Complementares.
-  The native Method disclosure holds the published stage shortcuts and works without JavaScript
-  on desktop and mobile. Ferramentas Automáticas follows the Method as a separate shortcut.
-  Welcome, plan, mentorship and other available course
-  links follow the recorded groups. The round support shortcut links to the current help contacts
-  throughout SLL. It sits beside the mobile section selector and floats at the bottom of the
-  desktop viewport.
+- The desktop rail is 16rem wide with the recorded Escala Shop wordmark. Every link belongs to a
+  titled group, and each list is named by its title for screen readers. The recorded items keep
+  their positions at the top of each group, and later links follow them:
+  - Minha operação: Painel, Minhas Lojas, then Meu plano.
+  - Aprender: SLL - Sistema Loja Lucrativa, Ferramentas Automáticas, Cursos Complementares, then
+    Comece aqui.
+  - Comunidade: Comunidades, Mentoria C/ Zé Mauro, and the Zé Mauro course when available.
+    The native Method disclosure holds the published stage shortcuts and works without JavaScript
+    on desktop and mobile. Closed stages render as text with a lock and the stage to finish first,
+    as in the recording; they are not links. Each top-level link uses a distinct icon. The round support shortcut links to the current help contacts
+    throughout SLL. It sits beside the mobile section selector and floats at the bottom of the
+    desktop viewport.
 - Published highlights use a full-width image with overlaid text and a shaded leading side on
   wide screens. The portrait stays visible on the trailing side. Narrow screens show the artwork
   above the caption and use the standard purple action. The carousel comes before the greeting.
@@ -349,11 +362,11 @@ o tema escuro e o alto contraste.
   computador, **sem barra no topo**: um menu lateral fixo de 272–288px, de ponta a ponta na altura da
   tela (`bg-card` com linha à direita), com a marca e o tema no topo, as seções no meio e a conta
   no pé. O conteúdo começa no alto, à direita, até 1200px. No celular, volta a barra do topo e as
-  seções abrem pelo controle “Seções do SLL”, acima do seletor de áreas e do título.
+  seções abrem pelo controle “Seções do SLL”, acima do título.
   O conteúdo usa os tokens, a fonte, os cartões e os botões deste projeto.
 - The menu shows the published stages under Método SLL. Ferramentas Automáticas
   and Cursos Complementares follow as separate links. The sidebar highlights the current section.
-- The SLL sidebar uses compact link rows grouped under Minha operação and Aprender. Spacing and
+- The SLL sidebar uses compact link rows grouped under Minha operação, Aprender and Comunidade. Spacing and
   a fine line beside the Aprender label separate the groups. Dividers frame the brand and account
   areas. The selected row uses a purple marker and tint. Resources always follows the Method as a
   top-level link. A separate chevron expands or collapses published Method stages in an indented
@@ -401,7 +414,7 @@ o tema escuro e o alto contraste.
   size across their grid. Stage card titles use `text-body`. Course and library card titles use
   `text-headline` or the existing emphasis of their card. Descriptions wrap to fit.
 - The return link precedes the heading in stages, courses and lessons. The “Pular para o conteúdo”
-  link moves focus past the section menu and the product switcher on desktop and mobile.
+  link moves focus past the section menu on desktop and mobile.
 - A busca da Biblioteca ignora acentos e maiúsculas, oferece contagem e limpeza e mantém a
   busca confirmada no endereço. O formulário GET também funciona sem JavaScript.
 - Below any published highlights, “Seu caminho no curso” keeps the next study action on a

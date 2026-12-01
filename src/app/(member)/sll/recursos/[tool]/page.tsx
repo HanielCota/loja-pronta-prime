@@ -28,6 +28,10 @@ export default async function CalculatorPage({ params }: { params: Promise<{ too
     getSllPublishedResources(),
   ]);
   if (!resources.some((resource) => resource.slug === calculator.slug)) notFound();
+  // A página de materiais só existe quando o recurso está publicado: sem ele, o link daria 404.
+  const hasMaterials = resources.some(
+    (resource) => resource.slug === 'materiais-sll' && resource.destination,
+  );
   return (
     <SllPage
       hasChoice={products.length > 1}
@@ -51,9 +55,11 @@ export default async function CalculatorPage({ params }: { params: Promise<{ too
           . Se sua loja tiver condições diferentes, selecione taxas personalizadas. Impostos e
           campanhas são informados por você.
         </p>
-        <Button asChild variant="soft" size="inline">
-          <Link href="/sll/recursos/materiais">Guia e planilha de custos</Link>
-        </Button>
+        {hasMaterials ? (
+          <Button asChild variant="soft" size="inline">
+            <Link href="/sll/recursos/materiais">Guia e planilha de custos</Link>
+          </Button>
+        ) : null}
       </div>
     </SllPage>
   );

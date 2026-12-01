@@ -15,11 +15,13 @@ test('depois de criar a senha, entra no painel do SLL e pode trocar para a Loja 
 
   await expect(page).toHaveURL('/sll');
   await expect(page.getByRole('heading', { level: 1, name: SLL })).toBeVisible();
-  const areas = page.getByRole('navigation', { name: 'Suas áreas' });
-  await expect(areas.getByRole('link', { name: 'Loja Pronta' })).toHaveAttribute(
+  // The other area lives in the side menu, not in a switcher above the content.
+  const sections = page.getByRole('navigation', { name: 'Seções do SLL' }).first();
+  await expect(sections.getByRole('link', { name: 'Loja Pronta' })).toHaveAttribute(
     'href',
     '/loja-pronta',
   );
+  await expect(page.getByRole('navigation', { name: 'Suas áreas' })).toHaveCount(0);
 });
 
 test('com os dois produtos: abre o painel do SLL e alterna entre as áreas', async ({
@@ -32,21 +34,28 @@ test('com os dois produtos: abre o painel do SLL e alterna entre as áreas', asy
   await expect(page).toHaveURL('/sll');
   await expect(page.getByRole('heading', { level: 1, name: SLL })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Conectar minha loja Shopee' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Comunidades', exact: true })).toHaveAttribute(
-    'href',
-    '/comunidades',
-  );
+  // In the SLL, the community opens inside the course frame.
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Seções do SLL' })
+      .first()
+      .getByRole('link', { name: 'Comunidades', exact: true }),
+  ).toHaveAttribute('href', '/sll/comunidade');
   await expectNoA11yViolations(page);
 
-  // The same control switches areas in both directions.
-  const areas = page.getByRole('main').getByRole('navigation', { name: 'Suas áreas' });
-  const startStore = areas.getByRole('link', { name: 'Loja Pronta' });
-  const startCourse = areas.getByRole('link', { name: 'SLL', exact: true });
-  await expect(startCourse).toHaveAttribute('aria-current', 'true');
+  // The side menus link both areas in each direction; the old switcher is gone.
+  await expect(page.getByRole('navigation', { name: 'Suas áreas' })).toHaveCount(0);
+  const startStore = page
+    .getByRole('navigation', { name: 'Seções do SLL' })
+    .first()
+    .getByRole('link', { name: 'Loja Pronta' });
   await startStore.press('Enter');
   await expect(page).toHaveURL(/\/loja-pronta$/);
-  await expect(startStore).toHaveAttribute('aria-current', 'true');
-  await expect(startCourse).not.toHaveAttribute('aria-current');
+  const members = page.getByRole('navigation', { name: 'Menu de membros' }).first();
+  await expect(members.getByRole('link', { name: 'SLL', exact: true })).toHaveAttribute(
+    'href',
+    '/sll',
+  );
 
   const mobile = await browser.newContext({
     storageState: await context.storageState(),
@@ -57,23 +66,16 @@ test('com os dois produtos: abre o painel do SLL e alterna entre as áreas', asy
   });
   try {
     const mobilePage = await mobile.newPage();
-    const mobileAreas = mobilePage
-      .getByRole('main')
-      .getByRole('navigation', { name: 'Suas áreas' });
-    const mobileStore = mobileAreas.getByRole('link', { name: 'Loja Pronta' });
-    const mobileCourse = mobileAreas.getByRole('link', { name: 'SLL', exact: true });
-    await mobilePage.goto(new URL('/loja-pronta', page.url()).toString());
-    await expect(mobileStore).toHaveAttribute('aria-current', 'true');
-    await mobileCourse.click();
-    await expect(mobilePage).toHaveURL(/\/sll$/);
-    await expect(mobileCourse).toHaveAttribute('aria-current', 'true');
+    await mobilePage.goto(new URL('/sll', page.url()).toString());
+    await mobilePage.locator('summary').filter({ hasText: 'Seções do SLL' }).click();
+    const mobileStore = mobilePage
+      .getByRole('navigation', { name: 'Seções do SLL' })
+      .getByRole('link', { name: 'Loja Pronta' })
+      .filter({ visible: true });
     expect(
       await mobilePage.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(320);
-    const linkHeights = await mobileAreas
-      .getByRole('link')
-      .evaluateAll((links) => links.map((link) => link.getBoundingClientRect().height));
-    expect(linkHeights.every((height) => height >= 44)).toBe(true);
+    expect((await mobileStore.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
     await mobileStore.click();
     await expect(mobilePage).toHaveURL(/\/loja-pronta$/);
   } finally {
