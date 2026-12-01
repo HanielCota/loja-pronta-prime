@@ -190,7 +190,6 @@ test('members of both products share the private community feed', async ({
     await expect(readerPage.getByText(secondPost, { exact: true })).toHaveCount(0);
     await expect(readerPage.getByText(reply, { exact: true })).toHaveCount(0);
 
-    await readerPage.goto(COMMUNITY_PATH);
     await database().query('delete from manual_product_grants where user_id = $1', [reader.id]);
     await readerPage.bringToFront();
     await expect(

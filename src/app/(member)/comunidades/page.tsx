@@ -44,7 +44,7 @@ export default async function CommunitiesPage({ searchParams }: { searchParams: 
       title={COMMUNITY_TITLE}
       intro="Compartilhe dúvidas e aprendizados com alunas da Loja Pronta e do SLL."
     >
-      {before === undefined ? <CommunityFeedRefresh /> : null}
+      <CommunityFeedRefresh />
       {canWrite && before === undefined ? (
         <div className={panelCard}>
           <CommunityPostForm submissionId={crypto.randomUUID()} />
