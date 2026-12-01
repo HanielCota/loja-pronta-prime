@@ -5,11 +5,11 @@ import { panelCard } from '@/features/member/components/area-shell';
 import { greetingName } from '@/features/products/names';
 import { cn } from '@/lib/utils';
 import type { CommunityPath } from '../model';
-import type { requireCommunityAccess } from '../server/access';
-import { readCommunityFeed } from '../server/feed';
-import { CommunityFeedRefresh } from './community-feed-refresh';
+import type { requireCommunityAccess } from './access';
+import { readCommunityFeed } from './feed';
+import { CommunityFeedRefresh } from '../components/community-feed-refresh';
 import { CommunityPostCard } from './community-post-card';
-import { CommunityPostForm } from './community-post-form';
+import { CommunityPostForm } from '../components/community-post-form';
 
 export type CommunitySearchParams = {
   antes?: string | string[];

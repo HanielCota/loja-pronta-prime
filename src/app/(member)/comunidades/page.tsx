@@ -3,7 +3,7 @@ import { MessagesSquare } from 'lucide-react';
 import {
   CommunityFeed,
   type CommunitySearchParams,
-} from '@/features/community/components/community-feed';
+} from '@/features/community/server/community-feed';
 import { COMMUNITY_PATH, COMMUNITY_TITLE } from '@/features/community/model';
 import { requireCommunityAccess } from '@/features/community/server/access';
 import { AreaShell } from '@/features/member/components/area-shell';

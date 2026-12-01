@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import {
   CommunityFeed,
   type CommunitySearchParams,
-} from '@/features/community/components/community-feed';
+} from '@/features/community/server/community-feed';
 import { COMMUNITY_TITLE, ZE_COMMUNITY_PATH } from '@/features/community/model';
 import { requireCommunityAccess } from '@/features/community/server/access';
 import { ZeCourseShell } from '@/features/ze-mauro/components/course-shell';

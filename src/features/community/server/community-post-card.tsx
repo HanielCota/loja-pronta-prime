@@ -7,14 +7,10 @@ import { greetingName } from '@/features/products/names';
 import { ConfirmAction } from '@/features/staff/components/confirm-action';
 import { cn } from '@/lib/utils';
 import { countLabel, type CommunityPath } from '../model';
-import {
-  removeCommunityComment,
-  removeCommunityPost,
-  toggleCommunityLike,
-} from '../server/actions';
-import type { readCommunityFeed } from '../server/feed';
-import { CommunityCommentForm } from './community-comment-form';
-import { CommunityLikeButton } from './community-like-button';
+import { removeCommunityComment, removeCommunityPost, toggleCommunityLike } from './actions';
+import type { readCommunityFeed } from './feed';
+import { CommunityCommentForm } from '../components/community-comment-form';
+import { CommunityLikeButton } from '../components/community-like-button';
 
 type Post = Awaited<ReturnType<typeof readCommunityFeed>>['posts'][number];
 
