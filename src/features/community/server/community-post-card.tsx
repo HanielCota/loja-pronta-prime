@@ -127,10 +127,9 @@ export function CommunityPostCard({
       ) : null}
 
       {post.comments.length || canWrite ? (
-        <section
-          aria-label={`Comentários da publicação de ${author}`}
-          className="flex flex-col gap-4 border-t border-border p-5 sm:p-6 forced-colors:border-[CanvasText]"
-        >
+        // Sem marco (region): várias publicações da mesma autora repetiriam o nome. A lista
+        // leva o nome “Comentários”, e o leitor de tela chega pelo título da publicação.
+        <div className="flex flex-col gap-4 border-t border-border p-5 sm:p-6 forced-colors:border-[CanvasText]">
           {hiddenComments > 0 ? (
             <Link
               href={expandHref}
@@ -144,7 +143,7 @@ export function CommunityPostCard({
             </Link>
           ) : null}
           {post.comments.length ? (
-            <ul className="flex flex-col gap-3">
+            <ul aria-label="Comentários" className="flex flex-col gap-3">
               {post.comments.map((comment) => {
                 const name = publicName(comment);
                 const canRemove = canWrite && (canModerate || comment.authorId === viewerId);
@@ -190,7 +189,7 @@ export function CommunityPostCard({
               basePath={basePath}
             />
           ) : null}
-        </section>
+        </div>
       ) : null}
     </article>
   );

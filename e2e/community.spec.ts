@@ -33,6 +33,8 @@ async function createMember(name: string, products: ProductId[], role: 'admin' |
 }
 
 test.afterAll(closeDatabase);
+// Both tests read the shared feed: the first one expects it empty, so they run one at a time.
+test.describe.configure({ mode: 'serial' });
 test.setTimeout(120_000);
 
 test('members of both products share the private community feed', async ({
@@ -251,7 +253,7 @@ test('members like and comment on posts like a course community', async ({ page,
     const field = card.getByRole('textbox', { name: 'Escreva um comentário' });
     await field.fill(comment);
     await card.getByRole('button', { name: 'Enviar comentário' }).click();
-    const comments = card.getByRole('region', { name: 'Comentários da publicação de Lia' });
+    const comments = card.getByRole('list', { name: 'Comentários' });
     await expect(comments.getByText(comment)).toBeVisible();
     await expect(field).toHaveValue('');
     await expect(card.getByText('1 comentário', { exact: true })).toBeVisible();
@@ -273,5 +275,7 @@ test('members like and comment on posts like a course community', async ({ page,
     await expect(readerPage.getByText(comment)).toHaveCount(0);
   } finally {
     await readerContext.close();
+    // Removing the members also removes their posts, likes and comments.
+    await database().query('delete from "user" where id = any($1)', [[author.id, reader.id]]);
   }
 });
