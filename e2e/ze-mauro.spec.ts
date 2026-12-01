@@ -118,6 +118,13 @@ test('Zé course support shows Michael and opens his WhatsApp on desktop and mob
 
   await page.goto(`/ze-mauro/aula/${pendingId}`);
   await page.getByText('Seções do curso', { exact: true }).click();
+  const courseNavigation = page.getByRole('navigation', { name: 'Seções do curso do Zé Mauro' });
+  const currentModule = courseNavigation.locator('a[aria-current="location"]');
+  await expect(currentModule).toHaveCount(1);
+  await expect(currentModule).toHaveAttribute(
+    'href',
+    (await page.getByRole('link', { name: 'Voltar às aulas' }).getAttribute('href'))!,
+  );
   await menuLink.press('Enter');
   await expect(page).toHaveURL('/ze-mauro#suporte');
   await expect(support).toBeInViewport();

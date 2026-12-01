@@ -223,15 +223,13 @@ o tema escuro e o alto contraste.
   escuro e o sol acompanha o claro; tocar alterna para o outro tema. Ele usa a mesma preferência
   local dos ajustes em Perfil; a pessoa ainda pode escolher "Automático" ou ajustar o tema escuro
   por lá.
-- Quem tem os dois produtos troca de área pelas **abas da barra do topo** (navbar tradicional):
-  “Minha loja” e “Curso SLL” (o campo `tab` do catálogo, pra não repetir a marca ao lado), com
-  ícone, depois de uma linha vertical curta que as separa da marca. A da vez fica em
-  `text-foreground`, com o ícone `text-link` e um traço `bg-primary` de 3px, de pontas redondas,
-  por cima da linha da barra; as outras em `text-muted-foreground`. No celular e no tablet
-  (abaixo de 1024px), as abas descem pra uma segunda linha da barra. Nada de seletor segmentado acima do
-  título. Fora das áreas (perfil), a trilha continua levando à escolha. No SLL, no computador, a
-  troca fica no pé do menu lateral ("Ir pra Minha loja"); no celular e no tablet, são as mesmas
-  abas.
+- The area switcher follows the presentation video at 52 seconds (`video/src/screens/area.tsx`).
+  Members with both products see “Loja Pronta” and “SLL” above the area content on desktop and
+  mobile. Both options are links with store and graduation icons and 44px touch targets. The
+  rounded track uses `bg-segment` and the current area uses `bg-segment-thumb`, a small
+  shadow and `aria-current`. The store takes its course label and destination from the member's
+  preferred course. “Curso Zé Mauro” identifies the independent course in both directions. The
+  brand still opens the product lobby, and the community link remains in the area navigation.
 - A linha de baixo da barra do topo é fina (1px, `border-border`).
 - Nas áreas (`AreaShell`), do tablet pra cima, a barra fica **presa no topo** ao rolar, com fundo
   `bg-background/80` desfocado; com "Mais contraste" ou menos transparência no aparelho, o fundo
@@ -301,8 +299,9 @@ o tema escuro e o alto contraste.
   to the restored layout.
 - The desktop rail is 16rem wide with the recorded Escala Shop wordmark. Minha operação shows
   Painel and Minhas Lojas. Aprender shows SLL - Sistema Loja Lucrativa and Cursos Complementares.
-  The native Method disclosure holds the stage shortcuts and Ferramentas Automáticas and works
-  without JavaScript on desktop and mobile. Welcome, plan, mentorship and other available course
+  The native Method disclosure holds the published stage shortcuts and works without JavaScript
+  on desktop and mobile. Ferramentas Automáticas follows the Method as a separate shortcut.
+  Welcome, plan, mentorship and other available course
   links follow the recorded groups. The round support shortcut links to the current help contacts
   throughout SLL. It sits beside the mobile section selector and floats at the bottom of the
   desktop viewport.
@@ -337,10 +336,9 @@ o tema escuro e o alto contraste.
   the current theme tokens, typography, and published media. Main sections link back to the panel.
 - O SLL tem moldura própria (`SllAreaFrame`, no `layout.tsx`), separada da Loja Pronta: um painel (dashboard). No
   computador, **sem barra no topo**: um menu lateral fixo de 272–288px, de ponta a ponta na altura da
-  tela (`bg-card` com linha à direita), com a marca e o tema no topo, as seções no meio e, no pé,
-  "Ir pra Minha loja" (quem tem os dois produtos) e a conta (foto, nome e email; o menu abre pra
-  cima). O conteúdo começa no alto, à direita, até 1200px. No celular, volta a barra do topo de
-  sempre (com as abas das áreas) e as seções abrem pelo controle “Seções do SLL”, acima do título.
+  tela (`bg-card` com linha à direita), com a marca e o tema no topo, as seções no meio e a conta
+  no pé. O conteúdo começa no alto, à direita, até 1200px. No celular, volta a barra do topo e as
+  seções abrem pelo controle “Seções do SLL”, acima do seletor de áreas e do título.
   O conteúdo usa os tokens, a fonte, os cartões e os botões deste projeto.
 - The menu shows the published stages under Método SLL. Ferramentas Automáticas
   and Cursos Complementares follow as separate links. The sidebar highlights the current section.
@@ -351,10 +349,17 @@ o tema escuro e o alto contraste.
   list. The stages open by default on the Method overview, stage, and lesson pages. On desktop,
   only the link list scrolls if the fixed sidebar runs out of height. The mobile disclosure
   separates its heading from the menu groups. Links and controls use at least 16px text and 44px
-  targets. The rail is 17rem from the `lg` breakpoint and 18rem from `xl`, leaving the remaining
-  width for lesson and dashboard content.
+  targets. The current SLL rail uses the 16rem reference width. Its top-level icon and text insets
+  also apply to the mobile section control. The Method chevron centers independently of label
+  wrapping. The account name follows the link text edge and its chevron follows the trailing
+  control center. The scroll-edge fade clears when keyboard focus enters the rail or forced colors are
+  enabled. The expanded mobile list scrolls beneath its summary when it reaches 60% of the small
+  viewport height. Category comparison and listing edits highlight Meu plano, which links to the workflow.
   No celular, o controle mostra a seção atual e volta fechado ao navegar, para deixar
   o conteúdo à vista.
+- The Zé Mauro course shares the mobile section disclosure and highlights the lesson's module
+  in the menu. Existing module and support anchors keep their destinations. Additional modules
+  with a repeated slug use a distinct fragment linked to their stable ID.
 - The layout shown at 5:48–5:51 puts the 16:9 player in the wider left column and the compact
   lesson sequence beside it from 42rem of content width. The Method header shows the stage and
   step above the player. In welcome, Method, and complementary lessons, the lesson number and
@@ -384,8 +389,8 @@ o tema escuro e o alto contraste.
   cards stack, each takes the height its content needs. Dashboard shortcut tiles keep the same
   size across their grid. Stage card titles use `text-body`. Course and library card titles use
   `text-headline` or the existing emphasis of their card. Descriptions wrap to fit.
-- O caminho de retorno fica antes do título nas etapas, cursos e aulas. A última aula oferece
-  “Voltar às aulas”. O teclado tem o atalho “Pular para o conteúdo”, exclusivo do SLL.
+- The return link precedes the heading in stages, courses and lessons. The “Pular para o conteúdo”
+  link moves focus past the section menu and the product switcher on desktop and mobile.
 - A busca da Biblioteca ignora acentos e maiúsculas, oferece contagem e limpeza e mantém a
   busca confirmada no endereço. O formulário GET também funciona sem JavaScript.
 - Below any published highlights, “Seu caminho no curso” keeps the next study action on a

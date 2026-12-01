@@ -71,7 +71,7 @@ export default async function ZeCoursePage() {
           {course.stages.map((stage) => (
             <section
               key={stage.id}
-              id={stage.slug}
+              id={stage.anchor}
               className="flex scroll-mt-6 flex-col gap-4"
               aria-labelledby={`heading-${stage.id}`}
             >
@@ -81,7 +81,7 @@ export default async function ZeCoursePage() {
               {stage.modules.map((module) => (
                 <section
                   key={module.id}
-                  id={module.slug}
+                  id={module.anchor}
                   className={`${panelCard} scroll-mt-6 gap-4`}
                   aria-labelledby={`heading-${module.id}`}
                 >

@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, MessageSquare, Store } from 'lucide-react';
+import { ArrowLeft, MessageSquare } from 'lucide-react';
 import { BrandLink } from '@/components/brand/site-navbar';
 import { Button } from '@/components/ui/button';
 import { AccountMenu } from '@/features/member/components/account-menu';
+import { AreaSwitcher } from '@/features/member/components/area-switcher';
 import { staffPanelLinkOf } from '@/features/staff/staff-access';
 import { MemberNavbar, type NavbarAccount } from '@/features/member/components/member-navbar';
-import { PRODUCTS } from '@/features/products/catalog';
 import { cn } from '@/lib/utils';
 import { ThemeToggleButton } from '@/features/theme/theme-toggle-button';
 import { SllSidebar } from './sll-sidebar';
@@ -96,7 +96,7 @@ export function SllPage({
 type SllAreaFrameProps = {
   /** Quem está logada (o pé do menu lateral, ou a barra do topo no celular). */
   account: NavbarAccount;
-  /** Tem os dois produtos: o menu oferece ir pra Minha loja. */
+  /** Members with both products can switch areas above the content. */
   hasChoice: boolean;
   navigation?: { rail: ReactNode; disclosure: ReactNode; label: string };
   courseArea?: { href: string; label: string };
@@ -134,7 +134,7 @@ export function SllAreaFrame({
     <>
       <nav aria-label="Atalho para o conteúdo">
         <a
-          href="#sll-content"
+          href="#sll-page-content"
           className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-4 focus:z-50 focus:rounded-full focus:bg-card focus:px-6 focus:py-3 focus:text-body focus:text-link focus:shadow-card focus:outline-2 focus:outline-ring"
         >
           Pular para o conteúdo
@@ -184,17 +184,6 @@ export function SllAreaFrame({
               !navigation && 'forced-colors:border-[CanvasText]',
             )}
           >
-            {hasChoice ? (
-              <nav aria-label="Suas áreas">
-                <Link
-                  href={PRODUCTS['loja-pronta'].path}
-                  className="flex min-h-11 items-center gap-3 rounded-2xl px-3 py-2 text-sm font-medium text-foreground outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors motion-safe:duration-150"
-                >
-                  <Store aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-                  Ir pra {PRODUCTS['loja-pronta'].tab}
-                </Link>
-              </nav>
-            ) : null}
             {navigation ? null : (
               <div className="flex justify-end">
                 <ThemeToggleButton />
@@ -202,6 +191,7 @@ export function SllAreaFrame({
             )}
             <AccountMenu
               variant="sidebar"
+              triggerClassName="gap-0.5 ps-0 pe-3.5"
               name={accountName}
               email={account.email}
               image={account.image}
@@ -211,11 +201,7 @@ export function SllAreaFrame({
         </aside>
         <div className="flex min-w-0 flex-col">
           <div className="lg:hidden">
-            <MemberNavbar
-              account={account}
-              currentArea={hasChoice ? 'sll' : undefined}
-              courseArea={courseArea}
-            />
+            <MemberNavbar account={account} />
           </div>
           <PageMain
             id="sll-content"
@@ -233,7 +219,16 @@ export function SllAreaFrame({
               </div>
               {navigation ? null : <SllSupportLink className="pt-4" />}
             </div>
-            <NavigationPending fallback={<PageLoading />}>{children}</NavigationPending>
+            <div className="flex min-w-0 flex-col gap-2">
+              {hasChoice ? <AreaSwitcher current="sll" courseArea={courseArea} /> : null}
+              <div
+                id="sll-page-content"
+                tabIndex={-1}
+                className="flex min-w-0 flex-col gap-8 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              >
+                <NavigationPending fallback={<PageLoading />}>{children}</NavigationPending>
+              </div>
+            </div>
           </PageMain>
         </div>
       </div>

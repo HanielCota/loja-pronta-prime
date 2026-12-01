@@ -20,7 +20,13 @@ import {
   learningContentBlocks,
   learningLessonProgress,
 } from '@/server/db/schema';
-import { ZE_COURSE_PATH, ZE_COURSE_SLUG, zeLessonVideo } from '../course';
+import {
+  ZE_COURSE_PATH,
+  ZE_COURSE_SLUG,
+  zeCourseModuleAnchors,
+  zeCourseStageAnchor,
+  zeLessonVideo,
+} from '../course';
 
 const cacheOptions = { revalidate: SLL_CONTENT_SECONDS, tags: [SLL_CONTENT_TAG] };
 
@@ -83,7 +89,19 @@ const readLessonBlocks = unstable_cache(
 );
 
 const readZeCourse = cache(async (userId: string, preview: boolean) => {
-  const course = await readPublishedCourse();
+  const published = await readPublishedCourse();
+  const anchors = zeCourseModuleAnchors(published?.stages ?? []);
+  const course = published && {
+    ...published,
+    stages: published.stages.map((stage) => ({
+      ...stage,
+      anchor: zeCourseStageAnchor(stage),
+      modules: stage.modules.map((module) => ({
+        ...module,
+        anchor: anchors.get(module.id) ?? module.slug,
+      })),
+    })),
+  };
   const lessons =
     course?.stages.flatMap((stage) => stage.modules.flatMap((module) => module.lessons)) ?? [];
   const lessonIds = lessons.map((lesson) => lesson.id);

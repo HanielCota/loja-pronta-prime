@@ -13,6 +13,18 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-01',
     changes: [
       {
+        kind: 'Melhoria',
+        title: 'Menus do SLL e do curso do Zé Mauro',
+        description:
+          'Após a atualização, Ferramentas Automáticas terá um atalho próprio no SLL, e Meu plano ficará destacado ao comparar categorias ou ajustar anúncios. No curso do Zé Mauro, o menu mostrará o módulo da aula aberta. No celular, os menus longos rolarão dentro do próprio cartão.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Troca entre Loja Pronta e SLL',
+        description:
+          'Após a atualização, quem tem os dois acessos verá o mesmo seletor do vídeo acima do conteúdo. A opção destacada mostra onde você está. Toque na outra para mudar de área ou entrar direto no seu curso.',
+      },
+      {
         kind: 'Correção',
         title: 'Visual do SLL mais próximo das aulas da Pri',
         description:

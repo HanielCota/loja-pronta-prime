@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
-  BookOpen,
   CalendarDays,
   ChevronDown,
   ChartNoAxesCombined,
@@ -12,9 +11,11 @@ import {
   MessagesSquare,
   Store,
   Video,
+  Wrench,
   type LucideIcon,
 } from 'lucide-react';
 import { COMMUNITY_PATH, COMMUNITY_TITLE } from '@/features/community/model';
+import { CourseSectionDisclosure } from '@/features/member/components/course-section-disclosure';
 import { cn } from '@/lib/utils';
 import type { SllCopy } from '../copy';
 import { MENTORSHIP_PATH, MENTORSHIP_TITLE } from '../mentorship';
@@ -52,7 +53,8 @@ function SidebarLink({
       className={cn(
         itemClass,
         focusClass,
-        current || ancestor ? activeItemClass : 'hover:bg-muted',
+        current ? activeItemClass : 'hover:bg-muted',
+        ancestor && 'font-semibold text-link',
         !Icon && !current && 'text-muted-foreground',
         className,
       )}
@@ -65,7 +67,7 @@ function SidebarLink({
           className={cn('size-5 shrink-0', !current && !ancestor && 'text-muted-foreground')}
         />
       ) : null}
-      {item.label}
+      <span className="min-w-0">{item.label}</span>
     </Link>
   );
 }
@@ -73,49 +75,59 @@ function SidebarLink({
 function MethodNavigationItem({
   item,
   stages,
-  resources,
   currentHref,
   pathname,
 }: {
   item: Destination;
   stages: Stage[];
-  resources: Destination;
   currentHref: string | undefined;
   pathname: string;
 }) {
   const inStage = stages.some((stage) => stage.href === currentHref);
-  const initiallyOpen = inStage || currentHref === item.href || currentHref === resources.href;
+  const initiallyOpen = inStage || currentHref === item.href;
+
+  if (!stages.length) {
+    return (
+      <li>
+        <SidebarLink item={item} current={currentHref === item.href} pathname={pathname} />
+      </li>
+    );
+  }
 
   return (
-    <li className="relative">
+    <li className="relative grid grid-cols-1">
       <SidebarLink
         item={item}
         current={currentHref === item.href}
         pathname={pathname}
         ancestor={inStage}
-        className="pe-11"
+        className="col-start-1 row-start-1 pe-11"
       />
-      <details className="group/method" open={initiallyOpen} data-instant-disclosure>
+      <details
+        className="group/method col-start-1 row-start-2"
+        open={initiallyOpen}
+        data-instant-disclosure
+      >
         <summary
           className={cn(
-            'absolute inset-e-0 top-0 flex size-11 cursor-pointer list-none items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground',
+            'absolute inset-y-0 end-0 row-start-1 row-end-2 flex w-11 cursor-pointer list-none items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground',
             focusClass,
           )}
         >
-          <span className="sr-only">Etapas e ferramentas do Método SLL</span>
+          <span className="sr-only">Etapas do Método SLL</span>
           <ChevronDown
             aria-hidden="true"
             className="size-4 group-open/method:rotate-180 motion-safe:transition-transform"
           />
         </summary>
-        <ul className="space-y-0.5">
-          {[...stages, resources].map((destination) => (
+        <ul className="ms-5 space-y-0.5 border-s border-border ps-2 forced-colors:border-[CanvasText]">
+          {stages.map((destination) => (
             <li key={destination.href}>
               <SidebarLink
                 item={destination}
                 current={currentHref === destination.href}
                 pathname={pathname}
-                className="bg-transparent ps-8 pe-2"
+                className="pe-2"
               />
             </li>
           ))}
@@ -143,7 +155,11 @@ export function SllSidebarLinks({
     { href: COMMUNITY_PATH, label: COMMUNITY_TITLE, icon: MessagesSquare, exact: true },
   ];
   const method: Destination = { href: methodPath, label: copy.sidebarMethod, icon: GraduationCap };
-  const resources: Destination = { href: '/sll/recursos', label: copy.sidebarResources };
+  const resources: Destination = {
+    href: '/sll/recursos',
+    label: copy.sidebarResources,
+    icon: Wrench,
+  };
   const courses: Destination = {
     href: '/sll/cursos',
     label: copy.sidebarCourses,
@@ -190,10 +206,16 @@ export function SllSidebarLinks({
             key={pathname}
             item={method}
             stages={stages}
-            resources={resources}
             currentHref={current?.href}
             pathname={pathname}
           />
+          <li>
+            <SidebarLink
+              item={resources}
+              current={current?.href === resources.href}
+              pathname={pathname}
+            />
+          </li>
           <li>
             <SidebarLink
               item={courses}
@@ -218,27 +240,8 @@ export function SllSidebarLinks({
   }
 
   return (
-    <details
-      key={pathname}
-      data-instant-disclosure
-      className="group rounded-card bg-card p-4 shadow-card forced-colors:border forced-colors:border-[CanvasText]"
-    >
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-xl px-2.5 py-1 text-body font-semibold text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-        <BookOpen aria-hidden="true" className="size-5 shrink-0 text-link" />
-        <span className="flex min-w-0 flex-1 flex-col">
-          Seções do SLL
-          {current ? (
-            <span className="text-sm font-normal text-muted-foreground">{current.label}</span>
-          ) : null}
-        </span>
-        <ChevronDown
-          aria-hidden="true"
-          className="size-5 shrink-0 group-open:rotate-180 motion-safe:transition-transform"
-        />
-      </summary>
-      <div className="mt-2 border-t border-border pt-3 forced-colors:border-[CanvasText]">
-        {navigation}
-      </div>
-    </details>
+    <CourseSectionDisclosure key={pathname} label="Seções do SLL" current={current?.label}>
+      {navigation}
+    </CourseSectionDisclosure>
   );
 }

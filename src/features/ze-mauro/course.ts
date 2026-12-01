@@ -7,6 +7,30 @@ export const ZE_COURSE_PATH = '/ze-mauro';
 export const ZE_PENDING_DESCRIPTION = 'O vídeo desta aula estará disponível em breve.';
 export type ZeCourseInventory = typeof inventory;
 
+type CourseAnchorSource = { id: string; slug: string };
+
+export function zeCourseStageAnchor(stage: CourseAnchorSource): string {
+  return stage.slug === 'suporte' ? 'stage:' + stage.id : stage.slug;
+}
+
+/** Preserve existing fragments and qualify any module slug already used on the course page. */
+export function zeCourseModuleAnchors(
+  stages: readonly (CourseAnchorSource & { modules: readonly CourseAnchorSource[] })[],
+): ReadonlyMap<string, string> {
+  const used = new Set(['suporte', ...stages.map(zeCourseStageAnchor)]);
+  const anchors = new Map<string, string>();
+
+  for (const stage of stages) {
+    for (const courseModule of stage.modules) {
+      const anchor = used.has(courseModule.slug) ? 'module:' + courseModule.id : courseModule.slug;
+      anchors.set(courseModule.id, anchor);
+      used.add(anchor);
+    }
+  }
+
+  return anchors;
+}
+
 export function zeLessonVideo(blocks: Array<{ kind: string; data: unknown }>) {
   for (const block of blocks) {
     if (block.kind !== 'video' || !block.data || typeof block.data !== 'object') continue;

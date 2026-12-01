@@ -1,5 +1,40 @@
 import { expect, test } from 'bun:test';
-import { initialZeCourse, validateZeCourse, zeLessonVideo } from './course';
+import {
+  initialZeCourse,
+  validateZeCourse,
+  zeCourseModuleAnchors,
+  zeCourseStageAnchor,
+  zeLessonVideo,
+} from './course';
+
+test('course anchors preserve legacy fragments and survive duplicate and reserved slugs', () => {
+  const stages = [
+    {
+      id: 'first',
+      slug: 'etapa-1',
+      modules: [
+        { id: 'original', slug: 'avisos' },
+        { id: 'stage-collision', slug: 'etapa-1' },
+      ],
+    },
+    {
+      id: 'second',
+      slug: 'suporte',
+      modules: [
+        { id: 'duplicate', slug: 'avisos' },
+        { id: 'support-collision', slug: 'suporte' },
+      ],
+    },
+  ];
+
+  expect(stages.map(zeCourseStageAnchor)).toEqual(['etapa-1', 'stage:second']);
+  expect([...zeCourseModuleAnchors(stages)]).toEqual([
+    ['original', 'avisos'],
+    ['stage-collision', 'module:stage-collision'],
+    ['duplicate', 'module:duplicate'],
+    ['support-collision', 'module:support-collision'],
+  ]);
+});
 
 test('the supplied catalog preserves all 57 recordings and eight unavailable lessons', () => {
   const content = initialZeCourse();

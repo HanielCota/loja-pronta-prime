@@ -5,7 +5,7 @@ import base from './playwright.config';
 const { globalSetup: _setup, globalTeardown: _teardown, ...local } = base;
 export default defineConfig({
   ...local,
-  testMatch: 'sll-welcome.spec.ts',
+  testMatch: ['sll-welcome.spec.ts', 'member-area-routing.spec.ts'],
   workers: 1,
   projects: [{ name: 'welcome', use: { ...devices['Desktop Chrome'] } }],
 });
