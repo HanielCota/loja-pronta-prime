@@ -3,7 +3,7 @@ import { ThemeToggleButton } from '@/features/theme/theme-toggle-button';
 import type { ProductId } from '@/config/products';
 import { staffPanelLinkOf } from '@/features/staff/staff-access';
 import { AccountMenu } from './account-menu';
-import { AreaNav } from './area-nav';
+import { AreaNav, type CommunityTab } from './area-nav';
 
 /** Quem está logada, como a barra do topo mostra (o `user` da sessão serve direto). */
 export type NavbarAccount = {
@@ -25,6 +25,7 @@ export function MemberNavbar({
   sticky = false,
   currentArea,
   courseArea,
+  communityTab,
 }: {
   account: NavbarAccount;
   hasSidebar?: boolean;
@@ -32,12 +33,17 @@ export function MemberNavbar({
   sticky?: boolean;
   currentArea?: ProductId | undefined;
   courseArea?: { href: string; label: string } | undefined;
+  communityTab?: CommunityTab | undefined;
 }) {
   return (
     <SiteNavbar
       hasSidebar={hasSidebar}
       sticky={sticky}
-      nav={currentArea ? <AreaNav current={currentArea} courseArea={courseArea} /> : undefined}
+      nav={
+        currentArea || communityTab ? (
+          <AreaNav current={currentArea} courseArea={courseArea} communityTab={communityTab} />
+        ) : undefined
+      }
     >
       <div className="flex items-center gap-1">
         <ThemeToggleButton />

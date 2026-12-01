@@ -10,6 +10,17 @@ export type PatchNoteDay = {
 /** Curated daily notes, newest first. Dates follow America/Sao_Paulo. */
 export const patchNotes: readonly PatchNoteDay[] = [
   {
+    date: '2026-12-01',
+    changes: [
+      {
+        kind: 'Novo',
+        title: 'Aba Comunidades',
+        description:
+          'Após a atualização, alunas da Loja Pronta e do SLL poderão escrever na comunidade e ver as publicações umas das outras. As novas publicações aparecem com a aba aberta. Cada aluna pode remover o que publicou.',
+      },
+    ],
+  },
+  {
     date: '2026-11-30',
     changes: [
       {

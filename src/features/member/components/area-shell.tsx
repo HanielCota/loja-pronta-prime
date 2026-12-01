@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { Breadcrumb, type Crumb } from './breadcrumb';
 import type { ProductId } from '@/config/products';
 import { MemberNavbar, type NavbarAccount } from './member-navbar';
+import type { CommunityTab } from './area-nav';
 import {
   MEMBER_AREA_COLUMN_GAP,
   MEMBER_AREA_GUTTERS,
@@ -33,6 +34,7 @@ type AreaShellProps = {
   hasChoice: boolean;
   /** A área de produto em que ela está (a Loja Pronta ou o SLL). */
   area?: ProductId | undefined;
+  communityTab?: CommunityTab | undefined;
   /** Nome do produto, em cima do título (sem ele, o título fala sozinho). */
   product?: string | undefined;
   /** Nome da página na trilha ("Início › Loja Pronta"); sem ele, o produto ou o título. */
@@ -68,12 +70,14 @@ export function AreaFrame({
   hasChoice,
   area,
   hasSidebar = false,
+  communityTab,
   children,
 }: {
   account: NavbarAccount;
   hasChoice: boolean;
   area?: ProductId | undefined;
   hasSidebar?: boolean;
+  communityTab?: CommunityTab | undefined;
   children: ReactNode;
 }) {
   return (
@@ -92,6 +96,7 @@ export function AreaFrame({
         hasSidebar={hasSidebar}
         sticky
         currentArea={hasChoice ? area : undefined}
+        communityTab={communityTab}
       />
       {children}
     </div>
@@ -109,6 +114,7 @@ export function AreaShell({ account, ...page }: AreaShellProps) {
       hasChoice={page.hasChoice}
       area={page.area}
       hasSidebar={Boolean(page.sidebar)}
+      communityTab={page.communityTab}
     >
       <AreaPage {...page} />
     </AreaFrame>
@@ -215,6 +221,7 @@ export function CenteredMemberPage({
   wide,
   trail,
   current,
+  communityTab,
 }: {
   account: NavbarAccount;
   children: ReactNode;
@@ -223,6 +230,7 @@ export function CenteredMemberPage({
   trail?: Crumb[] | undefined;
   /** O nome desta página na trilha. */
   current?: string | undefined;
+  communityTab?: CommunityTab | undefined;
 }) {
   return (
     <div className="flex min-h-dvh flex-col">
@@ -235,7 +243,7 @@ export function CenteredMemberPage({
           Pular para o conteúdo
         </a>
       </nav>
-      <MemberNavbar account={account} />
+      <MemberNavbar account={account} communityTab={communityTab} />
       {trail && current ? (
         // No topo, alinhada com a marca: o conteúdo abaixo fica no meio da tela.
         <div className="mx-auto w-full max-w-[1040px] px-4 pt-6 sm:px-6 sm:pt-8">

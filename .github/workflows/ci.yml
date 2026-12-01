@@ -86,6 +86,7 @@ jobs:
       - run: bun run test:e2e --config=playwright.support.config.ts
       - run: bun run test:e2e --config=playwright.sll-mentorship.config.ts
       - run: bun run test:e2e --config=playwright.sll-welcome.config.ts
+      - run: bun run test:e2e --config=playwright.community.config.ts
 
   build:
     name: Production build

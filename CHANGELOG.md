@@ -3,6 +3,13 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-12-01
+
+- Add a private community feed shared by members with active Loja Pronta or SLL access. The visible
+  recent feed refreshes automatically while preserving drafts. Posts support plain text, older
+  posts can be browsed, and authors and administrators can remove posts. Apply the community posts
+  migration before serving the new page.
+
 ## 2026-11-30
 
 - Count up to 25 supplier models in a Loja Pronta selection. Show the available colors and sizes

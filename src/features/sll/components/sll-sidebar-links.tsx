@@ -11,11 +11,13 @@ import {
   GraduationCap,
   Headset,
   LayoutDashboard,
+  MessagesSquare,
   Store,
   Video,
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
+import { COMMUNITY_PATH, COMMUNITY_TITLE } from '@/features/community/model';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { cn } from '@/lib/utils';
 import type { SllCopy } from '../copy';
@@ -57,6 +59,7 @@ function SidebarLink({
         !Icon && !current && 'text-muted-foreground',
       )}
       href={item.href}
+      prefetch={item.href === COMMUNITY_PATH ? false : null}
     >
       {Icon ? (
         <Icon
@@ -144,6 +147,7 @@ export function SllSidebarLinks({
     { href: '/sll', label: copy.sidebarPanel, icon: LayoutDashboard, exact: true },
     { href: '/sll/minhas-lojas', label: copy.sidebarStores, icon: Store },
     { href: '/sll/plano', label: 'Meu plano', icon: CalendarDays },
+    { href: COMMUNITY_PATH, label: COMMUNITY_TITLE, icon: MessagesSquare, exact: true },
   ];
   const learning: Destination[] = [
     { href: '/sll/comece-aqui', label: copy.sidebarWelcome, icon: CirclePlay },

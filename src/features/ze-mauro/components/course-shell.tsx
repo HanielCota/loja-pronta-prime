@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
 import Link from 'next/link';
-import { BookOpen, ChevronDown, GraduationCap, Headset } from 'lucide-react';
+import { BookOpen, ChevronDown, GraduationCap, Headset, MessagesSquare } from 'lucide-react';
+import { COMMUNITY_PATH, COMMUNITY_TITLE } from '@/features/community/model';
 import { SllAreaFrame, SllPage } from '@/features/sll/sll-area-shell';
 import { panelCard } from '@/features/member/components/area-shell';
 import { Button } from '@/components/ui/button';
@@ -36,6 +37,10 @@ function CourseNavigation({
       <Link href="/ze-mauro#suporte" className={courseLinkClass}>
         <Headset aria-hidden="true" className="size-5 shrink-0 text-link" />
         Suporte
+      </Link>
+      <Link href={COMMUNITY_PATH} className={courseLinkClass} prefetch={false}>
+        <MessagesSquare aria-hidden="true" className="size-5 shrink-0 text-link" />
+        {COMMUNITY_TITLE}
       </Link>
       {hasPri ? (
         <Link
