@@ -52,8 +52,11 @@ export function ScrollFade({ className, children, ...props }: React.ComponentPro
   return (
     <div
       ref={ref}
-      className={cn('overflow-y-auto', className)}
-      style={mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined}
+      className={cn(
+        'overflow-y-auto [mask-image:var(--scroll-fade-mask,none)] focus-within:[mask-image:none] forced-colors:[mask-image:none]',
+        className,
+      )}
+      style={mask ? ({ '--scroll-fade-mask': mask } as React.CSSProperties) : undefined}
       {...props}
     >
       {children}

@@ -48,6 +48,7 @@ export default async function ZeLessonPage({
       hasPri={hasPri}
       preview={preview}
       stages={modules.map(({ module }) => module)}
+      currentModule={location.module}
       product="Curso Zé Mauro"
       title={lesson.title}
       intro={location.module.title}

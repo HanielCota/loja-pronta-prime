@@ -44,7 +44,7 @@ export default async function CategoryPage({
       hasChoice={products.length > 1}
       title="Comparar categorias"
       intro="Compare o desempenho de dois anúncios no mesmo período."
-      backLink={{ href: '/sll', label: 'Voltar ao painel' }}
+      backLink={{ href: '/sll/plano', label: 'Voltar ao plano' }}
     >
       {result ? (
         <SllFlashMessage

@@ -134,7 +134,7 @@ export function SllAreaFrame({
     <>
       <nav aria-label="Atalho para o conteúdo">
         <a
-          href="#sll-content"
+          href="#sll-page-content"
           className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-4 focus:z-50 focus:rounded-full focus:bg-card focus:px-6 focus:py-3 focus:text-body focus:text-link focus:shadow-card focus:outline-2 focus:outline-ring"
         >
           Pular para o conteúdo
@@ -191,6 +191,7 @@ export function SllAreaFrame({
             )}
             <AccountMenu
               variant="sidebar"
+              triggerClassName="gap-0.5 ps-0 pe-3.5"
               name={accountName}
               email={account.email}
               image={account.image}
@@ -220,7 +221,11 @@ export function SllAreaFrame({
             </div>
             <div className="flex min-w-0 flex-col gap-2">
               {hasChoice ? <AreaSwitcher current="sll" courseArea={courseArea} /> : null}
-              <div className="flex min-w-0 flex-col gap-8">
+              <div
+                id="sll-page-content"
+                tabIndex={-1}
+                className="flex min-w-0 flex-col gap-8 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              >
                 <NavigationPending fallback={<PageLoading />}>{children}</NavigationPending>
               </div>
             </div>

@@ -299,8 +299,9 @@ o tema escuro e o alto contraste.
   to the restored layout.
 - The desktop rail is 16rem wide with the recorded Escala Shop wordmark. Minha operação shows
   Painel and Minhas Lojas. Aprender shows SLL - Sistema Loja Lucrativa and Cursos Complementares.
-  The native Method disclosure holds the stage shortcuts and Ferramentas Automáticas and works
-  without JavaScript on desktop and mobile. Welcome, plan, mentorship and other available course
+  The native Method disclosure holds the published stage shortcuts and works without JavaScript
+  on desktop and mobile. Ferramentas Automáticas follows the Method as a separate shortcut.
+  Welcome, plan, mentorship and other available course
   links follow the recorded groups. The round support shortcut links to the current help contacts
   throughout SLL. It sits beside the mobile section selector and floats at the bottom of the
   desktop viewport.
@@ -348,10 +349,16 @@ o tema escuro e o alto contraste.
   list. The stages open by default on the Method overview, stage, and lesson pages. On desktop,
   only the link list scrolls if the fixed sidebar runs out of height. The mobile disclosure
   separates its heading from the menu groups. Links and controls use at least 16px text and 44px
-  targets. The rail is 17rem from the `lg` breakpoint and 18rem from `xl`, leaving the remaining
-  width for lesson and dashboard content.
+  targets. The current SLL rail uses the 16rem reference width. Its top-level icon and text insets
+  also apply to the mobile section control. The Method chevron centers independently of label
+  wrapping. The account name follows the link text edge and its chevron follows the trailing
+  control center. The scroll-edge fade clears when keyboard focus enters the rail or forced colors are
+  enabled. The expanded mobile list scrolls beneath its summary when it reaches 60% of the small
+  viewport height. Category comparison and listing edits highlight Meu plano, which links to the workflow.
   No celular, o controle mostra a seção atual e volta fechado ao navegar, para deixar
   o conteúdo à vista.
+- The Zé Mauro course shares the mobile section disclosure and highlights the lesson's module
+  in the menu. The module and support anchors keep their existing destinations.
 - The layout shown at 5:48–5:51 puts the 16:9 player in the wider left column and the compact
   lesson sequence beside it from 42rem of content width. The Method header shows the stage and
   step above the player. In welcome, Method, and complementary lessons, the lesson number and
@@ -381,8 +388,8 @@ o tema escuro e o alto contraste.
   cards stack, each takes the height its content needs. Dashboard shortcut tiles keep the same
   size across their grid. Stage card titles use `text-body`. Course and library card titles use
   `text-headline` or the existing emphasis of their card. Descriptions wrap to fit.
-- O caminho de retorno fica antes do título nas etapas, cursos e aulas. A última aula oferece
-  “Voltar às aulas”. O teclado tem o atalho “Pular para o conteúdo”, exclusivo do SLL.
+- The return link precedes the heading in stages, courses and lessons. The “Pular para o conteúdo”
+  link moves focus past the section menu and the product switcher on desktop and mobile.
 - A busca da Biblioteca ignora acentos e maiúsculas, oferece contagem e limpeza e mantém a
   busca confirmada no endereço. O formulário GET também funciona sem JavaScript.
 - Below any published highlights, “Seu caminho no curso” keeps the next study action on a

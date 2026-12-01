@@ -9,13 +9,20 @@ type SidebarStage = { href: string; lessonIds: readonly string[] };
  * (a moldura não sabe qual aula a página abriu).
  */
 export function sllSidebarSection(pathname: string, stages: readonly SidebarStage[]): string {
+  if (pathname === '/sll/comparar-categorias' || pathname === '/sll/anuncios') {
+    return '/sll/plano';
+  }
+
   if (!pathname.startsWith(LESSON_PREFIX)) {
     return pathname;
   }
 
   const lessonId = pathname.slice(LESSON_PREFIX.length).split('/')[0];
-  if (!lessonId) return pathname;
+  if (!lessonId) {
+    return pathname;
+  }
+
   const stage = stages.find((item) => item.lessonIds.includes(lessonId));
-  if (!stage) return '/sll/cursos';
-  return stage.href;
+
+  return stage?.href ?? '/sll/cursos';
 }

@@ -226,20 +226,30 @@ test('opens automatic tools from the mobile menu without JavaScript', async ({ b
   try {
     const page = await context.newPage();
     await signIn(page, email, PASSWORD, '/sll');
+    await page.getByRole('link', { name: 'Pular para o conteúdo' }).press('Enter');
+    await expect(page.locator('#sll-page-content')).toBeFocused();
     const sections = page.locator('summary').filter({ hasText: 'Seções do SLL' });
     await sections.press('Enter');
-    const method = page
-      .locator('#sll-content summary')
-      .filter({ hasText: 'Etapas e ferramentas do Método SLL' });
-    for (let index = 0; index < 4; index += 1) {
+    const method = page.locator('#sll-content summary').filter({ hasText: 'Etapas do Método SLL' });
+    const tools = page.getByRole('link', { name: 'Ferramentas Automáticas', exact: true });
+    const stage = page.getByRole('link', { name: 'Etapa 1 - Sua Loja No Ar', exact: true });
+    await expect(tools).toBeVisible();
+    await expect(stage).toBeHidden();
+    for (let index = 0; index < 5; index += 1) {
       await page.keyboard.press('Tab');
     }
 
     await expect(method).toBeFocused();
     await page.keyboard.press('Space');
-    await page.getByRole('link', { name: 'Ferramentas Automáticas', exact: true }).press('Enter');
+    await expect(stage).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(stage).toBeHidden();
+    await tools.press('Enter');
     await expect(page).toHaveURL(/\/sll\/recursos$/);
     await expect(page.getByRole('heading', { name: 'Recursos', exact: true })).toBeVisible();
+    await expect(sections).toContainText('Ferramentas Automáticas');
+    await sections.press('Enter');
+    await expect(tools).toHaveAttribute('aria-current', 'page');
   } finally {
     await context.close();
   }
