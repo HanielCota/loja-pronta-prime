@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { AxeBuilder } from '@axe-core/playwright';
 import { auth } from '@/server/auth/auth';
 import { assertTestDatabase } from './support/cleanup';
 import { closeDatabase, database, PASSWORD } from './support/students';
@@ -247,6 +246,7 @@ test('opens automatic tools from the mobile menu without JavaScript', async ({ b
 });
 
 test('mantém a leitura acessível nos temas claro e escuro em celular', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page, email, PASSWORD, '/sll/metodo');
   for (const width of [320, 390]) {
@@ -264,15 +264,13 @@ test('mantém a leitura acessível nos temas claro e escuro em celular', async (
     );
   }
   await page.getByRole('button', { name: 'Ativar tema escuro' }).click();
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+  await expectNoA11yViolations(page);
   await page.screenshot({
     path: '.data/sll-stage05-screens/method-390-dark.png',
     fullPage: true,
     style: 'nextjs-portal { visibility: hidden; }',
   });
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
-    .analyze();
-  expect(violations).toEqual([]);
 });
 
 test('custom stages and courses use their own labels and the default cover', async ({ page }) => {

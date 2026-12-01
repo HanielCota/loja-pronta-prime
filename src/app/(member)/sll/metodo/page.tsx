@@ -220,9 +220,6 @@ export default async function MethodPage() {
                 <Wrench />
               </SllRowIcon>
               <div>
-                <p className="text-sm font-semibold tracking-wide text-link uppercase">
-                  Ferramentas
-                </p>
                 <h2 id="method-tools-title" className="text-body font-semibold text-foreground">
                   {copy.methodToolsTitle}
                 </h2>
