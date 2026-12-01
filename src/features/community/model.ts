@@ -32,6 +32,12 @@ export type CommunityCommentState = {
   published?: boolean;
 };
 
+/** Um id de linha vindo do endereço (`?antes=`, `?comentarios=`): só números, no limite do banco. */
+export function rowParam(value: string | string[] | undefined) {
+  const number = typeof value === 'string' && /^\d{1,10}$/.test(value) ? Number(value) : 0;
+  return number > 0 && number <= 2_147_483_647 ? number : undefined;
+}
+
 /** “1 curtida”, “3 comentários”: a contagem com a palavra no singular ou no plural. */
 export function countLabel(count: number, singular: string, plural: string) {
   return `${count.toLocaleString('pt-BR')} ${count === 1 ? singular : plural}`;

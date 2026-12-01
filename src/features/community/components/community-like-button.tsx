@@ -19,6 +19,11 @@ export function CommunityLikeButton({ liked }: { liked: boolean }) {
       variant="ghost"
       size="inline"
       aria-pressed={shown}
+      // Um segundo clique durante o envio desfaria a curtida: ignora até a resposta chegar.
+      aria-disabled={pending || undefined}
+      onClick={(event) => {
+        if (pending) event.preventDefault();
+      }}
       className={cn('px-4', shown && 'font-semibold text-link hover:text-link')}
     >
       <Heart aria-hidden="true" className={cn(shown && 'fill-current')} />

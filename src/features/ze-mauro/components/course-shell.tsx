@@ -113,9 +113,12 @@ export function ZeCourseShell({
   account,
   preview,
   inCommunity = false,
+  hasStore,
   ...props
 }: ComponentProps<typeof SllPage> & {
   account: NavbarAccount;
+  /** A aluna também tem a Loja Pronta: o menu mostra o atalho para lá. */
+  hasStore: boolean;
   /** A comunidade aberta dentro do curso: marca o atalho dela no menu. */
   inCommunity?: boolean;
   stages: Section[];
@@ -128,7 +131,7 @@ export function ZeCourseShell({
       stages={stages}
       currentModule={currentModule}
       hasPri={hasPri}
-      hasStore={props.hasChoice}
+      hasStore={hasStore}
       inCommunity={inCommunity}
     />
   );

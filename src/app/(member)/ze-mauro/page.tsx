@@ -27,6 +27,7 @@ export default async function ZeCoursePage() {
     <ZeCourseShell
       account={session.user}
       hasChoice={products.length > 1}
+      hasStore={products.includes('loja-pronta')}
       hasPri={hasPri}
       preview={preview}
       stages={course?.stages.flatMap((stage) => stage.modules) ?? []}

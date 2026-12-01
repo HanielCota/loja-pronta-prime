@@ -142,14 +142,18 @@ async function isVisiblePost(postId: number) {
 }
 
 /** Curtir ou desfazer a curtida. Funciona como formulário comum, sem JavaScript. */
-export async function toggleCommunityLike(postId: number): Promise<void> {
+export async function toggleCommunityLike(postId: number, returnTo: string): Promise<void> {
   return runAsStudent('toggleCommunityLike', async () => {
     const { session } = await requireCommunityAccess();
     const userId = session.user.id;
     const id = rowId.safeParse(postId);
 
-    if (!id.success || !(await consumeAttempt('communityLikePerUser', userId))) {
+    if (!id.success) {
       return;
+    }
+
+    if (!(await consumeAttempt('communityLikePerUser', userId))) {
+      redirect(`${communityPath(returnTo)}?resultado=curtida-limite#publicacao-${id.data}`);
     }
 
     try {
@@ -169,7 +173,7 @@ export async function toggleCommunityLike(postId: number): Promise<void> {
       console.error('[community] Like toggle failed', {
         error: error instanceof Error ? error.name : 'Unknown error',
       });
-      return;
+      redirect(`${communityPath(returnTo)}?resultado=erro-curtida#publicacao-${id.data}`);
     }
 
     refreshFeeds();
@@ -215,12 +219,35 @@ export async function publishCommunityComment(
       }
 
       // A mesma chave de envio não cria o comentário duas vezes (duplo clique ou reenvio).
-      await db
+      const [created] = await db
         .insert(communityComments)
         .values({ postId: post.data, authorId, submissionId: request.data, body: body.data })
         .onConflictDoNothing({
           target: [communityComments.authorId, communityComments.submissionId],
-        });
+        })
+        .returning({ id: communityComments.id });
+
+      if (!created) {
+        // A chave já foi usada: se o texto mudou desde então, ele não foi salvo. Uma chave nova
+        // deixa a aluna enviar de novo sem perder o que escreveu.
+        const [previous] = await db
+          .select({ body: communityComments.body })
+          .from(communityComments)
+          .where(
+            and(
+              eq(communityComments.authorId, authorId),
+              eq(communityComments.submissionId, request.data),
+            ),
+          );
+
+        if (previous?.body !== body.data) {
+          return {
+            ...draft,
+            submissionId: crypto.randomUUID(),
+            error: 'O texto está salvo no campo. Toque em enviar para tentar de novo.',
+          };
+        }
+      }
     } catch (error) {
       console.error('[community] Comment creation failed', {
         error: error instanceof Error ? error.name : 'Unknown error',

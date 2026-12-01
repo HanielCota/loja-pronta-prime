@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { communityPath, countLabel } from './model';
+import { communityPath, countLabel, rowParam } from './model';
 
 describe('countLabel', () => {
   test('uses the singular only for one', () => {
@@ -15,5 +15,18 @@ describe('communityPath', () => {
     expect(communityPath('/comunidades')).toBe('/comunidades');
     expect(communityPath('https://exemplo.com')).toBe('/comunidades');
     expect(communityPath(undefined)).toBe('/comunidades');
+  });
+});
+
+describe('rowParam', () => {
+  test('accepts positive database ids only', () => {
+    expect(rowParam('42')).toBe(42);
+    expect(rowParam('2147483647')).toBe(2_147_483_647);
+    expect(rowParam('2147483648')).toBeUndefined();
+    expect(rowParam('0')).toBeUndefined();
+    expect(rowParam('-1')).toBeUndefined();
+    expect(rowParam('1e3')).toBeUndefined();
+    expect(rowParam(['1', '2'])).toBeUndefined();
+    expect(rowParam(undefined)).toBeUndefined();
   });
 });

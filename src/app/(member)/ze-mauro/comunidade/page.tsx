@@ -26,6 +26,7 @@ export default async function ZeCommunityPage({
     <ZeCourseShell
       account={session.user}
       hasChoice={products.length > 1}
+      hasStore={products.includes('loja-pronta')}
       hasPri={hasPri}
       preview={preview}
       inCommunity

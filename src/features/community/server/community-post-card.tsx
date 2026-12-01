@@ -96,7 +96,7 @@ export function CommunityPostCard({
 
       {canWrite ? (
         <div className="flex flex-wrap items-center gap-1 border-t border-border px-2 py-1 sm:px-3 forced-colors:border-[CanvasText]">
-          <form action={toggleCommunityLike.bind(null, post.id)}>
+          <form action={toggleCommunityLike.bind(null, post.id, basePath)}>
             <CommunityLikeButton liked={post.likedByViewer} />
           </form>
           {/* Atalho de toque para o campo: no teclado, o próprio campo vem logo depois. */}

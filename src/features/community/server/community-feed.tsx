@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { panelCard } from '@/features/member/components/area-shell';
 import { greetingName } from '@/features/products/names';
 import { cn } from '@/lib/utils';
-import type { CommunityPath } from '../model';
+import { rowParam, type CommunityPath } from '../model';
 import type { requireCommunityAccess } from './access';
 import { readCommunityFeed } from './feed';
 import { CommunityFeedRefresh } from '../components/community-feed-refresh';
@@ -16,12 +16,6 @@ export type CommunitySearchParams = {
   comentarios?: string | string[];
   resultado?: string | string[];
 };
-
-/** Um id de linha vindo do endereço: só números, dentro do limite do banco. */
-function rowParam(value: string | string[] | undefined) {
-  const number = typeof value === 'string' && /^\d{1,10}$/.test(value) ? Number(value) : 0;
-  return number > 0 && number <= 2_147_483_647 ? number : undefined;
-}
 
 /**
  * O mural da comunidade (escrever, publicações, curtidas e comentários). O mesmo conteúdo
@@ -70,6 +64,16 @@ export async function CommunityFeed({
         {resultado === 'erro-comentario' ? (
           <p role="alert" className="text-body text-destructive">
             Não foi possível remover o comentário. Tente de novo.
+          </p>
+        ) : null}
+        {resultado === 'curtida-limite' ? (
+          <p role="alert" className="text-body text-destructive">
+            Aguarde um minuto para curtir de novo.
+          </p>
+        ) : null}
+        {resultado === 'erro-curtida' ? (
+          <p role="alert" className="text-body text-destructive">
+            Não foi possível registrar a curtida. Tente de novo.
           </p>
         ) : null}
         {resultado === 'erro-remocao' ? (
