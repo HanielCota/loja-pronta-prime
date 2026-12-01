@@ -89,8 +89,11 @@ export default async function MethodPage() {
               </h2>
               {track.totalCount > 0 ? (
                 <div className="flex w-full flex-col gap-2 sm:w-52">
-                  <p className="text-sm tracking-wide text-muted-foreground uppercase">
-                    Progresso do método
+                  <p className="text-sm text-muted-foreground">
+                    <span className="block tracking-wide uppercase">Progresso do método</span>
+                    <span className="tabular-nums">
+                      {track.completedCount} de {track.totalCount} concluídas
+                    </span>
                   </p>
                   <SllProgress
                     label="Progresso do método"
@@ -118,6 +121,11 @@ export default async function MethodPage() {
                 });
                 const locked = state.kind === 'locked';
                 const overview = stageOverviews[stage.slug];
+                const actionLabel =
+                  locked || state.action === 'start'
+                    ? (overview?.start ?? state.actionLabel)
+                    : state.actionLabel;
+                const lockId = locked ? `stage-${stage.id}-locked` : undefined;
                 const StageIcon = overview?.icon ?? BookOpen;
                 const description =
                   overview && stage.description === overview.original
@@ -152,7 +160,10 @@ export default async function MethodPage() {
                       {locked ? (
                         // Bloqueada: uma linha curta com o cadeado, em vez da frase longa repetindo
                         // o nome das duas etapas.
-                        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <p
+                          id={lockId}
+                          className="flex items-center gap-2 text-sm text-muted-foreground"
+                        >
                           <LockKeyhole aria-hidden="true" className="size-4 shrink-0" />
                           {blockingIndex >= 0 && blockingIndex < index
                             ? `Abre depois da Etapa ${blockingIndex + 1}`
@@ -179,17 +190,15 @@ export default async function MethodPage() {
                           total={totalCount}
                         />
                       ) : null}
-                      {state.actionLabel ? (
+                      {actionLabel ? (
                         <Button
                           asChild
                           className="mt-1 w-full px-3 whitespace-normal"
                           size="inline"
-                          variant={state.kind === 'available' ? 'default' : 'soft'}
+                          variant={state.kind === 'complete' ? 'soft' : 'default'}
                         >
-                          <Link href={`/sll/metodo/etapa/${stage.id}`}>
-                            {state.action === 'start'
-                              ? (overview?.start ?? state.actionLabel)
-                              : state.actionLabel}
+                          <Link href={`/sll/metodo/etapa/${stage.id}`} aria-describedby={lockId}>
+                            {actionLabel}
                             <ArrowRight aria-hidden="true" />
                           </Link>
                         </Button>

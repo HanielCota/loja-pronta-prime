@@ -111,6 +111,12 @@ function ResourceCard({ resource, wide }: { resource: PublishedResource; wide: b
   const recordedArt = recordedToolArt.has(resource.slug);
   const opensSuppliers = resource.slug === 'sellbridge' && Boolean(resource.destination);
   const href = opensSuppliers ? SLL_SUPPLIERS_PATH : resourceHref(resource);
+  const chatGptHref =
+    assistant &&
+    href?.startsWith('/sll/recursos/assistentes/') &&
+    resource.destination?.startsWith('https://chatgpt.com/')
+      ? resource.destination
+      : null;
   const external = Boolean(href && !href.startsWith('/'));
   const label = opensSuppliers
     ? 'Ver fornecedores'
@@ -157,7 +163,22 @@ function ResourceCard({ resource, wide }: { resource: PublishedResource; wide: b
           {resource.description}
         </p>
       ) : null}
-      {href ? (
+      {href && chatGptHref ? (
+        <div className="mt-auto flex flex-col gap-2">
+          <Button asChild>
+            <a href={chatGptHref} rel="noreferrer" target="_blank">
+              Abrir no ChatGPT <ArrowUpRight aria-hidden="true" />
+              <span className="sr-only"> · {resource.title} (abre em outra aba)</span>
+            </a>
+          </Button>
+          <Button asChild variant="soft">
+            <Link href={href}>
+              Conversar no SLL
+              <span className="sr-only"> · {resource.title}</span>
+            </Link>
+          </Button>
+        </div>
+      ) : href ? (
         <Button asChild className={cn('max-w-full min-w-0 px-4 wrap-anywhere', actionAlignment)}>
           {external ? (
             <a href={href} rel="noreferrer" target="_blank">

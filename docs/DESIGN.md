@@ -301,20 +301,25 @@ o tema escuro e o alto contraste.
   to the restored layout.
 - The desktop rail is 16rem wide with the recorded Escala Shop wordmark. Minha operação shows
   Painel and Minhas Lojas. Aprender shows SLL - Sistema Loja Lucrativa and Cursos Complementares.
-  The Method disclosure holds the stage shortcuts and Ferramentas Automáticas. Welcome, plan,
-  mentorship and other available course links follow the recorded groups. The existing responsive
-  disclosure provides the same destinations on mobile. The round support shortcut links to the
-  current help contacts throughout SLL. It sits beside the mobile section selector and floats
-  at the bottom of the desktop viewport.
-- Published highlights use a full-width image with overlaid text on wide screens and a stacked
-  layout on narrow screens. The carousel comes before the greeting. The Shopee card spans the
-  content below it, followed by study and resource shortcuts. The Method restores the recorded
-  stage action labels. Each first-stage step opens the relevant lesson directly and the lesson's
-  numbered sequence provides access to the other published lessons in that step.
+  The native Method disclosure holds the stage shortcuts and Ferramentas Automáticas and works
+  without JavaScript on desktop and mobile. Welcome, plan, mentorship and other available course
+  links follow the recorded groups. The round support shortcut links to the current help contacts
+  throughout SLL. It sits beside the mobile section selector and floats at the bottom of the
+  desktop viewport.
+- Published highlights use a full-width image with overlaid text and a shaded leading side on
+  wide screens. The portrait stays visible on the trailing side. Narrow screens show the artwork
+  above the caption and use the standard purple action. The carousel comes before the greeting.
+  The Shopee card spans the content below it, followed by study and resource shortcuts. The Method
+  restores the recorded stage action labels, including links to the access requirements for locked
+  stages. The numeric Method progress is visible next to the bar. Each first-stage step opens the
+  relevant lesson directly and the lesson's numbered sequence provides access to its other
+  published lessons.
 - Minhas Lojas, Resources and Complementary Courses restore the compact platform strip. Available
-  resource actions are filled purple. Course cards use their published covers when available and
-  the three original covers recovered from Pri's recording as fallbacks. The full card opens the
-  course when lessons are available. See [visual reference](SLL-REFERENCIA-VISUAL.md) for timestamps.
+  resource actions are filled purple. The published price calculator links to its form, and the
+  ChatGPT assistants offer separate external and in-app actions. Course cards use their published
+  covers when available and the three original covers recovered from Pri's recording as fallbacks.
+  The full card opens the course when lessons are available. See [visual reference](SLL-REFERENCIA-VISUAL.md)
+  for timestamps.
 - Earlier SLL decisions below document the evolution of the area. The December layout governs
   the overlapping visual details.
 
@@ -444,14 +449,12 @@ o tema escuro e o alto contraste.
   Mensagens de conclusão e erro usam `LiveRegion` sempre acessível; o texto visível só aparece
   quando há mensagem, sem reservar espaço vazio nem esconder o anúncio com `display: none`.
 - Published banners appear under “Destaques do SLL” at the top of the dashboard, before the
-  greeting and introduction. The banner uses a wide image with the call to action on an opaque
-  card aligned left from 36rem of available space.
+  greeting and introduction. Wide banners use a shaded leading side for the caption and action.
   In narrow containers, the artwork appears above the copy at 16:9. The carousel changes manually,
   with named controls and 44px targets. The highlights are a named region and each banner is a
   figure labeled with its position. The greeting remains the first heading in the page outline.
-- Em Recursos, a calculadora sem fórmula validada aparece como aviso compacto “Em breve”. As
-  ferramentas externas dizem o que fazem e mostram uma ação específica, com cartões de altura
-  determinada pelo conteúdo.
+- In Resources, the published price calculator opens its calculator form. External tools describe
+  their purpose and offer a specific action. Card height follows the content.
 - The SellBridge resource opens the supplier directory inside SLL. Loja Pronta links to the same
   directory from its dashboard and products page. The directory uses the existing area headings,
   cards, and buttons with read-only product costs and stock. The administrator consultation uses

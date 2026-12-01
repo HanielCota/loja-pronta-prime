@@ -8,6 +8,9 @@ recorded separately from code integration.
 - Restore the SLL walkthrough layout, light palette, navigation hierarchy, store connection
   action and original course cover fallbacks. Method steps open the appropriate lesson directly.
   Published artwork still takes precedence, and lesson access and progress use the existing rules.
+- Restore recognizable Method links and written progress, a native tools disclosure, direct
+  ChatGPT actions, the default price calculator link, and the recorded Shopee Ads course title.
+  Adjust the dashboard overlay to keep the original banner artwork visible.
 
 ## 2026-11-30
 

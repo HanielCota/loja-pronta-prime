@@ -11,7 +11,7 @@ const run = randomUUID();
 const trackId = randomUUID();
 const stageIds = [randomUUID(), randomUUID(), randomUUID()];
 const moduleIds = [randomUUID(), randomUUID(), randomUUID()];
-const lessonIds = [randomUUID(), randomUUID()];
+const lessonIds = [randomUUID(), randomUUID(), randomUUID()];
 const bannerIds = [randomUUID(), randomUUID()];
 const email = `e2e-method-${run}@teste.com`;
 let userId = '';
@@ -62,9 +62,10 @@ test.beforeAll(async () => {
   );
   await database().query(
     `insert into learning_lessons (id,module_id,slug,title,status,position) values
-      ($1,$3,'aula-1','Aula da loja no ar','published',0),
-      ($2,$4,'aula-1','Aula do plano de 7 dias','published',0)`,
-    [...lessonIds, moduleIds[0]!, moduleIds[1]!],
+      ($1,$4,'aula-1','Aula da loja no ar','published',0),
+      ($2,$5,'aula-1','Aula do plano de 7 dias','published',0),
+      ($3,$6,'aula-1','Aula da biblioteca','published',0)`,
+    [...lessonIds, ...moduleIds],
   );
 });
 
@@ -143,12 +144,14 @@ test('mostra estados corretos e mantém cartão, menu e URL direta coerentes', a
   const stage3 = page.locator('article').filter({
     has: page.getByRole('heading', { name: 'Biblioteca de Conhecimento', exact: true }),
   });
+  const planLink = stage2.getByRole('link', { name: 'Receber Plano de Ação', exact: true });
+  const libraryLink = stage3.getByRole('link', { name: 'Acessar minha Biblioteca', exact: true });
+  const progressCaption = page.locator('p').filter({ hasText: 'Progresso do método' });
+  await expect(progressCaption.getByText('0 de 3 concluídas', { exact: true })).toBeVisible();
   await expect(stage1).toContainText('0 de 1 ações obrigatórias concluídas.');
   await expect(stage1.getByRole('link', { name: 'Ver passo a passo', exact: true })).toBeVisible();
-  await expect(stage2).toContainText('Abre depois da Etapa 1');
-  await expect(stage2.getByRole('link')).toHaveCount(0);
-  await expect(stage3).toContainText('Esta etapa ainda está em preparação.');
-  await expect(stage3.getByRole('link')).toHaveCount(0);
+  await expect(planLink).toHaveAccessibleDescription('Abre depois da Etapa 1');
+  await expect(libraryLink).toHaveAccessibleDescription('Abre depois da Etapa 1');
   const toolsLink = page.getByRole('link', { name: 'Acessar Ferramentas', exact: true });
   await expect(toolsLink).toBeVisible();
   await expect(toolsLink).toHaveAttribute('href', '/sll/recursos');
@@ -159,22 +162,24 @@ test('mostra estados corretos e mantém cartão, menu e URL direta coerentes', a
     style: 'nextjs-portal { visibility: hidden; }',
   });
 
-  await page.goto(`/sll/metodo/etapa/${stageIds[1]}`);
+  await planLink.click();
+  await expect(page).toHaveURL(new RegExp(`/sll/metodo/etapa/${stageIds[1]}$`));
   await expect(page.getByText('Conclua Sua loja no ar em 7 dias', { exact: false })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Receber Plano de Ação', exact: true })).toHaveCount(
-    0,
-  );
+  await expect(page.getByRole('region', { name: 'Passos da etapa' })).toHaveCount(0);
+  await page.goto('/sll/metodo');
+  await libraryLink.click();
+  await expect(page).toHaveURL(new RegExp(`/sll/metodo/etapa/${stageIds[2]}$`));
+  await expect(page.getByRole('region', { name: 'Passos da etapa' })).toHaveCount(0);
 
   await database().query(
     'insert into learning_lesson_progress (user_id,lesson_id,completed_at) values ($1,$2,now())',
     [userId, lessonIds[0]],
   );
   await page.goto('/sll/metodo');
+  await expect(progressCaption.getByText('1 de 3 concluídas', { exact: true })).toBeVisible();
   await expect(stage1.getByRole('link', { name: 'Revisar etapa', exact: true })).toBeVisible();
-  await expect(
-    stage2.getByRole('link', { name: 'Receber Plano de Ação', exact: true }),
-  ).toBeVisible();
-  await expect(stage3).toContainText('Esta etapa ainda está em preparação.');
+  await expect(planLink).toBeVisible();
+  await expect(libraryLink).toHaveAccessibleDescription('Abre depois da Etapa 2');
 
   await database().query(
     'insert into learning_lesson_progress (user_id,lesson_id,completed_at) values ($1,$2,now())',
@@ -182,18 +187,44 @@ test('mostra estados corretos e mantém cartão, menu e URL direta coerentes', a
   );
   await page.reload();
   await expect(stage2.getByRole('link', { name: 'Revisar etapa', exact: true })).toBeVisible();
-  await expect(stage3).toContainText('Esta etapa ainda está em preparação.');
+  await expect(libraryLink).toBeVisible();
+  await expect(libraryLink).not.toHaveAttribute('aria-describedby');
   await page.screenshot({
     path: '.data/sll-stage05-screens/method-1440-complete.png',
     fullPage: true,
     style: 'nextjs-portal { visibility: hidden; }',
   });
 
-  await page.goto(`/sll/metodo/etapa/${stageIds[2]}`);
-  await expect(
-    page.getByText('Esta etapa ainda está em preparação.', { exact: false }),
-  ).toBeVisible();
-  await expect(page.getByText('Conclua Seu plano de 7 dias', { exact: true })).toHaveCount(0);
+  await libraryLink.click();
+  await expect(page.getByRole('region', { name: 'Passos da etapa' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Aula da biblioteca/ })).toBeVisible();
+});
+
+test('opens automatic tools from the mobile menu without JavaScript', async ({ browser }) => {
+  const context = await browser.newContext({
+    javaScriptEnabled: false,
+    viewport: { width: 390, height: 844 },
+  });
+  try {
+    const page = await context.newPage();
+    await signIn(page, email, PASSWORD, '/sll');
+    const sections = page.locator('summary').filter({ hasText: 'Seções do SLL' });
+    await sections.press('Enter');
+    const method = page
+      .locator('#sll-content summary')
+      .filter({ hasText: 'Etapas e ferramentas do Método SLL' });
+    for (let index = 0; index < 4; index += 1) {
+      await page.keyboard.press('Tab');
+    }
+
+    await expect(method).toBeFocused();
+    await page.keyboard.press('Space');
+    await page.getByRole('link', { name: 'Ferramentas Automáticas', exact: true }).press('Enter');
+    await expect(page).toHaveURL(/\/sll\/recursos$/);
+    await expect(page.getByRole('heading', { name: 'Recursos', exact: true })).toBeVisible();
+  } finally {
+    await context.close();
+  }
 });
 
 test('mantém a leitura acessível nos temas claro e escuro em celular', async ({ page }) => {

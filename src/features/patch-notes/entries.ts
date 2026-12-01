@@ -18,6 +18,18 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a publicação, o painel, o método, as aulas, as lojas, os recursos e os cursos terão as cores e a disposição mostradas no vídeo de boas-vindas. O botão “Abrir passo” levará direto à aula, e a lista de aulas ficará ao lado do vídeo no computador.',
       },
+      {
+        kind: 'Correção',
+        title: 'Botões das aulas e ferramentas do SLL',
+        description:
+          'Após a publicação, o Método mostrará os botões do plano e da biblioteca com o aviso do que falta para abrir cada etapa. O progresso ficará escrito na tela. A calculadora voltará a ter um atalho nas listas que ainda usam a configuração inicial. Os assistentes terão um link direto para o ChatGPT e outro para conversar no SLL. O menu de etapas funcionará sem JavaScript e o curso Shopee Ads Completo terá o nome do vídeo.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Artes dos destaques do SLL mais visíveis',
+        description:
+          'Após a publicação, o texto dos banners ficará sobre uma faixa mais estreita no computador. Assim, a foto aparece ao lado do texto. No celular, as artes ficam acima do texto, com o botão roxo do SLL.',
+      },
     ],
   },
   {

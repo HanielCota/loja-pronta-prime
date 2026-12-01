@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useId, useState } from 'react';
 import {
   BookOpen,
   CalendarDays,
@@ -14,7 +13,6 @@ import {
   Video,
   type LucideIcon,
 } from 'lucide-react';
-import { useHydrated } from '@/hooks/use-hydrated';
 import { cn } from '@/lib/utils';
 import type { SllCopy } from '../copy';
 import { MENTORSHIP_PATH, MENTORSHIP_TITLE } from '../mentorship';
@@ -83,52 +81,43 @@ function MethodNavigationItem({
   pathname: string;
 }) {
   const inStage = stages.some((stage) => stage.href === currentHref);
-  const inMethod = inStage || currentHref === resources.href;
-  const [expanded, setExpanded] = useState(currentHref === item.href || inMethod);
-  const stagesId = useId();
-  const canToggle = useHydrated();
+  const initiallyOpen = inStage || currentHref === item.href || currentHref === resources.href;
 
   return (
-    <li>
-      <div className="relative">
-        <SidebarLink
-          item={item}
-          current={currentHref === item.href}
-          pathname={pathname}
-          ancestor={inStage}
-          className={canToggle ? 'pe-11' : undefined}
-        />
-        {canToggle ? (
-          <button
-            type="button"
-            aria-label="Etapas do Método SLL"
-            aria-expanded={expanded}
-            aria-controls={stagesId}
-            onClick={() => setExpanded((open) => !open)}
-            className={cn(
-              'absolute inset-y-0 inset-e-0 m-auto flex size-11 cursor-pointer items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground',
-              focusClass,
-            )}
-          >
-            <ChevronDown
-              aria-hidden="true"
-              className={cn('size-4 motion-safe:transition-transform', expanded && 'rotate-180')}
-            />
-          </button>
-        ) : null}
-      </div>
-      <ul id={stagesId} hidden={!expanded} className="space-y-0.5">
-        {[...stages, resources].map((destination) => (
-          <li key={destination.href}>
-            <SidebarLink
-              item={destination}
-              current={currentHref === destination.href}
-              pathname={pathname}
-              className="bg-transparent ps-8 pe-2"
-            />
-          </li>
-        ))}
-      </ul>
+    <li className="relative">
+      <SidebarLink
+        item={item}
+        current={currentHref === item.href}
+        pathname={pathname}
+        ancestor={inStage}
+        className="pe-11"
+      />
+      <details className="group/method" open={initiallyOpen} data-instant-disclosure>
+        <summary
+          className={cn(
+            'absolute inset-e-0 top-0 flex size-11 cursor-pointer list-none items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground',
+            focusClass,
+          )}
+        >
+          <span className="sr-only">Etapas e ferramentas do Método SLL</span>
+          <ChevronDown
+            aria-hidden="true"
+            className="size-4 group-open/method:rotate-180 motion-safe:transition-transform"
+          />
+        </summary>
+        <ul className="space-y-0.5">
+          {[...stages, resources].map((destination) => (
+            <li key={destination.href}>
+              <SidebarLink
+                item={destination}
+                current={currentHref === destination.href}
+                pathname={pathname}
+                className="bg-transparent ps-8 pe-2"
+              />
+            </li>
+          ))}
+        </ul>
+      </details>
     </li>
   );
 }
@@ -227,6 +216,7 @@ export function SllSidebarLinks({
   return (
     <details
       key={pathname}
+      data-instant-disclosure
       className="group rounded-card bg-card p-4 shadow-card forced-colors:border forced-colors:border-[CanvasText]"
     >
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-xl px-2.5 py-1 text-body font-semibold text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">

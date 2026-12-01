@@ -41,16 +41,16 @@ export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
   const next = (active + 1) % banners.length;
   const previous = (active - 1 + banners.length) % banners.length;
   const actionClass =
-    'w-fit max-w-full bg-banner-ink px-5 wrap-anywhere text-banner-shade hover:bg-banner-ink/90';
+    'w-fit max-w-full px-5 wrap-anywhere @2xl:bg-banner-ink @2xl:text-banner-shade @2xl:hover:bg-banner-ink/90 @2xl:focus-visible:outline-banner-ink';
   const button = banner.destination.startsWith('/') ? (
-    <Button asChild className={actionClass} variant="soft">
+    <Button asChild className={actionClass}>
       <Link href={banner.destination}>
         {banner.buttonLabel}
         <ArrowRight aria-hidden="true" />
       </Link>
     </Button>
   ) : (
-    <Button asChild className={actionClass} variant="soft">
+    <Button asChild className={actionClass}>
       <a href={banner.destination} rel="noopener noreferrer" target="_blank">
         {banner.buttonLabel}
         <ArrowRight aria-hidden="true" />
@@ -87,11 +87,11 @@ export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
         </div>
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 hidden bg-linear-to-r from-banner-shade/95 via-banner-shade/85 via-72% to-transparent @2xl:block"
+          className="pointer-events-none absolute inset-0 hidden bg-linear-to-r from-banner-shade/95 via-banner-shade/90 via-45% to-transparent to-68% @2xl:block"
         />
         <figcaption
           className={cn(
-            'relative z-10 flex min-w-0 flex-col items-start justify-center gap-4 px-5 py-6 @2xl:min-h-80 @2xl:max-w-[70%] @2xl:px-14 @2xl:text-banner-ink @5xl:min-h-88',
+            'relative z-10 flex min-w-0 flex-col items-start justify-center gap-4 px-5 py-6 @2xl:min-h-80 @2xl:max-w-[54%] @2xl:px-14 @2xl:text-banner-ink @5xl:min-h-88',
             banners.length > 1 && '@2xl:pb-14',
           )}
         >
@@ -117,7 +117,7 @@ export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
             size="icon"
             type="button"
             variant="soft"
-            className="rounded-full @2xl:pointer-events-auto @2xl:absolute @2xl:top-1/2 @2xl:left-2 @2xl:-translate-y-1/2 @2xl:bg-banner-shade/90 @2xl:text-banner-ink @2xl:hover:bg-banner-shade"
+            className="rounded-full @2xl:pointer-events-auto @2xl:absolute @2xl:top-1/2 @2xl:left-2 @2xl:-translate-y-1/2 @2xl:bg-banner-shade/90 @2xl:text-banner-ink @2xl:hover:bg-banner-shade @2xl:focus-visible:outline-banner-ink"
           >
             <ChevronLeft aria-hidden="true" />
           </Button>
@@ -152,7 +152,7 @@ export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
             size="icon"
             type="button"
             variant="soft"
-            className="rounded-full @2xl:pointer-events-auto @2xl:absolute @2xl:top-1/2 @2xl:right-2 @2xl:-translate-y-1/2 @2xl:bg-banner-shade/90 @2xl:text-banner-ink @2xl:hover:bg-banner-shade"
+            className="rounded-full @2xl:pointer-events-auto @2xl:absolute @2xl:top-1/2 @2xl:right-2 @2xl:-translate-y-1/2 @2xl:bg-banner-shade/90 @2xl:text-banner-ink @2xl:hover:bg-banner-shade @2xl:focus-visible:outline-banner-ink"
           >
             <ChevronRight aria-hidden="true" />
           </Button>

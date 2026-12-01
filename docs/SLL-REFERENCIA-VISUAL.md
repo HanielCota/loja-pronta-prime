@@ -28,6 +28,11 @@ frames. Published artwork and administrative copy take precedence. The recording
 soberanas”, “Comece por aqui”, and “Credenciamento na Shopee + vinculação Escala Shop” were also
 sampled. The welcome tour provides the usable desktop SLL reference among the four recordings.
 
+The follow-up review used the original 1920 × 600 “Chama a Pri” and “Crie seus anúncios” images
+from the owner's files in local object storage. The carousel was checked at 320, 390, and
+1504 CSS pixels in both themes. The desktop shade ends before the trailing portrait and the
+mobile caption uses the standard purple action. This check used a local catalog.
+
 ## November 23, 2026 recording review
 
 “Boas-vindas ao SLL” shows the dashboard at 4:51, store platform strip and cards at 5:17,
@@ -77,8 +82,8 @@ Mentoria, and Support.
 
 ## Dependências preservadas
 
-Na base local conferida, os dois banners estão em rascunho. Imagens originais de banners e capas
-devem entrar pelo admin; não foram publicadas versões incompletas para produzir uma captura.
+In the October review, both local banners were drafts. The December restoration section records
+the later check with the original artwork.
 Hospedagem dos vídeos, integração Shopee e fórmula da calculadora continuam com o estado real
 do sistema. Não foram migrados vídeos nem conteúdo de contas do site anterior.
 
@@ -95,8 +100,8 @@ A Loja Pronta, os fluxos de acesso, o perfil, o admin e os tokens globais não f
   operado pelo teclado: aprovados.
 - Tela de 320px, alto contraste do Windows, movimento reduzido e alvos de 44px: aprovados nas
   páginas verificadas. Conclusão de aula sem JavaScript: aprovada.
-- O carrossel publicado não foi exercitado com imagens reais: os banners locais seguem em
-  rascunho. A revisão não publicou arquivos ou modificou a conta do site de referência.
+- The October review did not publish artwork or modify the reference account. The December review
+  checked the original banners using locally published records.
 
 As capturas e o roteiro desta conferência ficam em `.data/sll-review-screens` e
 `.data/sll-review.spec.ts`, fora do versionamento, sem dados da conta original.

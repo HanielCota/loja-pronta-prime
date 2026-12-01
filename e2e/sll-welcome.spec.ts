@@ -509,7 +509,7 @@ test('matriz visual, teclado, texto maior, contraste e movimento reduzido', asyn
     await page.evaluate(() => document.documentElement.removeAttribute('data-contrast'));
   }
   const sections = page.locator('#sll-content details').first();
-  const nav = sections.locator('summary');
+  const nav = sections.locator(':scope > summary');
   await nav.focus();
   await page.keyboard.press('Enter');
   await expect(sections).toHaveAttribute('open', '');
