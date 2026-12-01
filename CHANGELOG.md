@@ -5,6 +5,17 @@ recorded separately from code integration.
 
 ## 2026-12-01
 
+- Add the TikTok Shop (stage `tiktok-shop`) and Mercado Livre (stage `mercado-livre`) courses to
+  the Zé Mauro catalog: 24 lessons, 17 Panda videos, 7 pending. `importZeCourse` now also adds
+  stages whose slug the existing course has never had (archived stages count) and imports lesson
+  `link` blocks; existing stages, edits and progress are untouched. Zé lessons render link blocks.
+- Migration `0094_mentorship-lesson-materials` adds `mentorship_lessons.materials` (jsonb, default
+  `[]`), edited as one "Name: value" line per material. Live recordings accept Panda links.
+- Deliver the mentorship lessons 1–6 and the 11/11, 18/11 and 25/11 recordings from
+  `data/mentorship/content.json` once, through `learning_content_imports` key
+  `mentorship-ze-doc-2026-12-01`, during `migrate-production`. Only empty lesson slots are filled;
+  recordings are stored at 12:00 Brasília and displayed by date only.
+
 - Add likes and comments to community posts. Migration `0093_community-reactions` creates
   `community_post_likes` (one row per member and post) and `community_comments` (soft removal by
   clearing the body, idempotent submission keys). New per-user rate limits:

@@ -17,6 +17,14 @@ through four, chat broadcast, Shopee updates, affiliate updates and cash-flow ex
 They appear as coming soon, without playable links or completion controls, and are excluded
 from the progress total. Video durations are left empty because the source does not provide them.
 
+On December 1, 2026 the owner added two more courses from the same course document, as new
+stages of Zé's course with the same access: **Curso TikTok Shop** (`tiktok-shop`, 5 modules,
+18 lessons, 11 videos) and **Curso Mercado Livre** (`mercado-livre`, 1 module, 6 lessons, all
+with video). Seven TikTok lessons have no video yet and appear as coming soon. The first TikTok
+lesson carries four support links as `link` blocks. Module titles are prefixed with the course
+name because the side menu lists modules without their stage. In total the inventory now has
+89 lessons, 74 distinct videos and 15 pending entries.
+
 The member area is `/ze-mauro`; lessons use `/ze-mauro/aula/<lesson-id>`. Navigation,
 completion and completion reversal work without JavaScript. Progress belongs to each account
 and each lesson; Zé's course uses its own lesson IDs. The course offers the first available
@@ -56,8 +64,21 @@ The expert administration screen links directly to the administrator preview at 
 
 Migration `0069_course-expert-isolation.sql` adds and validates track ownership. The normal
 production migration command imports the course before starting the server. Importing uses
-a transaction and an advisory lock, creates only an absent course, and preserves existing
-administrator edits, archived content and student progress. It never copies local account IDs.
+a transaction and an advisory lock. It creates an absent course and, on an existing course, adds
+only stages whose slug the course has never had (archived stages count, so an archived stage is
+not restored). Existing stages, administrator edits and student progress are preserved. It never
+copies local account IDs.
+
+## Mentorship (`/sll/mentoria`)
+
+The mentorship page is separate from the course and keeps its own access (mentorship purchase).
+Lessons 1–6, their materials and the recordings of the 11/11, 18/11 and 25/11 live sessions come
+from `data/mentorship/content.json` and are delivered once by `importMentorshipContent` during the
+production migration (`learning_content_imports` key `mentorship-ze-doc-2026-12-01`). Only lesson
+slots without video and materials are filled, and a removed recording is never restored. Old
+recordings have no known time, so they are stored at 12:00 Brasília and the page shows the date
+only. The "Grupo de Suporte" entry in the source said "CRIAR GRUPO" and was left out until a real
+link exists. Administrators edit everything afterwards at `/admin/mentoria`.
 
 ```bash
 bun --env-file=.env.local scripts/import-ze-mauro.ts --check
