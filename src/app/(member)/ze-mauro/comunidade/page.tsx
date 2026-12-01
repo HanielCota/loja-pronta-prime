@@ -3,7 +3,7 @@ import {
   CommunityFeed,
   type CommunitySearchParams,
 } from '@/features/community/server/community-feed';
-import { COMMUNITY_TITLE, ZE_COMMUNITY_PATH } from '@/features/community/model';
+import { COMMUNITY_INTRO, COMMUNITY_TITLE, ZE_COMMUNITY_PATH } from '@/features/community/model';
 import { requireCommunityAccess } from '@/features/community/server/access';
 import { ZeCourseShell } from '@/features/ze-mauro/components/course-shell';
 import { getZeCourse } from '@/features/ze-mauro/server/catalog';
@@ -33,7 +33,7 @@ export default async function ZeCommunityPage({
       stages={course?.stages.flatMap((stage) => stage.modules) ?? []}
       product="Curso Zé Mauro"
       title={COMMUNITY_TITLE}
-      intro="Publique, curta e comente: troque dúvidas e conquistas com outras alunas."
+      intro={COMMUNITY_INTRO}
     >
       <div className="flex w-full max-w-3xl flex-col gap-8">
         <CommunityFeed access={access} searchParams={params} basePath={ZE_COMMUNITY_PATH} />

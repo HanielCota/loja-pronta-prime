@@ -4,7 +4,7 @@ import {
   CommunityFeed,
   type CommunitySearchParams,
 } from '@/features/community/server/community-feed';
-import { COMMUNITY_PATH, COMMUNITY_TITLE } from '@/features/community/model';
+import { COMMUNITY_INTRO, COMMUNITY_PATH, COMMUNITY_TITLE } from '@/features/community/model';
 import { requireCommunityAccess } from '@/features/community/server/access';
 import { AreaShell } from '@/features/member/components/area-shell';
 import { MemberSidebar } from '@/features/member/components/member-sidebar';
@@ -48,7 +48,7 @@ export default async function CommunitiesPage({
                 {COMMUNITY_TITLE}
               </h1>
               <p className="max-w-[52ch] text-body text-pretty text-muted-foreground">
-                Publique, curta e comente: troque dúvidas e conquistas com outras alunas.
+                {COMMUNITY_INTRO}
               </p>
             </div>
           </div>

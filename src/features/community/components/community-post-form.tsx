@@ -50,7 +50,7 @@ export function CommunityPostForm({
       </Field>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p id="community-post-help" className="text-sm text-muted-foreground">
-          Até 2.000 caracteres. Visível para membros da comunidade.
+          Até 2.000 caracteres. Só você e a equipe veem.
         </p>
         <Button type="submit" className="sm:w-fit" loading={pending} loadingText="Publicando…">
           <Send aria-hidden="true" />

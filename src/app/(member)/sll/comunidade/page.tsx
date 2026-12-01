@@ -3,7 +3,7 @@ import {
   CommunityFeed,
   type CommunitySearchParams,
 } from '@/features/community/server/community-feed';
-import { COMMUNITY_TITLE, SLL_COMMUNITY_PATH } from '@/features/community/model';
+import { COMMUNITY_INTRO, COMMUNITY_TITLE, SLL_COMMUNITY_PATH } from '@/features/community/model';
 import { requireCommunityAccess } from '@/features/community/server/access';
 import { requireProduct } from '@/features/products/server/access';
 import { SllPage } from '@/features/sll/sll-area-shell';
@@ -26,11 +26,7 @@ export default async function SllCommunityPage({
   ]);
 
   return (
-    <SllPage
-      hasChoice={products.length > 1}
-      title={COMMUNITY_TITLE}
-      intro="Publique, curta e comente: troque dúvidas e conquistas com outras alunas."
-    >
+    <SllPage hasChoice={products.length > 1} title={COMMUNITY_TITLE} intro={COMMUNITY_INTRO}>
       <div className="flex w-full max-w-3xl flex-col gap-8">
         <CommunityFeed access={access} searchParams={params} basePath={SLL_COMMUNITY_PATH} />
       </div>
