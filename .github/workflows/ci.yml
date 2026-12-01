@@ -82,7 +82,14 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-      - run: bunx playwright install --with-deps chromium
+      - name: Install Chromium and system dependencies
+        run: |
+          sudo tee /etc/apt/apt.conf.d/80-playwright-retries >/dev/null <<'APT_CONFIG'
+          Acquire::Retries "3";
+          Acquire::http::Timeout "20";
+          Acquire::https::Timeout "20";
+          APT_CONFIG
+          bunx playwright install --with-deps chromium
       - run: bun run test:e2e --config=playwright.support.config.ts
       - run: bun run test:e2e --config=playwright.sll-mentorship.config.ts
       - run: bun run test:e2e --config=playwright.sll-welcome.config.ts
