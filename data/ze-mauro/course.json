@@ -416,6 +416,192 @@
           ]
         }
       ]
+    },
+    {
+      "slug": "tiktok-shop",
+      "title": "Curso TikTok Shop",
+      "modules": [
+        {
+          "slug": "module-01",
+          "title": "TikTok Shop · Módulo 1 – Iniciando a Sua Operação",
+          "lessons": [
+            {
+              "title": "Introdução ao TikTok Shop",
+              "videoId": "877c0320-90db-4d39-8d12-7b5dc7f59657",
+              "slug": "lesson-01",
+              "links": [
+                {
+                  "label": "Upseller",
+                  "url": "https://www.upseller.com/pt/"
+                },
+                {
+                  "label": "Cadastro de vendedor no TikTok Shop",
+                  "url": "https://seller-br.tiktok.com/account/login"
+                },
+                {
+                  "label": "Certificado digital",
+                  "url": "https://www.gov.br/pt-br/servicos/obter-certificacao-digital"
+                },
+                {
+                  "label": "Criar MEI",
+                  "url": "https://www.gov.br/pt-br/servicos/realizar-registro-como-microempreendedor-individual-mei"
+                }
+              ]
+            },
+            {
+              "title": "Cadastrando seu produto",
+              "videoId": "7f9d88fa-59b8-47a5-bdbe-56413fd2d1df",
+              "slug": "lesson-02"
+            },
+            {
+              "title": "Criando sua promoção de desconto",
+              "videoId": "030fe822-5f47-4f7a-bf3d-b9d66fd39fd5",
+              "slug": "lesson-03"
+            }
+          ]
+        },
+        {
+          "slug": "module-02",
+          "title": "TikTok Shop · Módulo 2 – Marketing e Promoções",
+          "lessons": [
+            {
+              "title": "Criando cupons",
+              "videoId": "1a8680ff-5979-44b2-b1d0-a6c6e682df3b",
+              "slug": "lesson-01"
+            },
+            {
+              "title": "Oferta relâmpago",
+              "videoId": "b5df5b74-9264-405c-bfa8-9ae5510c7630",
+              "slug": "lesson-02"
+            },
+            {
+              "title": "Combo promocional",
+              "videoId": "b7569264-78e5-4387-8d9f-0d1d4572a7e9",
+              "slug": "lesson-03"
+            },
+            {
+              "title": "Compre mais por menos",
+              "videoId": "83bceee1-718c-4d54-b24e-0ff58434bfc5",
+              "slug": "lesson-04"
+            },
+            {
+              "title": "Compra com brinde",
+              "videoId": "139a2039-439f-4246-b399-325e63af8691",
+              "slug": "lesson-05"
+            },
+            {
+              "title": "Designer da loja",
+              "videoId": "c0e6aa42-5aea-4096-a8e0-0465f0094e0b",
+              "slug": "lesson-06"
+            }
+          ]
+        },
+        {
+          "slug": "module-03",
+          "title": "TikTok Shop · Módulo 3 – Afiliados",
+          "lessons": [
+            {
+              "title": "Introdução aos afiliados",
+              "videoId": "17f9f2de-5db0-47ac-83cf-0461e8e5e905",
+              "slug": "lesson-01"
+            },
+            {
+              "title": "Campanha aberta",
+              "videoId": "48cede5c-6597-44dc-90d0-f4d0b3cf6499",
+              "slug": "lesson-02"
+            },
+            {
+              "title": "Campanha exclusiva",
+              "videoId": null,
+              "slug": "lesson-03"
+            },
+            {
+              "title": "Amostra grátis reembolsável",
+              "videoId": null,
+              "slug": "lesson-04"
+            }
+          ]
+        },
+        {
+          "slug": "module-04",
+          "title": "TikTok Shop · Módulo 4 – Live e Vídeo",
+          "lessons": [
+            {
+              "title": "Introdução às lives e vídeos",
+              "videoId": null,
+              "slug": "lesson-01"
+            },
+            {
+              "title": "Vídeos com produtos à venda",
+              "videoId": null,
+              "slug": "lesson-02"
+            },
+            {
+              "title": "Live",
+              "videoId": null,
+              "slug": "lesson-03"
+            }
+          ]
+        },
+        {
+          "slug": "module-05",
+          "title": "TikTok Shop · Módulo 5 – Tráfego Pago",
+          "lessons": [
+            {
+              "title": "Introdução aos anúncios da loja",
+              "videoId": null,
+              "slug": "lesson-01"
+            },
+            {
+              "title": "Anúncios GMV Max",
+              "videoId": null,
+              "slug": "lesson-02"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "mercado-livre",
+      "title": "Curso Mercado Livre",
+      "modules": [
+        {
+          "slug": "module-01",
+          "title": "Mercado Livre · Módulo 1 – Primeiros Passos",
+          "lessons": [
+            {
+              "title": "Introdução ao Mercado Livre",
+              "videoId": "9d18715e-4d26-4d02-bd54-1ee21c7c245b",
+              "slug": "lesson-01"
+            },
+            {
+              "title": "Publicando seu produto",
+              "videoId": "7f59bdea-0a4d-44ff-81be-c56725c983bc",
+              "slug": "lesson-02"
+            },
+            {
+              "title": "Central de Marketing",
+              "videoId": "f9f35342-3606-4d71-943c-7a53fd315394",
+              "slug": "lesson-03"
+            },
+            {
+              "title": "Central de Promoções",
+              "videoId": "61e81968-0850-4198-b7f7-bb33a518ed4a",
+              "slug": "lesson-04"
+            },
+            {
+              "title": "Afiliados",
+              "videoId": "ce9db894-63a3-498d-b352-65bbc8c3afa0",
+              "slug": "lesson-05"
+            },
+            {
+              "title": "Cupons",
+              "videoId": "09454a27-c611-4e89-a415-d9f7e6acd1dc",
+              "slug": "lesson-06"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

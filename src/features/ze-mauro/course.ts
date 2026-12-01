@@ -6,6 +6,22 @@ export const ZE_COURSE_SLUG = 'ze-mauro';
 export const ZE_COURSE_PATH = '/ze-mauro';
 export const ZE_PENDING_DESCRIPTION = 'O vídeo desta aula estará disponível em breve.';
 export type ZeCourseInventory = typeof inventory;
+export type ZeLessonLink = { label: string; url: string };
+type ZeInventoryLesson = ZeCourseInventory['stages'][number]['modules'][number]['lessons'][number];
+
+/** Only some lessons carry support links; the JSON type is a union, so read them in one place. */
+export function zeLessonLinks(lesson: ZeInventoryLesson): ZeLessonLink[] {
+  return 'links' in lesson && Array.isArray(lesson.links) ? lesson.links : [];
+}
+
+function isHttpsUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
 
 type CourseAnchorSource = { id: string; slug: string };
 
@@ -69,6 +85,9 @@ export function validateZeCourse(content: ZeCourseInventory): void {
             : [],
         );
         if (issue) throw new Error(`Unpublishable lesson: ${path}/${lesson.slug}`);
+        for (const link of zeLessonLinks(lesson))
+          if (!link.label.trim() || !isHttpsUrl(link.url))
+            throw new Error(`Invalid lesson link: ${path}/${lesson.slug}`);
       }
     }
   }

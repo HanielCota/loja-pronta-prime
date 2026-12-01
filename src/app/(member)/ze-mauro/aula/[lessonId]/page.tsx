@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { panelCard } from '@/features/member/components/area-shell';
 import { SllLessonVideo } from '@/features/sll/components/sll-lesson-video';
@@ -41,6 +41,12 @@ export default async function ZeLessonPage({
   const previous = index > 0 ? available[index - 1] : undefined;
   const next = index >= 0 ? available[index + 1] : undefined;
   const saved = (await searchParams).resultado === 'saved';
+  const links = lesson.blocks.flatMap((block) => {
+    const data = block.data as { url?: unknown; label?: unknown };
+    return block.kind === 'link' && typeof data.url === 'string' && data.url.startsWith('https://')
+      ? [{ id: block.id, url: data.url, label: typeof data.label === 'string' ? data.label : '' }]
+      : [];
+  });
   return (
     <ZeCourseShell
       account={session.user}
@@ -71,6 +77,29 @@ export default async function ZeLessonPage({
                 </p>
               ) : null;
             })}
+          {links.length ? (
+            <section className="flex flex-col gap-2" aria-labelledby="lesson-links">
+              <h2 id="lesson-links" className="text-body font-semibold">
+                Links da aula
+              </h2>
+              <ul className="flex flex-col gap-1">
+                {links.map((link) => (
+                  <li key={link.id}>
+                    <a
+                      className="inline-flex min-h-11 items-center gap-2 text-body font-medium wrap-anywhere text-link underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&_svg]:shrink-0"
+                      href={link.url}
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      <ExternalLink aria-hidden="true" className="size-5" />
+                      {link.label || link.url}
+                      <span className="sr-only"> (abre em outra aba)</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           {video && !preview ? (
             <form action={setZeLessonCompletion} className="flex flex-col gap-3">
               <input type="hidden" name="lessonId" value={lesson.id} />
