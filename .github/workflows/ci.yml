@@ -41,6 +41,10 @@ jobs:
     name: PostgreSQL integration tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    container:
+      # Match the browser revisions in bun.lock.
+      image: mcr.microsoft.com/playwright:v1.63.0-noble
+      options: --ipc=host
     services:
       postgres:
         image: postgres:17-alpine
@@ -48,14 +52,13 @@ jobs:
           POSTGRES_USER: ci
           POSTGRES_PASSWORD: ci
           POSTGRES_DB: ci
-        ports: ['5432:5432']
         options: >-
           --health-cmd "pg_isready -U ci -d ci"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
     env:
-      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
+      DATABASE_URL: postgresql://ci:ci@postgres:5432/ci
       BETTER_AUTH_SECRET: ci-only-secret-at-least-32-characters
       BETTER_AUTH_URL: http://127.0.0.1:3000
       S3_BUCKET: ci-unused
@@ -77,19 +80,6 @@ jobs:
           restore-keys: bun-${{ runner.os }}-
       - run: bun install --frozen-lockfile
       - run: bun run test:integration
-      # O navegador fica guardado entre execuções; os pacotes do sistema continuam vindo do apt.
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-      - name: Install Chromium and system dependencies
-        run: |
-          sudo tee /etc/apt/apt.conf.d/80-playwright-retries >/dev/null <<'APT_CONFIG'
-          Acquire::Retries "3";
-          Acquire::http::Timeout "20";
-          Acquire::https::Timeout "20";
-          APT_CONFIG
-          bunx playwright install --with-deps chromium
       - run: bun run test:e2e --config=playwright.support.config.ts
       - run: bun run test:e2e --config=playwright.sll-mentorship.config.ts
       - run: bun run test:e2e --config=playwright.sll-welcome.config.ts

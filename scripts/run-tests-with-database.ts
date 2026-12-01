@@ -8,8 +8,17 @@ import { Pool } from 'pg';
 const mode = process.argv[2];
 if (mode !== 'e2e' && mode !== 'integration') throw new Error('Escolha e2e ou integration.');
 const databaseUrl = new URL(process.env.DATABASE_URL ?? '');
-if (!['localhost', '127.0.0.1', '[::1]'].includes(databaseUrl.hostname))
-  throw new Error('Os testes isolados precisam do Postgres local (bun run db:up).');
+const localDatabase = ['localhost', '127.0.0.1', '[::1]'].includes(databaseUrl.hostname);
+// No job containerizado, o Postgres descartável fica no serviço da mesma rede do GitHub.
+const githubPostgresService =
+  process.env.GITHUB_ACTIONS === 'true' &&
+  databaseUrl.hostname === 'postgres' &&
+  databaseUrl.username === 'ci' &&
+  databaseUrl.pathname === '/ci';
+
+if (!localDatabase && !githubPostgresService) {
+  throw new Error('Isolated tests require the local Postgres or the GitHub Actions test service.');
+}
 
 const databaseName = `loja_pronta_test_${randomBytes(8).toString('hex')}`;
 const admin = new Pool({ connectionString: databaseUrl.toString() });
@@ -55,6 +64,7 @@ try {
       env: {
         ...process.env,
         DATABASE_URL: databaseUrl.toString(),
+        ...(githubPostgresService ? { E2E_ALLOW_DB: '1' } : {}),
         E2E_BASE_URL: baseURL,
         BETTER_AUTH_URL: baseURL,
         PORT: String(port),
