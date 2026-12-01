@@ -265,7 +265,13 @@ test('SLL students can send a screenshot and reopen their own representative his
   page,
 }) => {
   await signIn(page, emails[1]!, PASSWORD, '/sll/recursos');
-  await page.getByRole('link', { name: 'Montar meu anúncio', exact: true }).click();
+  const assistant = page.getByRole('article').filter({
+    has: page.getByRole('heading', { name: 'Anúncio Lucrativo', exact: true }),
+  });
+  const externalLink = assistant.getByRole('link', { name: /^Abrir no ChatGPT/ });
+  await expect(externalLink).toHaveAttribute('href', /^https:\/\/chatgpt\.com\/g\//);
+  await expect(externalLink).toHaveAttribute('target', '_blank');
+  await assistant.getByRole('link', { name: /^Conversar no SLL/ }).click();
   await expect(page).toHaveURL(representativePath);
   await expectNoA11yViolations(page);
   await page.getByLabel('Sua mensagem').fill('Pode conferir este print?');
