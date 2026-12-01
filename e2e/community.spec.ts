@@ -37,7 +37,7 @@ test.afterAll(closeDatabase);
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(120_000);
 
-test('members of both products share the private community feed', async ({
+test('each member sees only her own posts and the team sees all', async ({
   page,
   browser,
 }, info) => {
@@ -116,7 +116,6 @@ test('members of both products share the private community feed', async ({
     await readerPage.getByRole('link', { name: 'Comunidades', exact: true }).click();
     // From the SLL, the community opens inside the course frame and keeps the SLL menu.
     await expect(readerPage).toHaveURL(/\/sll\/comunidade$/);
-    const otherPost = readerPage.getByRole('article').filter({ hasText: firstPost });
     const sllMenu = readerPage
       .locator('summary')
       .filter({ hasText: 'Seções do SLL', visible: true });
@@ -131,9 +130,12 @@ test('members of both products share the private community feed', async ({
       readerPage.getByRole('banner').getByRole('link', { name: 'Comunidades', exact: true }),
     ).toHaveCount(0);
     await sllMenu.press('Enter');
-    await expect(otherPost.getByRole('heading', { name: 'Beatriz' })).toBeVisible();
-    await expect(otherPost.getByText(author.email, { exact: true })).toHaveCount(0);
-    await expect(otherPost.getByText('Remover publicação')).toHaveCount(0);
+    // The feed is private: another member never sees Beatriz's posts.
+    await expect(readerPage.getByText(firstPost, { exact: true })).toHaveCount(0);
+    await expect(readerPage.getByRole('article')).toHaveCount(0);
+    await expect(
+      readerPage.getByRole('heading', { name: 'Ainda não há publicações' }),
+    ).toBeVisible();
 
     for (const [name, screen, viewport] of [
       ['desktop', page, { width: 1440, height: 1000 }],
@@ -186,7 +188,10 @@ test('members of both products share the private community feed', async ({
     }
 
     await page.bringToFront();
-    await expect(page.getByText(reply, { exact: true })).toBeVisible({ timeout: 20_000 });
+    // A refresh of the author's feed keeps her draft and still hides the other member's post.
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByText(reply, { exact: true })).toHaveCount(0);
     await expect(body).toHaveValue(draft);
     await expect(submission).toHaveValue(draftSubmissionId);
     const ownPost = page.getByRole('article').filter({ hasText: secondPost });
@@ -203,6 +208,8 @@ test('members of both products share the private community feed', async ({
 
     await guestContext.clearCookies();
     await signIn(guest, moderator.email, PASSWORD, COMMUNITY_PATH);
+    // The team reads every member's posts.
+    await expect(guest.getByText(firstPost, { exact: true })).toBeVisible();
     const moderatedPost = guest.getByRole('article').filter({ hasText: reply });
     await moderatedPost.getByText('Remover publicação').click();
     await moderatedPost.getByRole('button', { name: 'Confirmar remoção' }).click();
@@ -213,12 +220,13 @@ test('members of both products share the private community feed', async ({
        select $1, gen_random_uuid(), 'Publicação para paginação ' || n from generate_series(1, 20) n`,
       [author.id],
     );
-    await readerPage.goto(COMMUNITY_PATH);
-    await expect(readerPage.getByText(firstPost, { exact: true })).toHaveCount(0);
-    await readerPage.getByRole('link', { name: 'Ver publicações anteriores' }).click();
-    await expect(readerPage.getByText(firstPost, { exact: true })).toBeVisible();
-    await expect(readerPage.getByText(secondPost, { exact: true })).toHaveCount(0);
-    await expect(readerPage.getByText(reply, { exact: true })).toHaveCount(0);
+    await body.fill('');
+    await page.goto(COMMUNITY_PATH);
+    await expect(page.getByText(firstPost, { exact: true })).toHaveCount(0);
+    await page.getByRole('link', { name: 'Ver publicações anteriores' }).click();
+    await expect(page.getByText(firstPost, { exact: true })).toBeVisible();
+    await expect(page.getByText(secondPost, { exact: true })).toHaveCount(0);
+    await expect(page.getByText(reply, { exact: true })).toHaveCount(0);
 
     await database().query('delete from manual_product_grants where user_id = $1', [reader.id]);
     await readerPage.bringToFront();
@@ -234,9 +242,10 @@ test('members of both products share the private community feed', async ({
   }
 });
 
-test('members like and comment on posts like a course community', async ({ page, browser }) => {
+test('the team likes and answers a member post', async ({ page, browser }) => {
   const author = await createMember('Lia Vitrine', ['sll']);
-  const reader = await createMember('Rita Comenta', ['loja-pronta']);
+  // Only the author and the team see a post, so the team member reacts here.
+  const reader = await createMember('Rita Equipe', [], 'admin');
   const readerContext = await browser.newContext();
 
   try {
@@ -265,7 +274,7 @@ test('members like and comment on posts like a course community', async ({ page,
     await expect(card.getByText('1 comentário', { exact: true })).toBeVisible();
     await expectNoA11yViolations(readerPage);
 
-    // The author sees the reaction and cannot remove someone else's comment.
+    // The author sees the team's answer and cannot remove someone else's comment.
     await page.reload();
     const authorCard = page.getByRole('article').filter({ hasText: post });
     await expect(authorCard.getByText(comment)).toBeVisible();

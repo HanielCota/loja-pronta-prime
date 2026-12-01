@@ -132,19 +132,28 @@ export async function removeCommunityPost(postId: number, returnTo: string): Pro
   });
 }
 
-/** A publicação ainda está no mural (não foi removida). */
-async function isVisiblePost(postId: number) {
+/**
+ * A publicação está no mural de quem pede (não foi removida e é dela, ou quem pede modera). A
+ * mesma regra da leitura: uma aluna não curte nem comenta o que não pode ver.
+ */
+async function isVisiblePost(postId: number, viewerId: string, canModerate: boolean) {
   const [post] = await db
     .select({ id: communityPosts.id })
     .from(communityPosts)
-    .where(and(eq(communityPosts.id, postId), isNotNull(communityPosts.body)));
+    .where(
+      and(
+        eq(communityPosts.id, postId),
+        isNotNull(communityPosts.body),
+        canModerate ? undefined : eq(communityPosts.authorId, viewerId),
+      ),
+    );
   return Boolean(post);
 }
 
 /** Curtir ou desfazer a curtida. Funciona como formulário comum, sem JavaScript. */
 export async function toggleCommunityLike(postId: number, returnTo: string): Promise<void> {
   return runAsStudent('toggleCommunityLike', async () => {
-    const { session } = await requireCommunityAccess();
+    const { session, canModerate } = await requireCommunityAccess();
     const userId = session.user.id;
     const id = rowId.safeParse(postId);
 
@@ -157,7 +166,7 @@ export async function toggleCommunityLike(postId: number, returnTo: string): Pro
     }
 
     try {
-      if (!(await isVisiblePost(id.data))) return;
+      if (!(await isVisiblePost(id.data, userId, canModerate))) return;
       const removed = await db
         .delete(communityPostLikes)
         .where(and(eq(communityPostLikes.postId, id.data), eq(communityPostLikes.userId, userId)))
@@ -186,7 +195,7 @@ export async function publishCommunityComment(
   form: FormData,
 ): Promise<CommunityCommentState> {
   return runAsStudent('publishCommunityComment', async () => {
-    const { session } = await requireCommunityAccess();
+    const { session, canModerate } = await requireCommunityAccess();
     const authorId = session.user.id;
     const post = rowId.safeParse(postId);
     const request = z.uuid().safeParse(form.get('submissionId'));
@@ -214,8 +223,8 @@ export async function publishCommunityComment(
     }
 
     try {
-      if (!(await isVisiblePost(post.data))) {
-        return { ...draft, error: 'Esta publicação foi removida.' };
+      if (!(await isVisiblePost(post.data, authorId, canModerate))) {
+        return { ...draft, error: 'Esta publicação não está mais disponível.' };
       }
 
       // A mesma chave de envio não cria o comentário duas vezes (duplo clique ou reenvio).

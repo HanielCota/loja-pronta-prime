@@ -9,11 +9,14 @@ const PAGE_SIZE = 20;
  * Uma página do mural: as publicações, as curtidas (e se quem vê já curtiu), o total de
  * comentários e os últimos comentários de cada uma. `expandedPostId` traz todos os comentários
  * daquela publicação, para o “Ver todos”.
+ *
+ * O mural é privado: cada aluna lê só as próprias publicações (e a conversa nelas com a equipe).
+ * Só quem modera (`seeAll`) lê as publicações de todas.
  */
 export async function readCommunityFeed(
   before: number | undefined,
   viewerId: string,
-  expandedPostId?: number,
+  { seeAll, expandedPostId }: { seeAll: boolean; expandedPostId?: number | undefined },
 ) {
   const rows = await db
     .select({
@@ -29,6 +32,7 @@ export async function readCommunityFeed(
     .where(
       and(
         isNotNull(communityPosts.body),
+        seeAll ? undefined : eq(communityPosts.authorId, viewerId),
         before === undefined ? undefined : lt(communityPosts.id, before),
       ),
     )

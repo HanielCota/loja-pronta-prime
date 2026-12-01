@@ -14,6 +14,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     changes: [
       {
         kind: 'Melhoria',
+        title: 'Comunidades privada para cada aluna',
+        description:
+          'Após a atualização, cada aluna verá em Comunidades só o que ela mesma publicou, com as respostas da equipe. As publicações das outras alunas deixam de aparecer. Os administradores continuam vendo todas as publicações e podem curtir e responder.',
+      },
+      {
+        kind: 'Melhoria',
         title: 'Comunidade dentro do curso',
         description:
           'Após a atualização, Comunidades abrirá dentro do SLL e do curso do Zé Mauro, com o mesmo menu lateral à esquerda. Curtir, comentar e remover mantêm você na mesma página. Quem entra pela Loja Pronta continua com o menu da Loja Pronta.',
