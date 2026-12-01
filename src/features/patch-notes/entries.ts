@@ -18,6 +18,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a atualização, alunas da Loja Pronta e do SLL poderão escrever na comunidade e ver as publicações umas das outras. As novas publicações aparecem com a aba aberta. Cada aluna pode remover o que publicou.',
       },
+      {
+        kind: 'Correção',
+        title: 'Confirmação de remoção',
+        description:
+          'Após a atualização, você poderá fechar uma confirmação tocando de novo no botão que a abriu. Em navegadores com scripts desativados, o botão “Cancelar” fica oculto.',
+      },
     ],
   },
   {

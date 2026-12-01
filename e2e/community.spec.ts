@@ -144,6 +144,13 @@ test('members of both products share the private community feed', async ({
       await staticPage.getByRole('textbox', { name: 'Escreva uma publicação' }).fill(reply);
       await staticPage.getByRole('button', { name: 'Publicar', exact: true }).click();
       await expect(staticPage.getByText(reply, { exact: true })).toBeVisible();
+      const staticPost = staticPage.getByRole('article').filter({ hasText: reply });
+      const removeDisclosure = staticPost.getByText('Remover publicação', { exact: true });
+      await removeDisclosure.click();
+      await expect(staticPost.getByRole('button', { name: 'Confirmar remoção' })).toBeVisible();
+      await expect(staticPost.getByRole('button', { name: 'Cancelar' })).toHaveCount(0);
+      await removeDisclosure.click();
+      await expect(staticPost.getByRole('button', { name: 'Confirmar remoção' })).toBeHidden();
     } finally {
       await noJs.close();
     }
