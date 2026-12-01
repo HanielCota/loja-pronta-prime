@@ -3,8 +3,6 @@ import type { ProductId } from '@/config/products';
 type Product = {
   /** Nome curto, pra botões ("Ir pra Loja Pronta"). */
   name: string;
-  /** Navigation label describing the product without repeating the Escala Shop brand. */
-  tab: string;
   /** Nome completo, pra títulos. */
   title: string;
   /** Título da área, com o artigo certo ("ao Sistema…", "à Loja Pronta"). */
@@ -22,7 +20,6 @@ type Product = {
 export const PRODUCTS: Record<ProductId, Product> = {
   sll: {
     name: 'SLL',
-    tab: 'Curso SLL',
     title: 'Sistema Loja Lucrativa (SLL)',
     welcome: 'Boas-vindas ao Sistema Loja Lucrativa',
     path: '/sll',
@@ -32,7 +29,6 @@ export const PRODUCTS: Record<ProductId, Product> = {
   },
   'loja-pronta': {
     name: 'Loja Pronta',
-    tab: 'Minha loja',
     title: 'Loja Pronta',
     welcome: 'Boas-vindas à Loja Pronta',
     path: '/loja-pronta',

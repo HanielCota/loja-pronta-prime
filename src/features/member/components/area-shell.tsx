@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { Breadcrumb, type Crumb } from './breadcrumb';
 import type { ProductId } from '@/config/products';
 import { MemberNavbar, type NavbarAccount } from './member-navbar';
-import type { CommunityTab } from './area-nav';
+import { AreaSwitcher, type CommunityTab } from './area-nav';
 import {
   MEMBER_AREA_COLUMN_GAP,
   MEMBER_AREA_GUTTERS,
@@ -27,10 +27,7 @@ export const sectionTitleClass = 'text-body font-semibold text-foreground';
 type AreaShellProps = {
   /** Quem está logada (a barra do topo). */
   account: NavbarAccount;
-  /**
-   * Tem os dois produtos: nas áreas (`area`), elas viram abas na barra do topo, com a da vez
-   * marcada; fora delas (o perfil), a trilha leva de volta pra escolha.
-   */
+  /** Members with both products can switch areas or return to the product lobby from the profile. */
   hasChoice: boolean;
   /** A área de produto em que ela está (a Loja Pronta ou o SLL). */
   area?: ProductId | undefined;
@@ -67,15 +64,11 @@ const START: Crumb = { href: '/', label: 'Início' };
  */
 export function AreaFrame({
   account,
-  hasChoice,
-  area,
   hasSidebar = false,
   communityTab,
   children,
 }: {
   account: NavbarAccount;
-  hasChoice: boolean;
-  area?: ProductId | undefined;
   hasSidebar?: boolean;
   communityTab?: CommunityTab | undefined;
   children: ReactNode;
@@ -91,13 +84,7 @@ export function AreaFrame({
           Pular para o conteúdo
         </a>
       </nav>
-      <MemberNavbar
-        account={account}
-        hasSidebar={hasSidebar}
-        sticky
-        currentArea={hasChoice ? area : undefined}
-        communityTab={communityTab}
-      />
+      <MemberNavbar account={account} hasSidebar={hasSidebar} sticky communityTab={communityTab} />
       {children}
     </div>
   );
@@ -111,8 +98,6 @@ export function AreaShell({ account, ...page }: AreaShellProps) {
   return (
     <AreaFrame
       account={account}
-      hasChoice={page.hasChoice}
-      area={page.area}
       hasSidebar={Boolean(page.sidebar)}
       communityTab={page.communityTab}
     >
@@ -140,7 +125,7 @@ export function AreaPage({
   backLink,
   children,
 }: Omit<AreaShellProps, 'account'>) {
-  // Nas áreas, quem tem os dois produtos já vê onde está pelas abas do topo.
+  const switcher = hasChoice && area ? <AreaSwitcher current={area} /> : null;
   const navigation = backLink ? (
     <Button
       asChild
@@ -170,12 +155,14 @@ export function AreaPage({
     <>
       {beforeHeader ? (
         <>
+          {switcher}
           {navigation}
           {beforeHeader}
           <div className="flex flex-col gap-2">{pageHeading}</div>
         </>
       ) : (
         <div className="flex flex-col gap-2">
+          {switcher}
           {navigation}
           {pageHeading}
         </div>

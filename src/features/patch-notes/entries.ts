@@ -13,6 +13,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-01',
     changes: [
       {
+        kind: 'Melhoria',
+        title: 'Troca entre Loja Pronta e SLL',
+        description:
+          'Após a atualização, quem tem os dois acessos verá o mesmo seletor do vídeo acima do conteúdo. A opção destacada mostra onde você está. Toque na outra para mudar de área.',
+      },
+      {
         kind: 'Correção',
         title: 'Visual do SLL mais próximo das aulas da Pri',
         description:

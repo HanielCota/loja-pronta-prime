@@ -22,7 +22,11 @@ test('depois de criar a senha no primeiro acesso, escolhe entre a Loja Pronta e 
   );
 });
 
-test('com os dois produtos: escolhe uma área e depois a outra', async ({ page, context }) => {
+test('com os dois produtos: escolhe uma área e depois a outra', async ({
+  page,
+  context,
+  browser,
+}) => {
   // Passa pelas duas áreas, pela escolha e por um novo login: longo de propósito.
   test.slow();
   await signIn(page, studentEmail('doisprodutos'), PASSWORD);
@@ -58,15 +62,47 @@ test('com os dois produtos: escolhe uma área e depois a outra', async ({ page, 
   await expect(page.getByRole('heading', { level: 1, name: SLL })).toBeVisible();
   await expectNoA11yViolations(page);
 
-  // Com os dois produtos, dá pra trocar de área direto, sem passar pela escolha: no SLL, pelo pé
-  // do menu lateral; na Loja Pronta, pelas abas da barra do topo.
-  const areas = page.getByRole('navigation', { name: 'Suas áreas' });
-  await areas.getByRole('link', { name: 'Ir pra Minha loja' }).click();
+  // The same control switches areas in both directions.
+  const areas = page.getByRole('main').getByRole('navigation', { name: 'Suas áreas' });
+  const startStore = areas.getByRole('link', { name: 'Loja Pronta' });
+  const startCourse = areas.getByRole('link', { name: 'SLL', exact: true });
+  await expect(startCourse).toHaveAttribute('aria-current', 'true');
+  await startStore.press('Enter');
   await expect(page).toHaveURL(/\/loja-pronta$/);
-  await expect(areas.getByRole('link', { name: 'Minha loja' })).toHaveAttribute(
-    'aria-current',
-    'page',
-  );
+  await expect(startStore).toHaveAttribute('aria-current', 'true');
+  await expect(startCourse).not.toHaveAttribute('aria-current');
+
+  const mobile = await browser.newContext({
+    storageState: await context.storageState(),
+    javaScriptEnabled: false,
+    viewport: { width: 320, height: 740 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  try {
+    const mobilePage = await mobile.newPage();
+    const mobileAreas = mobilePage
+      .getByRole('main')
+      .getByRole('navigation', { name: 'Suas áreas' });
+    const mobileStore = mobileAreas.getByRole('link', { name: 'Loja Pronta' });
+    const mobileCourse = mobileAreas.getByRole('link', { name: 'SLL', exact: true });
+    await mobilePage.goto(new URL('/loja-pronta', page.url()).toString());
+    await expect(mobileStore).toHaveAttribute('aria-current', 'true');
+    await mobileCourse.click();
+    await expect(mobilePage).toHaveURL(/\/sll$/);
+    await expect(mobileCourse).toHaveAttribute('aria-current', 'true');
+    expect(
+      await mobilePage.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(320);
+    const linkHeights = await mobileAreas
+      .getByRole('link')
+      .evaluateAll((links) => links.map((link) => link.getBoundingClientRect().height));
+    expect(linkHeights.every((height) => height >= 44)).toBe(true);
+    await mobileStore.click();
+    await expect(mobilePage).toHaveURL(/\/loja-pronta$/);
+  } finally {
+    await mobile.close();
+  }
   // A marca no topo continua levando pra escolha.
   await page.getByRole('banner').getByRole('link', { name: 'Escala Shop' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Oi, Ana!' })).toBeVisible();
@@ -97,12 +133,7 @@ test('com os dois produtos: escolhe uma área e depois a outra', async ({ page, 
   await expect(page).toHaveURL(/\/sll$/);
   // Quem volta não é cumprimentada de novo (já foi, na escolha de área).
   await expect(page.getByText(/^Boas-vindas/)).toHaveCount(0);
-  // E continua podendo ir pra outra área pelo menu lateral.
-  await expect(
-    page
-      .getByRole('navigation', { name: 'Suas áreas' })
-      .getByRole('link', { name: 'Ir pra Minha loja' }),
-  ).toBeVisible();
+  await expect(startStore).toBeVisible();
 });
 
 test('keeps the course beneath the featured store card and its return link', async ({ page }) => {
@@ -192,9 +223,7 @@ test('com um produto só: entra direto nele, sem tela de escolha', async ({ page
     page.getByRole('navigation', { name: 'Você está em' }).getByRole('link', { name: 'Início' }),
   ).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Suas áreas' })).toHaveCount(0);
-  await expect(
-    page.getByRole('link', { name: /Acessar Loja Pronta|Ir pra Minha loja/ }),
-  ).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Loja Pronta', exact: true })).toHaveCount(0);
   await page.goto('/sll/minhas-lojas');
   await expect(
     page.getByRole('link', { name: /Continuar montagem|Começar na Loja Pronta/ }),

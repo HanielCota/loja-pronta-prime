@@ -223,15 +223,13 @@ o tema escuro e o alto contraste.
   escuro e o sol acompanha o claro; tocar alterna para o outro tema. Ele usa a mesma preferência
   local dos ajustes em Perfil; a pessoa ainda pode escolher "Automático" ou ajustar o tema escuro
   por lá.
-- Quem tem os dois produtos troca de área pelas **abas da barra do topo** (navbar tradicional):
-  “Minha loja” e “Curso SLL” (o campo `tab` do catálogo, pra não repetir a marca ao lado), com
-  ícone, depois de uma linha vertical curta que as separa da marca. A da vez fica em
-  `text-foreground`, com o ícone `text-link` e um traço `bg-primary` de 3px, de pontas redondas,
-  por cima da linha da barra; as outras em `text-muted-foreground`. No celular e no tablet
-  (abaixo de 1024px), as abas descem pra uma segunda linha da barra. Nada de seletor segmentado acima do
-  título. Fora das áreas (perfil), a trilha continua levando à escolha. No SLL, no computador, a
-  troca fica no pé do menu lateral ("Ir pra Minha loja"); no celular e no tablet, são as mesmas
-  abas.
+- The area switcher follows the presentation video at 52 seconds (`video/src/screens/area.tsx`).
+  Members with both products see “Loja Pronta” and “SLL” above the area content on desktop and
+  mobile. Both options are links with store and graduation icons and 44px touch targets. The
+  rounded track uses `bg-segment` and the current area uses `bg-segment-thumb`, a small
+  shadow and `aria-current`. The independent course uses “Curso Zé Mauro” for its active
+  course link. The brand still opens the product lobby, and the community link remains in
+  the area navigation.
 - A linha de baixo da barra do topo é fina (1px, `border-border`).
 - Nas áreas (`AreaShell`), do tablet pra cima, a barra fica **presa no topo** ao rolar, com fundo
   `bg-background/80` desfocado; com "Mais contraste" ou menos transparência no aparelho, o fundo
@@ -337,10 +335,9 @@ o tema escuro e o alto contraste.
   the current theme tokens, typography, and published media. Main sections link back to the panel.
 - O SLL tem moldura própria (`SllAreaFrame`, no `layout.tsx`), separada da Loja Pronta: um painel (dashboard). No
   computador, **sem barra no topo**: um menu lateral fixo de 272–288px, de ponta a ponta na altura da
-  tela (`bg-card` com linha à direita), com a marca e o tema no topo, as seções no meio e, no pé,
-  "Ir pra Minha loja" (quem tem os dois produtos) e a conta (foto, nome e email; o menu abre pra
-  cima). O conteúdo começa no alto, à direita, até 1200px. No celular, volta a barra do topo de
-  sempre (com as abas das áreas) e as seções abrem pelo controle “Seções do SLL”, acima do título.
+  tela (`bg-card` com linha à direita), com a marca e o tema no topo, as seções no meio e a conta
+  no pé. O conteúdo começa no alto, à direita, até 1200px. No celular, volta a barra do topo e as
+  seções abrem pelo controle “Seções do SLL”, acima do seletor de áreas e do título.
   O conteúdo usa os tokens, a fonte, os cartões e os botões deste projeto.
 - The menu shows the published stages under Método SLL. Ferramentas Automáticas
   and Cursos Complementares follow as separate links. The sidebar highlights the current section.

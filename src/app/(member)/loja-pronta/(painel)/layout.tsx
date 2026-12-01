@@ -16,14 +16,12 @@ import { cn } from '@/lib/utils';
  */
 export default async function LojaProntaPanelLayout({ children }: { children: ReactNode }) {
   const access = await readProductAccess('loja-pronta');
-  if (!access) return children;
+  if (!access) {
+    return children;
+  }
+
   return (
-    <AreaFrame
-      account={access.session.user}
-      hasChoice={access.products.length > 1}
-      area="loja-pronta"
-      communityTab="link"
-    >
+    <AreaFrame account={access.session.user} communityTab="link">
       <NavigationPending
         fallback={
           // O mesmo id do <main> das páginas: o "Pular para o conteúdo" do topo cai aqui também.

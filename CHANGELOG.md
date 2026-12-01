@@ -5,6 +5,7 @@ recorded separately from code integration.
 
 ## 2026-12-01
 
+- Match the presentation video's segmented switcher for members with access to Loja Pronta and SLL.
 - Restore the SLL walkthrough layout, light palette, navigation hierarchy, store connection
   action and original course cover fallbacks. Method steps open the appropriate lesson directly.
   Published artwork still takes precedence, and lesson access and progress use the existing rules.
