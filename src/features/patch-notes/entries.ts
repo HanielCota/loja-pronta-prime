@@ -14,6 +14,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     changes: [
       {
         kind: 'Melhoria',
+        title: 'Comunidades no menu lateral',
+        description:
+          'Após a atualização, Comunidades ficará no menu lateral. No celular, abra o menu de membros para encontrar o atalho. As publicações mostrarão o nome e a data juntos, e o campo para escrever ficará em destaque.',
+      },
+      {
+        kind: 'Melhoria',
         title: 'Menus do SLL e do curso do Zé Mauro',
         description:
           'Após a atualização, Ferramentas Automáticas terá um atalho próprio no SLL, e Meu plano ficará destacado ao comparar categorias ou ajustar anúncios. No curso do Zé Mauro, o menu mostrará o módulo da aula aberta. No celular, os menus longos rolarão dentro do próprio cartão.',
