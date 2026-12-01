@@ -66,6 +66,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a atualização, quem tem o SLL da Pri como curso principal começará no painel mostrado no vídeo de boas-vindas. A marca Escala Shop volta a esse painel. Quem também tem Loja Pronta pode abrir a loja pelo seletor acima do painel.',
       },
+      {
+        kind: 'Correção',
+        title: 'Prévia da mentoria para administradores',
+        description:
+          'Após a atualização, administradores poderão conferir as aulas, as lives e as gravações da mentoria na própria conta, sem precisar comprar. Ao usar “Entrar como aluna”, a página segue o acesso da aluna.',
+      },
     ],
   },
   {
