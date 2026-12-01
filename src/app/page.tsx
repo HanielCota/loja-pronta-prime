@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   title: 'Início',
 };
 
-/** Entrada após o login: quem tem só um produto vai direto pra ele. */
+/** After sign-in, open Pri's dashboard or go straight to the only available product. */
 export default function HomePage() {
   return <ProductLobby enterSingleProduct />;
 }

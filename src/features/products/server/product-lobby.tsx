@@ -28,25 +28,28 @@ import { getShopeeConfiguration } from '@/features/shopee/server/client';
 import { cn } from '@/lib/utils';
 
 type ProductLobbyProps = {
-  /** Só a página inicial entra direto quando a aluna tem um único produto. */
+  /** Outside Pri's SLL, only the home page skips the menu for a single product. */
   enterSingleProduct?: boolean;
 };
 
-/** Menu das áreas liberadas para a aluna; a marca da navbar sempre chega aqui. */
+/** Entry point for the member home and the brand link. */
 export async function ProductLobby({ enterSingleProduct = false }: ProductLobbyProps) {
   const { session, products, lastArea } = await requireStudent(enterSingleProduct ? '/' : '/menu');
-  const [experience, mentorshipAccess] = await Promise.all([
-    products.includes('sll') ? getStudentExperience(session.user.id) : null,
-    hasMentorshipPurchase(session.user.id),
-  ]);
-  const showMentorship = mentorshipAccess && experience?.expert !== 'pri';
-  const course = experience?.expert === 'ze' ? ZE_MAURO_PRODUCT : undefined;
+  const experience = products.includes('sll') ? await getStudentExperience(session.user.id) : null;
+
+  if (experience?.expert === 'pri') {
+    redirect(PRODUCTS.sll.path);
+  }
+
+  const mentorshipAccess = await hasMentorshipPurchase(session.user.id);
+  const course = experience ? ZE_MAURO_PRODUCT : undefined;
   const [onlyProduct] = products;
+
   if (enterSingleProduct && mentorshipAccess && !onlyProduct) {
     redirect(MENTORSHIP_PATH);
   }
 
-  if (enterSingleProduct && !showMentorship && products.length === 1 && onlyProduct) {
+  if (enterSingleProduct && !mentorshipAccess && products.length === 1 && onlyProduct) {
     redirect(onlyProduct === 'sll' && course ? course.path : PRODUCTS[onlyProduct].path);
   }
 
@@ -58,12 +61,12 @@ export async function ProductLobby({ enterSingleProduct = false }: ProductLobbyP
       <MemberSidebar
         current="areas"
         hasStore={products.includes('loja-pronta')}
-        course={experience ? (course ?? PRODUCTS.sll) : undefined}
+        course={course}
         canModerate={canModerate}
       />
     ) : undefined;
 
-  if (products.length === 0 && !showMentorship) {
+  if (products.length === 0 && !mentorshipAccess) {
     return (
       <>
         <StaffVisitBanner />
@@ -137,7 +140,7 @@ export async function ProductLobby({ enterSingleProduct = false }: ProductLobbyP
               course={course}
             />
           ) : null}
-          {showMentorship ? (
+          {mentorshipAccess ? (
             <Button
               asChild
               variant={products.length ? 'soft' : 'default'}

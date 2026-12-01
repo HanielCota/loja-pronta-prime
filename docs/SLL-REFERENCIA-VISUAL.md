@@ -21,6 +21,10 @@ can prevent students from recognizing it. The original host shown in the recordi
 | 6:44      | Resources    | Platform strip, heading per resource group and purple buttons                              |
 | 8:39–9:01 | Courses      | Method callout, featured course and smaller cover-first library cards                      |
 
+At 4:51 Pri opens the SLL dashboard directly. The member home and brand link now open that
+dashboard for accounts whose preferred course is Pri's SLL. For members who also have Loja Pronta,
+the current area switcher remains available above the dashboard.
+
 The reference is a compressed desktop recording. The palette was sampled from flat regions, and
 spacing was estimated against a 16rem desktop rail. The dark and narrow layouts follow the platform's
 accessible responsive behavior. The wordmark, three fallback covers and five tool icons were recovered from those

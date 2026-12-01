@@ -19,7 +19,9 @@ export function MemberSidebar({
   canModerate?: boolean | undefined;
 }) {
   const links = [
-    { href: '/menu', label: 'Suas áreas', Icon: House, key: 'areas' },
+    ...(course?.path === PRODUCTS.sll.path
+      ? []
+      : [{ href: '/menu', label: 'Suas áreas', Icon: House, key: 'areas' }]),
     ...(hasStore
       ? [{ href: PRODUCTS['loja-pronta'].path, label: 'Loja Pronta', Icon: Store, key: 'store' }]
       : []),

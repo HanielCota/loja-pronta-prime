@@ -45,7 +45,7 @@ test('senhas erradas de um lugar não travam a conta pra quem entra de outro', a
   const ownerPage = await owner.newPage();
   await ownerPage.goto('/entrar');
   await fillLogin(ownerPage, email, PASSWORD);
-  await expect(ownerPage).toHaveURL(/\/$/);
+  await expect(ownerPage).toHaveURL('/sll');
   await owner.close();
 });
 
@@ -62,7 +62,7 @@ test.describe('sem JavaScript', () => {
 
     await page.goto('/entrar');
     await fillLogin(page, studentEmail('loginsemjs'), PASSWORD);
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL('/sll');
   });
 });
 
@@ -125,12 +125,12 @@ test('falha de rede no login: a tela volta com o aviso e o email digitado', asyn
   await page.unroute('**/entrar');
   await page.getByLabel('Senha', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Entrar' }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL('/sll');
 });
 
 test('logada, a API não deixa trocar o próprio nome', async ({ page }) => {
   await signIn(page, studentEmail('apinome'), PASSWORD);
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL('/sll');
   const response = await page.request.post('/api/auth/update-user', {
     headers: { origin: 'http://localhost:3000' },
     data: { name: 'Outro nome' },

@@ -5,7 +5,7 @@ import { PASSWORD, studentEmail } from './support/students';
 test('o menu da conta leva ao perfil, e o nome novo aparece na hora', async ({ page }) => {
   const email = studentEmail('perfilnome');
   await signIn(page, email, PASSWORD);
-  await expect(page.getByRole('heading', { level: 1, name: 'Oi, Ana!' })).toBeVisible();
+  await expect(page).toHaveURL('/sll');
 
   await page.getByRole('button', { name: 'Sua conta' }).click();
   // O menu confirma quem está logada antes de mexer na conta.
@@ -53,13 +53,16 @@ test('o menu da conta leva ao perfil, e o nome novo aparece na hora', async ({ p
     .getByRole('navigation', { name: 'Você está em' })
     .getByRole('link', { name: 'Início' })
     .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Oi, Maria Clara!' })).toBeVisible();
+  await expect(page).toHaveURL('/sll');
+  await expect(
+    page.getByRole('heading', { level: 1, name: /^(Boas-vindas|Olá), Maria Clara!/ }),
+  ).toBeVisible();
 });
 
 test('trocar a senha pede a atual e vale no próximo login', async ({ page }) => {
   const email = studentEmail('perfilsenha');
   await signIn(page, email, PASSWORD);
-  await expect(page.getByRole('heading', { level: 1, name: 'Oi, Ana!' })).toBeVisible();
+  await expect(page).toHaveURL('/sll');
   await page.goto('/perfil');
   await page.getByRole('button', { name: /^Senha/ }).click();
 
@@ -83,7 +86,7 @@ test('trocar a senha pede a atual e vale no próximo login', async ({ page }) =>
   await page.getByRole('button', { name: 'Sair da conta' }).click();
   await expect(page).toHaveURL(/\/entrar$/);
   await signIn(page, email, 'minha loja vai bombar');
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL('/sll');
 });
 
 test('quem esqueceu a senha atual vai pra recuperação com o email preenchido', async ({ page }) => {
