@@ -12,7 +12,7 @@ import {
 const courses = [
   {
     slug: 'shopee-ads-completo',
-    title: 'Shopee ADS — Do Zero',
+    title: 'Shopee Ads Completo',
     description: 'Tráfego pago na Shopee do zero ao controle de prejuízo.',
     lessons: [
       ['introducao-as-aulas-ze', 'Introdução às aulas', 2],

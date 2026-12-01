@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowRight, BookOpen, Check, ChevronDown, Circle, LockKeyhole } from 'lucide-react';
+import { BookOpen, Check, ChevronRight, Circle, LockKeyhole } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { panelCard } from '@/features/member/components/area-shell';
@@ -88,7 +88,7 @@ export default async function MethodStagePage({
     <SllPage
       hasChoice={products.length > 1}
       title={stage.title}
-      context={`Método SLL › Etapa ${track.stages.indexOf(stage) + 1}`}
+      context={`Método › Etapa ${track.stages.indexOf(stage) + 1}`}
       intro={stage.description ?? undefined}
       backLink={{ href: '/sll/metodo', label: 'Voltar ao Método SLL' }}
     >
@@ -104,9 +104,11 @@ export default async function MethodStagePage({
         </section>
       ) : (
         <section aria-label="Passos da etapa" className="flex flex-col gap-3">
-          <div className="flex flex-col gap-3 px-1 pb-2">
+          <div className="mb-3 flex flex-col gap-3 border-b border-border pb-4 forced-colors:border-[CanvasText]">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-body font-semibold text-foreground">{copy.stageProgressTitle}</h2>
+              <h2 className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
+                {copy.stageProgressTitle}
+              </h2>
               {stageState.showProgress ? (
                 <p className="text-body text-foreground">{stageState.message}</p>
               ) : null}
@@ -178,34 +180,31 @@ export default async function MethodStagePage({
               ).length;
               const isModuleComplete =
                 requiredLessons.length > 0 && moduleCompletedCount === requiredLessons.length;
-              const nextModule = stage.modules[moduleIndex + 1];
-              const firstLessonOfNextModule = nextModule?.lessons.find(
-                (lesson) => lesson.countsTowardProgress,
-              );
+              const lessonToOpen =
+                module.lessons.find((lesson) => lesson.id === track.resumeLessonId) ??
+                module.lessons.find((lesson) => !lesson.completedAt) ??
+                module.lessons[0];
+
               return (
-                <details
-                  className={cn(panelCard, 'group p-4 sm:p-4')}
+                <article
+                  className={cn(panelCard, 'relative gap-3 p-4 sm:flex-row sm:items-center sm:p-4')}
                   key={module.id}
-                  open={
-                    module.lessons.some((lesson) => lesson.id === track.resumeLessonId) ||
-                    (moduleIndex === 0 && track.resumeLessonId === null)
-                  }
                 >
-                  <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-2xl outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
                     <SllRowIcon tone={isModuleComplete ? 'brand' : 'muted'}>
                       {isModuleComplete ? <Check /> : <Circle />}
                     </SllRowIcon>
-                    <span className="flex min-w-0 flex-1 flex-col gap-1">
-                      <span className="text-sm font-semibold text-link">
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                      <span className="text-sm font-semibold tracking-wide text-link uppercase">
                         Passo {moduleIndex + 1} · {module.lessons.length}{' '}
                         {module.lessons.length === 1 ? 'aula' : 'aulas'}
                       </span>
-                      <span className="text-body font-semibold wrap-anywhere text-foreground">
+                      <h3 className="text-body font-semibold wrap-anywhere text-foreground">
                         {module.title}
-                      </span>
+                      </h3>
                       {requiredLessons.length > 0 ? (
                         <span className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                          <span className="min-w-0 flex-1" aria-hidden="true">
+                          <span className="min-w-0 flex-1">
                             <SllProgress
                               label={`Progresso do passo ${moduleIndex + 1}`}
                               completed={moduleCompletedCount}
@@ -213,61 +212,31 @@ export default async function MethodStagePage({
                             />
                           </span>
                           <span className="text-sm text-muted-foreground">
-                            {moduleCompletedCount} de {requiredLessons.length} concluídas
+                            {moduleCompletedCount} / {requiredLessons.length} concluídas
                           </span>
                         </span>
                       ) : null}
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className="hidden shrink-0 text-sm font-medium text-link sm:block"
+                    </div>
+                  </div>
+                  {lessonToOpen ? (
+                    <Button
+                      asChild
+                      size="inline"
+                      variant="link"
+                      className="w-fit shrink-0 after:absolute after:inset-0 after:rounded-card focus-visible:after:outline-2 focus-visible:after:outline-ring"
                     >
-                      <span className="group-open:hidden">Abrir passo</span>
-                      <span className="hidden group-open:inline">Fechar passo</span>
-                    </span>
-                    <ChevronDown
-                      aria-hidden="true"
-                      className="size-5 shrink-0 text-link group-open:rotate-180 motion-safe:transition-transform"
-                    />
-                  </summary>
-                  <ol className="mt-4 flex flex-col divide-y divide-border border-t border-border">
-                    {module.lessons.map((lesson, index) => (
-                      <li key={lesson.id}>
-                        <Link
-                          className="flex min-h-14 items-center gap-3 rounded-xl px-2 py-2 text-body text-foreground outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
-                          href={sllLessonHref('method', lesson.id)}
-                        >
-                          <span className="grid size-8 shrink-0 place-items-center rounded-full border border-border text-sm text-muted-foreground">
-                            <span className="sr-only">Aula </span>
-                            {index + 1}
-                          </span>
-                          <span className="min-w-0 flex-1">{lesson.title}</span>
-                          {lesson.completedAt ? (
-                            <Check aria-label="Concluída" className="size-5 text-progress-text" />
-                          ) : (
-                            <ArrowRight aria-hidden="true" className="size-5 text-link" />
-                          )}
-                        </Link>
-                      </li>
-                    ))}
-                  </ol>
-                  {requiredLessons.length > 0 ? (
-                    <p className="mt-3 text-body text-muted-foreground">
-                      {moduleCompletedCount} de {requiredLessons.length} aulas concluídas
-                    </p>
-                  ) : (
-                    <p className="mt-3 text-body text-muted-foreground">
-                      As aulas deste passo ainda não foram publicadas.
-                    </p>
-                  )}
-                  {isModuleComplete && firstLessonOfNextModule ? (
-                    <Button asChild className="mt-4" variant="soft">
-                      <Link href={sllLessonHref('method', firstLessonOfNextModule.id)}>
-                        Próximo passo <ArrowRight aria-hidden="true" />
+                      <Link href={sllLessonHref('method', lessonToOpen.id)}>
+                        Abrir passo{' '}
+                        <span className="sr-only">
+                          {moduleIndex + 1}: {module.title}
+                        </span>
+                        <ChevronRight aria-hidden="true" />
                       </Link>
                     </Button>
-                  ) : null}
-                </details>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">Aulas em breve</p>
+                  )}
+                </article>
               );
             })
           )}

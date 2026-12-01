@@ -19,7 +19,7 @@ export const getSllCopy = cache(
 
       return copy;
     },
-    ['sll-published-copy-v3', DATABASE_CACHE_SCOPE],
+    ['sll-published-copy-v4', DATABASE_CACHE_SCOPE],
     { revalidate: SLL_CONTENT_SECONDS, tags: [SLL_CONTENT_TAG] },
   ),
 );

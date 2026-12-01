@@ -2,23 +2,19 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useId, useState } from 'react';
 import {
   BookOpen,
   CalendarDays,
   ChevronDown,
+  ChartNoAxesCombined,
   CirclePlay,
   GraduationCap,
-  Headset,
-  LayoutDashboard,
   MessagesSquare,
   Store,
   Video,
-  Wrench,
   type LucideIcon,
 } from 'lucide-react';
 import { COMMUNITY_PATH, COMMUNITY_TITLE } from '@/features/community/model';
-import { useHydrated } from '@/hooks/use-hydrated';
 import { cn } from '@/lib/utils';
 import type { SllCopy } from '../copy';
 import { MENTORSHIP_PATH, MENTORSHIP_TITLE } from '../mentorship';
@@ -31,20 +27,22 @@ const methodPath = '/sll/metodo';
 const focusClass =
   'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring';
 const itemClass =
-  'flex min-h-11 items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-sm leading-snug wrap-anywhere motion-safe:transition-colors';
+  'flex min-h-11 items-center gap-2 rounded-xl py-1.5 ps-2.5 pe-1 text-sm leading-snug wrap-anywhere motion-safe:transition-colors';
 const activeItemClass =
-  'relative bg-primary-soft font-semibold text-link before:absolute before:inset-y-2 before:start-0 before:w-0.5 before:rounded-full before:bg-link forced-colors:before:bg-[Highlight]';
+  'relative bg-primary-soft font-semibold text-link before:absolute before:inset-y-1 before:start-0 before:w-1 before:rounded-e-full before:bg-link forced-colors:before:bg-[Highlight]';
 
 function SidebarLink({
   item,
   current,
   pathname,
   ancestor = false,
+  className,
 }: {
   item: Destination;
   current: boolean;
   pathname: string;
   ancestor?: boolean;
+  className?: string | undefined;
 }) {
   const Icon = item.icon;
 
@@ -54,9 +52,9 @@ function SidebarLink({
       className={cn(
         itemClass,
         focusClass,
-        current ? activeItemClass : 'hover:bg-muted',
-        ancestor && 'font-semibold text-link',
+        current || ancestor ? activeItemClass : 'hover:bg-muted',
         !Icon && !current && 'text-muted-foreground',
+        className,
       )}
       href={item.href}
       prefetch={item.href === COMMUNITY_PATH ? false : null}
@@ -75,58 +73,54 @@ function SidebarLink({
 function MethodNavigationItem({
   item,
   stages,
+  resources,
   currentHref,
   pathname,
 }: {
   item: Destination;
   stages: Stage[];
+  resources: Destination;
   currentHref: string | undefined;
   pathname: string;
 }) {
   const inStage = stages.some((stage) => stage.href === currentHref);
-  const [expanded, setExpanded] = useState(currentHref === item.href || inStage);
-  const stagesId = useId();
-  const canToggle = useHydrated() && stages.length > 0;
+  const initiallyOpen = inStage || currentHref === item.href || currentHref === resources.href;
 
   return (
-    <li className={cn(canToggle && 'grid grid-cols-[minmax(0,1fr)_2.75rem] items-start gap-x-1')}>
+    <li className="relative">
       <SidebarLink
         item={item}
-        current={currentHref === item.href || (inStage && !expanded)}
+        current={currentHref === item.href}
         pathname={pathname}
-        ancestor={inStage && expanded}
+        ancestor={inStage}
+        className="pe-11"
       />
-      {canToggle ? (
-        <button
-          type="button"
-          aria-label="Etapas do Método SLL"
-          aria-expanded={expanded}
-          aria-controls={stagesId}
-          onClick={() => setExpanded((open) => !open)}
+      <details className="group/method" open={initiallyOpen} data-instant-disclosure>
+        <summary
           className={cn(
-            'flex size-11 cursor-pointer items-center justify-center rounded-xl bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground',
+            'absolute inset-e-0 top-0 flex size-11 cursor-pointer list-none items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground',
             focusClass,
           )}
         >
+          <span className="sr-only">Etapas e ferramentas do Método SLL</span>
           <ChevronDown
             aria-hidden="true"
-            className={cn('size-5 motion-safe:transition-transform', expanded && 'rotate-180')}
+            className="size-4 group-open/method:rotate-180 motion-safe:transition-transform"
           />
-        </button>
-      ) : null}
-      {stages.length > 0 ? (
-        <ul
-          id={stagesId}
-          hidden={!expanded}
-          className="col-span-full ms-5 mt-1 mb-1 space-y-0.5 border-s border-border ps-2 forced-colors:border-[CanvasText]"
-        >
-          {stages.map((stage) => (
-            <li key={stage.href}>
-              <SidebarLink item={stage} current={currentHref === stage.href} pathname={pathname} />
+        </summary>
+        <ul className="space-y-0.5">
+          {[...stages, resources].map((destination) => (
+            <li key={destination.href}>
+              <SidebarLink
+                item={destination}
+                current={currentHref === destination.href}
+                pathname={pathname}
+                className="bg-transparent ps-8 pe-2"
+              />
             </li>
           ))}
         </ul>
-      ) : null}
+      </details>
     </li>
   );
 }
@@ -144,30 +138,38 @@ export function SllSidebarLinks({
 }) {
   const pathname = usePathname();
   const operation: Destination[] = [
-    { href: '/sll', label: copy.sidebarPanel, icon: LayoutDashboard, exact: true },
+    { href: '/sll', label: copy.sidebarPanel, icon: ChartNoAxesCombined, exact: true },
     { href: '/sll/minhas-lojas', label: copy.sidebarStores, icon: Store },
-    { href: '/sll/plano', label: 'Meu plano', icon: CalendarDays },
     { href: COMMUNITY_PATH, label: COMMUNITY_TITLE, icon: MessagesSquare, exact: true },
   ];
-  const learning: Destination[] = [
+  const method: Destination = { href: methodPath, label: copy.sidebarMethod, icon: GraduationCap };
+  const resources: Destination = { href: '/sll/recursos', label: copy.sidebarResources };
+  const courses: Destination = {
+    href: '/sll/cursos',
+    label: copy.sidebarCourses,
+    icon: GraduationCap,
+  };
+  const otherLinks: Destination[] = [
     { href: '/sll/comece-aqui', label: copy.sidebarWelcome, icon: CirclePlay },
-    { href: methodPath, label: copy.sidebarMethod, icon: BookOpen },
-    { href: '/sll/recursos', label: copy.sidebarResources, icon: Wrench },
-    { href: '/sll/cursos', label: copy.sidebarCourses, icon: GraduationCap },
-    { href: '/perfil#suporte', label: 'Suporte', icon: Headset, exact: true },
+    { href: '/sll/plano', label: 'Meu plano', icon: CalendarDays },
     { href: MENTORSHIP_PATH, label: MENTORSHIP_TITLE, icon: Video },
   ];
 
   if (hasZeCourse) {
-    learning.push({ href: '/ze-mauro', label: 'Ir para o curso do Zé Mauro', icon: GraduationCap });
+    otherLinks.push({
+      href: '/ze-mauro',
+      label: 'Ir para o curso do Zé Mauro',
+      icon: GraduationCap,
+    });
   }
 
   const section = sllSidebarSection(pathname, stages);
-  const destinations = [...stages, ...operation, ...learning];
+  const destinations = [...stages, ...operation, method, resources, courses, ...otherLinks];
   const current =
     destinations.find((item) => item.href === section) ??
     destinations.find((item) => !item.exact && section.startsWith(`${item.href}/`));
-  const groupLabelClass = 'px-2.5 text-sm font-semibold tracking-wide text-muted-foreground';
+  const groupLabelClass =
+    'px-2.5 text-sm font-semibold tracking-wider text-muted-foreground uppercase';
 
   const navigation = (
     <nav aria-label="Seções do SLL" className="flex flex-col gap-4">
@@ -182,35 +184,32 @@ export function SllSidebarLinks({
         </ul>
       </div>
       <div>
-        <p className={cn(groupLabelClass, 'flex items-center gap-3')}>
-          Aprender
-          <span
-            aria-hidden="true"
-            className="min-w-0 flex-1 border-t border-border/75 forced-colors:border-[CanvasText]"
-          />
-        </p>
+        <p className={groupLabelClass}>Aprender</p>
         <ul className="mt-1 space-y-0.5">
-          {learning.map((item) =>
-            item.href === methodPath ? (
-              <MethodNavigationItem
-                key={`method-${pathname}`}
-                item={item}
-                stages={stages}
-                currentHref={current?.href}
-                pathname={pathname}
-              />
-            ) : (
-              <li key={item.href}>
-                <SidebarLink
-                  item={item}
-                  current={current?.href === item.href}
-                  pathname={pathname}
-                />
-              </li>
-            ),
-          )}
+          <MethodNavigationItem
+            key={pathname}
+            item={method}
+            stages={stages}
+            resources={resources}
+            currentHref={current?.href}
+            pathname={pathname}
+          />
+          <li>
+            <SidebarLink
+              item={courses}
+              current={current?.href === courses.href}
+              pathname={pathname}
+            />
+          </li>
         </ul>
       </div>
+      <ul className="space-y-0.5 border-t border-border pt-2" aria-label="Mais opções">
+        {otherLinks.map((item) => (
+          <li key={item.href}>
+            <SidebarLink item={item} current={current?.href === item.href} pathname={pathname} />
+          </li>
+        ))}
+      </ul>
     </nav>
   );
 
@@ -221,6 +220,7 @@ export function SllSidebarLinks({
   return (
     <details
       key={pathname}
+      data-instant-disclosure
       className="group rounded-card bg-card p-4 shadow-card forced-colors:border forced-colors:border-[CanvasText]"
     >
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-xl px-2.5 py-1 text-body font-semibold text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">

@@ -21,7 +21,10 @@ export function SllGroupedList({
 /** Título curto acima de uma lista agrupada ("Calculadoras", "Sua loja"). */
 export function SllGroupTitle({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <h2 id={id} className="px-(--resource-card-inset) text-body font-semibold text-foreground">
+    <h2
+      id={id}
+      className="flex items-center gap-2 text-sm font-semibold tracking-wide text-foreground uppercase before:h-px before:w-3 before:bg-current"
+    >
       {children}
     </h2>
   );

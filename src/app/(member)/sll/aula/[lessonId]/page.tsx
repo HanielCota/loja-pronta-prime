@@ -35,7 +35,7 @@ export default async function SllLessonPage({
       (resource) => resource.slug === 'sellbridge' && resource.destination,
     );
   const context = isMethodLesson
-    ? `Método SLL › Etapa ${data.stage.number}${data.stage.slug === 'etapa-3' ? '' : ` › Passo ${data.module.number}`}`
+    ? `Método › Etapa ${data.stage.number}${data.stage.slug === 'etapa-3' ? '' : ` › Passo ${data.module.number}`}`
     : 'Cursos complementares';
   const defaultBackLink = isMethodLesson
     ? { href: `/sll/metodo/etapa/${data.stage.id}`, label: 'Voltar às aulas da etapa' }

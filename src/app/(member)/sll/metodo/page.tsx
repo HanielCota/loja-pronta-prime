@@ -4,9 +4,9 @@ import {
   ArrowRight,
   BookOpen,
   LibraryBig,
-  ListChecks,
   LockKeyhole,
   Rocket,
+  Target,
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
@@ -26,21 +26,30 @@ export const metadata: Metadata = { title: 'Método SLL' };
 const defaultMethodDescription = 'Sistema Loja Lucrativa — em 3 etapas sua loja no ar e vendendo.';
 
 const stageOverviews: Partial<
-  Record<string, { icon: LucideIcon; original: string; summary: string }>
+  Record<
+    string,
+    { icon: LucideIcon; label: string; start: string; original: string; summary: string }
+  >
 > = {
   'etapa-1': {
     icon: Rocket,
+    label: 'Sua loja no ar',
+    start: 'Ver passo a passo',
     original:
       'Tudo que você precisa pra criar a sua loja e colocar ela no ar pronta pra vender em apenas 4 passos. Em 7 dias, sua loja no ar com produtos prontos e validados!',
-    summary: 'Monte sua loja e publique os primeiros produtos.',
+    summary: 'Da criação à primeira venda, de forma rápida e segura.',
   },
   'etapa-2': {
-    icon: ListChecks,
+    icon: Target,
+    label: 'Plano personalizado',
+    start: 'Receber Plano de Ação',
     original: 'Saiba o que priorizar na sua loja e siga o passo a passo de cada ação.',
     summary: 'Siga seis prioridades para os próximos dias.',
   },
   'etapa-3': {
     icon: LibraryBig,
+    label: 'Conhecimento prático',
+    start: 'Acessar minha Biblioteca',
     original:
       'Consulte as aulas sobre a Central do Vendedor. Use a busca ou navegue por categoria.',
     summary: 'Encontre aulas sobre a Central do Vendedor por assunto.',
@@ -61,28 +70,31 @@ export default async function MethodPage() {
     track?.stages.findIndex(
       (stage) => (stage.access?.totalCount ?? 0) > 0 && !stage.access?.isComplete,
     ) ?? -1;
-  const intro = track?.description === defaultMethodDescription ? undefined : track?.description;
-
   return (
     <SllPage
       hasChoice={products.length > 1}
       title={track?.title ?? 'Método SLL'}
-      backLink={{ href: '/sll', label: 'Voltar ao painel' }}
-      intro={intro ?? undefined}
+      backLink={{ href: '/sll', label: 'Voltar' }}
+      intro={track?.description ?? defaultMethodDescription}
     >
       {track && track.stages.length ? (
-        <div className="flex flex-col gap-4">
-          <section
-            aria-labelledby="method-stages-title"
-            className="border-b border-border pb-4 forced-colors:border-[CanvasText]"
-          >
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-              <h2 id="method-stages-title" className="text-headline font-semibold text-foreground">
+        <div className="flex flex-col gap-8">
+          <section aria-labelledby="method-stages-title">
+            <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+              <h2
+                id="method-stages-title"
+                className="text-sm font-semibold tracking-wide text-foreground uppercase"
+              >
                 {copy.methodStagesTitle}
               </h2>
               {track.totalCount > 0 ? (
                 <div className="flex w-full flex-col gap-2 sm:w-52">
-                  <p className="text-sm text-muted-foreground">Progresso do método</p>
+                  <p className="text-sm text-muted-foreground">
+                    <span className="block tracking-wide uppercase">Progresso do método</span>
+                    <span className="tabular-nums">
+                      {track.completedCount} de {track.totalCount} concluídas
+                    </span>
+                  </p>
                   <SllProgress
                     label="Progresso do método"
                     completed={track.completedCount}
@@ -91,7 +103,7 @@ export default async function MethodPage() {
                 </div>
               ) : null}
             </div>
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-4">
               {track.stages.map((stage, index) => {
                 const completedCount = stage.access?.completedCount ?? 0;
                 const totalCount = stage.access?.totalCount ?? 0;
@@ -108,7 +120,14 @@ export default async function MethodPage() {
                   lockMessage: stage.access?.lockMessage ?? null,
                 });
                 const locked = state.kind === 'locked';
-                const overview = stageOverviews[stage.slug];
+                const overview = Object.hasOwn(stageOverviews, stage.slug)
+                  ? stageOverviews[stage.slug]
+                  : undefined;
+                const actionLabel =
+                  locked || state.action === 'start'
+                    ? (overview?.start ?? state.actionLabel)
+                    : state.actionLabel;
+                const lockId = locked ? `stage-${stage.id}-locked` : undefined;
                 const StageIcon = overview?.icon ?? BookOpen;
                 const description =
                   overview && stage.description === overview.original
@@ -116,18 +135,19 @@ export default async function MethodPage() {
                     : stage.description;
 
                 return (
-                  <article className={cn(panelCard, 'min-w-0 gap-2.5 p-4 sm:p-4')} key={stage.id}>
+                  <article className={cn(panelCard, 'min-w-0 gap-3 p-5 sm:p-5')} key={stage.id}>
                     <div className="flex items-center gap-2.5">
                       <SllRowIcon tone={locked ? 'muted' : 'brand'}>
                         <StageIcon />
                       </SllRowIcon>
                       <p
                         className={cn(
-                          'text-sm font-semibold',
+                          'text-sm font-semibold tracking-wide uppercase',
                           locked ? 'text-muted-foreground' : 'text-link',
                         )}
                       >
                         Etapa {index + 1}
+                        {overview ? ` · ${overview.label}` : ''}
                       </p>
                     </div>
                     <h3 className="text-body font-semibold wrap-anywhere text-foreground">
@@ -142,7 +162,10 @@ export default async function MethodPage() {
                       {locked ? (
                         // Bloqueada: uma linha curta com o cadeado, em vez da frase longa repetindo
                         // o nome das duas etapas.
-                        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <p
+                          id={lockId}
+                          className="flex items-center gap-2 text-sm text-muted-foreground"
+                        >
                           <LockKeyhole aria-hidden="true" className="size-4 shrink-0" />
                           {blockingIndex >= 0 && blockingIndex < index
                             ? `Abre depois da Etapa ${blockingIndex + 1}`
@@ -169,16 +192,15 @@ export default async function MethodPage() {
                           total={totalCount}
                         />
                       ) : null}
-                      {state.actionLabel ? (
-                        // Roxo cheio só na etapa em andamento: é a ação principal da tela.
+                      {actionLabel ? (
                         <Button
                           asChild
                           className="mt-1 w-full px-3 whitespace-normal"
                           size="inline"
-                          variant={state.kind === 'available' ? 'default' : 'soft'}
+                          variant={state.kind === 'complete' ? 'soft' : 'default'}
                         >
-                          <Link href={`/sll/metodo/etapa/${stage.id}`}>
-                            {state.actionLabel}
+                          <Link href={`/sll/metodo/etapa/${stage.id}`} aria-describedby={lockId}>
+                            {actionLabel}
                             <ArrowRight aria-hidden="true" />
                           </Link>
                         </Button>
@@ -208,7 +230,7 @@ export default async function MethodPage() {
                 ) : null}
               </div>
             </div>
-            <Button asChild className="md:w-fit" variant="soft">
+            <Button asChild className="md:w-fit">
               <Link href="/sll/recursos">
                 {copy.methodToolsButton} <ArrowRight aria-hidden="true" />
               </Link>

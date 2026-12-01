@@ -83,7 +83,7 @@ function mainAction(summary: SllStoreSummary) {
     return { href: MANAGE_PATH, label: 'Gerenciar conexão' };
   }
 
-  return { href: CONNECT_PATH, label: 'Conectar minha loja' };
+  return { href: CONNECT_PATH, label: 'Conectar Shopee' };
 }
 
 /** A loja dela e o que falta pra vender. Montagem e conexão continuam como estados separados. */
@@ -96,9 +96,11 @@ export default async function SllStoresPage() {
     <SllPage
       hasChoice={products.length > 1}
       title="Minhas Lojas"
-      backLink={{ href: '/sll', label: 'Voltar ao painel' }}
+      context="Suas lojas Shopee"
+      intro="Gerencie e acompanhe suas lojas conectadas em um só lugar."
+      backLink={{ href: '/sll', label: 'Voltar' }}
     >
-      <div className="flex max-w-4xl flex-col gap-4">
+      <div className="flex max-w-3xl flex-col gap-7">
         <SllPlatforms />
         {summary.failed ? (
           <StoreLoadFailure />
@@ -108,7 +110,7 @@ export default async function SllStoresPage() {
             {!summary.connection ? (
               <Link
                 href="/sll/minhas-lojas/adicionar"
-                className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-card border border-dashed border-border p-5 text-body font-semibold text-link outline-none hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring forced-colors:border-[CanvasText]"
+                className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-card border border-dashed border-border p-5 text-body font-semibold text-foreground outline-none hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring forced-colors:border-[CanvasText]"
               >
                 <SllRowIcon>
                   <PlusIcon />
@@ -136,21 +138,21 @@ function StoreCard({
 
   return (
     <section aria-labelledby="store-title" className={cn(panelCard, '@container gap-4 p-5 sm:p-5')}>
-      <header className="flex flex-wrap items-center gap-4 border-b border-border pb-4 forced-colors:border-[CanvasText]">
-        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-muted">
-          <SllBrandLogo brand="shopee" className="size-7" />
-        </span>
-        <div className="min-w-0 flex-1">
+      <header className="flex flex-col items-start gap-3">
+        <div className="min-w-0">
           <h2
             id="store-title"
-            className="text-headline font-semibold text-pretty break-words text-foreground"
+            className="text-body font-semibold text-pretty break-words text-foreground uppercase"
           >
-            {summary.assembly?.name ?? 'Sua loja na Shopee'}
+            {summary.assembly?.name ?? 'Minha loja'}
           </h2>
           {summary.assembly ? (
             <p className="text-body text-muted-foreground">Montagem pela Loja Pronta</p>
           ) : null}
         </div>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-sm font-medium text-foreground">
+          <SllBrandLogo brand="shopee" className="size-4" /> Shopee
+        </span>
         <div className="flex w-full flex-wrap gap-2">
           {summary.assembly ? <span className={statusBadge}>Em montagem</span> : null}
           <span className={statusBadge}>
@@ -158,7 +160,7 @@ function StoreCard({
               ? 'Shopee conectada'
               : summary.connection
                 ? 'Conexão precisa de atenção'
-                : 'Shopee não conectada'}
+                : 'Desconectada'}
           </span>
         </div>
         {summary.connection ? (
@@ -167,6 +169,12 @@ function StoreCard({
           </p>
         ) : null}
       </header>
+
+      {!summary.connection && !hasLojaPronta ? (
+        <p className="text-sm text-muted-foreground">
+          Conecte esta loja à Shopee para acompanhar as vendas.
+        </p>
+      ) : null}
 
       {steps.length ? (
         <div className="flex flex-col gap-2 border-b border-border pb-4 forced-colors:border-[CanvasText]">
@@ -194,7 +202,14 @@ function StoreCard({
       ) : null}
 
       <div className="flex flex-wrap gap-3">
-        <Button asChild className="w-full @xs:w-fit">
+        <Button
+          asChild
+          className={cn(
+            'w-full @xs:w-fit',
+            !summary.connection && !summary.assembly && 'rounded-full',
+          )}
+          variant={summary.connection || summary.assembly ? 'default' : 'soft'}
+        >
           <Link href={action.href}>
             {action.label} <ArrowRightIcon aria-hidden="true" />
           </Link>

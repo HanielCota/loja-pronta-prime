@@ -14,9 +14,9 @@ const buttonVariants = cva(
       variant: {
         // Alto contraste do Windows: o fundo some, a borda (da cor de botão do sistema) fica.
         default:
-          'rounded-full bg-primary text-body font-semibold text-primary-foreground transition-[background-color,transform] duration-100 ease-out hover:bg-primary-hover active:scale-[0.97] motion-reduce:active:scale-100 forced-colors:border-2 forced-colors:border-[ButtonText]',
+          'rounded-action bg-primary text-body font-semibold text-primary-foreground transition-[background-color,transform] duration-100 ease-out hover:bg-primary-hover active:scale-[0.97] motion-reduce:active:scale-100 forced-colors:border-2 forced-colors:border-[ButtonText]',
         /** Ação secundária ao lado (ou no lugar) da principal: mesmo formato, fundo roxo claro. */
-        soft: 'rounded-full bg-primary-soft text-body font-semibold text-link transition-[background-color,transform] duration-100 ease-out hover:bg-primary/15 active:scale-[0.97] motion-reduce:active:scale-100 forced-colors:border-2 forced-colors:border-[ButtonText]',
+        soft: 'rounded-action bg-primary-soft text-body font-semibold text-link transition-[background-color,transform] duration-100 ease-out hover:bg-primary/15 active:scale-[0.97] motion-reduce:active:scale-100 forced-colors:border-2 forced-colors:border-[ButtonText]',
         /**
          * Ação que tira algo da pessoa (bloquear uma conta): o mesmo desenho do `soft`, no tom de
          * erro, pra não parecer uma ação comum. Texto com 4,9:1 no claro e 6,1:1 no escuro.

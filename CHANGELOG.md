@@ -5,6 +5,12 @@ recorded separately from code integration.
 
 ## 2026-12-01
 
+- Restore the SLL walkthrough layout, light palette, navigation hierarchy, store connection
+  action and original course cover fallbacks. Method steps open the appropriate lesson directly.
+  Published artwork still takes precedence, and lesson access and progress use the existing rules.
+- Restore recognizable Method links and written progress, a native tools disclosure, direct
+  ChatGPT actions, the default price calculator link, and the recorded Shopee Ads course title.
+  Adjust the dashboard overlay to keep the original banner artwork visible.
 - Add a private community feed shared by members with active Loja Pronta or SLL access. The visible
   recent feed refreshes automatically while preserving drafts. Posts support plain text, older
   posts can be browsed, and authors and administrators can remove posts. Apply the community posts

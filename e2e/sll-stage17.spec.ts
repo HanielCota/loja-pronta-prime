@@ -15,7 +15,7 @@ test('adicionar ou conectar loja usa um fluxo único e reaproveita a montagem', 
     .getByRole('link', { name: 'Minhas Lojas', exact: true })
     .filter({ visible: true })
     .click();
-  await page.getByRole('link', { name: 'Conectar minha loja', exact: true }).click();
+  await page.getByRole('link', { name: 'Conectar Shopee', exact: true }).click();
   await expect(page).toHaveURL(/\/sll\/minhas-lojas\/adicionar\?plataforma=shopee$/);
   await expect(page.getByRole('heading', { name: 'O que você quer fazer?' })).toBeVisible();
 
