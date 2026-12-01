@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   title: 'Suas áreas',
 };
 
-/** Menu explícito da navbar; não redireciona quem tem só um produto. */
+/** The brand opens Pri's dashboard or the menu for the member's other products. */
 export default function MenuPage() {
   return <ProductLobby />;
 }

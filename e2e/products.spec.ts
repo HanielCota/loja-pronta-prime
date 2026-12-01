@@ -5,7 +5,7 @@ import { database, PASSWORD, studentEmail } from './support/students';
 // O título do painel do SLL é a saudação ("Boas-vindas, Ana!" na primeira visita, depois "Olá").
 const SLL = /^(Boas-vindas|Olá)/;
 
-test('depois de criar a senha no primeiro acesso, escolhe entre a Loja Pronta e o SLL', async ({
+test('depois de criar a senha, entra no painel do SLL e pode trocar para a Loja Pronta', async ({
   page,
 }) => {
   await signIn(page, studentEmail('primeiroacessoescolha'), PASSWORD);
@@ -13,53 +13,29 @@ test('depois de criar a senha no primeiro acesso, escolhe entre a Loja Pronta e 
   await page.getByLabel('Senha nova').fill('minha loja vai bombar');
   await page.getByRole('button', { name: 'Salvar e entrar' }).click();
 
-  await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Oi, Ana!' })).toBeVisible();
-  await expect(page.getByRole('link', { name: /Sistema Loja Lucrativa/ })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Começar a conversa, Loja Pronta' })).toHaveAttribute(
+  await expect(page).toHaveURL('/sll');
+  await expect(page.getByRole('heading', { level: 1, name: SLL })).toBeVisible();
+  const areas = page.getByRole('navigation', { name: 'Suas áreas' });
+  await expect(areas.getByRole('link', { name: 'Loja Pronta' })).toHaveAttribute(
     'href',
-    '/loja-pronta/conversa',
+    '/loja-pronta',
   );
 });
 
-test('com os dois produtos: escolhe uma área e depois a outra', async ({
+test('com os dois produtos: abre o painel do SLL e alterna entre as áreas', async ({
   page,
   context,
   browser,
 }) => {
-  // Passa pelas duas áreas, pela escolha e por um novo login: longo de propósito.
   test.slow();
   await signIn(page, studentEmail('doisprodutos'), PASSWORD);
-  await expect(page.getByRole('heading', { level: 1, name: 'Oi, Ana!' })).toBeVisible();
-  // No topo, a marca e a conta; sem voltar (já é o início) e sem rodapé competindo com os produtos.
-  await expect(page.getByRole('banner').getByRole('button', { name: 'Sua conta' })).toBeVisible();
-  await expect(
-    page.getByRole('navigation', { name: 'Você está em' }).getByRole('link', { name: 'Início' }),
-  ).toHaveCount(0);
-  await expect(page.getByRole('contentinfo')).toHaveCount(0);
-  // Leitor de tela: cada atividade é um título, o link se chama pelo que faz e o resto do cartão
-  // (incluindo qual é o recomendado) vem como descrição.
-  await expect(
-    page.getByRole('heading', { level: 2, name: 'Conte sobre você e sua loja' }),
-  ).toBeVisible();
-  const storeLink = page.getByRole('link', { name: 'Começar a conversa, Loja Pronta' });
-  await expect(storeLink).toHaveAccessibleDescription(
-    /^Recomendado agora\. Etapa 1 de 3 Conte sobre você e sua loja Responda a algumas perguntas sobre suas preferências e seus planos/,
-  );
-  // A Loja Pronta vem primeiro.
-  await expect(page.getByRole('main').getByRole('link').first()).toContainText('Loja Pronta');
-  // O bloco da Loja Pronta mostra a fase da loja.
-  await expect(storeLink).toContainText('Etapa 1 de 3');
-  await expect(storeLink).toContainText('Conte sobre você e sua loja');
-  // E o que acontece agora, no lugar do resumo do produto.
-  await expect(storeLink).toContainText(
-    'Responda a algumas perguntas sobre suas preferências e seus planos.',
-  );
-  await expectNoA11yViolations(page);
-
-  await page.getByRole('link', { name: /Sistema Loja Lucrativa/ }).click();
-  await expect(page).toHaveURL(/\/sll$/);
+  await expect(page).toHaveURL('/sll');
   await expect(page.getByRole('heading', { level: 1, name: SLL })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Conectar minha loja Shopee' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Comunidades', exact: true })).toHaveAttribute(
+    'href',
+    '/comunidades',
+  );
   await expectNoA11yViolations(page);
 
   // The same control switches areas in both directions.
@@ -103,25 +79,18 @@ test('com os dois produtos: escolhe uma área e depois a outra', async ({
   } finally {
     await mobile.close();
   }
-  // A marca no topo continua levando pra escolha.
   await page.getByRole('banner').getByRole('link', { name: 'Escala Shop' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Oi, Ana!' })).toBeVisible();
-  await page.goto('/loja-pronta');
+  await expect(page).toHaveURL('/sll');
+  await expect(page.getByRole('heading', { level: 1, name: SLL })).toBeVisible();
+  await startStore.click();
   // Antes de responder, a entrada apresenta as boas-vindas e o plano da loja.
   await expect(
     page.getByRole('heading', { level: 1, name: 'Bem-vinda, Ana. Vamos montar sua loja juntas.' }),
   ).toBeVisible();
   await expectNoA11yViolations(page);
 
-  await page.goto('/');
-  await expect(storeLink).toBeVisible();
-  await expect(
-    page.getByRole('link', { name: /^Acessar o SLL, Sistema Loja Lucrativa/ }),
-  ).toBeVisible();
-  // A loja dela está na fase 1, que depende dela: o texto de cima diz isso, em vez do genérico
-  // "Continue de onde parou".
-  await expect(page.getByText('Sua loja está esperando por você.')).toBeVisible();
-  await storeLink.press('Enter');
+  await page.getByRole('link', { name: 'Quero ver o plano' }).click();
+  await page.getByRole('link', { name: 'Começar agora' }).press('Enter');
   await expect(page).toHaveURL(/\/loja-pronta\/conversa\//);
 
   // Na mesma sessão, a saudação não muda; num login seguinte, ela é recebida de volta.
@@ -129,36 +98,19 @@ test('com os dois produtos: escolhe uma área e depois a outra', async ({
   await expect(page.getByRole('heading', { level: 1, name: SLL })).toBeVisible();
   await expect(page.getByText(/^Boas-vindas, Ana!/)).toBeVisible();
   await context.clearCookies();
-  await signIn(page, studentEmail('doisprodutos'), PASSWORD, '/sll');
+  await signIn(page, studentEmail('doisprodutos'), PASSWORD);
   await expect(page).toHaveURL(/\/sll$/);
-  // Quem volta não é cumprimentada de novo (já foi, na escolha de área).
-  await expect(page.getByText(/^Boas-vindas/)).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: /^Olá, Ana!/ })).toBeVisible();
   await expect(startStore).toBeVisible();
 });
 
-test('keeps the course beneath the featured store card and its return link', async ({ page }) => {
+test('shows the saved store stage when the brand opens the SLL dashboard', async ({ page }) => {
   await signIn(page, studentEmail('doisprodutosmontagem'), PASSWORD, '/menu');
-  const store = page.getByRole('link', { name: 'Continuar minha marca, Loja Pronta' });
-  const revisit = page.getByRole('link', { name: /^Voltar à etapa 1/ });
-  const course = page.getByRole('link', { name: /Sistema Loja Lucrativa/ });
-  await expect(store).toBeVisible();
-  await expect(revisit).toBeVisible();
-  await expect(course).toBeVisible();
-
-  const cards = page.getByRole('main').getByRole('listitem');
-  await expect(cards).toHaveCount(2);
-  const bounds = await cards.evaluateAll((items) =>
-    items.map((item) => item.getBoundingClientRect().toJSON()),
-  );
-  expect(bounds[0].left).toBe(bounds[1].left);
-  expect(bounds[0].right).toBe(bounds[1].right);
-  expect(bounds[1].top).toBeGreaterThan(bounds[0].bottom);
-
-  await store.focus();
-  await page.keyboard.press('Tab');
-  await expect(revisit).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(course).toBeFocused();
+  await expect(page).toHaveURL('/sll');
+  const store = page.getByRole('region', { name: 'Casa da Ana' });
+  await expect(store).toContainText('Montagem:');
+  await store.getByRole('link', { name: 'Ver minhas lojas' }).press('Enter');
+  await expect(page).toHaveURL('/sll/minhas-lojas');
 });
 
 test('boas-vindas mostram o plano antes da primeira pergunta, nos dois temas e tamanhos', async ({

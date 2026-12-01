@@ -60,6 +60,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a atualização, você poderá fechar uma confirmação tocando de novo no botão que a abriu. Em navegadores com scripts desativados, o botão “Cancelar” fica oculto.',
       },
+      {
+        kind: 'Correção',
+        title: 'Entrada pelo painel do SLL da Pri',
+        description:
+          'Após a atualização, quem tem o SLL da Pri como curso principal começará no painel mostrado no vídeo de boas-vindas. A marca Escala Shop volta a esse painel. Quem também tem Loja Pronta pode abrir a loja pelo seletor acima do painel.',
+      },
     ],
   },
   {

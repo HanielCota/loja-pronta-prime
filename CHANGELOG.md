@@ -5,6 +5,8 @@ recorded separately from code integration.
 
 ## 2026-12-01
 
+- Open Pri's SLL dashboard from the member home and the brand link when Pri is the preferred
+  course, including for members with Loja Pronta access.
 - Put Communities in member side navigation and refine the private feed, composer and empty states.
 - Match the presentation video's segmented switcher for members with access to Loja Pronta and SLL.
   The store switcher identifies the member's preferred course and links to it directly. Repeated

@@ -122,13 +122,10 @@ test('conversa inicial completa: perguntas, revisão com edição, WhatsApp e lo
   await page.goto('/loja-pronta/conversa/vendas');
   await expect(page.getByRole('button', { name: 'Salvar e voltar' })).toBeVisible();
 
-  // Na escolha, a marca depende dela: a Loja Pronta é a recomendada, e o curso (que ainda não
-  // abriu) não.
+  // The SLL dashboard reflects the stage saved by Loja Pronta.
   await page.goto('/');
-  await expect(page.getByText('Sua loja está esperando por você.')).toBeVisible();
-  await expect(
-    page.getByRole('link', { name: /Sistema Loja Lucrativa/ }),
-  ).not.toHaveAccessibleDescription(/Recomendado/);
+  await expect(page).toHaveURL('/sll');
+  await expect(page.getByText(/^Montagem:.*marca/i)).toBeVisible();
 });
 
 test('continua de onde parou e não deixa pular perguntas', async ({ page }) => {

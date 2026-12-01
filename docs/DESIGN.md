@@ -183,7 +183,12 @@ o tema escuro e o alto contraste.
     barra de progresso.
   - `MascotBubble` (a pergunta em destaque), `StickyAction` (o botão preso embaixo no celular),
     `FocusOnArrival` (foco no título ao chegar).
-- Member product picker (`/menu` and the multi-product home, owner-selected layout on 2026-11-26):
+- Pri's SLL dashboard is the member home when Pri is the preferred course. Both `/` and `/menu`
+  open `/sll`, including for members who also have Loja Pronta. This follows Pri's welcome tour
+  at 4:51. The dashboard shows the published banners, greeting and Shopee card in that order.
+  Use the area switcher to open Loja Pronta or the SLL sidebar to open Communities.
+- The member product picker remains available to accounts whose preferred course is Zé Mauro or
+  that use `/menu` to open their Loja Pronta or mentorship shortcuts. In the picker,
   the greeting starts on the shared outer edge of the two vertically stacked cards, near the top on
   mobile. The store opens
   the available step directly from a large card. The course uses a compact row and opens the first
@@ -229,7 +234,7 @@ o tema escuro e o alto contraste.
   rounded track uses `bg-segment` and the current area uses `bg-segment-thumb`, a small
   shadow and `aria-current`. The store takes its course label and destination from the member's
   preferred course. “Curso Zé Mauro” identifies the independent course in both directions. The
-  brand still opens the product lobby, and the community link remains in the area navigation.
+  brand opens the member home through `/menu`, and the community link remains in the area navigation.
 - Communities is an item in the member sidebar. The Loja Pronta panel, product lobby and
   Communities page share a 240px rail on desktop and the existing native section disclosure
   below the header on mobile. The SLL and Zé Mauro rails keep their own navigation. The header
