@@ -230,6 +230,12 @@ o tema escuro e o alto contraste.
   shadow and `aria-current`. The store takes its course label and destination from the member's
   preferred course. “Curso Zé Mauro” identifies the independent course in both directions. The
   brand still opens the product lobby, and the community link remains in the area navigation.
+- Communities is an item in the member sidebar. The Loja Pronta panel, product lobby and
+  Communities page share a 240px rail on desktop and the existing native section disclosure
+  below the header on mobile. The SLL and Zé Mauro rails keep their own navigation. The header
+  holds the brand, theme and account controls. The community feed has a soft-purple heading,
+  a composer card, and chronological post cards with initials, name, date and body. Removal
+  retains its confirmation, and older pages retain their pagination controls.
 - A linha de baixo da barra do topo é fina (1px, `border-border`).
 - Nas áreas (`AreaShell`), do tablet pra cima, a barra fica **presa no topo** ao rolar, com fundo
   `bg-background/80` desfocado; com "Mais contraste" ou menos transparência no aparelho, o fundo

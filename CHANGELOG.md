@@ -5,6 +5,7 @@ recorded separately from code integration.
 
 ## 2026-12-01
 
+- Put Communities in member side navigation and refine the private feed, composer and empty states.
 - Match the presentation video's segmented switcher for members with access to Loja Pronta and SLL.
   The store switcher identifies the member's preferred course and links to it directly. Repeated
   module slugs in the Zé Mauro course have distinct anchors while existing links keep working.

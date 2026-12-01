@@ -9,6 +9,7 @@ import type { ProductId } from '@/config/products';
 import { HOTMART_PURCHASES_URL } from '@/config/hotmart';
 import { hasAdminRole } from '@/features/admin/access';
 import { CenteredMemberPage } from '@/features/member/components/area-shell';
+import { MemberSidebar } from '@/features/member/components/member-sidebar';
 import { ProductChooser } from '@/features/products/components/product-chooser';
 import { chooserHeadline, type ProductStatus } from '@/features/products/chooser';
 import { getBrand } from '@/features/brand/server/brand';
@@ -51,15 +52,22 @@ export async function ProductLobby({ enterSingleProduct = false }: ProductLobbyP
 
   const { user } = session;
   const name = greetingName(user);
+  const canModerate = !session.session.impersonatedBy && hasAdminRole(user.role);
+  const memberNavigation =
+    products.length > 0 || canModerate ? (
+      <MemberSidebar
+        current="areas"
+        hasStore={products.includes('loja-pronta')}
+        course={experience ? (course ?? PRODUCTS.sll) : undefined}
+        canModerate={canModerate}
+      />
+    ) : undefined;
 
   if (products.length === 0 && !showMentorship) {
     return (
       <>
         <StaffVisitBanner />
-        <CenteredMemberPage
-          account={user}
-          communityTab={hasAdminRole(user.role) ? 'link' : undefined}
-        >
+        <CenteredMemberPage account={user} memberNavigation={memberNavigation}>
           <BrandCard expression="happy" compact>
             <CardHeading
               title="Seu acesso ainda não foi liberado"
@@ -106,7 +114,7 @@ export async function ProductLobby({ enterSingleProduct = false }: ProductLobbyP
       <CenteredMemberPage
         account={user}
         wide={products.length > 1}
-        communityTab={products.length || hasAdminRole(user.role) ? 'link' : undefined}
+        memberNavigation={memberNavigation}
       >
         <div
           className={cn('mb-auto sm:mb-0', products.length < 2 && 'mx-auto w-full max-w-[512px]')}

@@ -11,5 +11,5 @@ export async function requireCommunityAccess() {
     redirect('/');
   }
 
-  return { session, canModerate, canWrite: !session.session.impersonatedBy };
+  return { session, products, canModerate, canWrite: !session.session.impersonatedBy };
 }

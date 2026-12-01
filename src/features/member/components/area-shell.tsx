@@ -6,7 +6,6 @@ import { cn } from '@/lib/utils';
 import { Breadcrumb, type Crumb } from './breadcrumb';
 import type { ProductId } from '@/config/products';
 import { MemberNavbar, type NavbarAccount } from './member-navbar';
-import type { CommunityTab } from './area-nav';
 import { AreaSwitcher } from './area-switcher';
 import {
   MEMBER_AREA_COLUMN_GAP,
@@ -32,7 +31,7 @@ type AreaShellProps = {
   hasChoice: boolean;
   /** A área de produto em que ela está (a Loja Pronta ou o SLL). */
   area?: ProductId | undefined;
-  communityTab?: CommunityTab | undefined;
+  memberNavigation?: ReactNode;
   /** Nome do produto, em cima do título (sem ele, o título fala sozinho). */
   product?: string | undefined;
   /** Nome da página na trilha ("Início › Loja Pronta"); sem ele, o produto ou o título. */
@@ -66,12 +65,16 @@ const START: Crumb = { href: '/', label: 'Início' };
 export function AreaFrame({
   account,
   hasSidebar = false,
-  communityTab,
+  memberNavigation,
+  compactNavigation = false,
+  sticky = true,
   children,
 }: {
   account: NavbarAccount;
   hasSidebar?: boolean;
-  communityTab?: CommunityTab | undefined;
+  memberNavigation?: ReactNode;
+  compactNavigation?: boolean;
+  sticky?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -85,8 +88,27 @@ export function AreaFrame({
           Pular para o conteúdo
         </a>
       </nav>
-      <MemberNavbar account={account} hasSidebar={hasSidebar} sticky communityTab={communityTab} />
-      {children}
+      <MemberNavbar
+        account={account}
+        hasSidebar={hasSidebar || Boolean(memberNavigation && !compactNavigation)}
+        sticky={sticky}
+      />
+      {memberNavigation ? (
+        <div
+          className={cn(
+            'member-area-with-navigation mx-auto grid w-full gap-5 pt-6 sm:pt-8',
+            compactNavigation ? 'max-w-[1040px]' : MEMBER_AREA_MAX_WIDTH,
+            MEMBER_AREA_GUTTERS,
+            MEMBER_AREA_SIDEBAR_COLUMNS,
+            MEMBER_AREA_COLUMN_GAP,
+          )}
+        >
+          {memberNavigation}
+          <div className="min-w-0">{children}</div>
+        </div>
+      ) : (
+        children
+      )}
     </div>
   );
 }
@@ -95,12 +117,13 @@ export function AreaFrame({
  * Moldura das áreas dos produtos (Loja Pronta e SLL) e do perfil: a barra do topo, a trilha (ou o
  * nome do produto) acima do título, onde ela está, e o conteúdo.
  */
-export function AreaShell({ account, ...page }: AreaShellProps) {
+export function AreaShell({ account, memberNavigation, ...page }: AreaShellProps) {
   return (
     <AreaFrame
       account={account}
       hasSidebar={Boolean(page.sidebar)}
-      communityTab={page.communityTab}
+      memberNavigation={memberNavigation}
+      compactNavigation={Boolean(memberNavigation && page.narrow)}
     >
       <AreaPage {...page} />
     </AreaFrame>
@@ -125,7 +148,7 @@ export function AreaPage({
   contentId,
   backLink,
   children,
-}: Omit<AreaShellProps, 'account'>) {
+}: Omit<AreaShellProps, 'account' | 'memberNavigation'>) {
   const switcher = hasChoice && area ? <AreaSwitcher current={area} /> : null;
   const navigation = backLink ? (
     <Button
@@ -176,7 +199,7 @@ export function AreaPage({
       id="area-content"
       tabIndex={-1}
       className={cn(
-        'mx-auto w-full pt-6 pb-12 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:pt-8',
+        'mx-auto w-full pt-6 pb-12 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring in-[.member-area-with-navigation]:px-0! in-[.member-area-with-navigation]:pt-0! sm:pt-8',
         MEMBER_AREA_GUTTERS,
         sidebar ? MEMBER_AREA_MAX_WIDTH : narrow ? 'max-w-[688px]' : 'max-w-[1040px]',
       )}
@@ -209,7 +232,7 @@ export function CenteredMemberPage({
   wide,
   trail,
   current,
-  communityTab,
+  memberNavigation,
 }: {
   account: NavbarAccount;
   children: ReactNode;
@@ -218,20 +241,10 @@ export function CenteredMemberPage({
   trail?: Crumb[] | undefined;
   /** O nome desta página na trilha. */
   current?: string | undefined;
-  communityTab?: CommunityTab | undefined;
+  memberNavigation?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-dvh flex-col">
-      {/* O mesmo atalho do SLL e do admin: quem usa teclado pula a barra do topo. */}
-      <nav aria-label="Atalho para o conteúdo">
-        <a
-          href="#area-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-4 focus:z-50 focus:rounded-full focus:bg-card focus:px-6 focus:py-3 focus:text-body focus:text-link focus:shadow-card focus:outline-2 focus:outline-ring"
-        >
-          Pular para o conteúdo
-        </a>
-      </nav>
-      <MemberNavbar account={account} communityTab={communityTab} />
+    <AreaFrame account={account} memberNavigation={memberNavigation} sticky={false}>
       {trail && current ? (
         // No topo, alinhada com a marca: o conteúdo abaixo fica no meio da tela.
         <div className="mx-auto w-full max-w-[1040px] px-4 pt-6 sm:px-6 sm:pt-8">
@@ -242,12 +255,12 @@ export function CenteredMemberPage({
         id="area-content"
         tabIndex={-1}
         className={cn(
-          'mx-auto flex w-full flex-1 flex-col justify-center gap-6 px-4 py-8 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-6 sm:py-12',
+          'mx-auto flex w-full flex-1 flex-col justify-center gap-6 px-4 py-8 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring in-[.member-area-with-navigation]:px-0! in-[.member-area-with-navigation]:pt-0! sm:px-6 sm:py-12',
           wide ? 'max-w-[1040px]' : 'max-w-[512px] lg:max-w-[688px]',
         )}
       >
         {children}
       </PageMain>
-    </div>
+    </AreaFrame>
   );
 }

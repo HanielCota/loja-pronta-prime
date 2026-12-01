@@ -51,12 +51,15 @@ test('members of both products share the private community feed', async ({
 
   try {
     await signIn(page, author.email, PASSWORD, '/loja-pronta');
-    await page.getByRole('link', { name: 'Comunidades', exact: true }).click();
+    const sidebar = page.getByRole('complementary', { name: 'Navegação lateral' });
+    const communityLink = sidebar.getByRole('link', { name: 'Comunidades', exact: true });
+    const header = page.getByRole('banner');
+    await expect(header.getByRole('link', { name: 'Comunidades', exact: true })).toHaveCount(0);
+    await communityLink.click();
     await expect(page.getByRole('heading', { name: 'Comunidades', exact: true })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Comunidades', exact: true })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    await expect(communityLink).toHaveAttribute('aria-current', 'page');
+    await expect(header.getByRole('link', { name: 'Comunidades', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Ainda não há publicações' })).toBeVisible();
 
     const body = page.getByRole('textbox', { name: 'Escreva uma publicação' });
     const publish = page.getByRole('button', { name: 'Publicar', exact: true });
@@ -106,14 +109,26 @@ test('members of both products share the private community feed', async ({
       .click({ timeout: 10_000 });
     await readerPage.getByRole('link', { name: 'Comunidades', exact: true }).click();
     const otherPost = readerPage.getByRole('article').filter({ hasText: firstPost });
+    const mobileMenu = readerPage.locator('summary').filter({ hasText: 'Menu de membros' });
+    await mobileMenu.press('Enter');
+    const mobileLink = readerPage
+      .getByRole('complementary', { name: 'Navegação lateral' })
+      .getByRole('link', { name: 'Comunidades', exact: true });
+    await expect(mobileLink).toHaveAttribute('aria-current', 'page');
+    await expect(
+      readerPage.getByRole('banner').getByRole('link', { name: 'Comunidades', exact: true }),
+    ).toHaveCount(0);
+    await mobileMenu.press('Enter');
     await expect(otherPost.getByRole('heading', { name: 'Beatriz' })).toBeVisible();
     await expect(otherPost.getByText(author.email, { exact: true })).toHaveCount(0);
     await expect(otherPost.getByText('Remover publicação')).toHaveCount(0);
 
-    for (const [name, screen] of [
-      ['desktop', page],
-      ['mobile', readerPage],
+    for (const [name, screen, viewport] of [
+      ['desktop', page, { width: 1440, height: 1000 }],
+      ['mobile', readerPage, { width: 390, height: 844 }],
+      ['compact', readerPage, { width: 320, height: 740 }],
     ] as const) {
+      await screen.setViewportSize(viewport);
       for (const theme of ['light', 'dark']) {
         await screen.evaluate((value) => localStorage.setItem('theme', value), theme);
         await screen.goto(COMMUNITY_PATH);
@@ -135,12 +150,15 @@ test('members of both products share the private community feed', async ({
     const draftSubmissionId = await submission.inputValue();
     const noJs = await browser.newContext({
       javaScriptEnabled: false,
+      viewport: { width: 320, height: 740 },
       storageState: await readerContext.storageState(),
     });
     const reply = 'Comecei anotando cada pedido em uma planilha.';
     try {
       const staticPage = await noJs.newPage();
-      await staticPage.goto(COMMUNITY_PATH);
+      await staticPage.goto('/sll');
+      await staticPage.locator('summary').filter({ hasText: 'Seções do SLL' }).press('Enter');
+      await staticPage.getByRole('link', { name: 'Comunidades', exact: true }).press('Enter');
       await staticPage.getByRole('textbox', { name: 'Escreva uma publicação' }).fill(reply);
       await staticPage.getByRole('button', { name: 'Publicar', exact: true }).click();
       await expect(staticPage.getByText(reply, { exact: true })).toBeVisible();

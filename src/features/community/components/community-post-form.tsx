@@ -1,13 +1,21 @@
 'use client';
 
 import { useActionState } from 'react';
+import { Send } from 'lucide-react';
+import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Field, FieldError } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
 import { COMMUNITY_PATH, COMMUNITY_POST_MAX_LENGTH } from '../model';
 import { publishCommunityPost } from '../server/actions';
 
-export function CommunityPostForm({ submissionId }: { submissionId: string }) {
+export function CommunityPostForm({
+  submissionId,
+  authorName,
+}: {
+  submissionId: string;
+  authorName: string;
+}) {
   const [state, action, pending] = useActionState(
     publishCommunityPost,
     { submissionId },
@@ -19,12 +27,12 @@ export function CommunityPostForm({ submissionId }: { submissionId: string }) {
     <form action={action} className="flex flex-col gap-4">
       <input type="hidden" name="submissionId" value={state.submissionId} />
       <Field>
-        <label htmlFor="community-post" className="text-body font-semibold">
-          Escreva uma publicação
-        </label>
-        <p id="community-post-help" className="text-sm text-muted-foreground">
-          Até 2.000 caracteres.
-        </p>
+        <div className="mb-1 flex items-center gap-3">
+          <Avatar name={authorName} className="size-11" />
+          <label htmlFor="community-post" className="text-headline font-semibold wrap-anywhere">
+            Escreva uma publicação
+          </label>
+        </div>
         <Textarea
           id="community-post"
           name="body"
@@ -36,13 +44,20 @@ export function CommunityPostForm({ submissionId }: { submissionId: string }) {
           aria-describedby={
             state.error ? 'community-post-help community-post-error' : 'community-post-help'
           }
-          className="max-h-96"
+          placeholder="O que você quer compartilhar?"
+          className="max-h-96 min-h-28"
         />
         <FieldError id="community-post-error">{state.error}</FieldError>
       </Field>
-      <Button type="submit" className="sm:w-fit" loading={pending} loadingText="Publicando…">
-        Publicar
-      </Button>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p id="community-post-help" className="text-sm text-muted-foreground">
+          Até 2.000 caracteres. Visível para membros da comunidade.
+        </p>
+        <Button type="submit" className="sm:w-fit" loading={pending} loadingText="Publicando…">
+          <Send aria-hidden="true" />
+          Publicar
+        </Button>
+      </div>
       <output className={status ? 'text-body text-progress-text' : 'sr-only'}>{status}</output>
     </form>
   );

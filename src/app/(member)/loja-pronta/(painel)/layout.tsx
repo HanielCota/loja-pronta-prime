@@ -4,11 +4,10 @@ import { PageLoading } from '@/components/ui/page-loading';
 import { PageMain } from '@/components/ui/page-main';
 import { AreaFrame } from '@/features/member/components/area-shell';
 import { PreferredCourseArea } from '@/features/member/components/area-switcher';
+import { MemberSidebar } from '@/features/member/components/member-sidebar';
 import { PRODUCTS, ZE_MAURO_PRODUCT } from '@/features/products/catalog';
 import { readProductAccess } from '@/features/products/server/access';
 import { getStudentExperience } from '@/features/sll/server/experience';
-import { MEMBER_AREA_GUTTERS } from '@/lib/member-layout';
-import { cn } from '@/lib/utils';
 
 /**
  * A barra do topo do painel da Loja Pronta mora aqui, e não em cada página: ao trocar de página,
@@ -30,17 +29,19 @@ export default async function LojaProntaPanelLayout({ children }: { children: Re
 
   return (
     <PreferredCourseArea course={{ href: course.path, label: course.name }}>
-      <AreaFrame account={access.session.user} communityTab="link">
+      <AreaFrame
+        account={access.session.user}
+        memberNavigation={
+          <MemberSidebar current="store" hasStore course={experience ? course : undefined} />
+        }
+      >
         <NavigationPending
           fallback={
             // O mesmo id do <main> das páginas: o "Pular para o conteúdo" do topo cai aqui também.
             <PageMain
               id="area-content"
               tabIndex={-1}
-              className={cn(
-                'mx-auto w-full max-w-[1040px] pt-6 pb-12 sm:pt-8',
-                MEMBER_AREA_GUTTERS,
-              )}
+              className="mx-auto w-full max-w-[1040px] pb-12"
             >
               <PageLoading />
             </PageMain>
