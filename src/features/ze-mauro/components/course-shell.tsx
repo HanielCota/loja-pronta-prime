@@ -1,13 +1,13 @@
 import type { ComponentProps } from 'react';
 import Link from 'next/link';
-import { BookOpen, GraduationCap, Headset, MessagesSquare } from 'lucide-react';
-import { COMMUNITY_PATH, COMMUNITY_TITLE } from '@/features/community/model';
+import { BookOpen, GraduationCap, Headset, MessagesSquare, Store } from 'lucide-react';
+import { COMMUNITY_TITLE, ZE_COMMUNITY_PATH } from '@/features/community/model';
 import { SllAreaFrame, SllPage } from '@/features/sll/sll-area-shell';
 import { panelCard } from '@/features/member/components/area-shell';
 import { Button } from '@/components/ui/button';
 import type { NavbarAccount } from '@/features/member/components/member-navbar';
 import { CourseSectionDisclosure } from '@/features/member/components/course-section-disclosure';
-import { ZE_MAURO_PRODUCT } from '@/features/products/catalog';
+import { PRODUCTS } from '@/features/products/catalog';
 import { cn } from '@/lib/utils';
 
 type Section = { id: string; anchor: string; title: string };
@@ -21,19 +21,24 @@ function CourseNavigation({
   stages,
   currentModule,
   hasPri,
+  hasStore,
+  inCommunity,
 }: {
   stages: Section[];
   currentModule?: Section | undefined;
   hasPri: boolean;
+  hasStore: boolean;
+  inCommunity: boolean;
 }) {
+  const onCourse = !currentModule && !inCommunity;
   return (
     <nav aria-label="Seções do curso do Zé Mauro">
       <ul className="space-y-0.5">
         <li>
           <Link
             href="/ze-mauro"
-            aria-current={currentModule ? undefined : 'page'}
-            className={cn(courseLinkClass, !currentModule && currentCourseLinkClass)}
+            aria-current={onCourse ? 'page' : undefined}
+            className={cn(courseLinkClass, onCourse && currentCourseLinkClass)}
           >
             <BookOpen aria-hidden="true" className="size-5 shrink-0 text-link" />
             Meu curso
@@ -62,19 +67,40 @@ function CourseNavigation({
           </Link>
         </li>
         <li>
-          <Link href={COMMUNITY_PATH} className={courseLinkClass} prefetch={false}>
+          <Link
+            href={ZE_COMMUNITY_PATH}
+            aria-current={inCommunity ? 'page' : undefined}
+            className={cn(courseLinkClass, inCommunity && currentCourseLinkClass)}
+            prefetch={false}
+          >
             <MessagesSquare aria-hidden="true" className="size-5 shrink-0 text-link" />
             {COMMUNITY_TITLE}
           </Link>
         </li>
       </ul>
-      {hasPri ? (
-        <div className="mt-2 border-t border-border pt-2 forced-colors:border-[CanvasText]">
-          <Link href="/sll" className={cn(courseLinkClass, 'text-link')}>
-            <GraduationCap aria-hidden="true" className="size-5 shrink-0" />
-            Ir para o curso da Pri
-          </Link>
-        </div>
+      {/* As outras áreas da aluna ficam no menu, no lugar do antigo seletor acima do conteúdo. */}
+      {hasPri || hasStore ? (
+        <ul className="mt-2 space-y-0.5 border-t border-border pt-2 forced-colors:border-[CanvasText]">
+          {hasPri ? (
+            <li>
+              <Link href="/sll" className={cn(courseLinkClass, 'text-link')}>
+                <GraduationCap aria-hidden="true" className="size-5 shrink-0" />
+                Ir para o curso da Pri
+              </Link>
+            </li>
+          ) : null}
+          {hasStore ? (
+            <li>
+              <Link
+                href={PRODUCTS['loja-pronta'].path}
+                className={cn(courseLinkClass, 'text-link')}
+              >
+                <Store aria-hidden="true" className="size-5 shrink-0" />
+                Ir para a {PRODUCTS['loja-pronta'].name}
+              </Link>
+            </li>
+          ) : null}
+        </ul>
       ) : null}
     </nav>
   );
@@ -86,30 +112,41 @@ export function ZeCourseShell({
   hasPri,
   account,
   preview,
+  inCommunity = false,
+  hasStore,
   ...props
 }: ComponentProps<typeof SllPage> & {
   account: NavbarAccount;
+  /** A aluna também tem a Loja Pronta: o menu mostra o atalho para lá. */
+  hasStore: boolean;
+  /** A comunidade aberta dentro do curso: marca o atalho dela no menu. */
+  inCommunity?: boolean;
   stages: Section[];
   currentModule?: Section | undefined;
   hasPri: boolean;
   preview: boolean;
 }) {
   const navigation = (
-    <CourseNavigation stages={stages} currentModule={currentModule} hasPri={hasPri} />
+    <CourseNavigation
+      stages={stages}
+      currentModule={currentModule}
+      hasPri={hasPri}
+      hasStore={hasStore}
+      inCommunity={inCommunity}
+    />
   );
 
   return (
     <SllAreaFrame
       account={account}
       hasChoice={props.hasChoice}
-      courseArea={{ href: ZE_MAURO_PRODUCT.path, label: ZE_MAURO_PRODUCT.name }}
       navigation={{
         label: 'Navegação do curso do Zé Mauro',
         rail: navigation,
         disclosure: (
           <CourseSectionDisclosure
             label="Seções do curso"
-            current={currentModule?.title ?? 'Meu curso'}
+            current={currentModule?.title ?? (inCommunity ? COMMUNITY_TITLE : 'Meu curso')}
           >
             {navigation}
           </CourseSectionDisclosure>

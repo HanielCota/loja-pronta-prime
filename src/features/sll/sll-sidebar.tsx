@@ -1,6 +1,6 @@
 import { requireProduct } from '@/features/products/server/access';
 import { SllSidebarLinks } from './components/sll-sidebar-links';
-import { getSllSidebarStages } from './server/catalog';
+import { getFirstSllPublishedTrack, getSllSidebarStages } from './server/catalog';
 import { getSllCopy } from './server/copy';
 import { getStudentExperience } from './server/experience';
 
@@ -11,22 +11,41 @@ const stageSidebarNames = new Map([
 ]);
 
 export async function SllSidebar({ variant }: { variant: 'rail' | 'disclosure' }) {
-  const { session } = await requireProduct('sll');
-  const [stages, copy, experience] = await Promise.all([
+  const { session, products } = await requireProduct('sll');
+  const [stages, copy, experience, method] = await Promise.all([
     getSllSidebarStages(),
     getSllCopy(),
     getStudentExperience(session.user.id),
+    getFirstSllPublishedTrack('method'),
   ]);
+  // Como no vídeo de boas-vindas: a etapa que ainda não abriu aparece com cadeado no menu. Quem
+  // trava é a primeira etapa pendente, a mesma regra dos cartões do Método.
+  const methodStages = method?.stages ?? [];
+  const blockingIndex = methodStages.findIndex(
+    (stage) => (stage.access?.totalCount ?? 0) > 0 && !stage.access?.isComplete,
+  );
+  const lockHints = new Map(
+    methodStages
+      .filter((stage) => stage.access && !stage.access.isUnlocked)
+      .map((stage) => [
+        stage.id,
+        blockingIndex >= 0
+          ? `Conclua a Etapa ${blockingIndex + 1} para desbloquear`
+          : 'Conclua a etapa anterior para desbloquear',
+      ]),
+  );
 
   return (
     <SllSidebarLinks
       variant={variant}
       copy={copy}
       hasZeCourse={experience.allowed.includes('ze')}
+      hasStore={products.includes('loja-pronta')}
       stages={stages.map((stage, index) => ({
         href: `/sll/metodo/etapa/${stage.id}`,
         label: `Etapa ${index + 1} - ${stageSidebarNames.get(stage.slug) ?? stage.title}`,
         lessonIds: stage.modules.flatMap((module) => module.lessons.map((lesson) => lesson.id)),
+        lockHint: lockHints.get(stage.id),
       }))}
     />
   );

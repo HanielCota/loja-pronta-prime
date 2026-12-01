@@ -6,7 +6,6 @@ import { cn } from '@/lib/utils';
 import { Breadcrumb, type Crumb } from './breadcrumb';
 import type { ProductId } from '@/config/products';
 import { MemberNavbar, type NavbarAccount } from './member-navbar';
-import { AreaSwitcher } from './area-switcher';
 import {
   MEMBER_AREA_COLUMN_GAP,
   MEMBER_AREA_GUTTERS,
@@ -149,7 +148,6 @@ export function AreaPage({
   backLink,
   children,
 }: Omit<AreaShellProps, 'account' | 'memberNavigation'>) {
-  const switcher = hasChoice && area ? <AreaSwitcher current={area} /> : null;
   const navigation = backLink ? (
     <Button
       asChild
@@ -179,14 +177,12 @@ export function AreaPage({
     <>
       {beforeHeader ? (
         <>
-          {switcher}
           {navigation}
           {beforeHeader}
           <div className="flex flex-col gap-2">{pageHeading}</div>
         </>
       ) : (
         <div className="flex flex-col gap-2">
-          {switcher}
           {navigation}
           {pageHeading}
         </div>

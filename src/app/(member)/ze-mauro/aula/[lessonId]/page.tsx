@@ -45,6 +45,7 @@ export default async function ZeLessonPage({
     <ZeCourseShell
       account={session.user}
       hasChoice={products.length > 1}
+      hasStore={products.includes('loja-pronta')}
       hasPri={hasPri}
       preview={preview}
       stages={modules.map(({ module }) => module)}

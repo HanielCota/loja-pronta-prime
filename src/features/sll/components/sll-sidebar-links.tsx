@@ -1,27 +1,39 @@
 'use client';
 
+import { useId, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
+  BookOpen,
   CalendarDays,
   ChevronDown,
   ChartNoAxesCombined,
   CirclePlay,
   GraduationCap,
+  Library,
+  LockKeyhole,
   MessagesSquare,
   Store,
   Video,
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
-import { COMMUNITY_PATH, COMMUNITY_TITLE } from '@/features/community/model';
+import { COMMUNITY_TITLE, SLL_COMMUNITY_PATH } from '@/features/community/model';
+import { PRODUCTS } from '@/features/products/catalog';
 import { CourseSectionDisclosure } from '@/features/member/components/course-section-disclosure';
 import { cn } from '@/lib/utils';
 import type { SllCopy } from '../copy';
 import { MENTORSHIP_PATH, MENTORSHIP_TITLE } from '../mentorship';
 import { sllSidebarSection } from '../sidebar-section';
 
-type Destination = { href: string; label: string; icon?: LucideIcon; exact?: boolean };
+type Destination = {
+  href: string;
+  label: string;
+  icon?: LucideIcon;
+  exact?: boolean;
+  /** Etapa ainda fechada: o texto diz o que falta pra abrir. */
+  lockHint?: string | undefined;
+};
 type Stage = Destination & { lessonIds: string[] };
 
 const methodPath = '/sll/metodo';
@@ -47,6 +59,21 @@ function SidebarLink({
 }) {
   const Icon = item.icon;
 
+  // Como no vídeo de boas-vindas: a etapa fechada fica no menu, mas não abre. O aviso aparece ao
+  // passar o mouse e é lido junto do nome; a mesma regra está nos cartões do Método.
+  if (item.lockHint && !current) {
+    return (
+      <span
+        className={cn(itemClass, 'cursor-not-allowed text-muted-foreground', className)}
+        title={item.lockHint}
+      >
+        <span className="min-w-0">{item.label}</span>
+        <LockKeyhole aria-hidden="true" className="ms-auto size-4 shrink-0" />
+        <span className="sr-only">{`(bloqueada. ${item.lockHint}.)`}</span>
+      </span>
+    );
+  }
+
   return (
     <Link
       aria-current={current ? (pathname === item.href ? 'page' : 'true') : undefined}
@@ -59,7 +86,7 @@ function SidebarLink({
         className,
       )}
       href={item.href}
-      prefetch={item.href === COMMUNITY_PATH ? false : null}
+      prefetch={item.href === SLL_COMMUNITY_PATH ? false : null}
     >
       {Icon ? (
         <Icon
@@ -68,6 +95,12 @@ function SidebarLink({
         />
       ) : null}
       <span className="min-w-0">{item.label}</span>
+      {item.lockHint ? (
+        <>
+          <LockKeyhole aria-hidden="true" className="ms-auto size-4 shrink-0" />
+          <span className="sr-only">(bloqueada)</span>
+        </>
+      ) : null}
     </Link>
   );
 }
@@ -142,66 +175,79 @@ export function SllSidebarLinks({
   stages,
   copy,
   hasZeCourse,
+  hasStore,
 }: {
   variant: 'rail' | 'disclosure';
   stages: Stage[];
   copy: SllCopy;
   hasZeCourse: boolean;
+  hasStore: boolean;
 }) {
   const pathname = usePathname();
+  const groupId = useId();
+  // Os itens do vídeo de boas-vindas ficam no lugar gravado, no topo de cada grupo; o que veio
+  // depois entra no fim do grupo a que pertence, em vez de uma lista solta sem título.
   const operation: Destination[] = [
     { href: '/sll', label: copy.sidebarPanel, icon: ChartNoAxesCombined, exact: true },
     { href: '/sll/minhas-lojas', label: copy.sidebarStores, icon: Store },
-    { href: COMMUNITY_PATH, label: COMMUNITY_TITLE, icon: MessagesSquare, exact: true },
+    { href: '/sll/plano', label: 'Meu plano', icon: CalendarDays },
   ];
   const method: Destination = { href: methodPath, label: copy.sidebarMethod, icon: GraduationCap };
-  const resources: Destination = {
-    href: '/sll/recursos',
-    label: copy.sidebarResources,
-    icon: Wrench,
-  };
-  const courses: Destination = {
-    href: '/sll/cursos',
-    label: copy.sidebarCourses,
-    icon: GraduationCap,
-  };
-  const otherLinks: Destination[] = [
+  const learning: Destination[] = [
+    { href: '/sll/recursos', label: copy.sidebarResources, icon: Wrench },
+    { href: '/sll/cursos', label: copy.sidebarCourses, icon: Library },
     { href: '/sll/comece-aqui', label: copy.sidebarWelcome, icon: CirclePlay },
-    { href: '/sll/plano', label: 'Meu plano', icon: CalendarDays },
+  ];
+  const together: Destination[] = [
+    { href: SLL_COMMUNITY_PATH, label: COMMUNITY_TITLE, icon: MessagesSquare, exact: true },
     { href: MENTORSHIP_PATH, label: MENTORSHIP_TITLE, icon: Video },
   ];
 
-  if (hasZeCourse) {
-    otherLinks.push({
-      href: '/ze-mauro',
-      label: 'Ir para o curso do Zé Mauro',
-      icon: GraduationCap,
+  // As outras áreas da aluna, no lugar do antigo seletor acima do conteúdo.
+  const otherAreas: Destination[] = [];
+  if (hasStore) {
+    otherAreas.push({
+      href: PRODUCTS['loja-pronta'].path,
+      label: PRODUCTS['loja-pronta'].name,
+      icon: Store,
     });
+  }
+  if (hasZeCourse) {
+    otherAreas.push({ href: '/ze-mauro', label: 'Curso do Zé Mauro', icon: BookOpen });
   }
 
   const section = sllSidebarSection(pathname, stages);
-  const destinations = [...stages, ...operation, method, resources, courses, ...otherLinks];
+  const destinations = [...stages, ...operation, method, ...learning, ...together, ...otherAreas];
   const current =
     destinations.find((item) => item.href === section) ??
     destinations.find((item) => !item.exact && section.startsWith(`${item.href}/`));
   const groupLabelClass =
     'px-2.5 text-sm font-semibold tracking-wider text-muted-foreground uppercase';
+  const links = (items: Destination[]) =>
+    items.map((item) => (
+      <li key={item.href}>
+        <SidebarLink item={item} current={current?.href === item.href} pathname={pathname} />
+      </li>
+    ));
+  // Cada lista é nomeada pelo título do grupo: o leitor de tela anuncia “Aprender, lista”.
+  const group = (key: string, title: string, children: ReactNode) => (
+    <div>
+      <p id={`${groupId}-${key}`} className={groupLabelClass}>
+        {title}
+      </p>
+      <ul aria-labelledby={`${groupId}-${key}`} className="mt-1 space-y-0.5">
+        {children}
+      </ul>
+    </div>
+  );
 
   const navigation = (
     <nav aria-label="Seções do SLL" className="flex flex-col gap-4">
-      <div>
-        <p className={groupLabelClass}>Minha operação</p>
-        <ul className="mt-1 space-y-0.5">
-          {operation.map((item) => (
-            <li key={item.href}>
-              <SidebarLink item={item} current={current?.href === item.href} pathname={pathname} />
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div>
-        <p className={groupLabelClass}>Aprender</p>
-        <ul className="mt-1 space-y-0.5">
+      {group('operation', 'Minha operação', links(operation))}
+      {group(
+        'learning',
+        'Aprender',
+        <>
           <MethodNavigationItem
             key={pathname}
             item={method}
@@ -209,29 +255,11 @@ export function SllSidebarLinks({
             currentHref={current?.href}
             pathname={pathname}
           />
-          <li>
-            <SidebarLink
-              item={resources}
-              current={current?.href === resources.href}
-              pathname={pathname}
-            />
-          </li>
-          <li>
-            <SidebarLink
-              item={courses}
-              current={current?.href === courses.href}
-              pathname={pathname}
-            />
-          </li>
-        </ul>
-      </div>
-      <ul className="space-y-0.5 border-t border-border pt-2" aria-label="Mais opções">
-        {otherLinks.map((item) => (
-          <li key={item.href}>
-            <SidebarLink item={item} current={current?.href === item.href} pathname={pathname} />
-          </li>
-        ))}
-      </ul>
+          {links(learning)}
+        </>,
+      )}
+      {group('together', 'Comunidade', links(together))}
+      {otherAreas.length ? group('areas', 'Outras áreas', links(otherAreas)) : null}
     </nav>
   );
 

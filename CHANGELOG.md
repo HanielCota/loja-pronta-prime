@@ -5,6 +5,17 @@ recorded separately from code integration.
 
 ## 2026-12-01
 
+- Add likes and comments to community posts. Migration `0093_community-reactions` creates
+  `community_post_likes` (one row per member and post) and `community_comments` (soft removal by
+  clearing the body, idempotent submission keys). New per-user rate limits:
+  `communityLikePerUser` and `communityCommentPerUser`.
+- Render the community feed inside the SLL (`/sll/comunidade`) and Zé Mauro (`/ze-mauro/comunidade`)
+  frames. Actions accept only the known community paths as their return address.
+- Remove the area switcher. Members with both products switch areas from the side menus.
+- Group every SLL sidebar link under Minha operação, Aprender, Comunidade and Outras áreas. Closed
+  Method stages render as non-link text with the stage to finish first. Lessons show “Passo N de M”
+  and stages show “Etapa N” above the title, matching the welcome recording.
+- Hide the calculator's materials link when the materials page is not published (it returned 404).
 - Let administrators preview mentorship lessons, live events and recordings from their own
   session. Staff visits continue to use the student's purchase access.
 - Open Pri's SLL dashboard from the member home and the brand link when Pri is the preferred

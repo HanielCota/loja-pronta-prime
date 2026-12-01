@@ -46,6 +46,9 @@ export const BLOCKED_DURING_VISIT: Readonly<Record<string, BlockedAction>> = {
   updateProfilePhoto: { what: 'mudar a foto dela' },
   publishCommunityPost: { what: 'publicar na comunidade como ela' },
   removeCommunityPost: { what: 'remover publicações da comunidade por ela' },
+  toggleCommunityLike: { what: 'curtir publicações da comunidade como ela' },
+  publishCommunityComment: { what: 'comentar na comunidade como ela' },
+  removeCommunityComment: { what: 'remover comentários da comunidade por ela' },
   // Gasta a cota de criações pagas dela.
   createLogo: LOGO,
   tweakLogo: LOGO,

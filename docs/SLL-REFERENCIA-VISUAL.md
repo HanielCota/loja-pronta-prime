@@ -37,6 +37,18 @@ from the owner's files in local object storage. The carousel was checked at 320,
 1504 CSS pixels in both themes. The desktop shade ends before the trailing portrait and the
 mobile caption uses the standard purple action. This check used a local catalog.
 
+The December 1 follow-up compared all seven timestamps with the local app at 1600 × 900. Order and
+placement already matched. The sidebar now shows a lock beside stages that are still closed, as at
+5:27–5:38. “Ferramentas Automáticas” stays a direct link under Aprender (owner decision earlier that
+day), while the recording nests it inside the SLL group.
+
+A full pass over 4:48–9:05 added three details. At 7:05–7:52, hovering a closed stage shows
+“Conclua a Etapa 1 para desbloquear” and the item does not open. The sidebar now renders closed
+stages as text with that hint, which is also read by screen readers. At 5:59, the lesson shows
+“Passo 2 de 4” above the step title, and the stage page shows “Etapa 1”. The “Os mais procurados”
+label beside Destaques was not copied: the featured course is chosen by an administrator, not by
+demand.
+
 ## November 23, 2026 recording review
 
 “Boas-vindas ao SLL” shows the dashboard at 4:51, store platform strip and cards at 5:17,

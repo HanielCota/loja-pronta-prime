@@ -89,6 +89,7 @@ export default async function MethodStagePage({
       hasChoice={products.length > 1}
       title={stage.title}
       context={`Método › Etapa ${track.stages.indexOf(stage) + 1}`}
+      eyebrow={`Etapa ${track.stages.indexOf(stage) + 1}`}
       intro={stage.description ?? undefined}
       backLink={{ href: '/sll/metodo', label: 'Voltar ao Método SLL' }}
     >

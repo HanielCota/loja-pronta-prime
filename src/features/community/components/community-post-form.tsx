@@ -6,21 +6,20 @@ import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Field, FieldError } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
-import { COMMUNITY_PATH, COMMUNITY_POST_MAX_LENGTH } from '../model';
+import { COMMUNITY_POST_MAX_LENGTH, type CommunityPath } from '../model';
 import { publishCommunityPost } from '../server/actions';
 
 export function CommunityPostForm({
   submissionId,
   authorName,
+  basePath,
 }: {
   submissionId: string;
   authorName: string;
+  /** O endereço do mural onde o formulário está, para o envio sem JavaScript voltar para ele. */
+  basePath: CommunityPath;
 }) {
-  const [state, action, pending] = useActionState(
-    publishCommunityPost,
-    { submissionId },
-    COMMUNITY_PATH,
-  );
+  const [state, action, pending] = useActionState(publishCommunityPost, { submissionId }, basePath);
   const status = state.published && !pending ? 'Publicação compartilhada na comunidade.' : '';
 
   return (

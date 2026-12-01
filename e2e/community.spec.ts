@@ -33,6 +33,8 @@ async function createMember(name: string, products: ProductId[], role: 'admin' |
 }
 
 test.afterAll(closeDatabase);
+// Both tests read the shared feed: the first one expects it empty, so they run one at a time.
+test.describe.configure({ mode: 'serial' });
 test.setTimeout(120_000);
 
 test('members of both products share the private community feed', async ({
@@ -63,7 +65,11 @@ test('members of both products share the private community feed', async ({
 
     const body = page.getByRole('textbox', { name: 'Escreva uma publicação' });
     const publish = page.getByRole('button', { name: 'Publicar', exact: true });
-    const submission = page.locator('input[name="submissionId"]');
+    // Each comment form has its own key too: read the one in the post form.
+    const submission = page
+      .locator('form')
+      .filter({ has: body })
+      .locator('input[name="submissionId"]');
     await body.fill('   ');
     await publish.click();
     await expect(body).toHaveAttribute('aria-invalid', 'true');
@@ -108,17 +114,23 @@ test('members of both products share the private community feed', async ({
       .filter({ hasText: 'Seções do SLL', visible: true })
       .click({ timeout: 10_000 });
     await readerPage.getByRole('link', { name: 'Comunidades', exact: true }).click();
+    // From the SLL, the community opens inside the course frame and keeps the SLL menu.
+    await expect(readerPage).toHaveURL(/\/sll\/comunidade$/);
     const otherPost = readerPage.getByRole('article').filter({ hasText: firstPost });
-    const mobileMenu = readerPage.locator('summary').filter({ hasText: 'Menu de membros' });
-    await mobileMenu.press('Enter');
-    const mobileLink = readerPage
-      .getByRole('complementary', { name: 'Navegação lateral' })
-      .getByRole('link', { name: 'Comunidades', exact: true });
-    await expect(mobileLink).toHaveAttribute('aria-current', 'page');
+    const sllMenu = readerPage
+      .locator('summary')
+      .filter({ hasText: 'Seções do SLL', visible: true });
+    await expect(sllMenu).toContainText('Comunidades');
+    await sllMenu.press('Enter');
+    const sllLink = readerPage
+      .getByRole('navigation', { name: 'Seções do SLL' })
+      .getByRole('link', { name: 'Comunidades', exact: true })
+      .filter({ visible: true });
+    await expect(sllLink).toHaveAttribute('aria-current', 'page');
     await expect(
       readerPage.getByRole('banner').getByRole('link', { name: 'Comunidades', exact: true }),
     ).toHaveCount(0);
-    await mobileMenu.press('Enter');
+    await sllMenu.press('Enter');
     await expect(otherPost.getByRole('heading', { name: 'Beatriz' })).toBeVisible();
     await expect(otherPost.getByText(author.email, { exact: true })).toHaveCount(0);
     await expect(otherPost.getByText('Remover publicação')).toHaveCount(0);
@@ -219,5 +231,57 @@ test('members of both products share the private community feed', async ({
     await database().query('delete from "user" where id = any($1)', [
       [author.id, reader.id, outsider.id, moderator.id],
     ]);
+  }
+});
+
+test('members like and comment on posts like a course community', async ({ page, browser }) => {
+  const author = await createMember('Lia Vitrine', ['sll']);
+  const reader = await createMember('Rita Comenta', ['loja-pronta']);
+  const readerContext = await browser.newContext();
+
+  try {
+    await signIn(page, author.email, PASSWORD, COMMUNITY_PATH);
+    const post = `Primeiro pedido chegou! ${randomUUID()}`;
+    await page.getByRole('textbox', { name: 'Escreva uma publicação' }).fill(post);
+    await page.getByRole('button', { name: 'Publicar', exact: true }).click();
+    await expect(page.getByRole('article').filter({ hasText: post })).toBeVisible();
+
+    const readerPage = await readerContext.newPage();
+    await signIn(readerPage, reader.email, PASSWORD, COMMUNITY_PATH);
+    const card = readerPage.getByRole('article').filter({ hasText: post });
+    const like = card.getByRole('button', { name: 'Curtir' });
+    await expect(like).toHaveAttribute('aria-pressed', 'false');
+    await like.click();
+    await expect(like).toHaveAttribute('aria-pressed', 'true');
+    await expect(card.getByText('1 curtida', { exact: true })).toBeVisible();
+
+    const comment = 'Parabéns! Qual embalagem você usou?';
+    const field = card.getByRole('textbox', { name: 'Escreva um comentário' });
+    await field.fill(comment);
+    await card.getByRole('button', { name: 'Enviar comentário' }).click();
+    const comments = card.getByRole('list', { name: 'Comentários' });
+    await expect(comments.getByText(comment)).toBeVisible();
+    await expect(field).toHaveValue('');
+    await expect(card.getByText('1 comentário', { exact: true })).toBeVisible();
+    await expectNoA11yViolations(readerPage);
+
+    // The author sees the reaction and cannot remove someone else's comment.
+    await page.reload();
+    const authorCard = page.getByRole('article').filter({ hasText: post });
+    await expect(authorCard.getByText(comment)).toBeVisible();
+    await expect(authorCard.getByText('Remover comentário')).toHaveCount(0);
+
+    await like.click();
+    await expect(like).toHaveAttribute('aria-pressed', 'false');
+    await expect(card.getByText('1 curtida', { exact: true })).toHaveCount(0);
+
+    await comments.getByText('Remover comentário').click();
+    await comments.getByRole('button', { name: 'Confirmar remoção' }).click();
+    await expect(readerPage.getByText('Comentário removido.')).toBeVisible();
+    await expect(readerPage.getByText(comment)).toHaveCount(0);
+  } finally {
+    await readerContext.close();
+    // Removing the members also removes their posts, likes and comments.
+    await database().query('delete from "user" where id = any($1)', [[author.id, reader.id]]);
   }
 });

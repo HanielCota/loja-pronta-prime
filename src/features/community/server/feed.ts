@@ -1,10 +1,20 @@
-import { and, desc, eq, isNotNull, lt, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, lt, lte, or, sql } from 'drizzle-orm';
 import { db } from '@/server/db';
-import { communityPosts, user } from '@/server/db/schema';
+import { communityComments, communityPostLikes, communityPosts, user } from '@/server/db/schema';
+import { COMMUNITY_COMMENT_PREVIEW } from '../model';
 
 const PAGE_SIZE = 20;
 
-export async function readCommunityFeed(before: number | undefined) {
+/**
+ * Uma página do mural: as publicações, as curtidas (e se quem vê já curtiu), o total de
+ * comentários e os últimos comentários de cada uma. `expandedPostId` traz todos os comentários
+ * daquela publicação, para o “Ver todos”.
+ */
+export async function readCommunityFeed(
+  before: number | undefined,
+  viewerId: string,
+  expandedPostId?: number,
+) {
   const rows = await db
     .select({
       id: communityPosts.id,
@@ -25,6 +35,73 @@ export async function readCommunityFeed(before: number | undefined) {
     .orderBy(desc(communityPosts.id))
     .limit(PAGE_SIZE + 1);
 
-  const posts = rows.slice(0, PAGE_SIZE);
-  return { posts, nextCursor: rows.length > PAGE_SIZE ? posts.at(-1)?.id : undefined };
+  const page = rows.slice(0, PAGE_SIZE);
+  const nextCursor = rows.length > PAGE_SIZE ? page.at(-1)?.id : undefined;
+  const ids = page.map((post) => post.id);
+
+  if (!ids.length) {
+    return { posts: [], nextCursor };
+  }
+
+  // Numera os comentários de cada publicação do mais novo para o mais antigo: só os primeiros
+  // vêm, a não ser na publicação aberta em “Ver todos”.
+  const ranked = db
+    .select({
+      id: communityComments.id,
+      postId: communityComments.postId,
+      authorId: communityComments.authorId,
+      name: user.name,
+      preferredName: user.preferredName,
+      body: sql<string>`${communityComments.body}`.as('body'),
+      createdAt: communityComments.createdAt,
+      position:
+        sql<number>`row_number() over (partition by ${communityComments.postId} order by ${communityComments.id} desc)`.as(
+          'position',
+        ),
+    })
+    .from(communityComments)
+    .innerJoin(user, eq(communityComments.authorId, user.id))
+    .where(and(isNotNull(communityComments.body), inArray(communityComments.postId, ids)))
+    .as('ranked');
+
+  const [likes, commentCounts, comments] = await Promise.all([
+    db
+      .select({
+        postId: communityPostLikes.postId,
+        total: count(),
+        mine: sql<boolean>`bool_or(${communityPostLikes.userId} = ${viewerId})`,
+      })
+      .from(communityPostLikes)
+      .where(inArray(communityPostLikes.postId, ids))
+      .groupBy(communityPostLikes.postId),
+    db
+      .select({ postId: communityComments.postId, total: count() })
+      .from(communityComments)
+      .where(and(isNotNull(communityComments.body), inArray(communityComments.postId, ids)))
+      .groupBy(communityComments.postId),
+    db
+      .select()
+      .from(ranked)
+      .where(
+        or(
+          lte(ranked.position, COMMUNITY_COMMENT_PREVIEW),
+          expandedPostId === undefined ? undefined : eq(ranked.postId, expandedPostId),
+        ),
+      )
+      .orderBy(asc(ranked.id)),
+  ]);
+
+  const likesByPost = new Map(likes.map((like) => [like.postId, like]));
+  const countsByPost = new Map(commentCounts.map((item) => [item.postId, item.total]));
+
+  return {
+    nextCursor,
+    posts: page.map((post) => ({
+      ...post,
+      likeCount: likesByPost.get(post.id)?.total ?? 0,
+      likedByViewer: likesByPost.get(post.id)?.mine ?? false,
+      commentCount: countsByPost.get(post.id) ?? 0,
+      comments: comments.filter((comment) => comment.postId === post.id),
+    })),
+  };
 }

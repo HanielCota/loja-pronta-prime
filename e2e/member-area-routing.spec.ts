@@ -82,15 +82,15 @@ test('the store links directly to the entitled course and the lesson links to a 
   page,
 }) => {
   await signIn(page, email, PASSWORD, '/loja-pronta');
-  const switcher = page.getByRole('navigation', { name: 'Suas áreas' });
-  const store = switcher.getByRole('link', { name: 'Loja Pronta', exact: true });
-  const course = switcher.getByRole('link', { name: 'Curso Zé Mauro', exact: true });
-  await expect(store).toHaveAttribute('aria-current', 'true');
+  // The member menu links the entitled course; the old area switcher is gone.
+  await expect(page.getByRole('navigation', { name: 'Suas áreas' })).toHaveCount(0);
+  await page.locator('summary').filter({ hasText: 'Menu de membros' }).first().click();
+  const members = page.getByRole('navigation', { name: 'Menu de membros' });
+  const course = members.getByRole('link', { name: 'Curso Zé Mauro', exact: true });
   await expect(course).toHaveAttribute('href', '/ze-mauro');
-  await expect(switcher.getByRole('link', { name: 'SLL', exact: true })).toHaveCount(0);
+  await expect(members.getByRole('link', { name: 'SLL', exact: true })).toHaveCount(0);
   await course.press('Enter');
   await expect(page).toHaveURL('/ze-mauro');
-  await expect(course).toHaveAttribute('aria-current', 'true');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 
   await page.goto('/ze-mauro/aula/' + lessonId);

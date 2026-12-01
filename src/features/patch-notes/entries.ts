@@ -14,6 +14,48 @@ export const patchNotes: readonly PatchNoteDay[] = [
     changes: [
       {
         kind: 'Melhoria',
+        title: 'Comunidade dentro do curso',
+        description:
+          'Após a atualização, Comunidades abrirá dentro do SLL e do curso do Zé Mauro, com o mesmo menu lateral à esquerda. Curtir, comentar e remover mantêm você na mesma página. Quem entra pela Loja Pronta continua com o menu da Loja Pronta.',
+      },
+      {
+        kind: 'Novo',
+        title: 'Curtidas e comentários na comunidade',
+        description:
+          'Após a atualização, cada publicação de Comunidades terá os botões Curtir e Comentar, como nas comunidades de cursos. Os últimos comentários aparecem logo abaixo do texto, e os anteriores abrem em “Ver comentários anteriores”. Cada pessoa pode remover o que comentou.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Seletor de áreas removido',
+        description:
+          'Após a atualização, o seletor “Loja Pronta | SLL” acima do conteúdo deixará de aparecer. Quem tem os dois acessos muda de área pelo menu lateral: no SLL, em “Outras áreas”; na Loja Pronta, pelo atalho do curso.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Menu do SLL organizado em grupos',
+        description:
+          'Após a atualização, todos os atalhos do menu do SLL ficarão em grupos com título. Minha operação terá Painel, Minhas Lojas e Meu plano. Aprender terá o Método, as Ferramentas, os Cursos e o Comece aqui. Comunidade terá Comunidades e a mentoria. Os itens do vídeo de boas-vindas continuam no mesmo lugar.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Etapas bloqueadas no menu do SLL',
+        description:
+          'Após a atualização, o menu do SLL mostrará um cadeado nas etapas que ainda não abriram, como no vídeo de boas-vindas. Ao passar o mouse, aparece qual etapa falta concluir. A etapa perde o cadeado e volta a abrir quando a anterior for concluída.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Etapa e passo acima do título',
+        description:
+          'Após a atualização, a página da etapa mostrará “Etapa 1” acima do título, e a aula mostrará em qual passo você está, como “Passo 2 de 4”, igual ao vídeo de boas-vindas.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Link de materiais na calculadora',
+        description:
+          'Após a atualização, o link “Guia e planilha de custos” só aparecerá na calculadora quando a página de materiais estiver publicada. Antes, ele podia levar a uma página não encontrada.',
+      },
+      {
+        kind: 'Melhoria',
         title: 'Comunidades no menu lateral',
         description:
           'Após a atualização, Comunidades ficará no menu lateral. No celular, abra o menu de membros para encontrar o atalho. As publicações mostrarão o nome e a data juntos, e o campo para escrever ficará em destaque.',
