@@ -67,6 +67,7 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
+  assertTestDatabase();
   await database().query('delete from learning_stages where id = $1', [stageId]);
   if (userId) {
     await database().query('delete from "user" where id = $1', [userId]);
