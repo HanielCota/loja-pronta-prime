@@ -11,6 +11,9 @@ export function communityPath(value: unknown): CommunityPath {
   return COMMUNITY_PATHS.find((path) => path === value) ?? COMMUNITY_PATH;
 }
 export const COMMUNITY_TITLE = 'Comunidades';
+/** O mural é privado: cada aluna vê só o que publicou; a equipe vê tudo e responde. */
+export const COMMUNITY_INTRO =
+  'Publique suas dúvidas e conquistas. Só você e a equipe veem o que você publica e as respostas.';
 export const COMMUNITY_POST_MAX_LENGTH = 2000;
 export const COMMUNITY_COMMENT_MAX_LENGTH = 1000;
 /** Comentários visíveis em cada publicação antes de “Ver todos”. */

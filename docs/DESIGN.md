@@ -250,6 +250,9 @@ o tema escuro e o alto contraste.
   `/sll/comunidade` and the Zé Mauro menu opens `/ze-mauro/comunidade`, each with its own menu and
   the community link marked as current. `/comunidades` keeps the member frame for Loja Pronta.
   The three pages render the same feed component, and every action returns to the page it came from.
+- Later on December 1, 2026, the owner made the feed private. Each member sees only her own posts
+  and the conversation on them; administrators see every post and answer there. The intro and the
+  composer say that only the member and the team can read what she publishes.
 - A linha de baixo da barra do topo é fina (1px, `border-border`).
 - Nas áreas (`AreaShell`), do tablet pra cima, a barra fica **presa no topo** ao rolar, com fundo
   `bg-background/80` desfocado; com "Mais contraste" ou menos transparência no aparelho, o fundo

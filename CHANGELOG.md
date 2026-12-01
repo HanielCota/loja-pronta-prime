@@ -15,7 +15,9 @@ recorded separately from code integration.
   `data/mentorship/content.json` once, through `learning_content_imports` key
   `mentorship-ze-doc-2026-12-01`, during `migrate-production`. Only empty lesson slots are filled;
   recordings are stored at 12:00 Brasília and displayed by date only.
-
+- Make the community feed private. Members read, like and comment only on their own posts;
+  administrators (not during staff visits) read every post and answer. Feed queries and the like
+  and comment actions apply the same author-or-moderator rule.
 - Add likes and comments to community posts. Migration `0093_community-reactions` creates
   `community_post_likes` (one row per member and post) and `community_comments` (soft removal by
   clearing the body, idempotent submission keys). New per-user rate limits:

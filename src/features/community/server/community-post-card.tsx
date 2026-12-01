@@ -113,7 +113,7 @@ export function CommunityPostCard({
               <ConfirmAction
                 label="Remover publicação"
                 title="Quer remover esta publicação?"
-                description="O texto e os comentários deixarão de aparecer para todas as pessoas da comunidade."
+                description="O texto e os comentários deixarão de aparecer para você e para a equipe."
               >
                 <form action={removeCommunityPost.bind(null, post.id, basePath)}>
                   <Button type="submit" variant="destructive" className="w-fit">
@@ -165,7 +165,7 @@ export function CommunityPostCard({
                         <ConfirmAction
                           label="Remover comentário"
                           title="Quer remover este comentário?"
-                          description="O texto deixará de aparecer para todas as pessoas da comunidade."
+                          description="O texto deixará de aparecer na conversa."
                         >
                           <form action={removeCommunityComment.bind(null, comment.id, basePath)}>
                             <Button type="submit" variant="destructive" className="w-fit">

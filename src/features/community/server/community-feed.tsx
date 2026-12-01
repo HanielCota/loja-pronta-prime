@@ -33,7 +33,10 @@ export async function CommunityFeed({
   const before = rowParam(antes);
   const expanded = rowParam(comentarios);
   const viewerName = greetingName(session.user) || 'Aluna';
-  const { posts, nextCursor } = await readCommunityFeed(before, session.user.id, expanded);
+  const { posts, nextCursor } = await readCommunityFeed(before, session.user.id, {
+    seeAll: canModerate,
+    expandedPostId: expanded,
+  });
 
   return (
     <>
@@ -112,7 +115,8 @@ export async function CommunityFeed({
             </h3>
             {before === undefined && canWrite ? (
               <p className="text-body text-muted-foreground">
-                Você pode começar com uma pergunta ou contar como está indo sua loja.
+                Você pode começar com uma pergunta ou contar como está indo sua loja. A equipe
+                responde aqui.
               </p>
             ) : null}
           </div>
