@@ -3,6 +3,12 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-12-01
+
+- Restore the SLL walkthrough layout, light palette, navigation hierarchy, store connection
+  action and original course cover fallbacks. Method steps open the appropriate lesson directly.
+  Published artwork still takes precedence, and lesson access and progress use the existing rules.
+
 ## 2026-11-30
 
 - Count up to 25 supplier models in a Loja Pronta selection. Show the available colors and sizes

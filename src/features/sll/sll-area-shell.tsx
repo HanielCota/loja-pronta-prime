@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Store } from 'lucide-react';
+import { ArrowLeft, MessageSquare, Store } from 'lucide-react';
 import { BrandLink } from '@/components/brand/site-navbar';
 import { Button } from '@/components/ui/button';
 import { AccountMenu } from '@/features/member/components/account-menu';
@@ -24,6 +24,7 @@ type SllPageProps = {
   context?: string | undefined;
   intro?: string | undefined;
   divideHeader?: boolean;
+  titleClassName?: string;
   /** Destaque antes do título (o banner do painel). */
   beforeHeader?: ReactNode;
   /** O caminho de volta, antes do título (etapas, cursos e aulas). */
@@ -42,6 +43,7 @@ export function SllPage({
   context,
   intro,
   divideHeader = false,
+  titleClassName,
   beforeHeader,
   backLink,
   children,
@@ -74,7 +76,14 @@ export function SllPage({
         {context ? (
           <p className="text-sm font-medium text-pretty text-muted-foreground">{context}</p>
         ) : null}
-        <h1 className="text-title font-semibold text-balance sm:text-title-lg">{title}</h1>
+        <h1
+          className={cn(
+            'text-title font-semibold text-balance in-[.sll-reference]:font-bold sm:text-title-lg',
+            titleClassName,
+          )}
+        >
+          {title}
+        </h1>
         {intro ? (
           <p className="max-w-[60ch] text-body text-pretty text-muted-foreground">{intro}</p>
         ) : null}
@@ -94,15 +103,24 @@ type SllAreaFrameProps = {
   children: ReactNode;
 };
 
-/**
- * Moldura do SLL, separada da Loja Pronta: um painel (dashboard). No computador, o menu lateral
- * fica fixo na altura da tela, de ponta a ponta, com a marca e o tema no topo, as seções no meio
- * (rolam sozinhas, se forem muitas) e, no pé, a troca de área e a conta. Não tem barra no topo:
- * o conteúdo começa no alto, à direita. No celular, volta a barra do topo (com as abas das
- * áreas) e as seções abrem pelo controle "Seções do SLL", acima do título. Mora no `layout.tsx`:
- * ao trocar de página, o menu fica parado e só o conteúdo muda (com o esboço de carregamento
- * enquanto a página nova não chega).
- */
+function SllSupportLink({ className }: { className?: string }) {
+  return (
+    <nav aria-label="Ajuda do SLL" className={className}>
+      <Button
+        asChild
+        size="icon"
+        aria-label="Suporte"
+        className="rounded-full bg-sll-support shadow-card lg:size-12"
+      >
+        <Link href="/perfil#suporte">
+          <MessageSquare aria-hidden="true" className="size-5 fill-current" />
+        </Link>
+      </Button>
+    </nav>
+  );
+}
+
+/** The layout keeps navigation mounted while the current course page loads. */
 export function SllAreaFrame({
   account,
   hasChoice,
@@ -127,24 +145,35 @@ export function SllAreaFrame({
           'min-h-dvh lg:grid',
           navigation
             ? 'lg:grid-cols-[18rem_minmax(0,1fr)]'
-            : 'lg:grid-cols-[17rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)]',
+            : 'lg:grid-cols-[var(--sll-rail-width)_minmax(0,1fr)]',
         )}
       >
         <aside
           aria-label={navigation?.label ?? 'Navegação do SLL'}
           className={cn(
-            'hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:border-r lg:border-border lg:bg-card lg:px-4 lg:pt-5 lg:pb-4 forced-colors:border-[CanvasText]',
-            navigation ? 'lg:gap-6' : 'lg:gap-4',
+            'hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:gap-6 lg:border-r lg:border-border lg:bg-card lg:px-4 lg:pt-5 lg:pb-4 forced-colors:border-[CanvasText]',
+            !navigation && 'lg:pt-7',
           )}
         >
-          <div
-            className={cn(
-              'flex items-center justify-between gap-2',
-              !navigation && 'border-b border-border pb-3 forced-colors:border-[CanvasText]',
+          <div className="flex items-center justify-between gap-2">
+            {navigation ? (
+              <>
+                <BrandLink className="ml-1" />
+                <ThemeToggleButton />
+              </>
+            ) : (
+              <Link
+                href="/menu"
+                prefetch={false}
+                className="flex min-h-11 w-fit items-center rounded-xl px-3 focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <span className="sr-only">Escala Shop</span>
+                <span
+                  aria-hidden="true"
+                  className="h-6 w-44 bg-link mask-[url(/brand/sll/escala-shop-wordmark.png)] mask-contain mask-center mask-no-repeat forced-colors:bg-[LinkText] forced-colors:forced-color-adjust-none"
+                />
+              </Link>
             )}
-          >
-            <BrandLink className="ml-1" />
-            <ThemeToggleButton />
           </div>
           <ScrollFade className="-mx-1 min-h-0 flex-1 px-1">
             {navigation?.rail ?? <SllSidebar variant="rail" />}
@@ -166,6 +195,11 @@ export function SllAreaFrame({
                 </Link>
               </nav>
             ) : null}
+            {navigation ? null : (
+              <div className="flex justify-end">
+                <ThemeToggleButton />
+              </div>
+            )}
             <AccountMenu
               variant="sidebar"
               name={accountName}
@@ -186,15 +220,26 @@ export function SllAreaFrame({
           <PageMain
             id="sll-content"
             tabIndex={-1}
-            className="mx-auto flex w-full max-w-[1200px] flex-col gap-8 px-4 pt-6 pb-12 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-6 sm:pt-8 lg:px-10 lg:pt-10"
+            className={cn(
+              'mx-auto flex w-full flex-col gap-8 px-4 pt-6 pb-12 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-6 sm:pt-8',
+              navigation
+                ? 'max-w-[1200px] lg:px-10 lg:pt-10'
+                : 'max-w-[1460px] lg:px-10 lg:pt-12 lg:pb-20 xl:px-14',
+            )}
           >
-            <div className="lg:hidden">
-              {navigation?.disclosure ?? <SllSidebar variant="disclosure" />}
+            <div className="flex items-start gap-3 lg:hidden">
+              <div className="min-w-0 flex-1">
+                {navigation?.disclosure ?? <SllSidebar variant="disclosure" />}
+              </div>
+              {navigation ? null : <SllSupportLink className="pt-4" />}
             </div>
             <NavigationPending fallback={<PageLoading />}>{children}</NavigationPending>
           </PageMain>
         </div>
       </div>
+      {navigation ? null : (
+        <SllSupportLink className="fixed right-[calc(1rem+env(safe-area-inset-right,0px))] bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] z-20 hidden lg:block [html:has(&)]:lg:scroll-pb-[calc(5rem+env(safe-area-inset-bottom,0px))]" />
+      )}
     </>
   );
 }

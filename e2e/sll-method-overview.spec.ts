@@ -144,12 +144,12 @@ test('mostra estados corretos e mantém cartão, menu e URL direta coerentes', a
     has: page.getByRole('heading', { name: 'Biblioteca de Conhecimento', exact: true }),
   });
   await expect(stage1).toContainText('0 de 1 ações obrigatórias concluídas.');
-  await expect(stage1.getByRole('link', { name: 'Começar etapa', exact: true })).toBeVisible();
+  await expect(stage1.getByRole('link', { name: 'Ver passo a passo', exact: true })).toBeVisible();
   await expect(stage2).toContainText('Abre depois da Etapa 1');
   await expect(stage2.getByRole('link')).toHaveCount(0);
   await expect(stage3).toContainText('Esta etapa ainda está em preparação.');
   await expect(stage3.getByRole('link')).toHaveCount(0);
-  const toolsLink = page.getByRole('link', { name: 'Acessar ferramentas', exact: true });
+  const toolsLink = page.getByRole('link', { name: 'Acessar Ferramentas', exact: true });
   await expect(toolsLink).toBeVisible();
   await expect(toolsLink).toHaveAttribute('href', '/sll/recursos');
   await mkdir('.data/sll-stage05-screens', { recursive: true });
@@ -161,7 +161,9 @@ test('mostra estados corretos e mantém cartão, menu e URL direta coerentes', a
 
   await page.goto(`/sll/metodo/etapa/${stageIds[1]}`);
   await expect(page.getByText('Conclua Sua loja no ar em 7 dias', { exact: false })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Começar etapa', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Receber Plano de Ação', exact: true })).toHaveCount(
+    0,
+  );
 
   await database().query(
     'insert into learning_lesson_progress (user_id,lesson_id,completed_at) values ($1,$2,now())',
@@ -169,7 +171,9 @@ test('mostra estados corretos e mantém cartão, menu e URL direta coerentes', a
   );
   await page.goto('/sll/metodo');
   await expect(stage1.getByRole('link', { name: 'Revisar etapa', exact: true })).toBeVisible();
-  await expect(stage2.getByRole('link', { name: 'Começar etapa', exact: true })).toBeVisible();
+  await expect(
+    stage2.getByRole('link', { name: 'Receber Plano de Ação', exact: true }),
+  ).toBeVisible();
   await expect(stage3).toContainText('Esta etapa ainda está em preparação.');
 
   await database().query(

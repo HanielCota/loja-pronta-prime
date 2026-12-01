@@ -187,6 +187,46 @@
   --card-shadow: 0 0 0 1px #8e8e93, 0 8px 24px -12px rgb(0 0 0 / 0.18);
 }
 
+/* The light palette sampled from Pri's SLL walkthrough is scoped to the course. */
+:root:not(.dark) .sll-reference {
+  --background: #f5f0ed;
+  --card: #fdf9f5;
+  --foreground: #0d2538;
+  --muted: #eee6df;
+  --primary: #452e9a;
+  --primary-hover: #38237f;
+  --primary-soft: #efe9f8;
+  --ring: #452e9a;
+  --segment: #eee5de;
+  --segment-thumb: #fdf9f5;
+  --border: #ded5cf;
+  --progress-track: #e9e1db;
+  --card-shadow: 0 0 0 1px rgb(48 31 21 / 0.05), 0 2px 5px rgb(48 31 21 / 0.06);
+  --sll-support: #390e61;
+}
+
+:root:not(.dark):not([data-contrast='more']) .sll-reference {
+  --link: #452e9a;
+  --muted-foreground: #59504a;
+}
+
+:root:not(.dark)[data-contrast='more'] .sll-reference {
+  --border: #8e8e93;
+  --card-shadow: 0 0 0 1px #8e8e93;
+}
+
+.sll-reference {
+  --radius-card: var(--radius-2xl);
+  --button-radius: 12px;
+  --sll-rail-width: 16rem;
+  --sll-banner-ink: #ffffff;
+  --sll-banner-shade: #141019;
+  --sll-mercado-livre: #e8c900;
+  --sll-course-ads: #8f3d8c;
+  --sll-course-affiliates: #746400;
+  --sll-course-mindset: #006e91;
+}
+
 @theme inline {
   --font-sans: var(--font-manrope), 'Helvetica Neue', sans-serif;
   --font-mono: var(--font-inconsolata), Consolas, 'Courier New', monospace;
@@ -239,8 +279,16 @@
   --color-ring: var(--ring);
   --color-segment: var(--segment);
   --color-segment-thumb: var(--segment-thumb);
+  --color-banner-ink: var(--sll-banner-ink);
+  --color-banner-shade: var(--sll-banner-shade);
+  --color-mercado-livre: var(--sll-mercado-livre);
+  --color-course-ads: var(--sll-course-ads);
+  --color-course-affiliates: var(--sll-course-affiliates);
+  --color-course-mindset: var(--sll-course-mindset);
+  --color-sll-support: var(--sll-support, var(--primary));
 
   --radius-field: 12px;
+  --radius-action: var(--button-radius, 9999px);
 
   --shadow-card: var(--card-shadow);
 }

@@ -218,7 +218,7 @@ export function SllLessonViewer({
 
   const lessonHeading = (
     <div className="flex flex-col gap-2">
-      <p className="text-sm text-muted-foreground">
+      <p className="text-sm font-semibold tracking-wide text-link uppercase">
         {data.lesson.sourceNumber
           ? `Aula ${data.lesson.sourceNumber}`
           : `Aula ${data.lesson.number} de ${data.lesson.total}`}
@@ -227,7 +227,7 @@ export function SllLessonViewer({
       <h2
         id="lesson-title"
         tabIndex={-1}
-        className="text-title font-semibold text-balance wrap-anywhere text-foreground outline-none"
+        className="text-title font-bold text-balance wrap-anywhere text-foreground outline-none sm:text-title-lg"
       >
         {data.lesson.title}
       </h2>

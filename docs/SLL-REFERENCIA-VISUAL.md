@@ -5,6 +5,29 @@ autorizada pelo dono. A conta já estava conectada. Foram visitadas apenas as p�
 nenhuma aula, loja ou preferência da conta original foi alterada. Credenciais não fazem parte
 deste documento.
 
+## December 1, 2026 restoration
+
+The original desktop tour is in [Boas-vindas ao SLL](https://player-vz-dbb97dad-52b.tv.pandavideo.com.br/embed/?v=9d49ad09-6743-43db-9672-d9a90c68575d).
+The three voice messages report that a button with a different position or color from the tutorial
+can prevent students from recognizing it. The original host shown in the recording was unavailable.
+
+| Time      | Screen       | Visual reference                                                                           |
+| --------- | ------------ | ------------------------------------------------------------------------------------------ |
+| 4:51–5:00 | Dashboard    | Wordmark, warm background, full-bleed carousel, greeting and full-width Shopee card        |
+| 5:17      | Minhas Lojas | Platform strip, disconnected store card, soft “Conectar Shopee” action and add-store tile  |
+| 5:27      | Method       | Three cards, inline stage icons and labels, purple actions and a separate tools row        |
+| 5:38      | Stage 1      | Horizontal step rows with progress and an “Abrir passo” link                               |
+| 5:50      | Lesson       | Wide player on the left, compact lesson sequence on the right and the lesson summary below |
+| 6:44      | Resources    | Platform strip, heading per resource group and purple buttons                              |
+| 8:39–9:01 | Courses      | Method callout, featured course and smaller cover-first library cards                      |
+
+The reference is a compressed desktop recording. The palette was sampled from flat regions, and
+spacing was estimated against a 16rem desktop rail. The dark and narrow layouts follow the platform's
+accessible responsive behavior. The wordmark, three fallback covers and five tool icons were recovered from those
+frames. Published artwork and administrative copy take precedence. The recordings “A tribo das
+soberanas”, “Comece por aqui”, and “Credenciamento na Shopee + vinculação Escala Shop” were also
+sampled. The welcome tour provides the usable desktop SLL reference among the four recordings.
+
 ## November 23, 2026 recording review
 
 “Boas-vindas ao SLL” shows the dashboard at 4:51, store platform strip and cards at 5:17,

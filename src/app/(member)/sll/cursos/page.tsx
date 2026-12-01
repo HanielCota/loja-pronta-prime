@@ -1,7 +1,7 @@
 import { courseCoverSrc } from '@/features/sll/course-cover';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowRight, BookOpen } from 'lucide-react';
+import { ArrowRight, BookOpen, Lightbulb } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { panelCard } from '@/features/member/components/area-shell';
 import { SllPage } from '@/features/sll/sll-area-shell';
@@ -23,20 +23,19 @@ type CourseCatalogEntry = {
 };
 
 const courseGridClass = 'grid gap-4 @xl:grid-cols-2 @4xl:grid-cols-3';
-const courseCoverClass = 'aspect-video w-full shrink-0 rounded-t-card';
+const courseCoverClass = 'aspect-video w-full shrink-0 rounded-card';
+
+const originalCourseArt: Partial<Record<string, { label: string; color: string }>> = {
+  'shopee-ads-completo': { label: 'Shopee Ads', color: 'bg-course-ads' },
+  'afiliados-do-vendedor': { label: 'Afiliados', color: 'bg-course-affiliates' },
+  'mentalidade-blindada': { label: 'Mentalidade', color: 'bg-course-mindset' },
+};
 
 /** "1 aula · 12 min", "11 aulas · 2 h 47 min", "8 aulas". Sem aula publicada, nada: o cartão já diz "Aulas em breve". */
 function lessonSummary(lessonCount: number, minutes: number) {
   if (!lessonCount) return null;
   const duration = formatDuration(minutes);
   return `${lessonCount} ${lessonCount === 1 ? 'aula' : 'aulas'}${duration ? ` · ${duration}` : ''}`;
-}
-
-/** O botão diz em que ponto ela está: abrir, continuar ou revisar. */
-function courseActionLabel(completedCount: number, lessonCount: number) {
-  if (completedCount === lessonCount) return 'Revisar curso';
-  if (completedCount) return 'Continuar curso';
-  return 'Abrir curso';
 }
 
 export default async function ComplementaryCoursesPage() {
@@ -63,23 +62,32 @@ export default async function ComplementaryCoursesPage() {
       hasChoice={products.length > 1}
       title={copy.coursesTitle}
       intro={copy.coursesIntro}
-      backLink={{ href: '/sll', label: 'Voltar ao painel' }}
+      backLink={{ href: '/sll', label: 'Voltar' }}
     >
       <SllPlatforms />
       {catalog.length && hasMethod ? (
-        <Button asChild variant="link" size="inline" className="-ml-2 w-fit px-2">
-          <Link href="/sll/metodo">
-            Ver Método SLL <ArrowRight aria-hidden="true" />
-          </Link>
-        </Button>
+        <div className="flex flex-wrap items-center gap-4 rounded-card border border-border/60 p-5 forced-colors:border-[CanvasText]">
+          <Lightbulb aria-hidden="true" className="size-6 shrink-0 text-link" />
+          <div className="min-w-0 flex-1 basis-56">
+            <p className="text-body font-bold">Cursos são aprofundamentos opcionais</p>
+            <p className="text-body text-muted-foreground">
+              Termine a primeira etapa do Método para colocar sua loja no ar.
+            </p>
+          </div>
+          <Button asChild variant="link" size="inline" className="w-fit whitespace-normal">
+            <Link href="/sll/metodo">
+              Voltar ao Método <ArrowRight aria-hidden="true" />
+            </Link>
+          </Button>
+        </div>
       ) : null}
       {catalog.length ? (
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-8">
           {featured ? (
             <section aria-labelledby="featured-course-title" className="@container">
               <h2
                 id="featured-course-title"
-                className="mb-4 text-body font-semibold text-foreground"
+                className="mb-4 text-headline font-bold text-foreground"
               >
                 {copy.coursesFeaturedTitle}
               </h2>
@@ -88,22 +96,16 @@ export default async function ComplementaryCoursesPage() {
               </div>
             </section>
           ) : null}
-          <section
-            aria-labelledby="all-courses-title"
-            className={cn(
-              '@container',
-              featured && 'border-t border-border pt-4 forced-colors:border-[CanvasText]',
-            )}
-          >
-            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-              <h2 id="all-courses-title" className="text-body font-semibold text-foreground">
+          <section aria-labelledby="all-courses-title" className="@container">
+            <div className="mb-4">
+              <h2 id="all-courses-title" className="text-headline font-bold text-foreground">
                 {copy.coursesLibraryTitle}
               </h2>
               <p className="text-body text-muted-foreground">
                 {catalog.length} {catalog.length === 1 ? 'curso' : 'cursos'}
               </p>
             </div>
-            <ul className={courseGridClass}>
+            <ul className={cn(courseGridClass, 'max-w-4xl')}>
               {catalog.map((entry) => (
                 <li className="flex min-w-0 flex-col" key={entry.course.id}>
                   <CourseCard entry={entry} />
@@ -130,9 +132,14 @@ function CourseCard({
   entry: CourseCatalogEntry;
   featured?: boolean;
 }) {
+  const art = originalCourseArt[course.slug];
+  const cover = course.coverStorageKey
+    ? courseCoverSrc(course.id, course.coverStorageKey)
+    : art && `/brand/sll/${course.slug}.webp`;
+
   return (
-    <article className={cn(panelCard, 'min-w-0 flex-1 p-0 sm:p-0')}>
-      {course.coverStorageKey ? (
+    <article className={cn(panelCard, 'relative min-w-0 flex-1 gap-0 p-0 sm:p-0')}>
+      {cover ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           alt={course.coverAlt ?? ''}
@@ -140,7 +147,7 @@ function CourseCard({
           width={1280}
           height={720}
           loading={featured ? undefined : 'lazy'}
-          src={courseCoverSrc(course.id, course.coverStorageKey)}
+          src={cover}
         />
       ) : (
         <div
@@ -151,8 +158,32 @@ function CourseCard({
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-3 p-5">
-        <h3 className="text-headline font-semibold text-balance wrap-anywhere text-foreground">
-          {course.title}
+        {art || featured ? (
+          <div className="flex flex-wrap items-center gap-3 text-sm font-semibold uppercase">
+            {art ? (
+              <span className={cn('rounded-full px-2.5 py-0.5 text-banner-ink', art.color)}>
+                {art.label}
+              </span>
+            ) : null}
+            {featured ? <span className="text-link">Destaque</span> : null}
+          </div>
+        ) : null}
+        <h3
+          className={cn(
+            'text-body font-bold text-balance wrap-anywhere text-foreground',
+            featured && 'text-headline',
+          )}
+        >
+          {lessonCount ? (
+            <Link
+              href={`/sll/cursos/${course.slug}`}
+              className="inline-flex min-h-11 items-center after:absolute after:inset-0 after:rounded-card hover:underline focus-visible:after:outline-2 focus-visible:after:outline-ring"
+            >
+              {course.title}
+            </Link>
+          ) : (
+            course.title
+          )}
         </h3>
         {course.description ? (
           <p className="text-body wrap-anywhere text-muted-foreground">{course.description}</p>
@@ -160,21 +191,18 @@ function CourseCard({
         {lessonCount ? (
           <div className="mt-auto flex flex-col gap-3">
             <p className="text-sm text-muted-foreground">{lessonSummary(lessonCount, minutes)}</p>
-            <div className="flex flex-col gap-2">
-              <p className="text-sm text-muted-foreground">
-                {completedCount} de {lessonCount} aulas concluídas
-              </p>
-              <SllProgress
-                label={`Progresso de ${course.title}`}
-                completed={completedCount}
-                total={lessonCount}
-              />
-            </div>
-            <Button asChild variant={featured ? 'default' : 'soft'}>
-              <Link href={`/sll/cursos/${course.slug}`}>
-                {courseActionLabel(completedCount, lessonCount)} <ArrowRight aria-hidden="true" />
-              </Link>
-            </Button>
+            {completedCount > 0 ? (
+              <div className="flex flex-col gap-2">
+                <p className="text-sm text-muted-foreground">
+                  {completedCount} de {lessonCount} aulas concluídas
+                </p>
+                <SllProgress
+                  label={`Progresso de ${course.title}`}
+                  completed={completedCount}
+                  total={lessonCount}
+                />
+              </div>
+            ) : null}
           </div>
         ) : (
           <p className="mt-auto text-body text-muted-foreground">Aulas em breve</p>

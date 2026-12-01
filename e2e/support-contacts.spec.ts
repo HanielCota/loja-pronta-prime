@@ -173,14 +173,12 @@ test('administrators configure support contacts and students see the saved depar
           name: 'Cursos Complementares',
           exact: true,
         });
-        const supportLink = navigation.getByRole('link', { name: 'Suporte', exact: true });
+        const supportLink = student.getByRole('link', { name: 'Suporte', exact: true });
         await expect(courses).toBeVisible();
-        await courses.focus();
-        await student.keyboard.press('Tab');
-        await expect(supportLink).toBeFocused();
+        await expect(supportLink).toBeInViewport();
         await expect(supportLink).toHaveAttribute('href', '/perfil#suporte');
         await expect(supportLink).not.toHaveAttribute('aria-current', /.+/);
-        await student.keyboard.press('Enter');
+        await supportLink.press('Enter');
         await expect(student).toHaveURL(/\/perfil#suporte$/);
         await expect(support).toBeInViewport();
       }

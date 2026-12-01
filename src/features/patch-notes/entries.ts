@@ -10,6 +10,17 @@ export type PatchNoteDay = {
 /** Curated daily notes, newest first. Dates follow America/Sao_Paulo. */
 export const patchNotes: readonly PatchNoteDay[] = [
   {
+    date: '2026-12-01',
+    changes: [
+      {
+        kind: 'Correção',
+        title: 'Visual do SLL mais próximo das aulas da Pri',
+        description:
+          'Após a publicação, o painel, o método, as aulas, as lojas, os recursos e os cursos terão as cores e a disposição mostradas no vídeo de boas-vindas. O botão “Abrir passo” levará direto à aula, e a lista de aulas ficará ao lado do vídeo no computador.',
+      },
+    ],
+  },
+  {
     date: '2026-11-30',
     changes: [
       {

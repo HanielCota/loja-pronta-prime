@@ -293,6 +293,31 @@ o tema escuro e o alto contraste.
 
 ### Área SLL
 
+- On December 1, 2026, the owner requested the appearance shown in Pri's original SLL tour.
+  The light SLL theme uses a warm canvas (`#f5f0ed`), warm cards (`#fdf9f5`), deep blue text
+  (`#0d2538`), and the recorded purple for actions (`#452e9a`). These values live in the SLL scope
+  in `globals.css`. Cards use a 16px radius and filled and soft actions use a 12px radius. The
+  graphite theme, increased contrast, focus styles, readable text sizes and touch targets apply
+  to the restored layout.
+- The desktop rail is 16rem wide with the recorded Escala Shop wordmark. Minha operação shows
+  Painel and Minhas Lojas. Aprender shows SLL - Sistema Loja Lucrativa and Cursos Complementares.
+  The Method disclosure holds the stage shortcuts and Ferramentas Automáticas. Welcome, plan,
+  mentorship and other available course links follow the recorded groups. The existing responsive
+  disclosure provides the same destinations on mobile. The round support shortcut links to the
+  current help contacts throughout SLL. It sits beside the mobile section selector and floats
+  at the bottom of the desktop viewport.
+- Published highlights use a full-width image with overlaid text on wide screens and a stacked
+  layout on narrow screens. The carousel comes before the greeting. The Shopee card spans the
+  content below it, followed by study and resource shortcuts. The Method restores the recorded
+  stage action labels. Each first-stage step opens the relevant lesson directly and the lesson's
+  numbered sequence provides access to the other published lessons in that step.
+- Minhas Lojas, Resources and Complementary Courses restore the compact platform strip. Available
+  resource actions are filled purple. Course cards use their published covers when available and
+  the three original covers recovered from Pri's recording as fallbacks. The full card opens the
+  course when lessons are available. See [visual reference](SLL-REFERENCIA-VISUAL.md) for timestamps.
+- Earlier SLL decisions below document the evolution of the area. The December layout governs
+  the overlapping visual details.
+
 - SLL card surfaces use the 16px radius from `rounded-2xl` through the existing `rounded-card`
   class. Buttons and badges keep their existing shapes.
 - SLL sidebar labels for the Method, its three original stages, tools and complementary courses

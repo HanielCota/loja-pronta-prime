@@ -1,6 +1,3 @@
-import Link from 'next/link';
-import { MessageCircle } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { greetingName } from '../names';
 import { SllPage } from '@/features/sll/sll-area-shell';
 import { SllNextStepCard } from './sll-cards';
@@ -8,11 +5,7 @@ import { SllDashboardStoreCard, SllToolShortcuts } from './sll-dashboard-shortcu
 import type { SllStoreSummary } from '@/features/sll/store-overview';
 import { SllBannerCarousel } from '@/features/sll/components/sll-banner-carousel';
 import type { SllCopy } from '@/features/sll/copy';
-import {
-  chooseSllNextStep,
-  sllNextStepLabel,
-  type SllWelcomeProgress,
-} from '@/features/sll/dashboard-next-step';
+import { chooseSllNextStep, type SllWelcomeProgress } from '@/features/sll/dashboard-next-step';
 
 type SllAreaProps = {
   user: { name: string; email: string; preferredName?: string | null | undefined };
@@ -78,44 +71,23 @@ export function SllArea({
   return (
     <SllPage
       hasChoice={hasChoice}
-      product="Sistema Loja Lucrativa (SLL)"
-      title={`${firstVisit ? 'Boas-vindas' : 'Olá'}${name ? `, ${name}` : ''}!`}
+      title={`${firstVisit ? 'Boas-vindas' : 'Olá'}${name ? `, ${name}` : ''}! 👋`}
+      titleClassName="sm:text-title-xl"
       intro={hasLessons ? copy.dashboardIntro : copy.dashboardEmptyIntro}
-      beforeHeader={
-        banners.length ? (
-          <SllBannerCarousel
-            banners={banners}
-            studyAction={
-              nextStep ? { href: nextStep.href, label: sllNextStepLabel(nextStep) } : null
-            }
-          />
-        ) : undefined
-      }
+      beforeHeader={banners.length ? <SllBannerCarousel banners={banners} /> : undefined}
     >
-      <div className="@container/dashboard flex flex-col gap-6 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] [--dashboard-card-inset:--spacing(5)] sm:gap-8 sm:[--dashboard-card-inset:--spacing(6)]">
-        <div className="grid gap-4 @min-[56rem]/dashboard:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-          <SllNextStepCard
-            welcomeHref={welcomeHref}
-            methodHref={methodHref}
-            coursesHref={coursesHref}
-            welcomeProgress={welcomeProgress}
-            next={nextStep}
-            copy={copy}
-          />
-          <SllDashboardStoreCard summary={storeSummary} hasLojaPronta={hasLojaPronta} />
-        </div>
+      <div className="flex flex-col gap-8 [--dashboard-card-inset:--spacing(5)] sm:[--dashboard-card-inset:--spacing(6)]">
+        <SllDashboardStoreCard summary={storeSummary} hasLojaPronta={hasLojaPronta} />
+        <SllNextStepCard
+          welcomeHref={welcomeHref}
+          methodHref={methodHref}
+          coursesHref={coursesHref}
+          welcomeProgress={welcomeProgress}
+          next={nextStep}
+          copy={copy}
+        />
         <SllToolShortcuts resources={resources} />
       </div>
-      <Button
-        asChild
-        size="inline"
-        className="fixed right-[calc(1rem+env(safe-area-inset-right,0px))] bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] z-20 min-h-12 w-12 shadow-card motion-reduce:transition-none sm:w-auto sm:px-4 [html:has(&)]:scroll-pb-[calc(5rem+env(safe-area-inset-bottom,0px))]"
-      >
-        <Link href="/perfil#suporte">
-          <MessageCircle aria-hidden="true" className="size-6" />
-          <span className="sr-only sm:not-sr-only">Suporte</span>
-        </Link>
-      </Button>
     </SllPage>
   );
 }
