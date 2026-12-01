@@ -5,6 +5,8 @@ recorded separately from code integration.
 
 ## 2026-12-01
 
+- Let administrators preview mentorship lessons, live events and recordings from their own
+  session. Staff visits continue to use the student's purchase access.
 - Open Pri's SLL dashboard from the member home and the brand link when Pri is the preferred
   course, including for members with Loja Pronta access.
 - Put Communities in member side navigation and refine the private feed, composer and empty states.

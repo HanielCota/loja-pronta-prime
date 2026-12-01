@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { ArrowUpRight, CalendarDays, CirclePlay, Video } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { hasAdminRole } from '@/features/admin/access';
 import {
   CenteredMemberPage,
   panelCard,
@@ -44,9 +45,10 @@ function VideoLink({ href, label, title }: { href: string; label: string; title:
 
 export default async function MentorshipPage() {
   const { session, products } = await requireStudent(MENTORSHIP_PATH);
+  const adminPreview = !session.session.impersonatedBy && hasAdminRole(session.user.role);
   const [sllAccess, mentorshipAccess] = await Promise.all([
     readProductAccess('sll'),
-    hasMentorshipPurchase(session.user.id),
+    adminPreview || hasMentorshipPurchase(session.user.id),
   ]);
 
   if (!mentorshipAccess) {

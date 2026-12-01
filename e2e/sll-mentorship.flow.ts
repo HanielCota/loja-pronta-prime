@@ -125,6 +125,43 @@ test('administrator publishes lessons and updates upcoming events and recordings
   await expectNoA11yViolations(page);
 });
 
+test('administrators can preview the mentorship from their own account without a purchase', async ({
+  page,
+}) => {
+  await signIn(page, emails[0]!, PASSWORD, '/sll/mentoria');
+  await expect(page).toHaveURL('/sll/mentoria');
+
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 950 });
+
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((value) => localStorage.setItem('theme', value), theme);
+      await page.goto('/sll/mentoria');
+      await expect(
+        page.getByRole('link', { name: /Assistir aula · Aula de boas-vindas/ }),
+      ).toHaveAttribute('href', 'https://www.youtube.com/watch?v=abcdefghijk');
+      await expect(page.getByRole('link', { name: /Abrir live no YouTube/ })).toBeVisible();
+      await expect(page.getByRole('link', { name: /Ver gravação no YouTube/ })).toBeVisible();
+    }
+  }
+
+  const { rows } = await database().query<{ id: string }>(
+    'select id from "user" where email = $1',
+    [emails[1]],
+  );
+  await page.goto(`/admin/contas/${rows[0]!.id}`);
+  const visit = page.locator('details').filter({ hasText: 'Entrar como aluna' });
+  await visit.locator('summary').click();
+  await visit.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByRole('complementary', { name: 'Acesso à conta da aluna' })).toBeVisible();
+  await page.goto('/sll/mentoria');
+  await expect(
+    page.getByText('As aulas e as lives são exclusivas de quem comprou a mentoria.'),
+  ).toBeVisible();
+  const response = await page.request.get('/sll/mentoria');
+  expect(await response.text()).not.toMatch(/abcdefghijk|lmnopqrstuv/);
+});
+
 test('the history identifies a pending purchase and lets an administrator recover it', async ({
   page,
 }) => {
