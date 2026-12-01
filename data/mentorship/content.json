@@ -1,0 +1,76 @@
+{
+  "lessons": [
+    {
+      "slot": 1,
+      "title": "Aula 1 – Introdução",
+      "videoId": "9763f4fe-4937-44ea-b50b-0f1ccc7d7779",
+      "materials": []
+    },
+    {
+      "slot": 2,
+      "title": "Aula 2 – Como funcionam as 6 calls, as lives semanais e o grupo de suporte",
+      "videoId": "0d4eac9a-dc3b-4aa3-aa9e-e300ed1824f0",
+      "materials": [{ "label": "WhatsApp do suporte", "value": "https://wa.me/5527997394676" }]
+    },
+    {
+      "slot": 3,
+      "title": "Aula 3 – Espionagem de concorrentes",
+      "videoId": "c84a3064-3953-47cf-8297-2fad70de7e7b",
+      "materials": [
+        {
+          "label": "Extensão Avant Pro",
+          "value": "https://chromewebstore.google.com/detail/avantpro-shp/bdacdlgckffnbefkmpaidndepokpognm"
+        },
+        { "label": "E-mail de acesso", "value": "mindseller@hotmail.com" }
+      ]
+    },
+    {
+      "slot": 4,
+      "title": "Aula 4 – Planilha de precificação",
+      "videoId": "ba9a4eb9-ee1f-46c8-ab02-4db15b35f446",
+      "materials": [
+        {
+          "label": "Planilha de precificação",
+          "value": "https://docs.google.com/spreadsheets/d/1St3w3Z4zfLgJwvTCDXTGIZis4IIPH6aN/edit?gid=816596700#gid=816596700"
+        },
+        { "label": "Extensão MindSeller", "value": "https://lp.mindseller.com.br/tools" }
+      ]
+    },
+    {
+      "slot": 5,
+      "title": "Aula 5 – Compra facilitada e lista de fornecedores",
+      "videoId": "7605a8fa-6a9f-4be5-89db-d671c7f378cc",
+      "materials": [
+        {
+          "label": "Lista de fornecedores",
+          "value": "https://claude.ai/code/artifact/54526d9a-df29-475a-860d-0458e5b7be96"
+        },
+        { "label": "Senha da lista", "value": "Mindseller2026" },
+        { "label": "WhatsApp do suporte", "value": "https://wa.me/5527997394676" }
+      ]
+    },
+    {
+      "slot": 6,
+      "title": "Aula 6 – Logística SP/ES",
+      "videoId": "b26ffb5f-7c15-44f2-9a4e-722a4012a98e",
+      "materials": [{ "label": "WhatsApp do suporte", "value": "https://wa.me/5527997394676" }]
+    }
+  ],
+  "recordings": [
+    {
+      "title": "Mentoria ao vivo – 11/11",
+      "date": "2026-11-11",
+      "videoId": "6640444a-e65b-4289-ad81-9e24121f64f5"
+    },
+    {
+      "title": "Mentoria ao vivo – 18/11",
+      "date": "2026-11-18",
+      "videoId": "69a13a38-83b9-4d6c-8ab9-5947dbc93f09"
+    },
+    {
+      "title": "Mentoria ao vivo – 25/11",
+      "date": "2026-11-25",
+      "videoId": "f4c10541-f3a6-452e-ad3c-23ff8ea0f19c"
+    }
+  ]
+}

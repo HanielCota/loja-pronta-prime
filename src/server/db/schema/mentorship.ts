@@ -1,9 +1,13 @@
-import { integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+
+/** Um material de apoio da aula: link (`https://`) ou texto curto, como um e-mail de acesso. */
+export type MentorshipMaterial = { label: string; value: string };
 
 export const mentorshipLessons = pgTable('mentorship_lessons', {
   slot: integer('slot').primaryKey(),
   title: text('title').notNull(),
   videoUrl: text('video_url').notNull(),
+  materials: jsonb('materials').$type<MentorshipMaterial[]>().default([]).notNull(),
 });
 
 export const mentorshipLives = pgTable('mentorship_lives', {

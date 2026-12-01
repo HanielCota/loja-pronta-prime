@@ -13,6 +13,24 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-01',
     changes: [
       {
+        kind: 'Novo',
+        title: 'Cursos de TikTok Shop e Mercado Livre no curso do Zé',
+        description:
+          'Após a atualização, o Curso Zé Mauro terá duas partes novas: Curso TikTok Shop (5 módulos) e Curso Mercado Livre (1 módulo). As aulas sem vídeo aparecem como “em breve” e não contam no progresso. A primeira aula do TikTok Shop traz os links de Upseller, cadastro de vendedor, certificado digital e MEI.',
+      },
+      {
+        kind: 'Novo',
+        title: 'Aulas, materiais e gravações da mentoria',
+        description:
+          'Após a atualização, a Mentoria C/ Zé Mauro terá as aulas 1 a 6 com vídeo e, embaixo de cada aula, os materiais (extensões, planilha, lista de fornecedores e WhatsApp do suporte). As gravações das mentorias de 11/11, 18/11 e 25/11 entram em “Gravações das lives”, mostrando só o dia. Uma aula que o admin já editou não é trocada.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Materiais e gravação do Panda no admin da mentoria',
+        description:
+          'Em Mentoria, cada aula ganhou o campo “Materiais da aula”, com um material por linha no formato “Nome: link ou texto”. A gravação de uma live agora aceita link do YouTube ou do Panda.',
+      },
+      {
         kind: 'Melhoria',
         title: 'Comunidades privada para cada aluna',
         description:

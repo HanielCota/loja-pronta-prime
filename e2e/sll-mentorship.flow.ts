@@ -86,7 +86,9 @@ test('administrator publishes lessons and updates upcoming events and recordings
   await expect(video).toHaveValue('https://example.com/unsupported-video');
   await video.fill('https://youtu.be/abcdefghijk');
   await welcome.getByRole('button', { name: 'Salvar aula' }).click();
-  await expect(welcome.getByRole('paragraph')).toHaveText('Mentoria atualizada.');
+  await expect(
+    welcome.getByRole('paragraph').filter({ hasText: 'Mentoria atualizada.' }),
+  ).toBeVisible();
   await page
     .locator('summary')
     .filter({ hasText: /^Agendar live$/ })
@@ -141,7 +143,7 @@ test('administrators can preview the mentorship from their own account without a
         page.getByRole('link', { name: /Assistir aula · Aula de boas-vindas/ }),
       ).toHaveAttribute('href', 'https://www.youtube.com/watch?v=abcdefghijk');
       await expect(page.getByRole('link', { name: /Abrir live no YouTube/ })).toBeVisible();
-      await expect(page.getByRole('link', { name: /Ver gravação no YouTube/ })).toBeVisible();
+      await expect(page.getByRole('link', { name: /Ver gravação/ })).toBeVisible();
     }
   }
 
@@ -222,7 +224,7 @@ test('mentorship buyers reach published content on desktop and mobile', async ({
           .getByRole('region', { name: 'Calendário das lives' })
           .getByRole('heading', { name: 'Live agendada' }),
       ).toBeVisible();
-      await expect(page.getByRole('link', { name: /Ver gravação no YouTube/ })).toHaveAttribute(
+      await expect(page.getByRole('link', { name: /Ver gravação/ })).toHaveAttribute(
         'href',
         'https://www.youtube.com/watch?v=lmnopqrstuv',
       );
@@ -268,7 +270,7 @@ test('the webhook unlocks the mentorship alone and a refund removes access', asy
   await signIn(page, emails[4]!, PASSWORD);
   await page.goto('/');
   await expect(page).toHaveURL('/sll/mentoria');
-  await expect(page.getByRole('link', { name: /Ver gravação no YouTube/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Ver gravação/ })).toBeVisible();
   await page.goto('/sll/metodo');
   await expect(page).toHaveURL('/sll/mentoria');
 

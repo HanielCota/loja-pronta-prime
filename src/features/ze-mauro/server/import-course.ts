@@ -1,3 +1,4 @@
+import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 import {
@@ -11,10 +12,14 @@ import {
   initialZeCourse,
   validateZeCourse,
   ZE_PENDING_DESCRIPTION,
+  zeLessonLinks,
   type ZeCourseInventory,
 } from '../course';
 
-/** Import once, preserving subsequent administrator edits and student progress. */
+/**
+ * Create the course once, then add only stages whose slug the course has never had (archived
+ * stages count). Existing stages, administrator edits and student progress are never touched.
+ */
 export async function importZeCourse(
   pool: Pool,
   content: ZeCourseInventory = initialZeCourse(),
@@ -28,7 +33,7 @@ export async function importZeCourse(
     await client.query("SET LOCAL lock_timeout = '30s'");
     await client.query('SELECT pg_advisory_xact_lock(748310072::bigint)');
     const db = drizzle(client);
-    const [track] = await db
+    const [created] = await db
       .insert(learningTracks)
       .values({
         slug: content.slug,
@@ -41,9 +46,24 @@ export async function importZeCourse(
       })
       .onConflictDoNothing()
       .returning({ id: learningTracks.id });
+    if (created) summary.tracks++;
+    const [track] = created
+      ? [created]
+      : await db
+          .select({ id: learningTracks.id })
+          .from(learningTracks)
+          .where(and(eq(learningTracks.slug, content.slug), eq(learningTracks.expert, 'ze')));
     if (track) {
-      summary.tracks++;
+      const existing = new Set(
+        (
+          await db
+            .select({ slug: learningStages.slug })
+            .from(learningStages)
+            .where(eq(learningStages.trackId, track.id))
+        ).map((stage) => stage.slug),
+      );
       for (const [stagePosition, stage] of content.stages.entries()) {
+        if (existing.has(stage.slug)) continue;
         const [createdStage] = await db
           .insert(learningStages)
           .values({
@@ -88,6 +108,14 @@ export async function importZeCourse(
               });
               summary.videos++;
             } else summary.pending++;
+            for (const [index, link] of zeLessonLinks(lesson).entries()) {
+              await db.insert(learningContentBlocks).values({
+                lessonId: createdLesson!.id,
+                kind: 'link',
+                position: index + 1,
+                data: { url: link.url, label: link.label },
+              });
+            }
           }
         }
       }

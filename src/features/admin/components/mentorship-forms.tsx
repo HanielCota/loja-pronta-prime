@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { FloatingLabelInput } from '@/components/ui/floating-label-input';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { LiveRegion } from '@/components/ui/live-region';
 import { ConfirmAction } from '@/features/staff/components/confirm-action';
 import {
@@ -85,11 +86,13 @@ export function MentorshipLessonForm({
   slot,
   title,
   video,
+  materials,
   saveAction,
 }: {
   slot: number;
   title: string;
   video: string;
+  materials: string;
   saveAction: SaveAction;
 }) {
   const [state, action, pending] = useActionState(saveAction, initialState);
@@ -119,6 +122,20 @@ export function MentorshipLessonForm({
           maxLength={300}
           defaultValue={state.values?.video ?? video}
         />
+        <div className="flex min-w-0 flex-col gap-2 md:col-span-2">
+          <Label htmlFor={`${id}-materials`}>Materiais da aula</Label>
+          <p id={`${id}-materials-hint`} className="text-sm text-muted-foreground">
+            Um por linha, no formato “Nome: link ou texto”. Exemplo: Planilha: https://…
+          </p>
+          <Textarea
+            id={`${id}-materials`}
+            name="materials"
+            aria-describedby={`${id}-materials-hint`}
+            className="min-h-24"
+            maxLength={4000}
+            defaultValue={state.values?.materials ?? materials}
+          />
+        </div>
         <MentorshipSave label="Salvar aula" pending={pending} state={state} />
       </form>
     </MentorshipDetails>

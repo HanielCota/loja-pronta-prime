@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, expect, mock, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '@/server/db';
 import * as s from '@/server/db/schema';
 import { importZeCourse } from '@/features/ze-mauro/server/import-course';
+import { initialZeCourse } from '@/features/ze-mauro/course';
 import { rejectionMessage } from '../support/rejection';
 
 const [zeId, priId, dualId, manualZeId] = Array.from({ length: 4 }, () => randomUUID());
@@ -182,14 +183,16 @@ afterAll(async () => {
 test('Zé course import is atomic, repeatable and preserves administrator edits', async () => {
   expect(await importZeCourse(db.$client, undefined, true)).toEqual({
     tracks: 1,
-    lessons: 65,
-    videos: 57,
-    pending: 8,
+    lessons: 89,
+    videos: 74,
+    pending: 15,
   });
   expect(
     await db.query.learningTracks.findFirst({ where: eq(s.learningTracks.slug, 'ze-mauro') }),
   ).toBeUndefined();
-  expect(await importZeCourse(db.$client)).toEqual({
+  // Production already has the first catalog; later stages must arrive without touching it.
+  const firstCatalog = { ...initialZeCourse(), stages: initialZeCourse().stages.slice(0, 1) };
+  expect(await importZeCourse(db.$client, firstCatalog)).toEqual({
     tracks: 1,
     lessons: 65,
     videos: 57,
@@ -205,6 +208,12 @@ test('Zé course import is atomic, repeatable and preserves administrator edits'
     .where(eq(s.learningLessons.id, zeLessonId));
   expect(await importZeCourse(db.$client)).toEqual({
     tracks: 0,
+    lessons: 24,
+    videos: 17,
+    pending: 7,
+  });
+  expect(await importZeCourse(db.$client)).toEqual({
+    tracks: 0,
     lessons: 0,
     videos: 0,
     pending: 0,
@@ -213,6 +222,14 @@ test('Zé course import is atomic, repeatable and preserves administrator edits'
     (await db.query.learningLessons.findFirst({ where: eq(s.learningLessons.id, zeLessonId) }))!
       .title,
   ).toBe('Edited lesson');
+  const links = await db
+    .select({ data: s.learningContentBlocks.data })
+    .from(s.learningContentBlocks)
+    .innerJoin(s.learningLessons, eq(s.learningLessons.id, s.learningContentBlocks.lessonId))
+    .innerJoin(s.learningModules, eq(s.learningModules.id, s.learningLessons.moduleId))
+    .innerJoin(s.learningStages, eq(s.learningStages.id, s.learningModules.stageId))
+    .where(and(eq(s.learningStages.trackId, zeTrackId), eq(s.learningContentBlocks.kind, 'link')));
+  expect(links).toHaveLength(4);
   const [file] = await db
     .insert(s.learningContentBlocks)
     .values({
