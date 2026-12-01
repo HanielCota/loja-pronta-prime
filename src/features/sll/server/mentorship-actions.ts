@@ -13,6 +13,7 @@ import {
   MENTORSHIP_PATH,
   mentorshipLessonUrl,
   parseMentorshipLiveTime,
+  parseMentorshipMaterials,
   youtubeWatchUrl,
   type MentorshipFormState,
 } from '../mentorship';
@@ -78,7 +79,10 @@ export async function saveMentorshipLesson(
   const admin = await requireAdmin(ADMIN_PATH);
   const title = text(form, 'title');
   const link = text(form, 'video');
+  const materialsText = text(form, 'materials');
   const videoUrl = mentorshipLessonUrl(link);
+  const materials = parseMentorshipMaterials(materialsText);
+  const valuesOnError = { title, video: link, materials: materialsText };
   if (
     !Number.isInteger(slot) ||
     !MENTORSHIP_LESSONS[slot] ||
@@ -89,11 +93,19 @@ export async function saveMentorshipLesson(
     return {
       saved: false,
       message: 'Confira o título e use um link do YouTube ou do Panda.',
-      values: { title, video: link },
+      values: valuesOnError,
+    };
+  }
+  if (!materials) {
+    return {
+      saved: false,
+      message:
+        'Confira os materiais: até 10 linhas no formato “Nome: link ou texto”. Links começam com https://.',
+      values: valuesOnError,
     };
   }
 
-  const values = { title, videoUrl: videoUrl ?? '' };
+  const values = { title, videoUrl: videoUrl ?? '', materials };
   const result = await writeMentorship(admin, 'save-lesson', async (tx) => {
     await tx
       .insert(mentorshipLessons)
@@ -101,7 +113,7 @@ export async function saveMentorshipLesson(
       .onConflictDoUpdate({ target: mentorshipLessons.slot, set: values });
     return true;
   });
-  return result.saved ? result : { ...result, values: { title, video: link } };
+  return result.saved ? result : { ...result, values: valuesOnError };
 }
 
 export async function saveMentorshipLive(
@@ -116,7 +128,8 @@ export async function saveMentorshipLive(
   const live = text(form, 'live');
   const recording = text(form, 'recording');
   const liveUrl = youtubeWatchUrl(live);
-  const recordingUrl = youtubeWatchUrl(recording);
+  // A gravação pode ficar no YouTube ou no Panda; a live em si continua só no YouTube.
+  const recordingUrl = recording ? mentorshipLessonUrl(recording) : null;
   const valuesOnError = { title, startsAt: time, live, recording };
   if (
     (id !== null && !z.uuid().safeParse(id).success) ||
@@ -128,7 +141,8 @@ export async function saveMentorshipLive(
   ) {
     return {
       saved: false,
-      message: 'Confira o título, a data e o horário de Brasília. Use links do YouTube.',
+      message:
+        'Confira o título, a data e o horário de Brasília. A live usa link do YouTube; a gravação, do YouTube ou do Panda.',
       values: valuesOnError,
     };
   }

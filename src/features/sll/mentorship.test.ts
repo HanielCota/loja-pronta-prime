@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  formatMentorshipMaterials,
   mentorshipLessonUrl,
+  mentorshipMaterialUrl,
+  parseMentorshipMaterials,
   mentorshipLiveInput,
   parseMentorshipLiveTime,
   youtubeWatchUrl,
@@ -30,5 +33,31 @@ describe('mentorship content', () => {
     expect(mentorshipLiveInput(date)).toBe(input);
     expect(parseMentorshipLiveTime('2026-02-30T19:00')).toBeNull();
     expect(parseMentorshipLiveTime('2026-11-13T24:00')).toBeNull();
+  });
+});
+
+describe('mentorship lesson materials', () => {
+  test('reads one "Name: value" per line and keeps the https colon intact', () => {
+    const text = 'Planilha: https://docs.google.com/x?a=1\r\n\r\n  E-mail de acesso: a@b.com ';
+    const materials = parseMentorshipMaterials(text)!;
+    expect(materials).toEqual([
+      { label: 'Planilha', value: 'https://docs.google.com/x?a=1' },
+      { label: 'E-mail de acesso', value: 'a@b.com' },
+    ]);
+    expect(parseMentorshipMaterials(formatMentorshipMaterials(materials))).toEqual(materials);
+    expect(parseMentorshipMaterials('')).toEqual([]);
+  });
+
+  test('refuses lines without a name, unsafe links and too many lines', () => {
+    expect(parseMentorshipMaterials('https://example.com')).toBeNull();
+    expect(parseMentorshipMaterials('Site: http://example.com')).toBeNull();
+    expect(parseMentorshipMaterials('Site: https://user:pass@example.com')).toBeNull();
+    expect(
+      parseMentorshipMaterials(Array.from({ length: 11 }, () => 'A: b').join('\n')),
+    ).toBeNull();
+    expect(mentorshipMaterialUrl('mindseller@hotmail.com')).toBeNull();
+    expect(mentorshipMaterialUrl('https://wa.me/5527997394676')).toBe(
+      'https://wa.me/5527997394676',
+    );
   });
 });

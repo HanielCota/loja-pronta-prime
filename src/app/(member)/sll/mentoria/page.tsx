@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { ArrowUpRight, CalendarDays, CirclePlay, Video } from 'lucide-react';
+import { ArrowUpRight, CalendarDays, CirclePlay, ExternalLink, Video } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { hasAdminRole } from '@/features/admin/access';
 import {
@@ -18,6 +18,9 @@ import {
   MENTORSHIP_PATH,
   MENTORSHIP_TITLE,
   mentorshipLiveDate,
+  mentorshipMaterialUrl,
+  mentorshipRecordingDate,
+  type MentorshipMaterial,
 } from '@/features/sll/mentorship';
 import { getMentorshipLessons, getMentorshipSchedule } from '@/features/sll/server/mentorship';
 import { SllRowIcon } from '@/features/sll/components/sll-grouped-list';
@@ -40,6 +43,38 @@ function VideoLink({ href, label, title }: { href: string; label: string; title:
         <span className="sr-only"> · {title} (abre em outra aba)</span>
       </a>
     </Button>
+  );
+}
+
+function LessonMaterials({ title, materials }: { title: string; materials: MentorshipMaterial[] }) {
+  if (!materials.length) return null;
+  return (
+    <ul className="flex w-full flex-col gap-1" aria-label={`Materiais · ${title}`}>
+      {materials.map((material) => {
+        const url = mentorshipMaterialUrl(material.value);
+        return (
+          <li key={`${material.label}:${material.value}`} className="text-body wrap-anywhere">
+            {url ? (
+              <a
+                className="inline-flex min-h-11 items-center gap-2 font-medium text-link underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&_svg]:shrink-0"
+                href={url}
+                rel="noreferrer"
+                target="_blank"
+              >
+                <ExternalLink aria-hidden="true" className="size-5" />
+                {material.label}
+                <span className="sr-only"> (abre em outra aba)</span>
+              </a>
+            ) : (
+              <>
+                <span className="text-muted-foreground">{material.label}: </span>
+                <span className="font-medium select-all">{material.value}</span>
+              </>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -109,6 +144,7 @@ export default async function MentorshipPage() {
                     ) : (
                       <span className={statusBadge}>Em breve</span>
                     )}
+                    <LessonMaterials title={title} materials={lesson?.materials ?? []} />
                   </li>
                 );
               })}
@@ -178,12 +214,12 @@ export default async function MentorshipPage() {
                         dateTime={live.startsAt.toISOString()}
                         className="text-sm text-muted-foreground"
                       >
-                        {mentorshipLiveDate.format(live.startsAt)}
+                        {mentorshipRecordingDate.format(live.startsAt)}
                       </time>
                       {live.recordingUrl ? (
                         <VideoLink
                           href={live.recordingUrl}
-                          label="Ver gravação no YouTube"
+                          label="Ver gravação"
                           title={live.title}
                         />
                       ) : (

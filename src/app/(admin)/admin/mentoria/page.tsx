@@ -8,7 +8,7 @@ import {
   MentorshipLiveForm,
 } from '@/features/admin/components/mentorship-forms';
 import { requireAdmin } from '@/features/admin/server/access';
-import { MENTORSHIP_LESSONS } from '@/features/sll/mentorship';
+import { formatMentorshipMaterials, MENTORSHIP_LESSONS } from '@/features/sll/mentorship';
 import { getMentorshipLessons, getMentorshipSchedule } from '@/features/sll/server/mentorship';
 import {
   removeMentorshipLive,
@@ -48,7 +48,7 @@ export default async function AdminMentorshipPage({
           {sections[0].title}
         </h2>
         <p className="text-body text-muted-foreground">
-          Use o horário de Brasília. Depois da live, adicione o link da gravação no YouTube.
+          Use o horário de Brasília. Depois da live, adicione o link da gravação (YouTube ou Panda).
         </p>
         {resultado === 'salvo' ? (
           <output className="text-body text-progress-text">Live removida.</output>
@@ -86,7 +86,8 @@ export default async function AdminMentorshipPage({
           {sections[1].title}
         </h2>
         <p className="text-body text-muted-foreground">
-          Use links do YouTube ou do Panda. Sem link, a aula aparece como “Em breve”.
+          Use links do YouTube ou do Panda. Sem link, a aula aparece como “Em breve”. Os materiais
+          aparecem embaixo da aula.
         </p>
         <div className="flex flex-col gap-3">
           {MENTORSHIP_LESSONS.map((defaultTitle, slot) => {
@@ -97,6 +98,7 @@ export default async function AdminMentorshipPage({
                 slot={slot}
                 title={lesson?.title ?? defaultTitle}
                 video={lesson?.videoUrl ?? ''}
+                materials={formatMentorshipMaterials(lesson?.materials ?? [])}
                 saveAction={saveMentorshipLesson.bind(null, slot)}
               />
             );

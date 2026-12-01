@@ -12,6 +12,47 @@ export const MENTORSHIP_LESSONS = [
   'Aula 6',
 ] as const;
 
+/** Material de apoio de uma aula: um link `https://` ou um texto curto (e-mail, senha...). */
+export type MentorshipMaterial = { label: string; value: string };
+export const MENTORSHIP_MATERIALS_LIMIT = 10;
+
+/** Devolve o link quando o valor é um endereço `https://` seguro de abrir; senão, `null`. */
+export function mentorshipMaterialUrl(value: string): string | null {
+  if (!value.startsWith('https://')) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Lê o campo do admin: uma linha por material, no formato "Nome: link ou texto". O separador é
+ * ": " (com espaço) pra não cortar o "https:" do link. Devolve `null` se alguma linha não serve.
+ */
+export function parseMentorshipMaterials(text: string): MentorshipMaterial[] | null {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length > MENTORSHIP_MATERIALS_LIMIT) return null;
+  const materials: MentorshipMaterial[] = [];
+  for (const line of lines) {
+    const split = line.indexOf(': ');
+    const label = split > 0 ? line.slice(0, split).trim() : '';
+    const value = split > 0 ? line.slice(split + 2).trim() : '';
+    if (!label || !value || label.length > 80 || value.length > 300) return null;
+    if (/^https?:/i.test(value) && !mentorshipMaterialUrl(value)) return null;
+    materials.push({ label, value });
+  }
+  return materials;
+}
+
+export function formatMentorshipMaterials(materials: readonly MentorshipMaterial[]): string {
+  return materials.map(({ label, value }) => `${label}: ${value}`).join('\n');
+}
+
 export type MentorshipFormState = {
   saved: boolean;
   message: string;
@@ -71,4 +112,10 @@ export const mentorshipLiveDate = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Sao_Paulo',
   dateStyle: 'full',
   timeStyle: 'short',
+});
+
+/** Gravações mostram só o dia: o horário de lives antigas nem sempre é conhecido. */
+export const mentorshipRecordingDate = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo',
+  dateStyle: 'full',
 });
