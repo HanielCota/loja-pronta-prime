@@ -114,17 +114,23 @@ test('members of both products share the private community feed', async ({
       .filter({ hasText: 'Seções do SLL', visible: true })
       .click({ timeout: 10_000 });
     await readerPage.getByRole('link', { name: 'Comunidades', exact: true }).click();
+    // From the SLL, the community opens inside the course frame and keeps the SLL menu.
+    await expect(readerPage).toHaveURL(/\/sll\/comunidade$/);
     const otherPost = readerPage.getByRole('article').filter({ hasText: firstPost });
-    const mobileMenu = readerPage.locator('summary').filter({ hasText: 'Menu de membros' });
-    await mobileMenu.press('Enter');
-    const mobileLink = readerPage
-      .getByRole('complementary', { name: 'Navegação lateral' })
-      .getByRole('link', { name: 'Comunidades', exact: true });
-    await expect(mobileLink).toHaveAttribute('aria-current', 'page');
+    const sllMenu = readerPage
+      .locator('summary')
+      .filter({ hasText: 'Seções do SLL', visible: true });
+    await expect(sllMenu).toContainText('Comunidades');
+    await sllMenu.press('Enter');
+    const sllLink = readerPage
+      .getByRole('navigation', { name: 'Seções do SLL' })
+      .getByRole('link', { name: 'Comunidades', exact: true })
+      .filter({ visible: true });
+    await expect(sllLink).toHaveAttribute('aria-current', 'page');
     await expect(
       readerPage.getByRole('banner').getByRole('link', { name: 'Comunidades', exact: true }),
     ).toHaveCount(0);
-    await mobileMenu.press('Enter');
+    await sllMenu.press('Enter');
     await expect(otherPost.getByRole('heading', { name: 'Beatriz' })).toBeVisible();
     await expect(otherPost.getByText(author.email, { exact: true })).toHaveCount(0);
     await expect(otherPost.getByText('Remover publicação')).toHaveCount(0);
