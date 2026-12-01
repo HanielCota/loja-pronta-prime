@@ -39,18 +39,18 @@ describe('inventário inicial do SLL', () => {
     );
   });
 
-  test('recursos sem destino permanecem sem botão e não importa imagens ou arquivos locais', () => {
+  test('links to the published calculator and uses the recorded featured course title', () => {
     const content = initialSllContent();
     expect(content.resources.find((item) => item.slug === 'sellbridge')?.destination).toBe(
       'https://sellbridge.com.br/',
     );
-    expect(content.resources.filter((item) => !item.destination).map((item) => item.slug)).toEqual([
-      'calculadora-preco-shopee',
-    ]);
+    expect(
+      content.resources.find((item) => item.slug === 'calculadora-preco-shopee')?.destination,
+    ).toBe('/sll/recursos/calculadora-shopee');
     expect(JSON.stringify(content)).not.toContain('storageKey');
-    expect(content.tracks.filter((track) => track.featured).map((track) => track.slug)).toEqual([
-      'shopee-ads-completo',
-    ]);
+    expect(
+      content.tracks.filter((track) => track.featured).map(({ slug, title }) => ({ slug, title })),
+    ).toEqual([{ slug: 'shopee-ads-completo', title: 'Shopee Ads Completo' }]);
   });
 
   test('recusa inventário incompleto, vídeo inválido ou referência quebrada antes de publicar', () => {

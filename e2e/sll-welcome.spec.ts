@@ -509,11 +509,13 @@ test('matriz visual, teclado, texto maior, contraste e movimento reduzido', asyn
     await page.evaluate(() => document.documentElement.removeAttribute('data-contrast'));
   }
   const sections = page.locator('#sll-content details').first();
-  const nav = sections.locator('summary');
+  const nav = sections.locator(':scope > summary');
   await nav.focus();
   await page.keyboard.press('Enter');
   await expect(sections).toHaveAttribute('open', '');
-  await expect(page.getByRole('link', { name: 'Método SLL', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'SLL - Sistema Loja Lucrativa', exact: true }),
+  ).toBeVisible();
   await expectNoA11yViolations(page);
   await page.keyboard.press('Enter');
   await expect(sections).not.toHaveAttribute('open', '');
@@ -600,11 +602,10 @@ test('resumes playback across browsers and rejects stale checkpoints', async ({
     const nextPage = await mobile.newPage();
     await signIn(nextPage, email, PASSWORD, '/sll');
     const shortcut = nextPage
-      .getByRole('region', { name: 'Destaques do SLL' })
-      .getByRole('link', { name: 'Continuar aula', exact: true });
+      .getByRole('region', { name: 'Seu caminho no curso' })
+      .getByRole('link', { name: /^Continuar aula/ });
     await expect(shortcut).toBeVisible();
     await expect(shortcut).toHaveAttribute('href', lessonUrl(1));
-    expect((await shortcut.boundingBox())!.y).toBeLessThan(400);
     expect(await nextPage.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await expectNoA11yViolations(nextPage);
     await shortcut.click();

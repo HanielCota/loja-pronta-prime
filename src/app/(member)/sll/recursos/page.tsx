@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -17,6 +18,13 @@ import { SllResourceIcon } from '@/features/sll/components/sll-resource-icon';
 export const metadata: Metadata = { title: 'Recursos · SLL' };
 
 const GROUP_ORDER = ['calculadora', 'assistentes', 'parceiros', 'materiais'];
+const recordedToolArt = new Set([
+  'calculadora-preco-shopee',
+  'mentora-pri',
+  'artista-de-loja',
+  'fotografo-profissional',
+  'anuncio-lucrativo',
+]);
 
 type PublishedResource = Awaited<ReturnType<typeof getSllPublishedResources>>[number];
 
@@ -45,11 +53,11 @@ export default async function SllResourcesPage() {
       hasChoice={products.length > 1}
       title={copy.resourcesTitle}
       intro={copy.resourcesIntro}
-      backLink={{ href: '/sll', label: 'Voltar ao painel' }}
+      backLink={{ href: '/sll', label: 'Voltar' }}
     >
       <SllPlatforms />
       {groups.length ? (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-8">
           {groups.map((group) => {
             const wide = group.key === 'calculadora' || group.key === 'materiais';
 
@@ -57,9 +65,16 @@ export default async function SllResourcesPage() {
               <section
                 key={group.key}
                 aria-labelledby={`resource-group-${group.key}`}
-                className="@container flex min-w-0 flex-col gap-3 [--resource-card-inset:--spacing(5)] not-first:border-t not-first:border-border not-first:pt-4 forced-colors:not-first:border-[CanvasText]"
+                className="@container flex min-w-0 flex-col gap-4"
               >
-                <SllGroupTitle id={`resource-group-${group.key}`}>{group.title}</SllGroupTitle>
+                <div>
+                  <SllGroupTitle id={`resource-group-${group.key}`}>{group.title}</SllGroupTitle>
+                  {group.key === 'calculadora' ? (
+                    <p className="mt-1 text-body text-muted-foreground">
+                      Descubra por quanto cadastrar seu produto.
+                    </p>
+                  ) : null}
+                </div>
                 <ul
                   className={cn(
                     'grid gap-4',
@@ -92,8 +107,16 @@ export default async function SllResourcesPage() {
 }
 
 function ResourceCard({ resource, wide }: { resource: PublishedResource; wide: boolean }) {
+  const assistant = resource.groupKey === 'assistentes';
+  const recordedArt = recordedToolArt.has(resource.slug);
   const opensSuppliers = resource.slug === 'sellbridge' && Boolean(resource.destination);
   const href = opensSuppliers ? SLL_SUPPLIERS_PATH : resourceHref(resource);
+  const chatGptHref =
+    assistant &&
+    href?.startsWith('/sll/recursos/assistentes/') &&
+    resource.destination?.startsWith('https://chatgpt.com/')
+      ? resource.destination
+      : null;
   const external = Boolean(href && !href.startsWith('/'));
   const label = opensSuppliers
     ? 'Ver fornecedores'
@@ -105,29 +128,58 @@ function ResourceCard({ resource, wide }: { resource: PublishedResource; wide: b
     <article
       className={cn(
         panelCard,
-        'flex-1 gap-4 p-(--resource-card-inset) sm:p-(--resource-card-inset)',
+        'flex-1 gap-4 p-5 sm:p-5',
         wide && '@xl:grid @xl:grid-cols-[minmax(0,1fr)_clamp(13rem,34%,16rem)] @xl:items-center',
       )}
     >
       <div className="flex min-w-0 flex-1 items-start gap-3">
-        <SllRowIcon tone={href ? 'brand' : 'muted'}>
-          <SllResourceIcon slug={resource.slug} groupKey={resource.groupKey} />
-        </SllRowIcon>
+        {recordedArt ? (
+          <Image
+            alt=""
+            className={cn('size-12 shrink-0 rounded-full', assistant && 'sm:size-16')}
+            height={80}
+            src={`/brand/sll/${resource.slug}.webp`}
+            width={80}
+          />
+        ) : (
+          <SllRowIcon tone={href ? 'brand' : 'muted'}>
+            <SllResourceIcon slug={resource.slug} groupKey={resource.groupKey} />
+          </SllRowIcon>
+        )}
         <div className="min-w-0">
-          <h3 className="text-headline font-semibold wrap-anywhere text-foreground">
-            {resource.title}
-          </h3>
-          <p className="mt-1 text-body text-pretty wrap-anywhere text-muted-foreground">
-            {resource.description}
-          </p>
+          {recordedArt ? (
+            <p className="text-sm font-semibold tracking-wide text-link uppercase">Ferramenta</p>
+          ) : null}
+          <h3 className="text-body font-bold wrap-anywhere text-foreground">{resource.title}</h3>
+          {assistant ? null : (
+            <p className="mt-1 text-body text-pretty wrap-anywhere text-muted-foreground">
+              {resource.description}
+            </p>
+          )}
         </div>
       </div>
-      {href ? (
-        <Button
-          asChild
-          className={cn('max-w-full min-w-0 px-4 wrap-anywhere', actionAlignment)}
-          variant="soft"
-        >
+      {assistant ? (
+        <p className="text-body text-pretty wrap-anywhere text-muted-foreground">
+          {resource.description}
+        </p>
+      ) : null}
+      {href && chatGptHref ? (
+        <div className="mt-auto flex flex-col gap-2">
+          <Button asChild>
+            <a href={chatGptHref} rel="noreferrer" target="_blank">
+              Abrir no ChatGPT <ArrowUpRight aria-hidden="true" />
+              <span className="sr-only"> · {resource.title} (abre em outra aba)</span>
+            </a>
+          </Button>
+          <Button asChild variant="soft">
+            <Link href={href}>
+              Conversar no SLL
+              <span className="sr-only"> · {resource.title}</span>
+            </Link>
+          </Button>
+        </div>
+      ) : href ? (
+        <Button asChild className={cn('max-w-full min-w-0 px-4 wrap-anywhere', actionAlignment)}>
           {external ? (
             <a href={href} rel="noreferrer" target="_blank">
               {label} {arrow}

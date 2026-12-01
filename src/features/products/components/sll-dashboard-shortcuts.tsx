@@ -1,9 +1,8 @@
 import Link from 'next/link';
-import { ArrowRight, ChevronRight } from 'lucide-react';
+import { ArrowRight, ChevronRight, ShoppingBag, Store } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { panelCard, statusBadge } from '@/features/member/components/area-shell';
 import { cn } from '@/lib/utils';
-import { SllBrandLogo } from '@/features/sll/components/sll-brand-logo';
 import { SllRowIcon } from '@/features/sll/components/sll-grouped-list';
 import { SllResourceIcon } from '@/features/sll/components/sll-resource-icon';
 import type { SllStoreSummary } from '@/features/sll/store-overview';
@@ -16,54 +15,56 @@ export function SllDashboardStoreCard({
   hasLojaPronta: boolean;
 }) {
   const canStartConnection = !summary.failed && !summary.connection && !summary.assembly;
-  const title = summary.assembly?.name ?? 'Sua loja na Shopee';
+  const title = canStartConnection
+    ? 'Conecte sua loja Shopee'
+    : (summary.assembly?.name ?? 'Sua loja na Shopee');
   const badge = storeBadge(summary);
   const detail = storeDetail(summary, hasLojaPronta);
 
   return (
     <section
       aria-labelledby="sll-sua-loja"
-      className={cn(
-        panelCard,
-        'min-w-0 gap-5 p-(--dashboard-card-inset) sm:p-(--dashboard-card-inset)',
-      )}
+      className="flex min-w-0 flex-col items-start gap-4 rounded-card border border-border/60 px-5 py-6 sm:flex-row sm:items-center sm:gap-8 lg:gap-12 lg:px-12 forced-colors:border-[CanvasText]"
     >
-      <div className="flex items-center gap-3">
-        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-muted sm:size-14">
-          <SllBrandLogo brand="shopee" className="sm:size-7" />
-        </span>
-        <div className="flex min-w-0 flex-col gap-0.5">
+      <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-primary-soft text-link sm:size-24">
+        <ShoppingBag aria-hidden="true" className="size-9 sm:size-14" />
+      </span>
+      <div className="min-w-0 space-y-3">
+        <div className="space-y-1">
           {summary.assembly?.name ? (
             <p className="text-sm font-medium text-muted-foreground">Minha loja</p>
           ) : null}
           <h2
             id="sll-sua-loja"
-            className="text-headline font-semibold wrap-anywhere text-foreground"
+            className="text-headline font-bold wrap-anywhere text-foreground sm:text-title"
           >
             {title}
           </h2>
         </div>
-      </div>
-      {detail || (badge && !canStartConnection) ? (
-        <div className="flex flex-col items-start gap-2 rounded-2xl bg-muted p-4 forced-colors:border forced-colors:border-[CanvasText]">
-          {badge && !canStartConnection ? <span className={statusBadge}>{badge}</span> : null}
-          {detail ? (
-            <p className="text-body text-pretty wrap-anywhere text-muted-foreground">{detail}</p>
-          ) : null}
-        </div>
-      ) : null}
-      <Button asChild className="mt-auto" variant="soft">
-        <Link
-          href={
-            canStartConnection
-              ? '/sll/minhas-lojas/adicionar?plataforma=shopee'
-              : '/sll/minhas-lojas'
-          }
+        {badge && !canStartConnection ? <span className={statusBadge}>{badge}</span> : null}
+        {detail ? (
+          <p className="max-w-[62ch] text-body text-pretty wrap-anywhere text-muted-foreground">
+            {detail}
+          </p>
+        ) : null}
+        <Button
+          asChild
+          className="w-fit max-w-full px-4"
+          variant={canStartConnection ? 'default' : 'soft'}
         >
-          {canStartConnection ? 'Conectar minha loja' : 'Ver minhas lojas'}
-          <ArrowRight aria-hidden="true" />
-        </Link>
-      </Button>
+          <Link
+            href={
+              canStartConnection
+                ? '/sll/minhas-lojas/adicionar?plataforma=shopee'
+                : '/sll/minhas-lojas'
+            }
+          >
+            {canStartConnection ? <Store aria-hidden="true" /> : null}
+            {canStartConnection ? 'Conectar minha loja Shopee' : 'Ver minhas lojas'}
+            {canStartConnection ? null : <ArrowRight aria-hidden="true" />}
+          </Link>
+        </Button>
+      </div>
     </section>
   );
 }

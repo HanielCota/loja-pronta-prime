@@ -638,6 +638,13 @@
       "when": 1795742948807,
       "tag": "0090_scope_sll_playback_checkpoints",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1796130253121,
+      "tag": "0091_restore-sll-tutorial-catalog",
+      "breakpoints": true
     }
   ]
 }

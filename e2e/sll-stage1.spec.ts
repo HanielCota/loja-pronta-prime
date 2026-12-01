@@ -40,6 +40,10 @@ test.beforeAll(async () => {
     'sll',
   ]);
   await database().query(
+    "insert into manual_product_grants (user_id, product) values ($1, 'sll')",
+    [userId],
+  );
+  await database().query(
     `insert into learning_tracks (id,kind,slug,title,description,status)
      values ($1,'method',$2,$3,$4,'published')`,
     [
@@ -108,25 +112,13 @@ test('Etapa 1 abre o Passo 1 e mantém aula, ordem e progresso reais', async ({ 
   await signIn(page, email, PASSWORD, `/sll/metodo/etapa/${stageId}`);
   await expect(page).toHaveURL(new RegExp(`/sll/metodo/etapa/${stageId}$`));
   await expect(page.getByRole('heading', { name: 'Sua loja no ar em 7 dias' })).toBeVisible();
-  await expect(page.getByText('PASSO 1', { exact: true })).toBeVisible();
+  await expect(page.getByText('Passo 1 · 2 aulas', { exact: true })).toBeVisible();
   await expect(page.getByText('Passo não publicado', { exact: true })).toHaveCount(0);
-  await expect(
-    page.getByRole('region', { name: 'Passos da etapa' }).locator('details').first(),
-  ).toHaveAttribute('open', '');
-  await expect(
-    page.getByRole('region', { name: 'Passos da etapa' }).locator('details').first().locator('li'),
-  ).toHaveCount(2);
-  await expect(
-    page.getByRole('region', { name: 'Passos da etapa' }).locator('details').first(),
-  ).toContainText('0 de 2 aulas concluídas');
+  const steps = page.getByRole('region', { name: 'Passos da etapa' });
+  await expect(steps.getByRole('article').first()).toContainText('0 / 2 concluídas');
   await expectNoA11yViolations(page);
 
-  await page
-    .getByRole('region', { name: 'Passos da etapa' })
-    .locator('details')
-    .first()
-    .getByRole('link', { name: /Comece por aqui/ })
-    .click();
+  await steps.getByRole('link', { name: /Abrir passo 1/ }).click();
   await expect(page).toHaveURL(new RegExp(`/sll/aula/${lessonIds[0]}$`));
   await expect(
     page.locator('p').filter({ hasText: 'Sua loja no ar em 7 dias' }).first(),
