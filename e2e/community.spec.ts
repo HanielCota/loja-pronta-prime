@@ -1,0 +1,205 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test } from '@playwright/test';
+import type { ProductId } from '@/config/products';
+import { COMMUNITY_PATH } from '@/features/community/model';
+import { auth } from '@/server/auth/auth';
+import { expectNoA11yViolations, signIn } from './support/auth';
+import { closeDatabase, database, PASSWORD } from './support/students';
+
+async function createMember(name: string, products: ProductId[], role: 'admin' | 'user' = 'user') {
+  const email = `e2e-community-${randomUUID()}@teste.com`;
+  const { user } = await auth.api.createUser({
+    body: {
+      email,
+      name,
+      password: PASSWORD,
+      role,
+      data: { emailVerified: true, mustChangePassword: false },
+    },
+  });
+
+  for (const product of products) {
+    await database().query('insert into student_products (user_id, product) values ($1, $2)', [
+      user.id,
+      product,
+    ]);
+    await database().query('insert into manual_product_grants (user_id, product) values ($1, $2)', [
+      user.id,
+      product,
+    ]);
+  }
+
+  return { id: user.id, email };
+}
+
+test.afterAll(closeDatabase);
+test.setTimeout(120_000);
+
+test('members of both products share the private community feed', async ({
+  page,
+  browser,
+}, info) => {
+  await page.goto(COMMUNITY_PATH);
+  await expect(page).toHaveURL(/\/entrar\?next=%2Fcomunidades/);
+
+  const author = await createMember('Beatriz Shop', ['loja-pronta']);
+  const reader = await createMember('Maria School', ['sll']);
+  const outsider = await createMember('Helena Guest', []);
+  const moderator = await createMember('Paula Moderator', [], 'admin');
+  const readerContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const guestContext = await browser.newContext();
+
+  try {
+    await signIn(page, author.email, PASSWORD, '/loja-pronta');
+    await page.getByRole('link', { name: 'Comunidades', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Comunidades', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Comunidades', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+
+    const body = page.getByRole('textbox', { name: 'Escreva uma publicação' });
+    const publish = page.getByRole('button', { name: 'Publicar', exact: true });
+    const submission = page.locator('input[name="submissionId"]');
+    await body.fill('   ');
+    await publish.click();
+    await expect(body).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByRole('alert').filter({ hasText: 'até 2.000 caracteres' })).toBeVisible();
+
+    const firstPost = 'Como vocês organizaram os pedidos na primeira semana?';
+    const secondPost = 'Organizei meus produtos!';
+    const firstSubmissionId = await submission.inputValue();
+    for (const message of [firstPost, secondPost]) {
+      const submissionId = await submission.inputValue();
+      await body.fill(message);
+      await publish.click();
+      await expect(page.getByRole('article').filter({ hasText: message })).toBeVisible();
+      await expect(body).toHaveValue('');
+      await expect(submission).not.toHaveValue(submissionId);
+    }
+
+    await body.fill(firstPost);
+    await submission.evaluate((input: HTMLInputElement, id) => {
+      input.value = id;
+    }, firstSubmissionId);
+    await publish.click();
+    await expect(body).toHaveValue('');
+    await expect(page.getByRole('article').filter({ hasText: firstPost })).toHaveCount(1);
+
+    const unsentPost = 'Ainda estou completando meu texto.';
+    await body.fill(unsentPost);
+    await submission.evaluate((input: HTMLInputElement, id) => {
+      input.value = id;
+    }, firstSubmissionId);
+    await publish.click();
+    await expect(
+      page.getByRole('alert').filter({ hasText: 'O texto está salvo no campo' }),
+    ).toBeVisible();
+    await expect(body).toHaveValue(unsentPost);
+    await expect(page.getByRole('article').filter({ hasText: unsentPost })).toHaveCount(0);
+
+    const readerPage = await readerContext.newPage();
+    await signIn(readerPage, reader.email, PASSWORD, '/sll');
+    await readerPage
+      .locator('summary')
+      .filter({ hasText: 'Seções do SLL', visible: true })
+      .click({ timeout: 10_000 });
+    await readerPage.getByRole('link', { name: 'Comunidades', exact: true }).click();
+    const otherPost = readerPage.getByRole('article').filter({ hasText: firstPost });
+    await expect(otherPost.getByRole('heading', { name: 'Beatriz' })).toBeVisible();
+    await expect(otherPost.getByText(author.email, { exact: true })).toHaveCount(0);
+    await expect(otherPost.getByText('Remover publicação')).toHaveCount(0);
+
+    for (const [name, screen] of [
+      ['desktop', page],
+      ['mobile', readerPage],
+    ] as const) {
+      for (const theme of ['light', 'dark']) {
+        await screen.evaluate((value) => localStorage.setItem('theme', value), theme);
+        await screen.goto(COMMUNITY_PATH);
+        await expect(screen.locator('html')).toHaveClass(new RegExp(theme));
+        await expectNoA11yViolations(screen);
+        expect(
+          await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+        ).toBe(true);
+        await screen.addStyleTag({ content: 'nextjs-portal { display: none; }' });
+        await screen.screenshot({
+          path: info.outputPath(`community-${name}-${theme}.png`),
+          animations: 'disabled',
+        });
+      }
+    }
+
+    const draft = 'Estou escrevendo minha próxima publicação.';
+    await body.fill(draft);
+    const draftSubmissionId = await submission.inputValue();
+    const noJs = await browser.newContext({
+      javaScriptEnabled: false,
+      storageState: await readerContext.storageState(),
+    });
+    const reply = 'Comecei anotando cada pedido em uma planilha.';
+    try {
+      const staticPage = await noJs.newPage();
+      await staticPage.goto(COMMUNITY_PATH);
+      await staticPage.getByRole('textbox', { name: 'Escreva uma publicação' }).fill(reply);
+      await staticPage.getByRole('button', { name: 'Publicar', exact: true }).click();
+      await expect(staticPage.getByText(reply, { exact: true })).toBeVisible();
+      const staticPost = staticPage.getByRole('article').filter({ hasText: reply });
+      const removeDisclosure = staticPost.getByText('Remover publicação', { exact: true });
+      await removeDisclosure.click();
+      await expect(staticPost.getByRole('button', { name: 'Confirmar remoção' })).toBeVisible();
+      await expect(staticPost.getByRole('button', { name: 'Cancelar' })).toHaveCount(0);
+      await removeDisclosure.click();
+      await expect(staticPost.getByRole('button', { name: 'Confirmar remoção' })).toBeHidden();
+    } finally {
+      await noJs.close();
+    }
+
+    await page.bringToFront();
+    await expect(page.getByText(reply, { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(body).toHaveValue(draft);
+    await expect(submission).toHaveValue(draftSubmissionId);
+    const ownPost = page.getByRole('article').filter({ hasText: secondPost });
+    await ownPost.getByText('Remover publicação').click();
+    await ownPost.getByRole('button', { name: 'Confirmar remoção' }).click();
+    await expect(ownPost).toHaveCount(0);
+
+    const guest = await guestContext.newPage();
+    await signIn(guest, outsider.email, PASSWORD, COMMUNITY_PATH);
+    await expect(
+      guest.getByRole('heading', { name: 'Seu acesso ainda não foi liberado' }),
+    ).toBeVisible();
+    await expect(guest.getByText(firstPost, { exact: true })).toHaveCount(0);
+
+    await guestContext.clearCookies();
+    await signIn(guest, moderator.email, PASSWORD, COMMUNITY_PATH);
+    const moderatedPost = guest.getByRole('article').filter({ hasText: reply });
+    await moderatedPost.getByText('Remover publicação').click();
+    await moderatedPost.getByRole('button', { name: 'Confirmar remoção' }).click();
+    await expect(moderatedPost).toHaveCount(0);
+
+    await database().query(
+      `insert into community_posts (author_id, submission_id, body)
+       select $1, gen_random_uuid(), 'Publicação para paginação ' || n from generate_series(1, 20) n`,
+      [author.id],
+    );
+    await readerPage.goto(COMMUNITY_PATH);
+    await expect(readerPage.getByText(firstPost, { exact: true })).toHaveCount(0);
+    await readerPage.getByRole('link', { name: 'Ver publicações anteriores' }).click();
+    await expect(readerPage.getByText(firstPost, { exact: true })).toBeVisible();
+    await expect(readerPage.getByText(secondPost, { exact: true })).toHaveCount(0);
+    await expect(readerPage.getByText(reply, { exact: true })).toHaveCount(0);
+
+    await database().query('delete from manual_product_grants where user_id = $1', [reader.id]);
+    await readerPage.bringToFront();
+    await expect(
+      readerPage.getByRole('heading', { name: 'Seu acesso ainda não foi liberado' }),
+    ).toBeVisible({ timeout: 20_000 });
+    await expect(readerPage.getByText(firstPost, { exact: true })).toHaveCount(0);
+  } finally {
+    await Promise.all([readerContext.close(), guestContext.close()]);
+    await database().query('delete from "user" where id = any($1)', [
+      [author.id, reader.id, outsider.id, moderator.id],
+    ]);
+  }
+});

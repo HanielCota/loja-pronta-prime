@@ -44,6 +44,8 @@ export const BLOCKED_DURING_VISIT: Readonly<Record<string, BlockedAction>> = {
   // Identidade dela.
   updateName: { what: 'mudar o nome dela' },
   updateProfilePhoto: { what: 'mudar a foto dela' },
+  publishCommunityPost: { what: 'publicar na comunidade como ela' },
+  removeCommunityPost: { what: 'remover publicações da comunidade por ela' },
   // Gasta a cota de criações pagas dela.
   createLogo: LOGO,
   tweakLogo: LOGO,

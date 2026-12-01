@@ -7,6 +7,7 @@ import { CardHeading } from '@/components/brand/card-heading';
 import { Button } from '@/components/ui/button';
 import type { ProductId } from '@/config/products';
 import { HOTMART_PURCHASES_URL } from '@/config/hotmart';
+import { hasAdminRole } from '@/features/admin/access';
 import { CenteredMemberPage } from '@/features/member/components/area-shell';
 import { ProductChooser } from '@/features/products/components/product-chooser';
 import { chooserHeadline, type ProductStatus } from '@/features/products/chooser';
@@ -63,7 +64,10 @@ export async function ProductLobby({ enterSingleProduct = false }: ProductLobbyP
     return (
       <>
         <StaffVisitBanner />
-        <CenteredMemberPage account={user}>
+        <CenteredMemberPage
+          account={user}
+          communityTab={hasAdminRole(user.role) ? 'link' : undefined}
+        >
           <BrandCard expression="happy" compact>
             <CardHeading
               title="Seu acesso ainda não foi liberado"
@@ -107,7 +111,11 @@ export async function ProductLobby({ enterSingleProduct = false }: ProductLobbyP
   return (
     <>
       <StaffVisitBanner />
-      <CenteredMemberPage account={user} wide={products.length > 1}>
+      <CenteredMemberPage
+        account={user}
+        wide={products.length > 1}
+        communityTab={products.length || hasAdminRole(user.role) ? 'link' : undefined}
+      >
         <div
           className={cn('mb-auto sm:mb-0', products.length < 2 && 'mx-auto w-full max-w-[512px]')}
         >

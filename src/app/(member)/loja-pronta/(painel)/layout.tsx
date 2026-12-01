@@ -22,6 +22,7 @@ export default async function LojaProntaPanelLayout({ children }: { children: Re
       account={access.session.user}
       hasChoice={access.products.length > 1}
       area="loja-pronta"
+      communityTab="link"
     >
       <NavigationPending
         fallback={

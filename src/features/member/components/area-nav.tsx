@@ -1,6 +1,7 @@
-import { GraduationCapIcon, StoreIcon, type LucideIcon } from 'lucide-react';
+import { GraduationCapIcon, MessagesSquare, StoreIcon, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { PRODUCT_IDS, type ProductId } from '@/config/products';
+import { COMMUNITY_PATH, COMMUNITY_TITLE } from '@/features/community/model';
 import { PRODUCTS } from '@/features/products/catalog';
 import { cn } from '@/lib/utils';
 
@@ -9,6 +10,8 @@ const ICONS: Record<ProductId, LucideIcon> = { 'loja-pronta': StoreIcon, sll: Gr
 
 /** A Loja Pronta primeiro, como na escolha de área. */
 const ORDER: ProductId[] = ['loja-pronta', ...PRODUCT_IDS.filter((id) => id !== 'loja-pronta')];
+
+export type CommunityTab = 'link' | 'current';
 
 /**
  * Pra quem tem os dois produtos: as áreas como abas na barra do topo, do jeito tradicional de um
@@ -20,36 +23,61 @@ const ORDER: ProductId[] = ['loja-pronta', ...PRODUCT_IDS.filter((id) => id !== 
 export function AreaNav({
   current,
   courseArea,
+  communityTab,
 }: {
-  current: ProductId;
+  current?: ProductId | undefined;
   courseArea?: { href: string; label: string } | undefined;
+  communityTab?: CommunityTab | undefined;
 }) {
+  const destinations = current
+    ? ORDER.map((id) => ({
+        href: id === 'sll' && courseArea ? courseArea.href : PRODUCTS[id].path,
+        label: id === 'sll' && courseArea ? courseArea.label : PRODUCTS[id].tab,
+        Icon: ICONS[id],
+        active: id === current,
+      }))
+    : [];
+
+  if (communityTab) {
+    destinations.push({
+      href: COMMUNITY_PATH,
+      label: COMMUNITY_TITLE,
+      Icon: MessagesSquare,
+      active: communityTab === 'current',
+    });
+  }
+
   return (
-    <nav aria-label="Suas áreas" className="flex">
-      <ul className="flex gap-6">
-        {ORDER.map((id) => {
-          const Icon = ICONS[id];
-          const active = id === current;
-          return (
-            <li key={id} className="flex">
-              <Link
-                href={id === 'sll' && courseArea ? courseArea.href : PRODUCTS[id].path}
-                aria-current={active ? 'page' : undefined}
+    <nav aria-label="Suas áreas" className="flex min-w-0">
+      <ul className={cn('flex gap-6', communityTab && 'flex-wrap gap-x-4 gap-y-0 sm:gap-x-6')}>
+        {destinations.map(({ href, label, Icon, active }) => (
+          <li key={href} className="flex">
+            <Link
+              href={href}
+              prefetch={href === COMMUNITY_PATH ? false : null}
+              aria-current={active ? 'page' : undefined}
+              className={cn(
+                // O traço é um ::after colado no pé da barra (-bottom-px: por cima da linha de
+                // 1px). No alto contraste, ele usa a cor de destaque do sistema.
+                'relative flex min-h-11 items-center gap-2 text-body font-semibold whitespace-nowrap outline-none after:absolute after:inset-x-0 after:-bottom-px after:h-[3px] after:rounded-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid motion-safe:transition-colors motion-safe:duration-150 motion-safe:after:transition-colors forced-colors:after:[forced-color-adjust:none]',
+                communityTab && 'text-sm sm:text-body',
+                active
+                  ? 'text-foreground after:bg-primary forced-colors:after:bg-[Highlight]'
+                  : 'text-muted-foreground after:bg-transparent hover:text-foreground hover:after:bg-border',
+              )}
+            >
+              <Icon
+                aria-hidden="true"
                 className={cn(
-                  // O traço é um ::after colado no pé da barra (-bottom-px: por cima da linha de
-                  // 1px). No alto contraste, ele usa a cor de destaque do sistema.
-                  'relative flex min-h-11 items-center gap-2 text-body font-semibold whitespace-nowrap outline-none after:absolute after:inset-x-0 after:-bottom-px after:h-[3px] after:rounded-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid motion-safe:transition-colors motion-safe:duration-150 motion-safe:after:transition-colors forced-colors:after:[forced-color-adjust:none]',
-                  active
-                    ? 'text-foreground after:bg-primary forced-colors:after:bg-[Highlight]'
-                    : 'text-muted-foreground after:bg-transparent hover:text-foreground hover:after:bg-border',
+                  'size-5 shrink-0',
+                  communityTab && 'hidden sm:block',
+                  active && 'text-link',
                 )}
-              >
-                <Icon aria-hidden="true" className={cn('size-5 shrink-0', active && 'text-link')} />
-                {id === 'sll' && courseArea ? courseArea.label : PRODUCTS[id].tab}
-              </Link>
-            </li>
-          );
-        })}
+              />
+              {label}
+            </Link>
+          </li>
+        ))}
       </ul>
     </nav>
   );

@@ -11,6 +11,10 @@ recorded separately from code integration.
 - Restore recognizable Method links and written progress, a native tools disclosure, direct
   ChatGPT actions, the default price calculator link, and the recorded Shopee Ads course title.
   Adjust the dashboard overlay to keep the original banner artwork visible.
+- Add a private community feed shared by members with active Loja Pronta or SLL access. The visible
+  recent feed refreshes automatically while preserving drafts. Posts support plain text, older
+  posts can be browsed, and authors and administrators can remove posts. Apply the community posts
+  migration before serving the new page.
 
 ## 2026-11-30
 

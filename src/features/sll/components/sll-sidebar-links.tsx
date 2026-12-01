@@ -9,10 +9,12 @@ import {
   ChartNoAxesCombined,
   CirclePlay,
   GraduationCap,
+  MessagesSquare,
   Store,
   Video,
   type LucideIcon,
 } from 'lucide-react';
+import { COMMUNITY_PATH, COMMUNITY_TITLE } from '@/features/community/model';
 import { cn } from '@/lib/utils';
 import type { SllCopy } from '../copy';
 import { MENTORSHIP_PATH, MENTORSHIP_TITLE } from '../mentorship';
@@ -55,6 +57,7 @@ function SidebarLink({
         className,
       )}
       href={item.href}
+      prefetch={item.href === COMMUNITY_PATH ? false : null}
     >
       {Icon ? (
         <Icon
@@ -137,6 +140,7 @@ export function SllSidebarLinks({
   const operation: Destination[] = [
     { href: '/sll', label: copy.sidebarPanel, icon: ChartNoAxesCombined, exact: true },
     { href: '/sll/minhas-lojas', label: copy.sidebarStores, icon: Store },
+    { href: COMMUNITY_PATH, label: COMMUNITY_TITLE, icon: MessagesSquare, exact: true },
   ];
   const method: Destination = { href: methodPath, label: copy.sidebarMethod, icon: GraduationCap };
   const resources: Destination = { href: '/sll/recursos', label: copy.sidebarResources };

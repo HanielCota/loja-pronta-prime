@@ -3,6 +3,7 @@
 import { useRef, type ReactNode } from 'react';
 import { ChevronDownIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useHydrated } from '@/hooks/use-hydrated';
 
 /**
  * Ação da equipe que muda a vida de alguém num clique só (encerrar o chamado de uma aluna, tirar
@@ -26,6 +27,8 @@ export function ConfirmAction({
 }) {
   const box = useRef<HTMLDetailsElement>(null);
   const trigger = useRef<HTMLElement>(null);
+  const hydrated = useHydrated();
+
   return (
     <details ref={box} data-instant-disclosure className="group w-fit max-w-full">
       <Button
@@ -44,18 +47,20 @@ export function ConfirmAction({
         <p className="text-body text-muted-foreground">{description}</p>
         <div className="flex flex-wrap items-center gap-3">
           {children}
-          <Button
-            type="button"
-            variant="ghost"
-            size="inline"
-            className="w-fit px-4"
-            onClick={() => {
-              box.current?.removeAttribute('open');
-              trigger.current?.focus();
-            }}
-          >
-            {cancelLabel}
-          </Button>
+          {hydrated ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="inline"
+              className="w-fit px-4"
+              onClick={() => {
+                box.current?.removeAttribute('open');
+                trigger.current?.focus();
+              }}
+            >
+              {cancelLabel}
+            </Button>
+          ) : null}
         </div>
       </div>
     </details>

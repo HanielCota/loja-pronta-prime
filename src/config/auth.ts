@@ -45,6 +45,7 @@ export const RATE_LIMITS_PER_MINUTE = {
   /** Cada gravação usa a API de transcrição: evita chamadas em sequência sem fim. */
   speechPerUser: 6,
   representativePerUser: 5,
+  communityPostPerUser: 5,
 } as const;
 
 /**
