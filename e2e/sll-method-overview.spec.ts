@@ -79,6 +79,7 @@ test.afterAll(async () => {
 
 test('dashboard highlights precede the greeting without interrupting the heading order', async ({
   page,
+  browser,
 }) => {
   await database().query(
     `insert into learning_banners
@@ -117,6 +118,24 @@ test('dashboard highlights precede the greeting without interrupting the heading
   await expect(carousel.getByRole('link', { name: 'Abrir recursos' })).toBeVisible();
   await expect(carousel.getByRole('figure', { name: '2 de 2' })).toBeVisible();
   await expect(next).toBeFocused();
+
+  const staticContext = await browser.newContext({
+    javaScriptEnabled: false,
+    storageState: await page.context().storageState(),
+  });
+  try {
+    const staticPage = await staticContext.newPage();
+    await staticPage.route('**/api/sll/banner/**', (route) =>
+      route.fulfill({ path: 'public/brand/mascote.png', contentType: 'image/png' }),
+    );
+    await staticPage.goto('/sll');
+    const highlights = staticPage.getByRole('region', { name: 'Destaques do SLL' });
+    await expect(highlights.getByRole('link', { name: 'Abrir método' })).toBeVisible();
+    await expect(highlights.getByRole('button', { name: 'Próximo banner' })).toHaveCount(0);
+  } finally {
+    await staticContext.close();
+  }
+
   for (const width of [1440, 320]) {
     await page.setViewportSize({ width, height: 900 });
 
@@ -254,4 +273,35 @@ test('mantém a leitura acessível nos temas claro e escuro em celular', async (
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
     .analyze();
   expect(violations).toEqual([]);
+});
+
+test('custom stages and courses use their own labels and the default cover', async ({ page }) => {
+  const customStage = randomUUID();
+  const customCourse = randomUUID();
+  await database().query(
+    `insert into learning_stages (id, track_id, slug, title, status, position)
+     values ($1, $2, 'constructor', 'Etapa personalizada', 'published', 7)`,
+    [customStage, trackId],
+  );
+  await database().query(
+    `insert into learning_tracks (id, kind, slug, title, status)
+     values ($1, 'complementary_course', 'constructor', 'Curso personalizado', 'published')`,
+    [customCourse],
+  );
+
+  try {
+    await signIn(page, email, PASSWORD, '/sll/metodo');
+    const stage = page.getByRole('article').filter({ hasText: 'Etapa personalizada' });
+    await expect(stage.getByText('Etapa 4', { exact: true })).toBeVisible();
+    await expect(stage.getByText('undefined')).toHaveCount(0);
+
+    await page.goto('/sll/cursos');
+    const course = page.getByRole('article').filter({ hasText: 'Curso personalizado' });
+    await expect(course.getByRole('heading', { name: 'Curso personalizado' })).toBeVisible();
+    await expect(course.getByText('Aulas em breve')).toBeVisible();
+    await expect(course.locator('img')).toHaveCount(0);
+  } finally {
+    await database().query('delete from learning_tracks where id = $1', [customCourse]);
+    await database().query('delete from learning_stages where id = $1', [customStage]);
+  }
 });

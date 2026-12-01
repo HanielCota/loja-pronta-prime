@@ -120,7 +120,9 @@ export default async function MethodPage() {
                   lockMessage: stage.access?.lockMessage ?? null,
                 });
                 const locked = state.kind === 'locked';
-                const overview = stageOverviews[stage.slug];
+                const overview = Object.hasOwn(stageOverviews, stage.slug)
+                  ? stageOverviews[stage.slug]
+                  : undefined;
                 const actionLabel =
                   locked || state.action === 'start'
                     ? (overview?.start ?? state.actionLabel)

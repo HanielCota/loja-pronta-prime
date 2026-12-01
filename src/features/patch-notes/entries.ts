@@ -28,7 +28,7 @@ export const patchNotes: readonly PatchNoteDay[] = [
         kind: 'Melhoria',
         title: 'Artes dos destaques do SLL mais visíveis',
         description:
-          'Após a publicação, o texto dos banners ficará sobre uma faixa mais estreita no computador. Assim, a foto aparece ao lado do texto. No celular, as artes ficam acima do texto, com o botão roxo do SLL.',
+          'Após a publicação, o texto dos banners ficará sobre uma faixa mais estreita no computador. Assim, a foto aparece ao lado do texto. No celular, as artes ficam acima do texto, com o botão roxo do SLL. Os controles de troca aparecem quando o navegador pode usá-los.',
       },
     ],
   },

@@ -1,10 +1,19 @@
-UPDATE "learning_tracks"
+UPDATE "learning_tracks" AS track
 SET "title" = 'Shopee Ads Completo'
-WHERE "kind" = 'complementary_course'
-  AND "expert" = 'pri'
-  AND "slug" = 'shopee-ads-completo'
-  AND "title" = 'Shopee ADS — Do Zero'
-  AND "archived_at" IS NULL;
+WHERE track."kind" = 'complementary_course'
+  AND track."expert" = 'pri'
+  AND track."slug" = 'shopee-ads-completo'
+  AND track."title" = 'Shopee ADS — Do Zero'
+  AND track."status" = 'published'
+  AND track."archived_at" IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM "learning_node_drafts" AS draft
+    WHERE draft."kind" = 'track' AND draft."node_id" = track."id"
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM "learning_node_history" AS history
+    WHERE history."kind" = 'track' AND history."node_id" = track."id"
+  );
 --> statement-breakpoint
 UPDATE "learning_resources" AS resource
 SET "destination" = '/sll/recursos/calculadora-shopee'

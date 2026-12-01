@@ -132,7 +132,9 @@ function CourseCard({
   entry: CourseCatalogEntry;
   featured?: boolean;
 }) {
-  const art = originalCourseArt[course.slug];
+  const art = Object.hasOwn(originalCourseArt, course.slug)
+    ? originalCourseArt[course.slug]
+    : undefined;
   const cover = course.coverStorageKey
     ? courseCoverSrc(course.id, course.coverStorageKey)
     : art && `/brand/sll/${course.slug}.webp`;

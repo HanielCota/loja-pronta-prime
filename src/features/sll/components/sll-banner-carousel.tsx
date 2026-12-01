@@ -6,6 +6,7 @@ import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { LiveRegion } from '@/components/ui/live-region';
 import { panelCard } from '@/features/member/components/area-shell';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { versionedSrc } from '@/lib/storage-version';
 import { cn } from '@/lib/utils';
 
@@ -25,6 +26,7 @@ type Banner = {
  */
 export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
   const [selected, setSelected] = useState(0);
+  const canNavigate = useHydrated() && banners.length > 1;
   // Só anuncia a troca que ela pediu (nada ao abrir a página). A região fica sempre montada: a
   // parte do banner é recriada a cada troca, e região recriada junto com o texto não é anunciada.
   const [announcement, setAnnouncement] = useState('');
@@ -92,7 +94,7 @@ export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
         <figcaption
           className={cn(
             'relative z-10 flex min-w-0 flex-col items-start justify-center gap-4 px-5 py-6 @2xl:min-h-80 @2xl:max-w-[54%] @2xl:px-14 @2xl:text-banner-ink @5xl:min-h-88',
-            banners.length > 1 && '@2xl:pb-14',
+            canNavigate && '@2xl:pb-14',
           )}
         >
           {banner.label ? (
@@ -109,7 +111,7 @@ export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
           {button}
         </figcaption>
       </figure>
-      {banners.length > 1 ? (
+      {canNavigate ? (
         <div className="flex flex-wrap items-center justify-center gap-1 @2xl:pointer-events-none @2xl:absolute @2xl:inset-0 @2xl:z-10 @2xl:items-end @2xl:gap-0 @2xl:pb-1">
           <Button
             aria-label="Banner anterior"
