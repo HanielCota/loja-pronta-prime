@@ -11,6 +11,8 @@ recorded separately from code integration.
   requires administrator access.
 - Link Complementary Courses to the published TikTok Shop and Mercado Livre sections of the
   separate Zé Mauro course for authorized viewers.
+- Show TikTok Shop and Mercado Livre modules within Complementary Courses, with platform
+  selection in the URL and a return link from the existing lesson player.
 - Require an active Zé Mauro mentorship purchase for `/sll/recursos`, its tools, and its
   downloads. Reuse the existing Hotmart entitlement, including expiration and refunds.
   Mentorship-only members can open Resources from the mentorship page. The platform strip on

@@ -9,6 +9,24 @@ export type ZeCourseInventory = typeof inventory;
 export type ZeLessonLink = { label: string; url: string };
 type ZeInventoryLesson = ZeCourseInventory['stages'][number]['modules'][number]['lessons'][number];
 
+export function zeLessonHref(
+  lessonId: string,
+  { fromCatalog = false, saved = false }: { fromCatalog?: boolean; saved?: boolean } = {},
+) {
+  const params = new URLSearchParams();
+
+  if (fromCatalog) {
+    params.set('origem', 'cursos');
+  }
+
+  if (saved) {
+    params.set('resultado', 'saved');
+  }
+
+  const query = params.toString();
+  return `${ZE_COURSE_PATH}/aula/${lessonId}${query ? `?${query}` : ''}`;
+}
+
 /** Only some lessons carry support links; the JSON type is a union, so read them in one place. */
 export function zeLessonLinks(lesson: ZeInventoryLesson): ZeLessonLink[] {
   return 'links' in lesson && Array.isArray(lesson.links) ? lesson.links : [];

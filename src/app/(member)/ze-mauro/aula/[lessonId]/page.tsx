@@ -12,11 +12,12 @@ import {
 } from '@/features/sll/components/sll-lesson-layout';
 import { SllLessonVideo } from '@/features/sll/components/sll-lesson-video';
 import { isProgressId } from '@/features/sll/progress-rules';
+import { isZeComplementaryPlatform, sllCoursePlatformHref } from '@/features/sll/course-platform';
 import { ZeCourseShell } from '@/features/ze-mauro/components/course-shell';
 import { ZeLessonList } from '@/features/ze-mauro/components/lesson-list';
 import { getZeLesson } from '@/features/ze-mauro/server/catalog';
 import { setZeLessonCompletion } from '@/features/ze-mauro/server/actions';
-import { ZE_PENDING_DESCRIPTION, zeLessonVideo } from '@/features/ze-mauro/course';
+import { ZE_PENDING_DESCRIPTION, zeLessonHref, zeLessonVideo } from '@/features/ze-mauro/course';
 
 export const metadata: Metadata = { title: 'Aula · Curso Zé Mauro' };
 
@@ -25,7 +26,7 @@ export default async function ZeLessonPage({
   searchParams,
 }: {
   params: Promise<{ lessonId: string }>;
-  searchParams: Promise<{ resultado?: string }>;
+  searchParams: Promise<{ resultado?: string; origem?: string }>;
 }) {
   const { lessonId } = await params;
   if (!isProgressId(lessonId)) notFound();
@@ -40,8 +41,12 @@ export default async function ZeLessonPage({
   const video = zeLessonVideo(lesson.blocks);
   const description =
     video && lesson.description === ZE_PENDING_DESCRIPTION ? null : lesson.description;
-  const available = modules
-    .flatMap(({ module }) => module.lessons)
+  const { resultado, origem } = await searchParams;
+  const fromCatalog =
+    hasPri && origem === 'cursos' && isZeComplementaryPlatform(location.stage.slug);
+  const lessonModules = fromCatalog ? location.stage.modules : modules.map(({ module }) => module);
+  const available = lessonModules
+    .flatMap(({ lessons }) => lessons)
     .filter((item) => zeLessonVideo(item.blocks));
   const index = available.findIndex((item) => item.id === lessonId);
   const moduleLessons = location.module.lessons;
@@ -49,7 +54,10 @@ export default async function ZeLessonPage({
   const isCompleted = completed.has(lesson.id);
   const previous = index > 0 ? available[index - 1] : undefined;
   const next = index >= 0 ? available[index + 1] : undefined;
-  const saved = (await searchParams).resultado === 'saved';
+  const saved = resultado === 'saved';
+  const backHref = fromCatalog
+    ? sllCoursePlatformHref(location.stage.slug)
+    : `/ze-mauro#${location.module.anchor}`;
   const links = lesson.blocks.flatMap((block) => {
     const data = block.data as { url?: unknown; label?: unknown };
     return block.kind === 'link' && typeof data.url === 'string' && data.url.startsWith('https://')
@@ -67,7 +75,7 @@ export default async function ZeLessonPage({
       currentModule={location.module}
       product="Curso Zé Mauro"
       title={location.module.title}
-      backLink={{ href: `/ze-mauro#${location.module.anchor}`, label: 'Voltar às aulas' }}
+      backLink={{ href: backHref, label: 'Voltar às aulas' }}
     >
       <SllLessonLayout>
         <section className={lessonContentClass} aria-labelledby="lesson-title">
@@ -109,14 +117,14 @@ export default async function ZeLessonPage({
             <nav aria-label="Navegação da aula" className="flex min-w-0 flex-wrap gap-2">
               {previous && (
                 <Button asChild variant="ghost" size="inline" className="px-3 whitespace-normal">
-                  <Link href={`/ze-mauro/aula/${previous.id}`}>
+                  <Link href={zeLessonHref(previous.id, { fromCatalog })}>
                     <ArrowLeft aria-hidden="true" /> Aula anterior
                   </Link>
                 </Button>
               )}
               {next && (
                 <Button asChild variant="soft" size="inline" className="px-3 whitespace-normal">
-                  <Link href={`/ze-mauro/aula/${next.id}`}>
+                  <Link href={zeLessonHref(next.id, { fromCatalog })}>
                     Próxima aula <ArrowRight aria-hidden="true" />
                   </Link>
                 </Button>
@@ -129,6 +137,7 @@ export default async function ZeLessonPage({
               >
                 <input type="hidden" name="lessonId" value={lesson.id} />
                 <input type="hidden" name="completed" value={String(isCompleted === false)} />
+                {fromCatalog ? <input type="hidden" name="origem" value="cursos" /> : null}
                 <Button
                   size="inline"
                   type="submit"
@@ -149,7 +158,12 @@ export default async function ZeLessonPage({
           <h2 className="shrink-0 border-b border-border px-1 pb-3 text-body font-semibold">
             {location.module.title}
           </h2>
-          <ZeLessonList lessons={moduleLessons} completed={completed} currentId={lesson.id} />
+          <ZeLessonList
+            lessons={moduleLessons}
+            completed={completed}
+            currentId={lesson.id}
+            fromCatalog={fromCatalog}
+          />
         </aside>
         {links.length > 0 && (
           <section className={lessonMaterialsClass} aria-labelledby="lesson-links">

@@ -4,9 +4,20 @@ import {
   validateZeCourse,
   zeCourseModuleAnchors,
   zeCourseStageAnchor,
+  zeLessonHref,
   zeLessonLinks,
   zeLessonVideo,
 } from './course';
+
+test('lesson links preserve the complementary catalog origin and saved status', () => {
+  expect(zeLessonHref('lesson-id')).toBe('/ze-mauro/aula/lesson-id');
+  expect(zeLessonHref('lesson-id', { saved: true })).toBe(
+    '/ze-mauro/aula/lesson-id?resultado=saved',
+  );
+  expect(zeLessonHref('lesson-id', { fromCatalog: true, saved: true })).toBe(
+    '/ze-mauro/aula/lesson-id?origem=cursos&resultado=saved',
+  );
+});
 
 test('course anchors preserve legacy fragments and survive duplicate and reserved slugs', () => {
   const stages = [

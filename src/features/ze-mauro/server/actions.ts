@@ -9,7 +9,7 @@ import { isProgressId } from '@/features/sll/progress-rules';
 import { db } from '@/server/db';
 import { learningLessonProgress, learningTrackProgress } from '@/server/db/schema';
 import { getZeCourse } from './catalog';
-import { zeLessonVideo } from '../course';
+import { zeLessonHref, zeLessonVideo } from '../course';
 
 export async function setZeLessonCompletion(form: FormData): Promise<void> {
   return runAsStudent('setZeLessonCompletion', async () => {
@@ -18,7 +18,7 @@ export async function setZeLessonCompletion(form: FormData): Promise<void> {
     const completed = form.get('completed');
     if (!isProgressId(lessonId) || (completed !== 'true' && completed !== 'false'))
       redirect('/ze-mauro?resultado=invalid');
-    const { course, preview } = await getZeCourse();
+    const { course, preview, hasPri } = await getZeCourse();
     if (preview) redirect('/ze-mauro');
     const lesson = course?.stages
       .flatMap((stage) => stage.modules.flatMap((module) => module.lessons))
@@ -56,6 +56,11 @@ export async function setZeLessonCompletion(form: FormData): Promise<void> {
     });
     // Completion is private; keep the shared published catalog cached for other students.
     refresh();
-    redirect(`/ze-mauro/aula/${lessonId}?resultado=saved`);
+    redirect(
+      zeLessonHref(lessonId, {
+        saved: true,
+        fromCatalog: hasPri && form.get('origem') === 'cursos',
+      }),
+    );
   });
 }

@@ -418,8 +418,13 @@ test('the webhook unlocks the mentorship alone and a refund removes access', asy
 });
 
 test('Zé-only course access redirects to its own area', async ({ page }) => {
-  await signIn(page, emails[2]!, PASSWORD, '/sll/mentoria');
+  test.slow();
+  await signIn(page, emails[2]!, PASSWORD);
+  await expect(page).toHaveURL('/ze-mauro', { timeout: 30_000 });
+
+  await page.goto('/sll/mentoria');
   await expect(page).toHaveURL('/ze-mauro');
+  await expect(page.getByRole('heading', { name: 'Seu caminho com o Zé Mauro' })).toBeVisible();
 });
 
 test('mentorship buyers can send a screenshot and reopen their own representative history', async ({

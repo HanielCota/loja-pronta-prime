@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ArrowRight, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { zeLessonVideo } from '../course';
+import { zeLessonHref, zeLessonVideo } from '../course';
 
 type Lesson = { id: string; title: string; blocks: Array<{ kind: string; data: unknown }> };
 
@@ -9,10 +9,12 @@ export function ZeLessonList({
   lessons,
   completed,
   currentId,
+  fromCatalog = false,
 }: {
   lessons: Lesson[];
   completed: Set<string>;
   currentId?: string;
+  fromCatalog?: boolean;
 }) {
   return (
     <ol
@@ -58,7 +60,7 @@ export function ZeLessonList({
           <li key={lesson.id}>
             {available ? (
               <Link
-                href={`/ze-mauro/aula/${lesson.id}`}
+                href={zeLessonHref(lesson.id, { fromCatalog })}
                 aria-current={isCurrent ? 'step' : undefined}
                 className={cn(
                   className,
