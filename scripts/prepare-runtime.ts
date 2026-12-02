@@ -69,6 +69,11 @@ const bundles = [
     name: 'create-mentorship-review-account.mjs',
     failure: 'Failed to prepare mentorship review account provisioning.',
   },
+  {
+    entry: 'scripts/replay-mentorship-purchases.ts',
+    name: 'replay-mentorship-purchases.mjs',
+    failure: 'Failed to prepare mentorship purchase recovery.',
+  },
 ];
 
 // allSettled: espera todos terminarem e mostra cada pacote que falhou, não só o primeiro.

@@ -8,8 +8,9 @@ import { hotmartEvents, hotmartProductMappings, hotmartSettings } from '@/server
 import { requireAdmin } from '@/features/admin/server/access';
 import { encryptHottok } from './secret';
 import { parseHotmartSettings } from '../settings-input';
-import { replayPendingHotmartEvents } from './pending-events';
+import { replayPendingHotmartEvents } from './replay-events';
 import { revalidateAdminOverview } from '@/features/admin/server/overview-cache';
+import { includesMentorshipCode } from './product-identity';
 
 export type SettingsResult = { message: string; saved: boolean; secondaryConfigured?: boolean };
 
@@ -34,6 +35,10 @@ export async function saveHotmartSettings(
     }
 
     const currentMappings = await tx.query.hotmartProductMappings.findMany();
+    if (await includesMentorshipCode(tx, [sll, store])) {
+      return { saved: false, message: 'Esse código já é usado na mentoria.' };
+    }
+
     if (
       currentMappings.some(
         (item) => !item.primary && (item.productUcode === sll || item.productUcode === store),

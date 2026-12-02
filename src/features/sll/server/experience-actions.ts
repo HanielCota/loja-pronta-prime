@@ -23,7 +23,8 @@ import { revalidateAdminOverview } from '@/features/admin/server/overview-cache'
 import { pandaVideoId } from '../panda-video';
 import { isProgressId } from '../progress-rules';
 import { cleanTypedText } from '@/lib/text';
-import { replayPendingHotmartEvents } from '@/features/hotmart/server/pending-events';
+import { replayPendingHotmartEvents } from '@/features/hotmart/server/replay-events';
+import { includesMentorshipCode } from '@/features/hotmart/server/product-identity';
 
 export async function chooseExpert(form: FormData): Promise<void> {
   return runAsStudent('chooseExpert', async () => {
@@ -64,6 +65,10 @@ export async function saveExpertOffer(form: FormData): Promise<void> {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hotmart-product-mappings'))`);
     // Uma compra existente nunca muda de apresentador por uma alteração posterior do mapeamento.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`expert-offer:${code}`}))`);
+    if (await includesMentorshipCode(tx, [code])) {
+      return false;
+    }
+
     const previous = await tx
       .select()
       .from(hotmartProductMappings)

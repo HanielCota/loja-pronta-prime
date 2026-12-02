@@ -5,6 +5,10 @@ recorded separately from code integration.
 
 ## 2026-12-02
 
+- Register Hotmart products 8885750, 8895636 and 9082512 as Zé Mauro mentorship offers.
+  Bind each immutable product ucode from authenticated events and provide scoped replay for
+  retained events. Production delivery for the Thiago account requires a provider-side check.
+
 - Provision 14-day Hotmart review accounts for the Zé Mauro mentorship through a maintenance
   command. The account and its grant are created together, purchases and paid resources remain
   independent, and sessions expire by the review deadline.

@@ -4,6 +4,24 @@ After deployment, new Hotmart student accounts start with the owner-requested te
 
 # Integração com a Hotmart
 
+## Zé Mauro mentorship offers
+
+Migration `0096_hotmart-mentorship-products` registers the Pri main and commercial products
+(`8885750`, `8895636`) and the Thiago account product (`9082512`). Authenticated events bind each
+ID to its ucode. The offer unlocks the mentorship and its resources. A refund or chargeback
+removes the affected purchase's access. The legacy environment ucode is still supported.
+
+After the deployment, reprocess retained events from Pri's products in the application container:
+
+```sh
+cd /app/build/runtime
+node replay-mentorship-purchases.mjs 8885750 8895636
+```
+
+Each batch processes up to 50 stored events, starting with refunds and chargebacks. Check for
+remaining pending events before changing delivery. Verify an actual webhook from the Thiago
+account for product `9082512` in the Hotmart delivery history and in `/admin/hotmart`.
+
 > **Status (T25):** recebimento de eventos v2, verificação do Hottok, mapeamento dos dois produtos, criação de conta, liberação e retirada de acessos e histórico básico implementados. Configure em `/admin/hotmart`.
 > Production requires configured Hotmart product codes and token, the authentication email sender, and the application worker. Saving settings does not verify the external connection.
 

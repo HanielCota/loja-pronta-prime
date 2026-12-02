@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { hashPassword } from 'better-auth/crypto';
 import { DEFAULT_STUDENT_PASSWORD } from '@/server/auth/student-password';
-import { revalidateAdminOverview } from '@/features/admin/server/overview-cache';
 import { and, eq, inArray, isNotNull, isNull, ne, notExists, or, sql } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { purchaseExpiresAt } from '@/features/products/access-term';
@@ -13,7 +12,6 @@ import {
   hotmartPurchases,
   user,
 } from '@/server/db/schema';
-import { mentorshipProductUcode } from './mentorship-purchase';
 import { reconcileProductAccess } from './product-access';
 import { productIdentityConflict, resolveProductIdentity } from './product-identity';
 import {
@@ -156,8 +154,7 @@ async function historicalEventResult(
 // Compra comum: confere produto e efeito antes de aplicar; devolve o texto guardado no histórico.
 async function purchaseEventResult(
   tx: Transaction,
-  mapping: ProductIdentity['mapping'],
-  conflict: ProductIdentity['conflict'],
+  { mapping, conflict, mentorship }: ProductIdentity,
   context: EventContext,
 ): Promise<string> {
   if (conflict) {
@@ -167,7 +164,6 @@ async function purchaseEventResult(
   const previous = await tx.query.hotmartPurchases.findFirst({
     where: eq(hotmartPurchases.transaction, context.transaction),
   });
-  const mentorship = context.productUcode === mentorshipProductUcode;
   const recordedRevocation = context.effect === 'revoke' && previous;
   if (!mapping.length && !mentorship && !recordedRevocation) {
     return 'Produto sem acesso configurado.';
@@ -349,12 +345,12 @@ export async function processHotmartEvent(event: HotmartPurchaseEvent): Promise<
     createdAt,
     orderDate,
   };
-  const processed = await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     // Uma mudança de códigos espera os avisos em andamento antes de decidir se já há compras.
     await tx.execute(
       sql`select pg_advisory_xact_lock_shared(hashtext('hotmart-product-mappings'))`,
     );
-    const { mapping, conflict } = await resolveProductIdentity(tx, event.data.product);
+    const identity = await resolveProductIdentity(tx, event.data.product);
     // Serializa eventos da mesma transação e, depois, a recomputação dos acessos da aluna.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${transaction}))`);
     const duplicate = await tx.query.hotmartEvents.findFirst({
@@ -373,7 +369,7 @@ export async function processHotmartEvent(event: HotmartPurchaseEvent): Promise<
       where: eq(historicalSllPurchases.transaction, transaction),
     });
     if (historical) {
-      const result = await historicalEventResult(tx, historical, conflict, context);
+      const result = await historicalEventResult(tx, historical, identity.conflict, context);
       await tx
         .insert(hotmartEvents)
         .values({
@@ -397,7 +393,7 @@ export async function processHotmartEvent(event: HotmartPurchaseEvent): Promise<
         });
       return result;
     }
-    const result = await purchaseEventResult(tx, mapping, conflict, context);
+    const result = await purchaseEventResult(tx, identity, context);
     await tx
       .insert(hotmartEvents)
       .values({
@@ -416,6 +412,4 @@ export async function processHotmartEvent(event: HotmartPurchaseEvent): Promise<
       });
     return result;
   });
-  revalidateAdminOverview();
-  return processed;
 }
