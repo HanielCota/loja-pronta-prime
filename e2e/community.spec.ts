@@ -63,7 +63,7 @@ test('each member sees only her own posts and the team sees all', async ({
     await expect(header.getByRole('link', { name: 'Comunidades', exact: true })).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Ainda não há publicações' })).toBeVisible();
 
-    const body = page.getByRole('textbox', { name: 'Escreva uma publicação' });
+    const body = page.getByRole('textbox', { name: 'Nova publicação' });
     const publish = page.getByRole('button', { name: 'Publicar', exact: true });
     // Each comment form has its own key too: read the one in the post form.
     const submission = page
@@ -173,7 +173,7 @@ test('each member sees only her own posts and the team sees all', async ({
       await staticPage.goto('/sll');
       await staticPage.locator('summary').filter({ hasText: 'Seções do SLL' }).press('Enter');
       await staticPage.getByRole('link', { name: 'Comunidades', exact: true }).press('Enter');
-      await staticPage.getByRole('textbox', { name: 'Escreva uma publicação' }).fill(reply);
+      await staticPage.getByRole('textbox', { name: 'Nova publicação' }).fill(reply);
       await staticPage.getByRole('button', { name: 'Publicar', exact: true }).click();
       await expect(staticPage.getByText(reply, { exact: true })).toBeVisible();
       const staticPost = staticPage.getByRole('article').filter({ hasText: reply });
@@ -251,7 +251,7 @@ test('the team likes and answers a member post', async ({ page, browser }) => {
   try {
     await signIn(page, author.email, PASSWORD, COMMUNITY_PATH);
     const post = `Primeiro pedido chegou! ${randomUUID()}`;
-    await page.getByRole('textbox', { name: 'Escreva uma publicação' }).fill(post);
+    await page.getByRole('textbox', { name: 'Nova publicação' }).fill(post);
     await page.getByRole('button', { name: 'Publicar', exact: true }).click();
     await expect(page.getByRole('article').filter({ hasText: post })).toBeVisible();
 
@@ -262,7 +262,7 @@ test('the team likes and answers a member post', async ({ page, browser }) => {
     await expect(like).toHaveAttribute('aria-pressed', 'false');
     await like.click();
     await expect(like).toHaveAttribute('aria-pressed', 'true');
-    await expect(card.getByText('1 curtida', { exact: true })).toBeVisible();
+    await expect(like).toHaveAccessibleName(/1 curtida/);
 
     const comment = 'Parabéns! Qual embalagem você usou?';
     const field = card.getByRole('textbox', { name: 'Escreva um comentário' });
@@ -271,7 +271,8 @@ test('the team likes and answers a member post', async ({ page, browser }) => {
     const comments = card.getByRole('list', { name: 'Comentários' });
     await expect(comments.getByText(comment)).toBeVisible();
     await expect(field).toHaveValue('');
-    await expect(card.getByText('1 comentário', { exact: true })).toBeVisible();
+    await expect(comments.getByRole('listitem')).toHaveCount(1);
+    await expect(comments.getByText('Equipe', { exact: true })).toBeVisible();
     await expectNoA11yViolations(readerPage);
 
     // The author sees the team's answer and cannot remove someone else's comment.
@@ -282,7 +283,7 @@ test('the team likes and answers a member post', async ({ page, browser }) => {
 
     await like.click();
     await expect(like).toHaveAttribute('aria-pressed', 'false');
-    await expect(card.getByText('1 curtida', { exact: true })).toHaveCount(0);
+    await expect(like).not.toHaveAccessibleName(/curtida/);
 
     await comments.getByText('Remover comentário').click();
     await comments.getByRole('button', { name: 'Confirmar remoção' }).click();
