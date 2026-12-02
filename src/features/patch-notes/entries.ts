@@ -48,6 +48,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a atualização, o painel de e-mails terá avisos mais diretos. A política de privacidade explica como seu endereço é usado para enviar mensagens da conta.',
       },
+      {
+        kind: 'Correção',
+        title: 'Só e-mails da Escala Shop no painel',
+        description:
+          'Após a atualização, os totais e o histórico do painel mostrarão apenas os envios da Escala Shop.',
+      },
     ],
   },
   {
