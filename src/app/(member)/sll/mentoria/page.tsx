@@ -109,14 +109,11 @@ export default async function MentorshipPage() {
               </h2>
             </div>
             <ol className="divide-y divide-border">
-              {MENTORSHIP_LESSONS.map((defaultTitle, slot) => {
+              {Array.from(MENTORSHIP_LESSONS, ([slot, defaultTitle]) => {
                 const lesson = lessons.find((entry) => entry.slot === slot);
                 const title = lesson?.title ?? defaultTitle;
                 return (
-                  <li
-                    key={defaultTitle}
-                    className="flex flex-wrap items-center justify-between gap-2 py-3"
-                  >
+                  <li key={slot} className="flex flex-wrap items-center justify-between gap-2 py-3">
                     <span className="text-body font-medium wrap-anywhere">{title}</span>
                     {lesson?.videoUrl ? (
                       <WatchLink

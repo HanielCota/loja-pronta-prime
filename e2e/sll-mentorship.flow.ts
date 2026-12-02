@@ -20,6 +20,7 @@ const bothPurchase = `HP-${randomUUID()}`;
 const mentorshipPurchase = `HP-${randomUUID()}`;
 const representativePath = '/sll/recursos/assistentes/anuncio-lucrativo';
 const pandaVideo = '9763f4fe-4937-44ea-b50b-0f1ccc7d7779';
+const formerWelcomeVideo = 'https://www.youtube.com/watch?v=legacyvideo';
 function futureLiveTime() {
   return mentorshipLiveInput(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000));
 }
@@ -29,6 +30,10 @@ test.describe.configure({ mode: 'serial' });
 test.beforeAll(async () => {
   assertTestDatabase();
   await importInitialSllContent(database());
+  await database().query(
+    'insert into mentorship_lessons (slot, title, video_url) values (0, $1, $2)',
+    ['Aula de boas-vindas', formerWelcomeVideo],
+  );
   await database().query(
     'insert into mentorship_lessons (slot, title, video_url, materials) values (1, $1, $2, $3)',
     [
@@ -86,17 +91,21 @@ test('administrator publishes lessons and updates upcoming events and recordings
   page,
 }) => {
   await signIn(page, emails[0]!, PASSWORD, '/admin/mentoria');
-  await page.locator('summary').filter({ hasText: 'Aula de boas-vindas' }).press('Space');
-  const welcome = page.getByRole('form', { name: 'Aula de boas-vindas' });
-  const video = welcome.getByLabel('Link do vídeo');
+  await expect(page.getByText('Aula de boas-vindas', { exact: true })).toHaveCount(0);
+  await page
+    .locator('summary')
+    .filter({ hasText: /^Aula 2/ })
+    .press('Space');
+  const secondLesson = page.getByRole('form', { name: 'Aula 2', exact: true });
+  const video = secondLesson.getByLabel('Link do vídeo');
   await video.fill('https://example.com/unsupported-video');
-  await welcome.getByRole('button', { name: 'Salvar aula' }).click();
-  await expect(welcome.getByRole('alert')).toContainText('use um link do YouTube ou do Panda');
+  await secondLesson.getByRole('button', { name: 'Salvar aula' }).click();
+  await expect(secondLesson.getByRole('alert')).toContainText('use um link do YouTube ou do Panda');
   await expect(video).toHaveValue('https://example.com/unsupported-video');
   await video.fill('https://youtu.be/abcdefghijk');
-  await welcome.getByRole('button', { name: 'Salvar aula' }).click();
+  await secondLesson.getByRole('button', { name: 'Salvar aula' }).click();
   await expect(
-    welcome.getByRole('paragraph').filter({ hasText: 'Mentoria atualizada.' }),
+    secondLesson.getByRole('paragraph').filter({ hasText: 'Mentoria atualizada.' }),
   ).toBeVisible();
   await page
     .locator('summary')
@@ -148,9 +157,10 @@ test('administrators can preview the mentorship from their own account without a
     for (const theme of ['light', 'dark']) {
       await page.evaluate((value) => localStorage.setItem('theme', value), theme);
       await page.goto('/sll/mentoria');
-      await expect(
-        page.getByRole('link', { name: /Assistir aula · Aula de boas-vindas/ }),
-      ).toHaveAttribute('href', '/sll/mentoria/aula/0');
+      await expect(page.getByRole('link', { name: /Assistir aula · Aula 2/ })).toHaveAttribute(
+        'href',
+        '/sll/mentoria/aula/2',
+      );
       await expect(page.getByRole('link', { name: /Abrir live no YouTube/ })).toBeVisible();
       await expect(page.getByRole('link', { name: /Ver gravação/ })).toBeVisible();
     }
@@ -207,6 +217,9 @@ test('SLL students without the mentorship purchase never receive the protected l
 
 test('mentorship buyers reach published content on desktop and mobile', async ({ page }) => {
   await signIn(page, emails[3]!, PASSWORD, '/sll/mentoria');
+  const removedLesson = await page.request.get('/sll/mentoria/aula/0');
+  expect(removedLesson.status()).toBe(404);
+  expect(await removedLesson.text()).not.toContain('legacyvideo');
 
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 950 });
@@ -227,10 +240,12 @@ test('mentorship buyers reach published content on desktop and mobile', async ({
         'href',
         '/perfil#suporte',
       );
-      await expect(
-        page.getByRole('link', { name: /Assistir aula · Aula de boas-vindas/ }),
-      ).toHaveAttribute('href', '/sll/mentoria/aula/0');
-      await expect(page.getByText('Em breve', { exact: true })).toHaveCount(5);
+      await expect(page.getByRole('link', { name: /Assistir aula · Aula 2/ })).toHaveAttribute(
+        'href',
+        '/sll/mentoria/aula/2',
+      );
+      await expect(page.getByText('Aula de boas-vindas', { exact: true })).toHaveCount(0);
+      await expect(page.getByText('Em breve', { exact: true })).toHaveCount(4);
       await expect(
         page
           .getByRole('region', { name: 'Calendário das lives' })
@@ -242,6 +257,8 @@ test('mentorship buyers reach published content on desktop and mobile', async ({
       );
       const lessons = page.getByRole('region', { name: 'Aulas gravadas' });
       const calendar = page.getByRole('region', { name: 'Calendário das lives' });
+      await expect(lessons.getByRole('listitem')).toHaveCount(6);
+      await expect(lessons.getByRole('listitem').first()).toContainText('Aula 1 – Introdução');
       const lessonsBox = await lessons.boundingBox();
       const calendarBox = await calendar.boundingBox();
       expect(lessonsBox).not.toBeNull();
@@ -282,8 +299,10 @@ test('mentorship buyers reach published content on desktop and mobile', async ({
       }
 
       await expectNoA11yViolations(page, ['iframe']);
-      await page.getByRole('link', { name: 'Aula anterior' }).click();
-      await expect(page).toHaveURL('/sll/mentoria/aula/0');
+      await expect(page.getByRole('link', { name: 'Aula anterior' })).toHaveCount(0);
+      await expect(sequence.getByText('Aula de boas-vindas', { exact: true })).toHaveCount(0);
+      await page.getByRole('link', { name: 'Próxima aula' }).click();
+      await expect(page).toHaveURL('/sll/mentoria/aula/2');
       await expect(page.locator('iframe')).toHaveAttribute(
         'src',
         'https://www.youtube-nocookie.com/embed/abcdefghijk?playsinline=1',

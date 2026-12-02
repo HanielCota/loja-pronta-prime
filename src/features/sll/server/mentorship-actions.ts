@@ -84,8 +84,7 @@ export async function saveMentorshipLesson(
   const materials = parseMentorshipMaterials(materialsText);
   const valuesOnError = { title, video: link, materials: materialsText };
   if (
-    !Number.isInteger(slot) ||
-    !MENTORSHIP_LESSONS[slot] ||
+    MENTORSHIP_LESSONS.has(slot) === false ||
     !title ||
     title.length > 120 ||
     (link && !videoUrl)

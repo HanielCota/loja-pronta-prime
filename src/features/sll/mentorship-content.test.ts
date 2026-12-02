@@ -10,7 +10,7 @@ function broken(change: (seed: MentorshipSeed) => void) {
 }
 
 describe('mentorship content from the course document', () => {
-  test('fills the six numbered lessons and keeps the welcome slot for the admin', () => {
+  test('fills the six numbered lessons', () => {
     const { lessons, recordings } = prepareMentorshipContent();
     expect(lessons.map((lesson) => lesson.slot)).toEqual([1, 2, 3, 4, 5, 6]);
     expect(lessons.every((lesson) => lesson.videoUrl.endsWith('&autoplay=false'))).toBe(true);
@@ -27,6 +27,7 @@ describe('mentorship content from the course document', () => {
   });
 
   test('rejects entries the admin form would refuse', () => {
+    expect(broken((seed) => (seed.lessons[0]!.slot = 0))).toThrow('Invalid mentorship lesson');
     expect(broken((seed) => (seed.lessons[0]!.slot = 7))).toThrow('Invalid mentorship lesson');
     expect(broken((seed) => (seed.lessons[1]!.slot = 1))).toThrow('Invalid mentorship lesson');
     expect(broken((seed) => (seed.lessons[0]!.videoId = 'abc'))).toThrow();

@@ -6,15 +6,15 @@ export const MENTORSHIP_TITLE = 'Mentoria C/ Zé Mauro';
 export function mentorshipVideoPath(kind: 'aula' | 'gravacao', key: number | string): string {
   return [MENTORSHIP_PATH, kind, key].join('/');
 }
-export const MENTORSHIP_LESSONS = [
-  'Aula de boas-vindas',
-  'Aula 1',
-  'Aula 2',
-  'Aula 3',
-  'Aula 4',
-  'Aula 5',
-  'Aula 6',
-] as const;
+
+export const MENTORSHIP_LESSONS: ReadonlyMap<number, string> = new Map([
+  [1, 'Aula 1'],
+  [2, 'Aula 2'],
+  [3, 'Aula 3'],
+  [4, 'Aula 4'],
+  [5, 'Aula 5'],
+  [6, 'Aula 6'],
+]);
 
 /** Material de apoio de uma aula: um link `https://` ou um texto curto (e-mail, senha...). */
 export type MentorshipMaterial = { label: string; value: string };
