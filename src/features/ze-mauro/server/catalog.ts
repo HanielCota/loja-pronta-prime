@@ -11,6 +11,7 @@ import {
 } from '@/features/products/server/access';
 import { hasAdminRole } from '@/features/admin/access';
 import { getStudentExperience } from '@/features/sll/server/experience';
+import { isZeComplementaryPlatform } from '@/features/sll/course-platform';
 import { db } from '@/server/db';
 import {
   learningTracks,
@@ -88,6 +89,27 @@ const readLessonBlocks = unstable_cache(
   cacheOptions,
 );
 
+async function readCompletedLessons(userId: string, lessonIds: string[], preview: boolean) {
+  if (preview || lessonIds.length === 0) {
+    return new Set<string>();
+  }
+
+  const progress = await db
+    .select({
+      lessonId: learningLessonProgress.lessonId,
+      completedAt: learningLessonProgress.completedAt,
+    })
+    .from(learningLessonProgress)
+    .where(
+      and(
+        eq(learningLessonProgress.userId, userId),
+        inArray(learningLessonProgress.lessonId, lessonIds),
+      ),
+    );
+
+  return new Set(progress.filter((item) => item.completedAt).map((item) => item.lessonId));
+}
+
 const readZeCourse = cache(async (userId: string, preview: boolean) => {
   const published = await readPublishedCourse();
   const anchors = zeCourseModuleAnchors(published?.stages ?? []);
@@ -105,27 +127,13 @@ const readZeCourse = cache(async (userId: string, preview: boolean) => {
   const lessons =
     course?.stages.flatMap((stage) => stage.modules.flatMap((module) => module.lessons)) ?? [];
   const lessonIds = lessons.map((lesson) => lesson.id);
-  const progress =
-    !preview && lessonIds.length
-      ? await db
-          .select({
-            lessonId: learningLessonProgress.lessonId,
-            completedAt: learningLessonProgress.completedAt,
-          })
-          .from(learningLessonProgress)
-          .where(
-            and(
-              eq(learningLessonProgress.userId, userId),
-              inArray(learningLessonProgress.lessonId, lessonIds),
-            ),
-          )
-      : [];
+  const completed = await readCompletedLessons(userId, lessonIds, preview);
   return {
     course,
     playableLessons: lessons.filter(
       (lesson) => lesson.countsTowardProgress && zeLessonVideo(lesson.blocks),
     ),
-    completed: new Set(progress.filter((item) => item.completedAt).map((item) => item.lessonId)),
+    completed,
   };
 });
 
@@ -152,31 +160,27 @@ export async function getZeCourseForShortcut() {
   return account ? readZeCourse(account.session.user.id, false) : null;
 }
 
-export async function getZePublishedStageLinks() {
+export async function getZeComplementaryCatalog(platform: string | undefined) {
   const account = await readProductAccess('sll');
-
-  if (!account) {
-    return new Map<string, string>();
-  }
-
-  const preview = hasAdminRole(account.session.user.role);
-
-  if (!preview && !(await readProductAccess('sll', 'ze'))) {
-    return new Map<string, string>();
-  }
-
-  const course = await readPublishedCourse();
-  const stages = course?.stages ?? [];
-
-  return new Map(
-    stages
-      .filter((stage) =>
-        stage.modules.some((module) =>
-          module.lessons.some((lesson) => zeLessonVideo(lesson.blocks)),
-        ),
-      )
-      .map((stage) => [stage.slug, `${ZE_COURSE_PATH}#${zeCourseStageAnchor(stage)}`]),
+  const preview = hasAdminRole(account?.session.user.role);
+  const hasAccess = account && (preview || (await readProductAccess('sll', 'ze')));
+  const course = hasAccess ? await readPublishedCourse() : undefined;
+  const stages = (course?.stages ?? []).filter(
+    ({ slug, modules }) =>
+      isZeComplementaryPlatform(slug) &&
+      modules.some((module) => module.lessons.some((lesson) => zeLessonVideo(lesson.blocks))),
   );
+  const stage = stages.find(({ slug }) => slug === platform);
+  const completed =
+    account && stage
+      ? await readCompletedLessons(
+          account.session.user.id,
+          stage.modules.flatMap((module) => module.lessons.map((lesson) => lesson.id)),
+          preview,
+        )
+      : new Set<string>();
+
+  return { platforms: stages.map(({ slug }) => slug), stage, completed };
 }
 
 /** Verify current access and published ancestry before loading one lesson's full content. */

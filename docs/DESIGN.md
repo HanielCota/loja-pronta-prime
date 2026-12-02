@@ -443,8 +443,10 @@ o tema escuro e o alto contraste.
   give labels room. Dashboard sections are 1.5rem apart, rising to 2rem from `sm`.
 - Minhas Lojas, Resources, and Complementary Courses put a platform strip below the page
   heading. Resources shows Shopee, which is the platform supported by the calculators.
-  Complementary Courses links to the TikTok Shop and Mercado Livre sections when the viewer has
-  access to the Zé course and the section has published video lessons. Minhas Lojas and the
+  Complementary Courses uses this strip to switch between the Shopee catalog and the TikTok Shop
+  and Mercado Livre module lists on the same page. A platform appears when the viewer has access
+  to the Zé course and the section has a published video lesson. The lesson player returns to
+  the selected platform when opened from this catalog. Minhas Lojas and the
   add-store picker label unavailable platforms “em breve”. The strip ends with a divider. Use
   the existing border token for dividers at meaningful section changes
   and a system border color in forced-colors mode.

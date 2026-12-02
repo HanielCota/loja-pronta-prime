@@ -1,4 +1,7 @@
 import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { cn } from '@/lib/utils';
+import { sllCoursePlatformHref } from '../course-platform';
 
 const upcomingPlatforms = [
   { slug: 'tiktok-shop', label: 'TikTok Shop', mark: 'bg-foreground' },
@@ -7,24 +10,33 @@ const upcomingPlatforms = [
 
 export function SllPlatforms({
   showUpcoming = true,
-  courseLinks,
+  courseNavigation,
 }: {
   showUpcoming?: boolean;
-  courseLinks?: ReadonlyMap<string, string>;
+  courseNavigation?: { platforms: string[]; current: string };
 }) {
   return (
     <ul
       aria-label="Plataformas do SLL"
       className="flex w-fit max-w-full flex-wrap items-center gap-1 rounded-field bg-segment p-1"
     >
-      <li className="flex items-center gap-2 rounded-lg bg-segment-thumb px-3 py-1.5 text-sm font-semibold text-foreground forced-colors:border forced-colors:border-[Highlight]">
-        <span aria-hidden="true" className="size-2 rounded-full bg-shopee" />
-        Shopee
+      <li>
+        {courseNavigation?.platforms.length ? (
+          <PlatformLink platform="shopee" current={courseNavigation.current}>
+            <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-shopee" />
+            Shopee
+          </PlatformLink>
+        ) : (
+          <span className="flex items-center gap-2 rounded-lg bg-segment-thumb px-3 py-1.5 text-sm font-semibold text-foreground forced-colors:border forced-colors:border-[Highlight]">
+            <span aria-hidden="true" className="size-2 rounded-full bg-shopee" />
+            Shopee
+          </span>
+        )}
       </li>
       {upcomingPlatforms.map(({ slug, mark, label }) => {
-        const href = courseLinks?.get(slug);
+        const courses = courseNavigation?.platforms.includes(slug) ? courseNavigation : null;
 
-        if (!href && !showUpcoming) {
+        if (!courses && !showUpcoming) {
           return null;
         }
 
@@ -32,14 +44,11 @@ export function SllPlatforms({
 
         return (
           <li key={slug}>
-            {href ? (
-              <Link
-                href={href}
-                className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-link hover:bg-segment-thumb hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-              >
+            {courses ? (
+              <PlatformLink platform={slug} current={courses.current}>
                 {dot}
                 {label}
-              </Link>
+              </PlatformLink>
             ) : (
               <span className="flex items-center gap-2 px-3 py-1.5 text-sm text-muted-foreground">
                 {dot}
@@ -50,5 +59,32 @@ export function SllPlatforms({
         );
       })}
     </ul>
+  );
+}
+
+function PlatformLink({
+  platform,
+  current,
+  children,
+}: {
+  platform: string;
+  current: string;
+  children: ReactNode;
+}) {
+  const isCurrent = platform === current;
+
+  return (
+    <Link
+      href={sllCoursePlatformHref(platform)}
+      aria-current={isCurrent ? 'page' : undefined}
+      className={cn(
+        'flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-semibold hover:bg-segment-thumb hover:underline focus-visible:outline-2 focus-visible:outline-ring',
+        isCurrent
+          ? 'bg-segment-thumb text-foreground forced-colors:border forced-colors:border-[Highlight]'
+          : 'text-link',
+      )}
+    >
+      {children}
+    </Link>
   );
 }

@@ -12,7 +12,9 @@ import { SllPlatforms } from '@/features/sll/components/sll-platforms';
 import { SllProgress } from '@/features/sll/components/sll-progress';
 import { cn } from '@/lib/utils';
 import { formatDuration } from '@/features/sll/duration';
-import { getZePublishedStageLinks } from '@/features/ze-mauro/server/catalog';
+import { getParam, type SearchParams } from '@/lib/search-params';
+import { ZeCourseModules } from '@/features/ze-mauro/components/course-modules';
+import { getZeComplementaryCatalog } from '@/features/ze-mauro/server/catalog';
 
 export const metadata: Metadata = { title: 'Cursos complementares · SLL' };
 
@@ -39,13 +41,47 @@ function lessonSummary(lessonCount: number, minutes: number) {
   return `${lessonCount} ${lessonCount === 1 ? 'aula' : 'aulas'}${duration ? ` · ${duration}` : ''}`;
 }
 
-export default async function ComplementaryCoursesPage() {
-  const [{ products }, courses, copy, hasMethod, platformLinks] = await Promise.all([
+export default async function ComplementaryCoursesPage({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParams>;
+}) {
+  const platform = getParam((await searchParams).plataforma);
+  const [{ products }, copy, { platforms, stage, completed }] = await Promise.all([
     requireProduct('sll'),
-    getSllPublishedTracks('complementary_course'),
     getSllCopy(),
+    getZeComplementaryCatalog(platform),
+  ]);
+
+  return (
+    <SllPage
+      hasChoice={products.length > 1}
+      title={copy.coursesTitle}
+      intro={copy.coursesIntro}
+      backLink={{ href: '/sll', label: 'Voltar' }}
+    >
+      <SllPlatforms
+        showUpcoming={false}
+        courseNavigation={{ platforms, current: stage?.slug ?? 'shopee' }}
+      />
+      {stage ? (
+        <section className="flex flex-col gap-4" aria-labelledby="platform-course-title">
+          <h2 id="platform-course-title" className="text-headline font-bold text-foreground">
+            {stage.title}
+          </h2>
+          <ZeCourseModules modules={stage.modules} completed={completed} fromCatalog />
+        </section>
+      ) : (
+        <ShopeeCatalog copy={copy} />
+      )}
+    </SllPage>
+  );
+}
+
+async function ShopeeCatalog({ copy }: { copy: Awaited<ReturnType<typeof getSllCopy>> }) {
+  const [courses, hasMethod] = await Promise.all([
+    getSllPublishedTracks('complementary_course'),
     hasSllPublishedTracks('method'),
-    getZePublishedStageLinks(),
   ]);
   const catalog: CourseCatalogEntry[] = courses.map((course) => {
     const lessons = course.stages.flatMap((stage) =>
@@ -60,13 +96,7 @@ export default async function ComplementaryCoursesPage() {
   const featured = catalog.find(({ course }) => course.featured);
 
   return (
-    <SllPage
-      hasChoice={products.length > 1}
-      title={copy.coursesTitle}
-      intro={copy.coursesIntro}
-      backLink={{ href: '/sll', label: 'Voltar' }}
-    >
-      <SllPlatforms showUpcoming={false} courseLinks={platformLinks} />
+    <>
       {catalog.length && hasMethod ? (
         <div className="flex flex-wrap items-center gap-4 rounded-card border border-border/60 p-5 forced-colors:border-[CanvasText]">
           <Lightbulb aria-hidden="true" className="size-6 shrink-0 text-link" />
@@ -123,7 +153,7 @@ export default async function ComplementaryCoursesPage() {
           </p>
         </section>
       )}
-    </SllPage>
+    </>
   );
 }
 

@@ -36,6 +36,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a atualização, quem tem acesso aos cursos da Pri e do Zé Mauro poderá abrir as aulas de TikTok Shop e Mercado Livre pela tela de Cursos complementares.',
       },
+      {
+        kind: 'Melhoria',
+        title: 'Aulas por plataforma em Cursos complementares',
+        description:
+          'Após a atualização, tocar em TikTok Shop ou Mercado Livre mostra os módulos e as aulas na própria tela de Cursos complementares. Ao sair de uma aula, o botão Voltar às aulas abre a plataforma escolhida.',
+      },
     ],
   },
   {

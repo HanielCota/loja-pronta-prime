@@ -5,6 +5,8 @@ recorded separately from code integration.
 
 ## 2026-12-02
 
+- Show TikTok Shop and Mercado Livre modules within Complementary Courses, with platform
+  selection in the URL and a return link from the existing lesson player.
 - Link Complementary Courses to the published TikTok Shop and Mercado Livre sections of the
   separate Zé Mauro course for authorized viewers.
 - Require an active Zé Mauro mentorship purchase for `/sll/recursos`, its tools, and its

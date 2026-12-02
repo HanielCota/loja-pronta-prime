@@ -532,13 +532,16 @@ test('published course cache survives private completion and publication invalid
   }
 });
 
-test('complementary courses links published platform sections for members with both courses', async ({
+test('complementary courses shows platform lessons in the selected catalog', async ({
   page,
+  browser,
 }) => {
   test.slow();
   await signIn(page, emails[1]!, PASSWORD, '/sll/cursos');
   const platforms = page.getByRole('list', { name: 'Plataformas do SLL' });
   await expect(platforms.getByRole('listitem')).toHaveText(['Shopee']);
+  await page.goto('/sll/cursos?plataforma=tiktok-shop');
+  await expect(page.getByRole('region', { name: 'Curso TikTok Shop', exact: true })).toHaveCount(0);
 
   const productUcode = `e2e-complementary-${run}`;
   await database().query(
@@ -566,19 +569,50 @@ test('complementary courses links published platform sections for members with b
       await expect(platforms).not.toContainText('em breve');
       await expectNoA11yViolations(page);
 
-      for (const [name, slug] of [
-        ['TikTok Shop', 'tiktok-shop'],
-        ['Mercado Livre', 'mercado-livre'],
+      for (const [name, slug, lessonCount] of [
+        ['TikTok Shop', 'tiktok-shop', 11],
+        ['Mercado Livre', 'mercado-livre', 6],
       ] as const) {
         const link = platforms.getByRole('link', { name, exact: true });
-        await expect(link).toHaveAttribute('href', `/ze-mauro#${slug}`);
+        const catalogHref = `/sll/cursos?plataforma=${slug}`;
+        await expect(link).toHaveAttribute('href', catalogHref);
         await link.press('Enter');
-        await expect(page).toHaveURL(`/ze-mauro#${slug}`);
+        await expect(page).toHaveURL(catalogHref);
+        await expect(link).toHaveAttribute('aria-current', 'page');
         const section = page.getByRole('region', { name: `Curso ${name}`, exact: true });
-        await expect(section).toBeInViewport();
-        await expect(section.getByRole('link').first()).toBeVisible();
-        await page.goBack();
+        await expect(section.getByRole('link')).toHaveCount(lessonCount);
+        await expectNoA11yViolations(page);
       }
+
+      const shopee = platforms.getByRole('link', { name: 'Shopee', exact: true });
+      await shopee.press('Enter');
+      await expect(page).toHaveURL('/sll/cursos');
+      await expect(shopee).toHaveAttribute('aria-current', 'page');
     }
+  }
+
+  const context = await browser.newContext({
+    javaScriptEnabled: false,
+    storageState: await page.context().storageState(),
+  });
+  try {
+    const staticPage = await context.newPage();
+    await staticPage.route(/^https:\/\/[^/]+\.pandavideo\.com\.br\//, (route) =>
+      route.fulfill({ contentType: 'text/html', body: '' }),
+    );
+    await staticPage.goto('/sll/cursos');
+    await staticPage.getByRole('link', { name: 'TikTok Shop', exact: true }).press('Enter');
+    const catalogHref = '/sll/cursos?plataforma=tiktok-shop';
+    await expect(staticPage).toHaveURL(catalogHref);
+    const firstLesson = staticPage.getByRole('link', { name: /Introdução ao TikTok Shop/ });
+    await firstLesson.press('Enter');
+    await expect(staticPage.locator('iframe')).toHaveAttribute('src', /v=877c0320/);
+    await staticPage.getByRole('button', { name: 'Marcar como concluída' }).click();
+    await expect(staticPage.getByText('Seu progresso foi salvo.', { exact: false })).toBeVisible();
+    await staticPage.getByRole('link', { name: 'Voltar às aulas', exact: true }).press('Enter');
+    await expect(staticPage).toHaveURL(catalogHref);
+    await expect(firstLesson).toHaveAccessibleName(/Concluída/);
+  } finally {
+    await context.close();
   }
 });

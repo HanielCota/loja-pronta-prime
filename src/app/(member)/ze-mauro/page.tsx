@@ -6,7 +6,7 @@ import { formatWhatsapp, whatsappLink } from '@/features/loja-pronta/whatsapp';
 import { panelCard } from '@/features/member/components/area-shell';
 import { SllProgress } from '@/features/sll/components/sll-progress';
 import { ZeCourseShell } from '@/features/ze-mauro/components/course-shell';
-import { ZeLessonList } from '@/features/ze-mauro/components/lesson-list';
+import { ZeCourseModules } from '@/features/ze-mauro/components/course-modules';
 import { getZeCourse } from '@/features/ze-mauro/server/catalog';
 
 export const metadata: Metadata = { title: 'Curso Zé Mauro' };
@@ -79,19 +79,7 @@ export default async function ZeCoursePage() {
               <h2 id={`heading-${stage.id}`} className="text-title font-semibold text-balance">
                 {stage.title}
               </h2>
-              {stage.modules.map((module) => (
-                <section
-                  key={module.id}
-                  id={module.anchor}
-                  className={`${panelCard} scroll-mt-6 gap-4`}
-                  aria-labelledby={`heading-${module.id}`}
-                >
-                  <h3 id={`heading-${module.id}`} className="text-body font-semibold">
-                    {module.title}
-                  </h3>
-                  <ZeLessonList lessons={module.lessons} completed={completed} />
-                </section>
-              ))}
+              <ZeCourseModules modules={stage.modules} completed={completed} />
             </section>
           ))}
         </>
