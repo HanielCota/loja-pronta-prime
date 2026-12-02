@@ -1,10 +1,10 @@
-import { asc } from 'drizzle-orm';
+import { asc, inArray } from 'drizzle-orm';
 import { hasAdminRole } from '@/features/admin/access';
 import { hasMentorshipPurchase } from '@/features/hotmart/server/mentorship-purchase';
 import { readProductAccess, requireStudent } from '@/features/products/server/access';
 import { db } from '@/server/db';
 import { mentorshipLessons, mentorshipLives } from '@/server/db/schema';
-import { mentorshipLiveInput } from '../mentorship';
+import { MENTORSHIP_LESSONS, mentorshipLiveInput } from '../mentorship';
 
 export async function getMentorshipAccess(path: string) {
   const { session, products } = await requireStudent(path);
@@ -18,7 +18,11 @@ export async function getMentorshipAccess(path: string) {
 }
 
 export function getMentorshipLessons() {
-  return db.select().from(mentorshipLessons).orderBy(asc(mentorshipLessons.slot));
+  return db
+    .select()
+    .from(mentorshipLessons)
+    .where(inArray(mentorshipLessons.slot, [...MENTORSHIP_LESSONS.keys()]))
+    .orderBy(asc(mentorshipLessons.slot));
 }
 
 export function getMentorshipLives() {

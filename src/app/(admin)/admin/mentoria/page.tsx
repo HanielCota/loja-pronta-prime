@@ -90,11 +90,11 @@ export default async function AdminMentorshipPage({
           aparecem embaixo da aula.
         </p>
         <div className="flex flex-col gap-3">
-          {MENTORSHIP_LESSONS.map((defaultTitle, slot) => {
+          {Array.from(MENTORSHIP_LESSONS, ([slot, defaultTitle]) => {
             const lesson = lessons.find((entry) => entry.slot === slot);
             return (
               <MentorshipLessonForm
-                key={defaultTitle}
+                key={slot}
                 slot={slot}
                 title={lesson?.title ?? defaultTitle}
                 video={lesson?.videoUrl ?? ''}

@@ -72,6 +72,8 @@ copies local account IDs.
 ## Mentorship (`/sll/mentoria`)
 
 The mentorship page is separate from the course and keeps its own access (mentorship purchase).
+The member catalog and admin editor use the original six numbered slots, beginning with
+**Aula 1 – Introdução**. The former welcome slot is excluded from the lesson catalog.
 Lessons 1–6, their materials and the recordings of the 11/11, 18/11 and 25/11 live sessions come
 from `data/mentorship/content.json` and are delivered once by `importMentorshipContent` during the
 production migration (`learning_content_imports` key `mentorship-ze-doc-2026-12-01`). Only lesson

@@ -31,7 +31,7 @@ export function prepareMentorshipContent(seed: MentorshipSeed = content): {
     const videoUrl = mentorshipLessonUrl(lesson.videoId);
     const materials = parseMentorshipMaterials(formatMentorshipMaterials(lesson.materials));
     if (
-      !MENTORSHIP_LESSONS[lesson.slot] ||
+      MENTORSHIP_LESSONS.has(lesson.slot) === false ||
       slots.has(lesson.slot) ||
       !lesson.title.trim() ||
       lesson.title.length > 120 ||

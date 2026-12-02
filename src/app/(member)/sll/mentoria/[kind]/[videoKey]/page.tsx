@@ -50,7 +50,7 @@ async function readEntries(kind: 'aula' | 'gravacao'): Promise<MentorshipVideoEn
   const lessons = await getMentorshipLessons();
   return lessons.flatMap((lesson) => {
     const url = mentorshipLessonUrl(lesson.videoUrl);
-    if (url === null || MENTORSHIP_LESSONS[lesson.slot] === undefined) {
+    if (url === null) {
       return [];
     }
 
@@ -72,6 +72,10 @@ export default async function MentorshipVideoPage({
 }) {
   const { kind, videoKey } = await params;
   if (kind !== 'aula' && kind !== 'gravacao') {
+    notFound();
+  }
+
+  if (kind === 'aula' && MENTORSHIP_LESSONS.has(Number(videoKey)) === false) {
     notFound();
   }
 

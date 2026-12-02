@@ -18,6 +18,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a atualização, as aulas gravadas e as gravações das lives da mentoria abrirão dentro da plataforma. As aulas do curso do Zé seguem o mesmo formato das aulas da Pri, com o título abaixo do player, a lista de aulas ao lado e os materiais na própria aula.',
       },
+      {
+        kind: 'Correção',
+        title: 'A lista da mentoria começa na Aula 1',
+        description:
+          'Após a atualização, a mentoria do Zé Mauro começa na Aula 1 – Introdução. A entrada de boas-vindas sai da lista de aulas e do painel administrativo.',
+      },
     ],
   },
   {
