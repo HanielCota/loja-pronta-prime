@@ -144,7 +144,7 @@ export function SllAreaFrame({ account, navigation, children }: SllAreaFrameProp
         className={cn(
           'min-h-dvh lg:grid',
           navigation
-            ? 'lg:grid-cols-[18rem_minmax(0,1fr)]'
+            ? 'lg:grid-cols-[20rem_minmax(0,1fr)]'
             : 'lg:grid-cols-[var(--sll-rail-width)_minmax(0,1fr)]',
         )}
       >

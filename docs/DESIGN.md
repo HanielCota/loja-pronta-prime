@@ -310,7 +310,7 @@ o tema escuro e o alto contraste.
 - Toque: resposta no instante (`active:scale-[0.97]`, 100 a 150ms). Escolher uma opção só marca a
   resposta; a pessoa confirma no botão principal, também pelo teclado.
 - Larguras: acesso 480 a 640px; passo a passo 560 a 680px (mais largo no estúdio do logo); áreas
-  1040px; SLL: menu lateral de 272–288px e conteúdo até 1200px.
+  1040px; SLL: menu lateral de 288px (320px no curso do Zé Mauro) e conteúdo até 1200px.
 
 ### Área SLL
 
@@ -320,7 +320,7 @@ o tema escuro e o alto contraste.
   in `globals.css`. Cards use a 16px radius and filled and soft actions use a 12px radius. The
   graphite theme, increased contrast, focus styles, readable text sizes and touch targets apply
   to the restored layout.
-- The desktop rail is 16rem wide with the recorded Escala Shop wordmark. Every link belongs to a
+- The desktop rail is 18rem wide with the recorded Escala Shop wordmark. Every link belongs to a
   titled group, and each list is named by its title for screen readers. The recorded items keep
   their positions at the top of each group, and later links follow them:
   - Minha operação: Painel, Minhas Lojas, then Meu plano.
@@ -362,7 +362,7 @@ o tema escuro e o alto contraste.
   lesson (5:51), resources (6:15), and course catalog (8:33) shown in “Boas-vindas ao SLL”. It uses
   the current theme tokens, typography, and published media. Main sections link back to the panel.
 - O SLL tem moldura própria (`SllAreaFrame`, no `layout.tsx`), separada da Loja Pronta: um painel (dashboard). No
-  computador, **sem barra no topo**: um menu lateral fixo de 272–288px, de ponta a ponta na altura da
+  computador, **sem barra no topo**: um menu lateral fixo de 288px (320px no curso do Zé Mauro), de ponta a ponta na altura da
   tela (`bg-card` com linha à direita), com a marca e o tema no topo, as seções no meio e a conta
   no pé. O conteúdo começa no alto, à direita, até 1200px. No celular, volta a barra do topo e as
   seções abrem pelo controle “Seções do SLL”, acima do título.
@@ -376,7 +376,10 @@ o tema escuro e o alto contraste.
   list. The stages open by default on the Method overview, stage, and lesson pages. On desktop,
   only the link list scrolls if the fixed sidebar runs out of height. The mobile disclosure
   separates its heading from the menu groups. Links and controls use at least 16px text and 44px
-  targets. The current SLL rail uses the 16rem reference width. Its top-level icon and text insets
+  targets. The owner widened the SLL rail from the 16rem reference to 18rem on 2026-12-01, and the
+  Zé Mauro course rail from 18rem to 20rem, so long labels wrap less. The lesson page, the dashboard banner
+  and the add-store page switch to their wide layout at a 40rem content width (was `@2xl`, 42rem),
+  so a 1024px screen keeps the same two-column layouts beside the wider rail. Its top-level icon and text insets
   also apply to the mobile section control. The Method chevron centers independently of label
   wrapping. The account name follows the link text edge and its chevron follows the trailing
   control center. The scroll-edge fade clears when keyboard focus enters the rail or forced colors are

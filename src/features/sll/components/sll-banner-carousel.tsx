@@ -43,7 +43,7 @@ export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
   const next = (active + 1) % banners.length;
   const previous = (active - 1 + banners.length) % banners.length;
   const actionClass =
-    'w-fit max-w-full px-5 wrap-anywhere @2xl:bg-banner-ink @2xl:text-banner-shade @2xl:hover:bg-banner-ink/90 @2xl:focus-visible:outline-banner-ink';
+    'w-fit max-w-full px-5 wrap-anywhere @[40rem]:bg-banner-ink @[40rem]:text-banner-shade @[40rem]:hover:bg-banner-ink/90 @[40rem]:focus-visible:outline-banner-ink';
   const button = banner.destination.startsWith('/') ? (
     <Button asChild className={actionClass}>
       <Link href={banner.destination}>
@@ -72,15 +72,15 @@ export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
         aria-label={`${active + 1} de ${banners.length}`}
         className={cn(
           panelCard,
-          'relative isolate grid gap-0 overflow-hidden p-0 sm:p-0 @2xl:bg-banner-shade',
+          'relative isolate grid gap-0 overflow-hidden p-0 sm:p-0 @[40rem]:bg-banner-shade',
         )}
         key={banner.id}
       >
-        <div className="relative aspect-video @2xl:absolute @2xl:inset-0 @2xl:aspect-auto">
+        <div className="relative aspect-video @[40rem]:absolute @[40rem]:inset-0 @[40rem]:aspect-auto">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             alt={banner.imageAlt ?? ''}
-            className="absolute inset-0 size-full object-cover @2xl:object-right"
+            className="absolute inset-0 size-full object-cover @[40rem]:object-right"
             width={1280}
             height={720}
             fetchPriority={active === 0 ? 'high' : undefined}
@@ -89,48 +89,48 @@ export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
         </div>
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 hidden bg-linear-to-r from-banner-shade/95 via-banner-shade/90 via-45% to-transparent to-68% @2xl:block"
+          className="pointer-events-none absolute inset-0 hidden bg-linear-to-r from-banner-shade/95 via-banner-shade/90 via-45% to-transparent to-68% @[40rem]:block"
         />
         <figcaption
           className={cn(
-            'relative z-10 flex min-w-0 flex-col items-start justify-center gap-4 px-5 py-6 @2xl:min-h-80 @2xl:max-w-[54%] @2xl:px-14 @2xl:text-banner-ink @5xl:min-h-88',
-            canNavigate && '@2xl:pb-14',
+            'relative z-10 flex min-w-0 flex-col items-start justify-center gap-4 px-5 py-6 @[40rem]:min-h-80 @[40rem]:max-w-[54%] @[40rem]:px-14 @[40rem]:text-banner-ink @5xl:min-h-88',
+            canNavigate && '@[40rem]:pb-14',
           )}
         >
           {banner.label ? (
-            <p className="rounded-full bg-primary-soft px-3 py-1 text-sm font-semibold wrap-anywhere text-link uppercase @2xl:bg-banner-ink/20 @2xl:text-banner-ink">
+            <p className="rounded-full bg-primary-soft px-3 py-1 text-sm font-semibold wrap-anywhere text-link uppercase @[40rem]:bg-banner-ink/20 @[40rem]:text-banner-ink">
               {banner.label}
             </p>
           ) : null}
           <p className="text-title font-bold text-pretty wrap-anywhere @4xl:text-title-xl">
             {banner.title}
           </p>
-          <p className="text-body text-pretty wrap-anywhere text-muted-foreground @2xl:text-banner-ink">
+          <p className="text-body text-pretty wrap-anywhere text-muted-foreground @[40rem]:text-banner-ink">
             {banner.description}
           </p>
           {button}
         </figcaption>
       </figure>
       {canNavigate ? (
-        <div className="flex flex-wrap items-center justify-center gap-1 @2xl:pointer-events-none @2xl:absolute @2xl:inset-0 @2xl:z-10 @2xl:items-end @2xl:gap-0 @2xl:pb-1">
+        <div className="flex flex-wrap items-center justify-center gap-1 @[40rem]:pointer-events-none @[40rem]:absolute @[40rem]:inset-0 @[40rem]:z-10 @[40rem]:items-end @[40rem]:gap-0 @[40rem]:pb-1">
           <Button
             aria-label="Banner anterior"
             onClick={() => show(previous)}
             size="icon"
             type="button"
             variant="soft"
-            className="rounded-full @2xl:pointer-events-auto @2xl:absolute @2xl:top-1/2 @2xl:left-2 @2xl:-translate-y-1/2 @2xl:bg-banner-shade/90 @2xl:text-banner-ink @2xl:hover:bg-banner-shade @2xl:focus-visible:outline-banner-ink"
+            className="rounded-full @[40rem]:pointer-events-auto @[40rem]:absolute @[40rem]:top-1/2 @[40rem]:left-2 @[40rem]:-translate-y-1/2 @[40rem]:bg-banner-shade/90 @[40rem]:text-banner-ink @[40rem]:hover:bg-banner-shade @[40rem]:focus-visible:outline-banner-ink"
           >
             <ChevronLeft aria-hidden="true" />
           </Button>
-          <fieldset className="flex flex-wrap items-center justify-center gap-1 @2xl:pointer-events-auto @2xl:rounded-full @2xl:bg-banner-shade/80">
+          <fieldset className="flex flex-wrap items-center justify-center gap-1 @[40rem]:pointer-events-auto @[40rem]:rounded-full @[40rem]:bg-banner-shade/80">
             <legend className="sr-only">Escolher banner</legend>
             {banners.map((item, index) => (
               <button
                 aria-pressed={index === active}
                 aria-label={`Mostrar banner ${index + 1}: ${item.title}`}
                 className={cn(
-                  'flex min-h-11 min-w-11 items-center justify-center rounded-full outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring @2xl:hover:bg-banner-shade @2xl:focus-visible:outline-banner-ink forced-colors:border forced-colors:border-[ButtonText]',
+                  'flex min-h-11 min-w-11 items-center justify-center rounded-full outline-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring @[40rem]:hover:bg-banner-shade @[40rem]:focus-visible:outline-banner-ink forced-colors:border forced-colors:border-[ButtonText]',
                 )}
                 key={item.id}
                 onClick={() => show(index)}
@@ -141,8 +141,8 @@ export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
                   className={cn(
                     'h-2 rounded-full motion-safe:transition-[width]',
                     index === active
-                      ? 'w-6 bg-primary @2xl:bg-banner-ink forced-colors:bg-[Highlight]'
-                      : 'w-2 bg-muted-foreground @2xl:bg-banner-ink/65 forced-colors:bg-[ButtonText]',
+                      ? 'w-6 bg-primary @[40rem]:bg-banner-ink forced-colors:bg-[Highlight]'
+                      : 'w-2 bg-muted-foreground @[40rem]:bg-banner-ink/65 forced-colors:bg-[ButtonText]',
                   )}
                 />
               </button>
@@ -154,7 +154,7 @@ export function SllBannerCarousel({ banners }: { banners: Banner[] }) {
             size="icon"
             type="button"
             variant="soft"
-            className="rounded-full @2xl:pointer-events-auto @2xl:absolute @2xl:top-1/2 @2xl:right-2 @2xl:-translate-y-1/2 @2xl:bg-banner-shade/90 @2xl:text-banner-ink @2xl:hover:bg-banner-shade @2xl:focus-visible:outline-banner-ink"
+            className="rounded-full @[40rem]:pointer-events-auto @[40rem]:absolute @[40rem]:top-1/2 @[40rem]:right-2 @[40rem]:-translate-y-1/2 @[40rem]:bg-banner-shade/90 @[40rem]:text-banner-ink @[40rem]:hover:bg-banner-shade @[40rem]:focus-visible:outline-banner-ink"
           >
             <ChevronRight aria-hidden="true" />
           </Button>

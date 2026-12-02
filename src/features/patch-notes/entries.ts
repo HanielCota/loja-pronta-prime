@@ -13,6 +13,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-01',
     changes: [
       {
+        kind: 'Melhoria',
+        title: 'Menu lateral mais largo no SLL e no curso do Zé',
+        description:
+          'Após a atualização, o menu lateral do SLL e do curso do Zé Mauro ficará um pouco mais largo no computador. Os nomes longos dos módulos e das seções quebram menos linhas. No celular nada muda.',
+      },
+      {
         kind: 'Novo',
         title: 'Cursos de TikTok Shop e Mercado Livre no curso do Zé',
         description:
