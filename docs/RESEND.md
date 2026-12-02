@@ -46,3 +46,12 @@ real de suporte. Não há recebimento de email configurado nesse subdomínio.
 O código precisa estar integrado na `main` e publicado para enviar os emails de
 recuperação e confirmação. A integração não envia o convite inicial da Hotmart.
 Validação e comportamento em desenvolvimento: [DEPLOY-COOLIFY.md](DEPLOY-COOLIFY.md#emails-de-acesso-pela-resend).
+
+## Admin email activity
+
+The admin page at `/admin/emails` uses `RESEND_API_KEY` by default when that key has **Full
+access**. If the existing key has **Sending access**, set the optional
+`RESEND_REPORTING_API_KEY` to a **Full access** key from the relevant Resend team. In Coolify,
+set any new key as a secret runtime variable. The override is used only for reporting.
+
+The page makes read-only requests for account-wide metrics and message metadata.

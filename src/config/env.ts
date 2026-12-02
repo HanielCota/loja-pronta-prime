@@ -32,6 +32,8 @@ const envSchema = z
     OPENAI_API_KEY: z.string().min(1).optional(),
     /** Resend: chave só de envio e endereço de um domínio verificado. */
     RESEND_API_KEY: z.string().startsWith('re_').min(4).optional(),
+    /** Optional full-access override for the admin email activity page. */
+    RESEND_REPORTING_API_KEY: z.string().startsWith('re_').min(4).optional(),
     EMAIL_FROM: z.email().optional(),
     /** Opcional: use apenas uma caixa real, acompanhada pelo suporte. */
     EMAIL_REPLY_TO: z.email().optional(),
