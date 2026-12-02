@@ -47,10 +47,9 @@ const eventLabels: Readonly<Record<string, string>> = {
 };
 
 const providerErrors: Readonly<Record<EmailActivityError, string>> = {
-  access:
-    'A Resend recusou o acesso. A chave precisa ter acesso completo para consultar os envios.',
-  busy: 'A Resend recebeu muitas consultas. Tente novamente em instantes.',
-  unavailable: 'Não foi possível consultar a Resend agora. Tente novamente em instantes.',
+  access: 'Não foi possível consultar os envios. Confira as permissões da chave no servidor.',
+  busy: 'Limite de consultas atingido. Tente novamente em instantes.',
+  unavailable: 'Não foi possível consultar os envios agora. Tente novamente em instantes.',
 };
 
 function readCursor(params: SearchParams): EmailActivityCursor | undefined {
@@ -204,9 +203,7 @@ function EmailHistory({
         <h2 id="email-history" className="scroll-mt-10 text-headline font-semibold">
           Histórico de envios
         </h2>
-        <p className="text-sm text-muted-foreground">
-          Horários de Brasília. A situação mostra a última atualização da Resend.
-        </p>
+        <p className="text-sm text-muted-foreground">Horários de Brasília.</p>
       </div>
 
       {entries.length ? (
@@ -259,10 +256,7 @@ export default async function EmailActivityPage({
   const activity = await getEmailActivity(cursor);
 
   return (
-    <AdminPage
-      title="E-mails"
-      intro="Acompanhe os envios e as entregas da conta conectada à Resend."
-    >
+    <AdminPage title="E-mails" intro="Acompanhe os envios e as entregas de e-mails.">
       {activity.configured ? (
         <>
           <EmailMetrics result={activity.metrics} />
@@ -271,11 +265,10 @@ export default async function EmailActivityPage({
       ) : (
         <section aria-labelledby="email-connection" className={cn(adminCard, 'gap-2')}>
           <h2 id="email-connection" className="text-headline font-semibold">
-            Conexão com a Resend pendente
+            Consulta de e-mails pendente
           </h2>
           <p className="text-body text-muted-foreground">
-            Os totais e o histórico aparecem quando a chave de consulta estiver configurada no
-            servidor.
+            Os totais e o histórico aparecem após configurar a consulta no servidor.
           </p>
         </section>
       )}
