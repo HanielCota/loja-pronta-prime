@@ -82,7 +82,7 @@ function EmailMetrics({ result }: { result: Activity['metrics'] }) {
             >
               <dt className="text-sm wrap-anywhere text-muted-foreground">{label}</dt>
               <dd className="text-headline font-semibold tabular-nums">
-                {numberFormat.format(result.data.totals[key])}
+                {numberFormat.format(result.data[key])}
               </dd>
             </div>
           ))}
@@ -121,7 +121,7 @@ function EmailTimestamp({ date }: { date: Date }) {
   );
 }
 
-function EmailHistoryEntries({ entries }: { entries: HistoryPage['data'] }) {
+function EmailHistoryEntries({ entries }: { entries: HistoryPage['entries'] }) {
   return (
     <>
       {/* Safari drops the list semantics when the list markers are hidden. */}
@@ -189,13 +189,9 @@ function EmailHistory({
   history: Activity['history'];
   cursor: EmailActivityCursor | undefined;
 }) {
-  const entries = history.status === 'ok' ? history.data.data : [];
-  const first = entries.at(0);
-  const last = entries.at(-1);
-  const hasMore = history.status === 'ok' && history.data.has_more;
-  const showNewer =
-    first && (cursor?.direction === 'after' || (cursor?.direction === 'before' && hasMore));
-  const showOlder = last && (cursor?.direction === 'before' || hasMore);
+  const page = history.status === 'ok' ? history.data : undefined;
+  const entries = page?.entries ?? [];
+  const showFirst = cursor && entries.length === 0;
 
   return (
     <section aria-labelledby="email-history" className={cn(adminCard, '@container gap-4')}>
@@ -216,23 +212,23 @@ function EmailHistory({
         </p>
       )}
 
-      {showNewer || showOlder || (cursor && !first) ? (
+      {page?.newer || page?.older || showFirst ? (
         <nav aria-label="Páginas do histórico de e-mails" className="flex flex-wrap gap-3">
-          {showNewer ? (
+          {page?.newer ? (
             <Button asChild className="w-auto" variant="soft">
-              <Link href={`${path}?depois=${first.id}#email-history`} prefetch={false}>
+              <Link href={`${path}?depois=${page.newer}#email-history`} prefetch={false}>
                 Mais recentes
               </Link>
             </Button>
           ) : null}
-          {showOlder ? (
+          {page?.older ? (
             <Button asChild className="w-auto" variant="soft">
-              <Link href={`${path}?antes=${last.id}#email-history`} prefetch={false}>
+              <Link href={`${path}?antes=${page.older}#email-history`} prefetch={false}>
                 Mais antigos
               </Link>
             </Button>
           ) : null}
-          {cursor && !first ? (
+          {showFirst ? (
             <Button asChild className="w-auto" variant="soft">
               <Link href={`${path}#email-history`} prefetch={false}>
                 Voltar ao início do histórico
@@ -256,7 +252,7 @@ export default async function EmailActivityPage({
   const activity = await getEmailActivity(cursor);
 
   return (
-    <AdminPage title="E-mails" intro="Acompanhe os envios e as entregas de e-mails.">
+    <AdminPage title="E-mails" intro="Acompanhe os envios e as entregas de e-mails da Escala Shop.">
       {activity.configured ? (
         <>
           <EmailMetrics result={activity.metrics} />
@@ -268,7 +264,7 @@ export default async function EmailActivityPage({
             Consulta de e-mails pendente
           </h2>
           <p className="text-body text-muted-foreground">
-            Os totais e o histórico aparecem após configurar a consulta no servidor.
+            Os totais e o histórico aparecem após configurar o remetente e a consulta no servidor.
           </p>
         </section>
       )}

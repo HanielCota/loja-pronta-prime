@@ -37,6 +37,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
           'Após a atualização, quem tem acesso aos cursos da Pri e do Zé Mauro poderá abrir as aulas de TikTok Shop e Mercado Livre pela tela de Cursos complementares.',
       },
       {
+        kind: 'Melhoria',
+        title: 'Aulas por plataforma em Cursos complementares',
+        description:
+          'Após a atualização, tocar em TikTok Shop ou Mercado Livre mostra os módulos e as aulas na própria tela de Cursos complementares. Ao sair de uma aula, o botão Voltar às aulas abre a plataforma escolhida.',
+      },
+      {
         kind: 'Novo',
         title: 'Acompanhamento de e-mails no painel',
         description:
@@ -49,10 +55,10 @@ export const patchNotes: readonly PatchNoteDay[] = [
           'Após a atualização, o painel de e-mails terá avisos mais diretos. A política de privacidade explica como seu endereço é usado para enviar mensagens da conta.',
       },
       {
-        kind: 'Melhoria',
-        title: 'Aulas por plataforma em Cursos complementares',
+        kind: 'Correção',
+        title: 'Só e-mails da Escala Shop no painel',
         description:
-          'Após a atualização, tocar em TikTok Shop ou Mercado Livre mostra os módulos e as aulas na própria tela de Cursos complementares. Ao sair de uma aula, o botão Voltar às aulas abre a plataforma escolhida.',
+          'Após a atualização, os totais e o histórico do painel mostrarão apenas os envios da Escala Shop.',
       },
     ],
   },
