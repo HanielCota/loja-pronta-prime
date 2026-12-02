@@ -29,6 +29,7 @@ mock.module('next/navigation', () => ({
   },
 }));
 mock.module('@/features/products/server/access', () => ({
+  requireStudent: async () => ({ session: { user: { id: userId } }, products: ['sll'] }),
   requireProduct: async () => ({ session: { user: { id: userId } }, products: ['sll'] }),
   requireProductAction: async () => ({ userId }),
   getStudentProducts: async () => ({ products: ['sll'] }),
