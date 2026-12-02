@@ -377,7 +377,9 @@ o tema escuro e o alto contraste.
   only the link list scrolls if the fixed sidebar runs out of height. The mobile disclosure
   separates its heading from the menu groups. Links and controls use at least 16px text and 44px
   targets. The owner widened the SLL rail from the 16rem reference to 18rem on 2026-12-01, and the
-  Zé Mauro course rail from 18rem to 20rem, so long labels wrap less. Its top-level icon and text insets
+  Zé Mauro course rail from 18rem to 20rem, so long labels wrap less. The lesson page, the dashboard banner
+  and the add-store page switch to their wide layout at a 40rem content width (was `@2xl`, 42rem),
+  so a 1024px screen keeps the same two-column layouts beside the wider rail. Its top-level icon and text insets
   also apply to the mobile section control. The Method chevron centers independently of label
   wrapping. The account name follows the link text edge and its chevron follows the trailing
   control center. The scroll-edge fade clears when keyboard focus enters the rail or forced colors are

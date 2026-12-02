@@ -260,9 +260,9 @@ export function SllLessonViewer({
           </Button>
         </section>
       ) : (
-        <div className="grid items-start gap-5 @2xl:grid-cols-[minmax(0,3fr)_minmax(14rem,1fr)] @2xl:grid-rows-[auto_1fr]">
+        <div className="grid items-start gap-5 @[40rem]:grid-cols-[minmax(0,3fr)_minmax(14rem,1fr)] @[40rem]:grid-rows-[auto_1fr]">
           <section
-            className="flex min-w-0 flex-col gap-4 @2xl:col-start-1 @2xl:row-start-1"
+            className="flex min-w-0 flex-col gap-4 @[40rem]:col-start-1 @[40rem]:row-start-1"
             aria-labelledby="lesson-title"
           >
             {hasPrimaryPlayer ? null : lessonHeading}
@@ -368,7 +368,7 @@ export function SllLessonViewer({
           <aside
             className={cn(
               panelCard,
-              'min-w-0 gap-3 p-3 sm:p-3 @2xl:sticky @2xl:top-6 @2xl:col-start-2 @2xl:row-span-2 @2xl:row-start-1 @2xl:max-h-[calc(100dvh-3rem)]',
+              'min-w-0 gap-3 p-3 sm:p-3 @[40rem]:sticky @[40rem]:top-6 @[40rem]:col-start-2 @[40rem]:row-span-2 @[40rem]:row-start-1 @[40rem]:max-h-[calc(100dvh-3rem)]',
             )}
             aria-label="Aulas deste módulo"
           >
@@ -388,7 +388,7 @@ export function SllLessonViewer({
             </div>
             <ol
               ref={lessonList}
-              className="relative flex min-h-0 flex-col gap-1 p-1 @2xl:overflow-y-auto"
+              className="relative flex min-h-0 flex-col gap-1 p-1 @[40rem]:overflow-y-auto"
             >
               {data.lessons.map((lesson) => (
                 <li key={lesson.id}>
@@ -454,7 +454,7 @@ export function SllLessonViewer({
               aria-labelledby="lesson-resources-title"
               className={cn(
                 panelCard,
-                'min-w-0 gap-4 p-5 sm:p-6 @2xl:col-start-1 @2xl:row-start-2',
+                'min-w-0 gap-4 p-5 sm:p-6 @[40rem]:col-start-1 @[40rem]:row-start-2',
               )}
             >
               <h2 id="lesson-resources-title" className="text-headline font-semibold">

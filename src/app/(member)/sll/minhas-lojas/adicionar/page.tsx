@@ -188,7 +188,7 @@ function StorePathStep({
         </div>
       </section>
 
-      <div className="grid gap-6 @2xl:grid-cols-2">
+      <div className="grid gap-6 @[40rem]:grid-cols-2">
         <section aria-labelledby="connect-title" className={cn(panelCard, 'min-w-0 gap-4')}>
           <div className="flex items-start justify-between gap-3">
             <span className="grid size-12 place-items-center rounded-2xl bg-muted text-foreground">
