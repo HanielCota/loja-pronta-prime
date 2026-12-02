@@ -1,11 +1,25 @@
 'use client';
 
-import { useActionState, useRef, useState, useSyncExternalStore, type ChangeEvent } from 'react';
-import { BriefcaseBusiness, Calculator, RotateCcw, UserRound } from 'lucide-react';
+import {
+  useActionState,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ChangeEvent,
+  type CSSProperties,
+} from 'react';
+import {
+  BriefcaseBusiness,
+  CircleCheck,
+  Coins,
+  IdCard,
+  Lightbulb,
+  RotateCcw,
+  UserRound,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { FloatingLabelInput } from '@/components/ui/floating-label-input';
+import { Input } from '@/components/ui/input';
 import { LiveRegion } from '@/components/ui/live-region';
-import { panelCard } from '@/features/member/components/area-shell';
 import { cn } from '@/lib/utils';
 import { TEACHING_DISCOUNT_PERCENT } from '../calculations';
 import { formatMoney } from '../number-input';
@@ -16,19 +30,27 @@ import {
   readTeachingPriceInput,
   type TeachingPriceInput,
 } from '../teaching-price';
+import styles from './price-calculator-form.module.css';
 
 const preferenceKey = 'sll-price-calculator-account';
-const card = cn(panelCard, 'min-w-0 gap-4 p-5 sm:p-6');
-const title = 'text-headline font-semibold text-foreground';
+const card =
+  'flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-5 forced-colors:border-[CanvasText]';
+const title = 'text-base/normal font-semibold text-foreground';
 const option =
-  'flex min-h-11 cursor-pointer items-center gap-3 border border-border px-4 py-2.5 text-body font-medium text-foreground hover:bg-muted peer-checked:border-primary peer-checked:bg-primary-soft peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring forced-colors:peer-checked:border-[Highlight] forced-colors:peer-checked:outline-2';
+  'flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-border px-3 py-2 text-base/normal font-medium text-foreground hover:bg-muted peer-checked:border-primary peer-checked:text-link peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring forced-colors:peer-checked:border-[Highlight] forced-colors:peer-checked:outline-2';
+const resultRow = 'flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1';
 
 const accounts = [
-  { value: 'cpf', label: 'Pessoa física (CPF)', hint: 'Vendo no meu CPF', Icon: UserRound },
+  {
+    value: 'cpf',
+    label: 'Pessoa física (CPF)',
+    hint: 'Você vende no seu nome, com seu CPF.',
+    Icon: UserRound,
+  },
   {
     value: 'cnpj',
     label: 'Empresa (CNPJ)',
-    hint: 'Vendo pelo CNPJ da empresa',
+    hint: 'Você vende como MEI ou empresa, com CNPJ.',
     Icon: BriefcaseBusiness,
   },
 ] as const;
@@ -61,8 +83,9 @@ type TeachingResult = NonNullable<ReturnType<typeof calculateTeachingPrice>['res
 function PriceResult({ result, markup }: { result: TeachingResult; markup: number }) {
   const { sale, listPriceCents, promotionDiscountCents } = result;
   const fees = sale.commissionCents + sale.fixedCents;
+  const promotionPrice = formatMoney(sale.priceCents);
   const rows = [
-    { label: 'Preço que a cliente paga', value: sale.priceCents },
+    { label: 'A cliente paga', value: sale.priceCents },
     { label: 'Taxas da Shopee', value: -fees },
     { label: 'Custo do produto', value: -sale.operationalCents },
   ];
@@ -70,27 +93,31 @@ function PriceResult({ result, markup }: { result: TeachingResult; markup: numbe
   return (
     <>
       <section className={card} aria-labelledby="price-list-title">
-        <h2 className={title} id="price-list-title">
+        <h2
+          className="flex items-center gap-2 text-base/normal font-semibold text-link"
+          id="price-list-title"
+        >
+          <CircleCheck aria-hidden="true" className="size-5 shrink-0" />
           Como cadastrar
         </h2>
-        <dl className="divide-y divide-border">
-          {[
-            { label: 'Cadastre o produto por', value: listPriceCents },
-            { label: 'Crie a promoção com', value: promotionDiscountCents },
-            { label: 'A cliente paga', value: sale.priceCents },
-          ].map(({ label, value }) => (
-            <div
-              key={label}
-              className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5 text-body"
-            >
-              <dt>{label}</dt>
-              <dd className="font-semibold text-link tabular-nums">{formatMoney(value)}</dd>
-            </div>
-          ))}
+        <dl className="flex flex-col gap-2 rounded-xl border border-border p-3.5 text-base/normal">
+          <div className={resultRow}>
+            <dt className="text-muted-foreground">Cadastre o produto por</dt>
+            <dd className="font-semibold tabular-nums">{formatMoney(listPriceCents)}</dd>
+          </div>
+          <div className={cn(resultRow, 'font-semibold')}>
+            <dt>Crie a promoção com</dt>
+            <dd className="text-headline text-link tabular-nums">{promotionPrice}</dd>
+          </div>
+          <div className={resultRow}>
+            <dt className="text-muted-foreground">A cliente paga</dt>
+            <dd className="font-semibold tabular-nums">{promotionPrice}</dd>
+          </div>
         </dl>
-        <p className="text-body text-muted-foreground">
-          O exemplo simula uma promoção de {TEACHING_DISCOUNT_PERCENT}%. Na Shopee, informe o
-          desconto em reais.
+        <p className="text-base/normal text-muted-foreground">
+          Cadastre o valor cheio. Na Shopee, informe {promotionPrice} como preço promocional. Isso
+          dá {formatMoney(promotionDiscountCents)} de desconto na simulação de{' '}
+          {TEACHING_DISCOUNT_PERCENT}%.
         </p>
       </section>
 
@@ -98,26 +125,33 @@ function PriceResult({ result, markup }: { result: TeachingResult; markup: numbe
         <h2 className={title} id="price-breakdown-title">
           Sua conta nesta venda
         </h2>
-        <dl className="divide-y divide-border">
+        <dl className="flex flex-col gap-1.5 text-base/normal">
           {rows.map(({ label, value }) => (
-            <div
-              key={label}
-              className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5 text-body"
-            >
-              <dt>{label}</dt>
-              <dd className="font-semibold tabular-nums">{formatMoney(value)}</dd>
+            <div key={label} className={resultRow}>
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="tabular-nums">{formatMoney(value)}</dd>
             </div>
           ))}
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-2xl bg-primary-soft p-4 text-headline font-semibold text-link">
-            <dt>Seu lucro</dt>
-            <dd className="tabular-nums">{formatMoney(sale.profitCents)}</dd>
-          </div>
         </dl>
-        {markup === 0 ? (
-          <p className="text-body text-muted-foreground">
-            Com 0% de lucro, a calculadora busca o menor preço que cobre o produto e as taxas.
-          </p>
-        ) : null}
+        <div className="border-t border-border pt-3">
+          <div className="rounded-xl border border-border p-3.5">
+            <dl className="text-center">
+              <dt className="text-muted-foreground">Seu lucro</dt>
+              <dd className="text-3xl leading-tight font-bold text-link tabular-nums">
+                {formatMoney(sale.profitCents)}
+              </dd>
+            </dl>
+            {markup === 0 ? (
+              <p className="mt-2 flex items-start gap-2 text-base/normal text-muted-foreground">
+                <Lightbulb aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-link" />
+                <span>
+                  Preço de entrada. A calculadora busca o menor preço que cobre o produto e as
+                  taxas.
+                </span>
+              </p>
+            ) : null}
+          </div>
+        </div>
       </section>
     </>
   );
@@ -188,12 +222,16 @@ export function PriceCalculatorForm({ permalink }: { permalink: string }) {
     <form
       action={action}
       onSubmit={(event) => event.preventDefault()}
-      className="group flex flex-col gap-6"
+      className="group @container/price flex flex-col gap-6"
     >
       <section className={card}>
         <fieldset className="min-w-0">
-          <legend className={cn(title, 'mb-4')}>Você vende como pessoa física ou empresa?</legend>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <legend className={cn(title, 'mb-1')}>Você vende como pessoa física ou empresa?</legend>
+          <p className="mb-3 text-base/normal text-muted-foreground">
+            Isso muda as taxas que a Shopee cobra. Seu navegador guarda a escolha para os próximos
+            produtos.
+          </p>
+          <div className="grid gap-3 @2xl/price:grid-cols-2">
             {accounts.map(({ value, label, hint, Icon }) => (
               <div className="relative min-w-0" key={value}>
                 <input
@@ -205,8 +243,18 @@ export function PriceCalculatorForm({ permalink }: { permalink: string }) {
                   onChange={update}
                   className="peer sr-only"
                 />
-                <label htmlFor={`price-${value}`} className={cn(option, 'h-full rounded-2xl py-4')}>
-                  <Icon className="size-6 shrink-0 text-link" aria-hidden="true" />
+                <label
+                  htmlFor={`price-${value}`}
+                  className={cn(option, 'h-full py-3.5 peer-checked:text-foreground')}
+                >
+                  <span
+                    className={cn(
+                      'grid size-9 shrink-0 place-items-center rounded-full',
+                      value === 'cpf' ? 'text-link' : 'bg-muted text-muted-foreground',
+                    )}
+                  >
+                    <Icon className="size-5" aria-hidden="true" />
+                  </span>
                   <span className="min-w-0">
                     <span className="block font-semibold">{label}</span>
                     <span className="block font-normal text-muted-foreground">{hint}</span>
@@ -218,13 +266,21 @@ export function PriceCalculatorForm({ permalink }: { permalink: string }) {
         </fieldset>
 
         <fieldset
-          className="hidden min-w-0 border-t border-border pt-4 group-has-[input[name=seller][value=cpf]:checked]:block"
+          className="hidden min-w-0 rounded-xl border border-border p-3.5 group-has-[input[name=seller][value=cpf]:checked]:block"
           aria-describedby="price-volume-hint"
         >
-          <legend className="float-left mb-3 w-full text-body font-semibold">
+          <legend className={cn(title, 'float-left mb-1 flex w-full items-start gap-2')}>
+            <IdCard aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-link" />
             Você passou de 450 pedidos nos últimos 90 dias?
           </legend>
-          <div className="clear-both flex flex-wrap gap-2">
+          <p
+            className="clear-both mb-2 pl-6 text-base/normal text-muted-foreground"
+            id="price-volume-hint"
+          >
+            Acima de 450 pedidos, a Shopee cobra R$ 3 a mais por unidade. Se ainda não souber, o
+            cálculo inclui essa taxa.
+          </p>
+          <div className="flex flex-wrap gap-2">
             {volumeOptions.map(({ value, label }) => (
               <div className="relative" key={value}>
                 <input
@@ -236,45 +292,49 @@ export function PriceCalculatorForm({ permalink }: { permalink: string }) {
                   checked={values.volume === value}
                   onChange={update}
                 />
-                <label htmlFor={`price-volume-${value}`} className={cn(option, 'rounded-full')}>
+                <label htmlFor={`price-volume-${value}`} className={option}>
                   {label}
                 </label>
               </div>
             ))}
           </div>
-          <p className="mt-3 text-body text-muted-foreground" id="price-volume-hint">
-            Acima de 450 pedidos, a Shopee cobra R$ 3 a mais por unidade. Se ainda não souber, o
-            cálculo inclui essa taxa.
-          </p>
         </fieldset>
       </section>
 
-      <div className="hidden items-start gap-6 group-has-[input[name=seller][value=cnpj]:checked]:grid group-has-[input[name=volume]:checked]:grid xl:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-6">
-          <section className={card} aria-labelledby="price-cost-title">
+      <div className="hidden items-start gap-x-5 gap-y-4 group-has-[input[name=seller][value=cnpj]:checked]:grid group-has-[input[name=volume]:checked]:grid @2xl/price:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-4">
+          <section className={cn(card, 'gap-2')} aria-labelledby="price-cost-title">
             <h2 className={title} id="price-cost-title">
               Quanto você paga pelo produto?
             </h2>
-            <p className="text-body text-muted-foreground" id="price-cost-hint">
+            <p className="text-base/normal text-muted-foreground" id="price-cost-hint">
               Informe quanto você paga ao fornecedor por uma unidade.
             </p>
-            <FloatingLabelInput
-              ref={costField}
-              id="price-cost"
-              label="Custo do produto"
-              name="product"
-              inputMode="decimal"
-              autoComplete="off"
-              maxLength={24}
-              value={values.product}
-              onChange={update}
-              startSlot={<span aria-hidden="true">R$</span>}
-              onBlur={finishEdit}
-              aria-invalid={Boolean(validated && productError)}
-              aria-describedby={
-                validated && productError ? 'price-cost-hint price-cost-error' : 'price-cost-hint'
-              }
-            />
+            <div className="flex items-center gap-2 text-base">
+              <span aria-hidden="true" className="text-muted-foreground">
+                R$
+              </span>
+              <label htmlFor="price-cost" className="sr-only">
+                Custo do produto
+              </label>
+              <Input
+                ref={costField}
+                id="price-cost"
+                name="product"
+                inputMode="decimal"
+                placeholder="0,00"
+                autoComplete="off"
+                maxLength={24}
+                value={values.product}
+                onChange={update}
+                onBlur={finishEdit}
+                className="h-11 max-w-44 rounded-lg px-3 text-base/normal tabular-nums"
+                aria-invalid={Boolean(validated && productError)}
+                aria-describedby={
+                  validated && productError ? 'price-cost-hint price-cost-error' : 'price-cost-hint'
+                }
+              />
+            </div>
             {validated && productError ? (
               <p id="price-cost-error" role="alert" className="text-body text-destructive">
                 {productError}
@@ -282,37 +342,51 @@ export function PriceCalculatorForm({ permalink }: { permalink: string }) {
             ) : null}
           </section>
 
-          <section className={card} aria-labelledby="price-margin-title">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 id="price-margin-title" className={title}>
-                <label htmlFor="price-markup">Sua margem de lucro</label>
-              </h2>
-              <span aria-hidden="true" className="font-semibold text-link tabular-nums">
-                {values.markup}%
-              </span>
-            </div>
-            <p className="text-body text-muted-foreground" id="price-markup-hint">
-              Escolha quanto quer ganhar em cima do custo do produto.
+          <section className={cn(card, 'gap-2')} aria-labelledby="price-margin-title">
+            <h2 id="price-margin-title" className={title}>
+              Sua margem de lucro
+            </h2>
+            <p className="text-base/normal text-muted-foreground" id="price-markup-hint">
+              Arraste para escolher quanto quer ganhar em cima do custo. Em 0%, o objetivo é cobrir
+              o custo e as taxas.
             </p>
-            <input
-              type="range"
-              id="price-markup"
-              name="markup"
-              min={0}
-              max={100}
-              value={values.markup}
-              onChange={update}
-              aria-valuetext={`${values.markup}%`}
-              aria-describedby="price-markup-hint"
-              onBlur={finishEdit}
-              className="min-h-11 w-full cursor-pointer accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            />
-            <div
-              aria-hidden="true"
-              className="flex justify-between text-body text-muted-foreground"
-            >
-              <span>0%</span>
-              <span>100%</span>
+            <div className="mt-2">
+              <div className="flex items-baseline justify-between gap-2">
+                <span aria-hidden="true" className="text-base text-muted-foreground">
+                  Margem
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="text-2xl leading-none font-bold text-link tabular-nums"
+                >
+                  {values.markup}%
+                </span>
+              </div>
+              <input
+                type="range"
+                id="price-markup"
+                name="markup"
+                min={0}
+                max={100}
+                value={values.markup}
+                onChange={update}
+                aria-labelledby="price-margin-title"
+                aria-valuetext={`${values.markup}%`}
+                aria-describedby="price-markup-hint"
+                onBlur={finishEdit}
+                className={cn(
+                  'block min-h-11 w-full cursor-pointer rounded-md accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                  hydrated && styles.marginRange,
+                )}
+                style={{ '--margin-progress': `${values.markup}%` } as CSSProperties}
+              />
+              <div
+                aria-hidden="true"
+                className="flex justify-between text-base/normal text-muted-foreground"
+              >
+                <span>0%</span>
+                <span>100%</span>
+              </div>
             </div>
           </section>
 
@@ -323,19 +397,20 @@ export function PriceCalculatorForm({ permalink }: { permalink: string }) {
           ) : null}
         </div>
 
-        <div className="flex min-w-0 flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-4">
           {result ? (
             <PriceResult result={result} markup={values.markup} />
           ) : (
-            <section className={cn(card, 'items-center py-8 text-center')}>
-              <Calculator aria-hidden="true" className="size-8 text-link" />
-              <h2 className={title}>
+            <section className={cn(card, 'min-h-36 items-center justify-center py-6 text-center')}>
+              <Coins aria-hidden="true" className="size-7 text-foreground" />
+              <h2 className="text-base/normal font-normal text-muted-foreground">
                 {calculationError ? 'Confira os valores' : 'Preencha o custo pra ver o resultado'}
               </h2>
-              <p className="text-body text-muted-foreground">
-                {calculationError ??
-                  'Aqui você vai ver o preço de cadastro, a promoção e quanto sobra na venda.'}
-              </p>
+              {calculationError ? (
+                <p role="alert" className="text-base/normal text-destructive">
+                  {calculationError}
+                </p>
+              ) : null}
             </section>
           )}
           <Button
@@ -343,9 +418,10 @@ export function PriceCalculatorForm({ permalink }: { permalink: string }) {
             name="intent"
             value="reset"
             onClick={hydrated ? reset : undefined}
-            variant="soft"
+            variant="ghost"
+            className="min-h-11 rounded-xl border border-border bg-card py-2 text-base/normal font-semibold text-foreground"
           >
-            <RotateCcw aria-hidden="true" />
+            <RotateCcw aria-hidden="true" className="size-4" />
             Calcular outro produto
           </Button>
         </div>

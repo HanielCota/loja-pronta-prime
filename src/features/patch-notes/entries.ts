@@ -72,6 +72,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a atualização, escolha CPF ou CNPJ, informe o custo do produto e ajuste o lucro. A calculadora mostra o preço de cadastro, o desconto em reais e quanto sobra na venda.',
       },
+      {
+        kind: 'Melhoria',
+        title: 'Visual da calculadora de preço',
+        description:
+          'Após a atualização, a calculadora ficará com os cartões e os destaques da aula da Pri. A linha da promoção mostra quanto a cliente paga, e a explicação abaixo mostra o valor do desconto.',
+      },
     ],
   },
   {

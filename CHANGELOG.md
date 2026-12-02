@@ -5,6 +5,8 @@ recorded separately from code integration.
 
 ## 2026-12-02
 
+- Match the pricing lesson's compact calculator cards, margin control, and centered profit.
+  Show the final sale price in the promotion row and the discount amount in the instructions.
 - Match the Shopee price calculator to Pri's lesson with a guided seller choice, product markup,
   proposed listing and promotion prices, and unit profit. Keep the configured fee schedule and
   the existing detailed calculation behind an advanced options disclosure.

@@ -500,10 +500,12 @@ o tema escuro e o alto contraste.
   figure labeled with its position. The greeting remains the first heading in the page outline.
 - In Resources, the published price calculator opens its calculator form. External tools describe
   their purpose and offer a specific action. Card height follows the content.
-- The price calculator follows Pri's pricing lesson. A full-width card starts with CPF and CNPJ
-  choices and asks about order volume for CPF. The cost and profit cards sit beside the listing
-  instructions and sale breakdown on wide screens. Narrow screens use that reading order in one
-  column. The existing advanced price form is available in a collapsed disclosure below the results.
+- The price calculator follows the recording of Pri's pricing lesson. Compact, outlined cards start
+  with CPF and CNPJ choices and a nested order-volume question for CPF. At 42rem of available
+  space, the short cost input and margin slider sit beside the listing instructions and sale
+  breakdown. Below that width, the cards stack in the same reading order. The suggested sale price
+  is emphasized in the promotion row, and the profit amount is centered in its own box. The
+  existing advanced price form is available in a collapsed disclosure below the results.
 - The SellBridge resource opens the supplier directory inside SLL. Loja Pronta links to the same
   directory from its dashboard and products page. The directory uses the existing area headings,
   cards, and buttons with read-only product costs and stock. The administrator consultation uses
