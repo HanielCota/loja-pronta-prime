@@ -21,6 +21,7 @@ import { requireStudent } from '@/features/products/server/access';
 import { StaffVisitBanner } from '@/features/staff/server/staff-visit-banner';
 import { listLegacyStoresForUser } from '@/features/legacy-stores/server/queries';
 import { getStudentExperience } from '@/features/sll/server/experience';
+import { hasMentorshipReviewAccess } from '@/features/sll/server/mentorship-review-access';
 import { getCourseShortcut } from '@/features/sll/server/course-shortcut';
 import { getAssistedDeliveryStatus } from '@/features/loja-pronta/server/assisted-delivery';
 import { canUseShopee } from '@/features/shopee/authorization';
@@ -41,7 +42,9 @@ export async function ProductLobby({ enterSingleProduct = false }: ProductLobbyP
     redirect(PRODUCTS.sll.path);
   }
 
-  const mentorshipAccess = await hasMentorshipPurchase(session.user.id);
+  const mentorshipAccess =
+    (await hasMentorshipPurchase(session.user.id)) ||
+    (await hasMentorshipReviewAccess(session.user.id));
   const course = experience ? ZE_MAURO_PRODUCT : undefined;
   const [onlyProduct] = products;
 

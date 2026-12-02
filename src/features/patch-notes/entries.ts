@@ -13,6 +13,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-02',
     changes: [
       {
+        kind: 'Novo',
+        title: 'Acesso temporário para validação da mentoria',
+        description:
+          'Após a atualização, uma conta de teste poderá abrir as aulas e as gravações da Mentoria C/ Zé Mauro por 14 dias para a validação na Hotmart.',
+      },
+      {
         kind: 'Melhoria',
         title: 'Player na área de membros do Zé Mauro',
         description:

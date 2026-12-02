@@ -5,6 +5,10 @@ recorded separately from code integration.
 
 ## 2026-12-02
 
+- Provision 14-day Hotmart review accounts for the Zé Mauro mentorship through a maintenance
+  command. The account and its grant are created together, purchases and paid resources remain
+  independent, and sessions expire by the review deadline.
+
 - Match the pricing lesson's compact calculator cards, margin control, and centered profit.
   Show the final sale price in the promotion row and the discount amount in the instructions.
 - Match the Shopee price calculator to Pri's lesson with a guided seller choice, product markup,

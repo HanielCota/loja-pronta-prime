@@ -82,6 +82,19 @@ recordings have no known time, so they are stored at 12:00 Brasília and the pag
 only. The "Grupo de Suporte" entry in the source said "CRIAR GRUPO" and was left out until a real
 link exists. Administrators edit everything afterwards at `/admin/mentoria`.
 
+For Hotmart review, run the maintenance command in the published application container:
+
+```sh
+cd /app/build/runtime
+node create-mentorship-review-account.mjs review@example.com
+```
+
+Use a new email controlled by the platform. Send the credentials and the public mentorship URL
+privately. The command prints the generated password once. The account expires after 14 days and
+opens the mentorship lessons and recordings. SLL, the Zé Mauro course, Loja Pronta, administration,
+and the separate Resources area still require their ordinary permissions. To end access early,
+block the review account from the admin account page.
+
 ```bash
 bun --env-file=.env.local scripts/import-ze-mauro.ts --check
 bun --env-file=.env.local scripts/import-ze-mauro.ts

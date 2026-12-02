@@ -64,6 +64,11 @@ const bundles = [
     name: 'reconcile-manual-access.mjs',
     failure: 'Failed to prepare manual access review.',
   },
+  {
+    entry: 'scripts/create-mentorship-review-account.ts',
+    name: 'create-mentorship-review-account.mjs',
+    failure: 'Failed to prepare mentorship review account provisioning.',
+  },
 ];
 
 // allSettled: espera todos terminarem e mostra cada pacote que falhou, não só o primeiro.

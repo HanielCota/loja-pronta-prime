@@ -1,4 +1,5 @@
 import { integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { user } from './auth';
 
 /** Um material de apoio da aula: link (`https://`) ou texto curto, como um e-mail de acesso. */
 export type MentorshipMaterial = { label: string; value: string };
@@ -16,4 +17,11 @@ export const mentorshipLives = pgTable('mentorship_lives', {
   startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
   liveUrl: text('live_url'),
   recordingUrl: text('recording_url'),
+});
+
+export const mentorshipReviewAccounts = pgTable('mentorship_review_accounts', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
 });
