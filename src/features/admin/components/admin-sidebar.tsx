@@ -5,12 +5,15 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, type MouseEvent } from 'react';
 import {
   Archive,
-  Boxes,
   BookOpen,
+  Boxes,
   BriefcaseBusiness,
   ChevronDown,
+  Clapperboard,
   ContactRound,
   FileText,
+  Gauge,
+  GraduationCap,
   History,
   Images,
   KeyRound,
@@ -22,9 +25,12 @@ import {
   Package,
   PanelLeft,
   Plug,
+  PlugZap,
   Radio,
   ReceiptText,
   Rocket,
+  ShoppingCart,
+  UserRound,
   UsersRound,
   Video,
   Wrench,
@@ -46,6 +52,10 @@ type NavLink = {
   requires: 'admin' | StaffPermission;
 };
 
+/**
+ * Cada item tem o próprio ícone, diferente do grupo e dos outros itens: com o mesmo desenho
+ * (Alunas e Contas, Conteúdo e Cursos), o menu ficava mais difícil de percorrer com os olhos.
+ */
 type NavGroup = {
   id: 'panel' | 'students' | 'sales' | 'content' | 'operations' | 'integrations';
   label: string;
@@ -66,7 +76,7 @@ const groups: readonly NavGroup[] = [
         href: '/admin',
         label: 'Visão geral',
         section: 'overview',
-        Icon: LayoutDashboard,
+        Icon: Gauge,
         requires: 'admin',
       },
       {
@@ -101,7 +111,7 @@ const groups: readonly NavGroup[] = [
         href: '/admin/contas',
         label: 'Contas',
         section: 'accounts',
-        Icon: UsersRound,
+        Icon: UserRound,
         requires: 'admin',
       },
       {
@@ -136,7 +146,7 @@ const groups: readonly NavGroup[] = [
         href: '/admin/hotmart',
         label: 'Compras da Hotmart',
         section: 'hotmart',
-        Icon: ReceiptText,
+        Icon: ShoppingCart,
         requires: 'admin',
       },
     ],
@@ -165,7 +175,7 @@ const groups: readonly NavGroup[] = [
         // Curto no menu, pra caber numa linha; o título da página continua completo.
         label: 'Cursos',
         section: 'courses',
-        Icon: LibraryBig,
+        Icon: GraduationCap,
         requires: 'admin',
       },
       {
@@ -179,7 +189,7 @@ const groups: readonly NavGroup[] = [
         href: '/admin/experts',
         label: 'Especialistas e vídeos',
         section: 'experts',
-        Icon: UsersRound,
+        Icon: Clapperboard,
         requires: 'admin',
       },
       {
@@ -243,7 +253,7 @@ const groups: readonly NavGroup[] = [
         href: '/admin/bling',
         label: 'Conexão Bling',
         section: 'bling',
-        Icon: Plug,
+        Icon: PlugZap,
         requires: 'admin',
       },
       {

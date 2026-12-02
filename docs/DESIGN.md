@@ -913,3 +913,12 @@ The owner asked for a review of every screen for hierarchy, color and visual bug
   in semibold, so both rows keep the same layout on phones.
 - Login: the "Esqueceu a senha" link wraps on phones instead of overflowing the form column.
 - Community composer and comment avatars use the full account name, matching the header initials.
+
+### Distinct navigation icons (December 2, 2026)
+
+Every item in a navigation list has its own Lucide outline icon, distinct from its group and its
+siblings. In the SLL rail, Loja Pronta under “Outras áreas” uses `ShoppingBag` (the same bag as the
+dashboard store card), because `Store` already marks Minhas Lojas. In the admin sidebar, children no
+longer repeat the group icon: Visão geral `Gauge`, Contas `UserRound`, Compras da Hotmart
+`ShoppingCart`, Cursos `GraduationCap`, Especialistas e vídeos `Clapperboard`, Conexão Bling
+`PlugZap`. Size, stroke, color and the selected-row treatment are unchanged.
