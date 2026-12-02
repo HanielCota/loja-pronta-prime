@@ -922,3 +922,13 @@ dashboard store card), because `Store` already marks Minhas Lojas. In the admin 
 longer repeat the group icon: Visão geral `Gauge`, Contas `UserRound`, Compras da Hotmart
 `ShoppingCart`, Cursos `GraduationCap`, Especialistas e vídeos `Clapperboard`, Conexão Bling
 `PlugZap`. Size, stroke, color and the selected-row treatment are unchanged.
+
+### Remaining screens review (December 2, 2026)
+
+- Admin results show stored codes in Portuguese (account kind, plan, subscription status), never
+  raw English values.
+- Admin disclosure summaries keep the shared `AdminDisclosureSummary` size; group titles in
+  "Textos das páginas" no longer use `text-title`.
+- Account action buttons in the 400px side column use short labels that fit on one line.
+- A locked area (such as the mentorship without purchase) explains why in a `panelCard` with a
+  muted lock icon and offers one action to an area the student already has.
