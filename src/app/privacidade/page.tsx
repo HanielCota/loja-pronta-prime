@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 };
 
 /** Update the displayed revision date whenever the policy text changes. */
-const UPDATED_AT = '13 de novembro de 2026';
+const UPDATED_AT = '2 de dezembro de 2026';
 
 const contactLinkClass =
   'inline-flex min-h-11 items-center font-medium wrap-anywhere text-link underline underline-offset-4 hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
@@ -130,7 +130,7 @@ export default async function PrivacyPage() {
                 'Shopee: quando você conecta sua loja, para ler e atualizar os seus próprios anúncios.',
                 'OpenAI: recebe as informações para criar seu logo, o áudio que você grava para transcrição e as mensagens e os prints usados para responder às suas dúvidas nas representantes digitais.',
                 'Panda Video: onde ficam os vídeos das aulas.',
-                'Resend: envio dos emails da conta.',
+                'Serviço de envio de e-mails: recebe seu endereço de e-mail para enviar mensagens da conta, como links para criar ou trocar a senha.',
                 'Hospedagem e proteção do site: servidor na Contabo, Cloudflare e um armazenamento privado de arquivos (logos e fotos).',
               ]}
             />
