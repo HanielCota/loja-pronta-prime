@@ -393,6 +393,10 @@ test('the webhook unlocks the mentorship alone and a refund removes access', asy
   await page.getByLabel('Custo do produto', { exact: true }).fill('24,70');
   await expect(page.getByRole('heading', { name: 'Como cadastrar' })).toBeVisible();
   await expect(page.getByText('R$ 45,63', { exact: true })).toBeVisible();
+  await expect(page.getByText('Crie a promoção com', { exact: true }).locator('..')).toContainText(
+    'R$ 36,50',
+  );
+  await expect(page.getByText(/R\$\s9,13 de desconto/)).toBeVisible();
   await page.getByRole('slider', { name: 'Sua margem de lucro' }).press('End');
   await expect(page.getByText('R$ 24,70', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Calcular outro produto' }).click();

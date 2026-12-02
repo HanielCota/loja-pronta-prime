@@ -9,7 +9,7 @@ export const CALCULATORS: Record<
     slug: 'calculadora-preco-shopee',
     title: 'Calculadora de preço',
     intro:
-      'Veja por quanto cadastrar seu produto, qual promoção criar e quanto sobra em cada venda na Shopee.',
+      'Descubra por quanto cadastrar seu produto para começar sem prejuízo ou ganhar o quanto você escolher.',
   },
   'simulador-descontos': {
     kind: 'discount',
