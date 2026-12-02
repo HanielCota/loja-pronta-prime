@@ -2,9 +2,9 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import { requireProduct } from '@/features/products/server/access';
 import { SllPage } from '@/features/sll/sll-area-shell';
 import { getSllPublishedResources } from '@/features/sll/server/catalog';
+import { requireSllResourceAccess } from '@/features/sll/server/resource-access';
 import { CalculatorForm } from '@/features/sll/tools/components/calculator-form';
 import { CALCULATORS } from '@/features/sll/tools/catalog';
 import { SHOPEE_FEES } from '@/features/sll/tools/fees';
@@ -22,12 +22,18 @@ export async function generateMetadata({
 export default async function CalculatorPage({ params }: { params: Promise<{ tool: string }> }) {
   const { tool } = await params;
   const calculator = Object.hasOwn(CALCULATORS, tool) ? CALCULATORS[tool] : undefined;
-  if (!calculator) notFound();
-  const [{ products }, resources] = await Promise.all([
-    requireProduct('sll', `/sll/recursos/${tool}`),
-    getSllPublishedResources(),
-  ]);
-  if (!resources.some((resource) => resource.slug === calculator.slug)) notFound();
+
+  if (!calculator) {
+    notFound();
+  }
+
+  const { products } = await requireSllResourceAccess(`/sll/recursos/${tool}`);
+  const resources = await getSllPublishedResources();
+
+  if (!resources.some((resource) => resource.slug === calculator.slug)) {
+    notFound();
+  }
+
   // A página de materiais só existe quando o recurso está publicado: sem ele, o link daria 404.
   const hasMaterials = resources.some(
     (resource) => resource.slug === 'materiais-sll' && resource.destination,

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { env } from '@/config/env';
 import { PRODUCTS } from '@/features/products/catalog';
 import { SllArea } from '@/features/products/components/sll-area';
 import {
@@ -11,6 +12,7 @@ import { getSllStoreSummary } from '@/features/sll/server/store-overview';
 import { resourceHref } from '@/features/sll/tools/catalog';
 import { requireProduct } from '@/features/products/server/access';
 import { getSllCopy } from '@/features/sll/server/copy';
+import { hasSllResourceAccess } from '@/features/sll/server/resource-access';
 import { sllLessonHref } from '@/features/sll/lesson-navigation';
 
 export const metadata: Metadata = {
@@ -21,15 +23,28 @@ export const metadata: Metadata = {
 export default async function Page() {
   const { session, products, firstVisit } = await requireProduct('sll');
   const hasLojaPronta = products.includes('loja-pronta');
-  const [welcome, method, courses, banners, copy, resources, storeSummary] = await Promise.all([
-    getFirstSllPublishedTrack('welcome'),
-    hasSllPublishedTracks('method'),
-    hasSllPublishedTracks('complementary_course'),
-    getSllPublishedBanners(),
-    getSllCopy(),
-    getSllPublishedResources(),
-    getSllStoreSummary(session.user, hasLojaPronta),
-  ]);
+  const resourceAccess = hasSllResourceAccess(session.user.id);
+  const [welcome, method, courses, publishedBanners, copy, hasResources, resources, storeSummary] =
+    await Promise.all([
+      getFirstSllPublishedTrack('welcome'),
+      hasSllPublishedTracks('method'),
+      hasSllPublishedTracks('complementary_course'),
+      getSllPublishedBanners(),
+      getSllCopy(),
+      resourceAccess,
+      resourceAccess.then((granted) => (granted ? getSllPublishedResources() : [])),
+      getSllStoreSummary(session.user, hasLojaPronta),
+    ]);
+  const appOrigin = new URL(env.BETTER_AUTH_URL).origin;
+  const banners = hasResources
+    ? publishedBanners
+    : publishedBanners.filter(({ destination }) => {
+        const url = new URL(destination, appOrigin);
+        return (
+          url.origin !== appOrigin ||
+          (url.pathname !== '/sll/recursos' && !url.pathname.startsWith('/sll/recursos/'))
+        );
+      });
   const welcomeHref = welcome?.resumeLessonId
     ? sllLessonHref('welcome', welcome.resumeLessonId)
     : null;

@@ -3,7 +3,7 @@ const upcomingPlatforms = [
   { label: 'Mercado Livre', mark: 'bg-mercado-livre' },
 ] as const;
 
-export function SllPlatforms() {
+export function SllPlatforms({ showUpcoming = true }: { showUpcoming?: boolean }) {
   return (
     <ul
       aria-label="Plataformas do SLL"
@@ -13,15 +13,17 @@ export function SllPlatforms() {
         <span aria-hidden="true" className="size-2 rounded-full bg-shopee" />
         Shopee
       </li>
-      {upcomingPlatforms.map(({ mark, label }) => (
-        <li
-          key={label}
-          className="flex items-center gap-2 px-3 py-1.5 text-sm text-muted-foreground"
-        >
-          <span aria-hidden="true" className={`size-2 rounded-full ${mark}`} />
-          <span>{label} · em breve</span>
-        </li>
-      ))}
+      {showUpcoming
+        ? upcomingPlatforms.map(({ mark, label }) => (
+            <li
+              key={label}
+              className="flex items-center gap-2 px-3 py-1.5 text-sm text-muted-foreground"
+            >
+              <span aria-hidden="true" className={`size-2 rounded-full ${mark}`} />
+              <span>{label} · em breve</span>
+            </li>
+          ))
+        : null}
     </ul>
   );
 }

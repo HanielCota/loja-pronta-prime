@@ -367,12 +367,13 @@ o tema escuro e o alto contraste.
   no pé. O conteúdo começa no alto, à direita, até 1200px. No celular, volta a barra do topo e as
   seções abrem pelo controle “Seções do SLL”, acima do título.
   O conteúdo usa os tokens, a fonte, os cartões e os botões deste projeto.
-- The menu shows the published stages under Método SLL. Ferramentas Automáticas
-  and Cursos Complementares follow as separate links. The sidebar highlights the current section.
+- The menu shows the published stages under Método SLL. Ferramentas Automáticas appears for
+  mentorship buyers. Cursos Complementares follows as a separate link. The sidebar highlights the
+  current section.
 - The SLL sidebar uses compact link rows grouped under Minha operação, Aprender and Comunidade. Spacing and
   a fine line beside the Aprender label separate the groups. Dividers frame the brand and account
-  areas. The selected row uses a purple marker and tint. Resources always follows the Method as a
-  top-level link. A separate chevron expands or collapses published Method stages in an indented
+  areas. The selected row uses a purple marker and tint. When available, Resources follows the
+  Method as a top-level link. A separate chevron expands or collapses published Method stages in an indented
   list. The stages open by default on the Method overview, stage, and lesson pages. On desktop,
   only the link list scrolls if the fixed sidebar runs out of height. The mobile disclosure
   separates its heading from the menu groups. Links and controls use at least 16px text and 44px
@@ -441,8 +442,9 @@ o tema escuro e o alto contraste.
   and four-column tool grid use 1rem gutters. The two-column tool grid keeps 0.75rem gutters to
   give labels room. Dashboard sections are 1.5rem apart, rising to 2rem from `sm`.
 - Minhas Lojas, Resources, and Complementary Courses put a platform strip below the page
-  heading. The strip and the add-store picker pair official marks with readable platform names
-  and label unavailable platforms “em breve”. The strip ends with a divider. Use the existing border token for dividers at meaningful section changes
+  heading. Resources shows Shopee, which is the platform supported by the calculators. The other
+  strips and the add-store picker label unavailable platforms “em breve”. The strip ends with a
+  divider. Use the existing border token for dividers at meaningful section changes
   and a system border color in forced-colors mode.
 - Minhas Lojas uses a compact status card and an “Adicionar loja” tile for accounts without a
   connection. When space is available, they sit side by side. Accounts with Loja Pronta can still
@@ -465,7 +467,9 @@ o tema escuro e o alto contraste.
 - Mentorship places recorded lessons next to the live calendar and recordings from 48rem of
   content width. The same cards stack in reading order on narrow screens. Unpublished lessons
   and empty schedules show their existing availability notices.
-- Resources shows calculators first, then assistant cards, partner cards, and materials.
+- Members with an active Zé Mauro mentorship purchase can open Resources from the mentorship
+  page. Mentorship buyers with Pri's SLL access also have the existing course navigation shortcuts.
+  Resources shows calculators first, then assistant cards, partner cards, and materials.
   Group headings align with the leading edge of the first card's icon at the shared 1.25rem inset.
   Calculators and materials use full-width cards, with matching action columns and row heights
   when the cards are wide enough. Assistant cards use two equal columns and matching heights

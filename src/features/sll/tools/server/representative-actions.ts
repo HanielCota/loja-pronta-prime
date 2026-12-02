@@ -4,8 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { notFound, redirect } from 'next/navigation';
 import { z } from 'zod';
 import { env } from '@/config/env';
-import { requireProductAction } from '@/features/products/server/access';
 import { getSllPublishedResources } from '@/features/sll/server/catalog';
+import { requireSllResourceAccess } from '@/features/sll/server/resource-access';
 import { runAsStudent } from '@/features/staff/server/impersonation';
 import { consumeAttempts } from '@/server/auth/rate-limit';
 import {
@@ -26,7 +26,9 @@ export async function sendRepresentativeMessage(
   form: FormData,
 ): Promise<RepresentativeChatState> {
   return runAsStudent('sendRepresentativeMessage', async () => {
-    const { userId } = await requireProductAction('sll');
+    const { session } = await requireSllResourceAccess();
+    const userId = session.user.id;
+
     if (!Object.hasOwn(representativeInstructions, representative)) {
       notFound();
     }
