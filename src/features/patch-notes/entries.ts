@@ -66,6 +66,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a atualização, o painel de e-mails mostrará direto o histórico de envios, sem o resumo dos últimos 7 dias.',
       },
+      {
+        kind: 'Correção',
+        title: 'Calculadora de preço como na aula da Pri',
+        description:
+          'Após a atualização, escolha CPF ou CNPJ, informe o custo do produto e ajuste o lucro. A calculadora mostra o preço de cadastro, o desconto em reais e quanto sobra na venda.',
+      },
     ],
   },
   {

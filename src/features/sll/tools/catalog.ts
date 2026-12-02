@@ -7,8 +7,9 @@ export const CALCULATORS: Record<
   'calculadora-shopee': {
     kind: 'price',
     slug: 'calculadora-preco-shopee',
-    title: 'Calculadora de preço e lucro',
-    intro: 'Descubra um preço que cubra seus custos e deixe a margem que você escolheu.',
+    title: 'Calculadora de preço',
+    intro:
+      'Veja por quanto cadastrar seu produto, qual promoção criar e quanto sobra em cada venda na Shopee.',
   },
   'simulador-descontos': {
     kind: 'discount',

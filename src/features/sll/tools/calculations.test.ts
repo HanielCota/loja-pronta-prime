@@ -12,6 +12,7 @@ import { parseDecimalInput, formatMoney, formatRoas } from './number-input';
 import { readCalculatorInput } from './form-input';
 import { ASSISTANT_GUIDES, ORIGINAL_MATERIALS, resourceHref } from './catalog';
 import { initialSllContent } from '../initial-content';
+import { calculateTeachingPrice, readTeachingPriceInput } from './teaching-price';
 
 const policy: FeePolicy = { mode: 'shopee', seller: 'cnpj', moreThan450Orders: false };
 const costs: SaleCosts = {
@@ -24,6 +25,47 @@ const costs: SaleCosts = {
   taxBps: 0,
   extraFeeBps: 0,
 };
+
+describe('calculadora da aula da Pri', () => {
+  const cpf = { seller: 'cpf', volume: 'no', product: '24,70', markup: 0 } as const;
+
+  test('reproduz a sequência da aula com a taxa configurada e concilia o desconto em reais', () => {
+    const { result } = calculateTeachingPrice(cpf);
+
+    expect(result).toMatchObject({
+      listPriceCents: 4563,
+      promotionDiscountCents: 913,
+      sale: { priceCents: 3650, commissionCents: 730, fixedCents: 450, profitCents: 0 },
+    });
+  });
+
+  test('usa o custo como base do lucro e inclui a taxa adicional quando o volume é desconhecido', () => {
+    const regular = calculateTeachingPrice({ ...cpf, markup: 20 }).result;
+    const highVolume = calculateTeachingPrice({ ...cpf, volume: 'yes', markup: 20 }).result;
+    const unknown = calculateTeachingPrice({ ...cpf, volume: 'unknown', markup: 20 }).result;
+
+    expect(regular?.sale).toMatchObject({ priceCents: 4267, profitCents: 494 });
+    expect(highVolume?.sale).toMatchObject({ priceCents: 4642, fixedCents: 750, profitCents: 494 });
+    expect(unknown).toEqual(highVolume);
+  });
+
+  test('aguarda a resposta de volume apenas no CPF e valida o custo', () => {
+    expect(calculateTeachingPrice({ ...cpf, volume: '' })).toEqual({});
+    expect(
+      calculateTeachingPrice({ ...cpf, seller: 'cnpj', volume: '' }).result?.sale.priceCents,
+    ).toBe(3650);
+    expect(calculateTeachingPrice({ ...cpf, product: '24,709' }).productError).toContain(
+      'duas casas',
+    );
+    expect(calculateTeachingPrice({ ...cpf, product: '1000001' }).productError).toContain('máximo');
+    expect(readTeachingPriceInput(new URLSearchParams('seller=invalid&markup=200'))).toEqual({
+      seller: '',
+      volume: '',
+      product: '',
+      markup: 0,
+    });
+  });
+});
 
 describe('simulações SLL', () => {
   test('preserva as faixas oficiais e o ajuste de outubro, inclusive um centavo antes e depois', () => {

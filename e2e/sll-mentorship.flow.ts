@@ -387,6 +387,19 @@ test('the webhook unlocks the mentorship alone and a refund removes access', asy
   await page.getByRole('link', { name: 'Acessar recursos' }).click();
   await expect(page).toHaveURL('/sll/recursos');
   await page.goto('/sll/recursos/calculadora-shopee');
+  await page.getByText('Pessoa física (CPF)', { exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Quanto você paga pelo produto?' })).toBeHidden();
+  await page.getByText('Não', { exact: true }).click();
+  await page.getByLabel('Custo do produto', { exact: true }).fill('24,70');
+  await expect(page.getByRole('heading', { name: 'Como cadastrar' })).toBeVisible();
+  await expect(page.getByText('R$ 45,63', { exact: true })).toBeVisible();
+  await page.getByRole('slider', { name: 'Sua margem de lucro' }).press('End');
+  await expect(page.getByText('R$ 24,70', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Calcular outro produto' }).click();
+  await expect(page.getByLabel('Custo do produto', { exact: true })).toBeEmpty();
+  await expect(page.getByRole('slider', { name: 'Sua margem de lucro' })).toHaveValue('0');
+
+  await page.getByText('Custos e taxas adicionais', { exact: true }).click();
   await page.getByLabel('Custo do produto (R$)').fill('20,00');
   await page.getByLabel('Margem de lucro desejada (%)').fill('20');
   await page.getByRole('button', { name: 'Calcular meu preço' }).click();
