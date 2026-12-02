@@ -13,6 +13,9 @@ export default defineConfig({
   workers: 1,
   // The serial flow shares fixtures and purchase state across its scenarios.
   retries: 0,
+  // It runs against `next dev`, which compiles each route on first visit. Without retries, a
+  // slow first compile on a busy CI runner exceeded the 30s default in different scenarios.
+  timeout: 90_000,
   webServer: {
     ...webServer,
     env: {
