@@ -199,7 +199,9 @@ export default async function MethodPage() {
                           asChild
                           className="mt-1 w-full px-3 whitespace-normal"
                           size="inline"
-                          variant={state.kind === 'complete' ? 'soft' : 'default'}
+                          // Só a etapa em que ela está ganha o roxo cheio: com as travadas também
+                          // cheias, os três botões disputavam a atenção.
+                          variant={locked || state.kind === 'complete' ? 'soft' : 'default'}
                         >
                           <Link href={`/sll/metodo/etapa/${stage.id}`} aria-describedby={lockId}>
                             {actionLabel}

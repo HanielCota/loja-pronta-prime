@@ -94,6 +94,8 @@ async function ShopeeCatalog({ copy }: { copy: Awaited<ReturnType<typeof getSllC
     return { course, lessonCount: lessons.length, completedCount, minutes };
   });
   const featured = catalog.find(({ course }) => course.featured);
+  // O destaque já aparece em cima: repetir o mesmo cartão na biblioteca parecia um erro.
+  const library = featured ? catalog.filter((entry) => entry !== featured) : catalog;
 
   return (
     <>
@@ -128,23 +130,25 @@ async function ShopeeCatalog({ copy }: { copy: Awaited<ReturnType<typeof getSllC
               </div>
             </section>
           ) : null}
-          <section aria-labelledby="all-courses-title" className="@container">
-            <div className="mb-4">
-              <h2 id="all-courses-title" className="text-headline font-bold text-foreground">
-                {copy.coursesLibraryTitle}
-              </h2>
-              <p className="text-body text-muted-foreground">
-                {catalog.length} {catalog.length === 1 ? 'curso' : 'cursos'}
-              </p>
-            </div>
-            <ul className={cn(courseGridClass, 'max-w-4xl')}>
-              {catalog.map((entry) => (
-                <li className="flex min-w-0 flex-col" key={entry.course.id}>
-                  <CourseCard entry={entry} />
-                </li>
-              ))}
-            </ul>
-          </section>
+          {library.length ? (
+            <section aria-labelledby="all-courses-title" className="@container">
+              <div className="mb-4">
+                <h2 id="all-courses-title" className="text-headline font-bold text-foreground">
+                  {copy.coursesLibraryTitle}
+                </h2>
+                <p className="text-body text-muted-foreground">
+                  {library.length} {library.length === 1 ? 'curso' : 'cursos'}
+                </p>
+              </div>
+              <ul className={cn(courseGridClass, 'max-w-4xl')}>
+                {library.map((entry) => (
+                  <li className="flex min-w-0 flex-col" key={entry.course.id}>
+                    <CourseCard entry={entry} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
         </div>
       ) : (
         <section className={panelCard}>
