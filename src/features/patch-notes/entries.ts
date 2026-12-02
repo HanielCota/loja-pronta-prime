@@ -60,6 +60,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a atualização, os totais e o histórico do painel mostrarão apenas os envios da Escala Shop.',
       },
+      {
+        kind: 'Melhoria',
+        title: 'Histórico de e-mails em destaque',
+        description:
+          'Após a atualização, o painel de e-mails mostrará direto o histórico de envios, sem o resumo dos últimos 7 dias.',
+      },
     ],
   },
   {

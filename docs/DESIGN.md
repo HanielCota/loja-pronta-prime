@@ -521,6 +521,7 @@ o tema escuro e o alto contraste.
 
 ### Painel admin
 
+- Email activity (`/admin/emails`) opens directly on the paginated send history card.
 - The nine Content screens use the existing administrator frame, panel cards and controls.
   Comece aqui, Método SLL and Cursos identify the current level, show publication status in
   each row and place the add action next to the list heading. Mentorship separates upcoming
