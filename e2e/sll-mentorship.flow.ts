@@ -243,6 +243,11 @@ test('SLL students without the mentorship purchase never receive the protected l
 });
 
 test('mentorship buyers reach published content on desktop and mobile', async ({ page }) => {
+  test.slow();
+  await page.route(
+    /^https:\/\/(?:[^/]+\.pandavideo\.com\.br|www\.youtube-nocookie\.com)\//,
+    (route) => route.fulfill({ contentType: 'text/html', body: '' }),
+  );
   await signIn(page, emails[3]!, PASSWORD, '/sll/mentoria');
   const removedLesson = await page.request.get('/sll/mentoria/aula/0');
   expect(removedLesson.status()).toBe(404);
