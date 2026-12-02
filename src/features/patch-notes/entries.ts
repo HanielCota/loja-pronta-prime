@@ -13,6 +13,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-02',
     changes: [
       {
+        kind: 'Melhoria',
+        title: 'Comunidade com visual mais profissional',
+        description:
+          'Após a atualização, as publicações mostram há quanto tempo foram feitas, as curtidas e os comentários aparecem nos próprios botões e as respostas da equipe ganham a etiqueta Equipe e um balão roxo. A aluna vê a própria foto de perfil nas publicações e no campo de escrever.',
+      },
+      {
         kind: 'Novo',
         title: 'Acesso temporário para validação da mentoria',
         description:

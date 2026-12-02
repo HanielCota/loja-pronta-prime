@@ -1,4 +1,5 @@
 import { and, asc, count, desc, eq, inArray, isNotNull, lt, lte, or, sql } from 'drizzle-orm';
+import { hasAdminRole } from '@/features/admin/access';
 import { db } from '@/server/db';
 import { communityComments, communityPostLikes, communityPosts, user } from '@/server/db/schema';
 import { COMMUNITY_COMMENT_PREVIEW } from '../model';
@@ -24,6 +25,7 @@ export async function readCommunityFeed(
       authorId: communityPosts.authorId,
       name: user.name,
       preferredName: user.preferredName,
+      role: user.role,
       body: sql<string>`${communityPosts.body}`,
       createdAt: communityPosts.createdAt,
     })
@@ -43,8 +45,11 @@ export async function readCommunityFeed(
   const nextCursor = rows.length > PAGE_SIZE ? page.at(-1)?.id : undefined;
   const ids = page.map((post) => post.id);
 
+  // A hora da leitura: o “há 2 horas” de todos os cartões conta a partir do mesmo instante.
+  const now = new Date();
+
   if (!ids.length) {
-    return { posts: [], nextCursor };
+    return { posts: [], nextCursor, now };
   }
 
   // Numera os comentários de cada publicação do mais novo para o mais antigo: só os primeiros
@@ -56,6 +61,7 @@ export async function readCommunityFeed(
       authorId: communityComments.authorId,
       name: user.name,
       preferredName: user.preferredName,
+      role: user.role,
       body: sql<string>`${communityComments.body}`.as('body'),
       createdAt: communityComments.createdAt,
       position:
@@ -100,12 +106,20 @@ export async function readCommunityFeed(
 
   return {
     nextCursor,
-    posts: page.map((post) => ({
+    now,
+    // `isTeam` marca quem modera (a equipe), para a resposta dela se destacar na conversa.
+    posts: page.map(({ role, ...post }) => ({
       ...post,
+      isTeam: hasAdminRole(role),
       likeCount: likesByPost.get(post.id)?.total ?? 0,
       likedByViewer: likesByPost.get(post.id)?.mine ?? false,
       commentCount: countsByPost.get(post.id) ?? 0,
-      comments: comments.filter((comment) => comment.postId === post.id),
+      comments: comments
+        .filter((comment) => comment.postId === post.id)
+        .map(({ role: commentRole, ...comment }) => ({
+          ...comment,
+          isTeam: hasAdminRole(commentRole),
+        })),
     })),
   };
 }

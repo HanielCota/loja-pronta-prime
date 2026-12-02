@@ -1,12 +1,12 @@
 import Link from 'next/link';
-import { Heart, MessageCircle } from 'lucide-react';
+import { MessageCircle } from 'lucide-react';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { panelCard } from '@/features/member/components/area-shell';
 import { greetingName } from '@/features/products/names';
 import { ConfirmAction } from '@/features/staff/components/confirm-action';
 import { cn } from '@/lib/utils';
-import { countLabel, type CommunityPath } from '../model';
+import { countLabel, postedAgo, type CommunityPath } from '../model';
 import { removeCommunityComment, removeCommunityPost, toggleCommunityLike } from './actions';
 import type { readCommunityFeed } from './feed';
 import { CommunityCommentForm } from '../components/community-comment-form';
@@ -14,8 +14,8 @@ import { CommunityLikeButton } from '../components/community-like-button';
 
 type Post = Awaited<ReturnType<typeof readCommunityFeed>>['posts'][number];
 
-const dateFormat = new Intl.DateTimeFormat('pt-BR', {
-  dateStyle: 'medium',
+const fullDateFormat = new Intl.DateTimeFormat('pt-BR', {
+  dateStyle: 'long',
   timeStyle: 'short',
   timeZone: 'America/Sao_Paulo',
 });
@@ -26,11 +26,31 @@ function publicName(person: { name: string; preferredName: string | null }) {
   return name && !name.includes('@') ? name : 'Aluna';
 }
 
-function PostDate({ date }: { date: Date }) {
+/** “Há 2 horas” na tela; a data completa fica no `title` e no `dateTime`. */
+function PostDate({ date, now }: { date: Date; now: Date }) {
   return (
-    <time dateTime={date.toISOString()} className="text-sm text-muted-foreground">
-      {dateFormat.format(date)}
+    <time
+      dateTime={date.toISOString()}
+      title={fullDateFormat.format(date)}
+      className="text-sm text-muted-foreground"
+    >
+      {postedAgo(date, now)}
     </time>
+  );
+}
+
+/** A etiqueta de quem responde pela plataforma: a resposta da equipe não se perde na conversa. */
+function TeamBadge({ onSoft = false }: { onSoft?: boolean }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex w-fit items-center rounded-full px-2.5 py-0.5 text-sm font-semibold text-link forced-colors:border forced-colors:border-[CanvasText]',
+        // Dentro do balão roxo da equipe, a etiqueta usa o branco do cartão para não sumir.
+        onSoft ? 'bg-card' : 'bg-primary-soft',
+      )}
+    >
+      Equipe
+    </span>
   );
 }
 
@@ -40,8 +60,10 @@ function PostDate({ date }: { date: Date }) {
  */
 export function CommunityPostCard({
   post,
+  now,
   viewerId,
   viewerName,
+  viewerImage,
   canWrite,
   canModerate,
   expandHref,
@@ -49,8 +71,12 @@ export function CommunityPostCard({
 }: {
   basePath: CommunityPath;
   post: Post;
+  /** A mesma hora para o mural inteiro: “há 2 horas” não muda de cartão para cartão. */
+  now: Date;
   viewerId: string;
   viewerName: string;
+  /** A foto do perfil é privada: só aparece nas publicações e comentários de quem está vendo. */
+  viewerImage: string | null | undefined;
   canWrite: boolean;
   canModerate: boolean;
   /** O endereço que abre todos os comentários desta publicação. */
@@ -61,6 +87,7 @@ export function CommunityPostCard({
   const fieldId = `comentario-${post.id}`;
   const canRemovePost = canWrite && (canModerate || post.authorId === viewerId);
   const hiddenComments = post.commentCount - post.comments.length;
+  const imageOf = (authorId: string) => (authorId === viewerId ? viewerImage : undefined);
 
   return (
     <article
@@ -68,36 +95,26 @@ export function CommunityPostCard({
       aria-labelledby={titleId}
       className={cn(panelCard, 'min-w-0 scroll-mt-24 gap-0 p-0 sm:p-0')}
     >
-      <div className="flex flex-col gap-4 p-5 sm:p-6">
+      <div className="flex flex-col gap-3 p-5 sm:px-6 sm:pt-6">
         <header className="flex items-center gap-3">
-          <Avatar name={author} className="size-11" />
+          <Avatar name={author} image={imageOf(post.authorId)} className="size-11" />
           <div className="flex min-w-0 flex-1 flex-col">
-            <h3 id={titleId} className="text-body font-semibold wrap-anywhere">
-              {author}
-            </h3>
-            <PostDate date={post.createdAt} />
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h3 id={titleId} className="text-body font-semibold wrap-anywhere">
+                {author}
+              </h3>
+              {post.isTeam ? <TeamBadge /> : null}
+            </div>
+            <PostDate date={post.createdAt} now={now} />
           </div>
         </header>
-        <p className="text-body wrap-anywhere whitespace-pre-wrap">{post.body}</p>
-        {post.likeCount || post.commentCount ? (
-          <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-            {post.likeCount ? (
-              <span className="inline-flex items-center gap-1.5">
-                <Heart aria-hidden="true" className="size-4 fill-current text-link" />
-                {countLabel(post.likeCount, 'curtida', 'curtidas')}
-              </span>
-            ) : null}
-            {post.commentCount ? (
-              <span>{countLabel(post.commentCount, 'comentário', 'comentários')}</span>
-            ) : null}
-          </p>
-        ) : null}
+        <p className="text-body text-pretty wrap-anywhere whitespace-pre-wrap">{post.body}</p>
       </div>
 
       {canWrite ? (
-        <div className="flex flex-wrap items-center gap-1 border-t border-border px-2 py-1 sm:px-3 forced-colors:border-[CanvasText]">
+        <div className="mx-3 flex flex-wrap items-center gap-1 border-t border-border py-1 sm:mx-4 forced-colors:border-[CanvasText]">
           <form action={toggleCommunityLike.bind(null, post.id, basePath)}>
-            <CommunityLikeButton liked={post.likedByViewer} />
+            <CommunityLikeButton liked={post.likedByViewer} count={post.likeCount} />
           </form>
           {/* Atalho de toque para o campo: no teclado, o próprio campo vem logo depois. */}
           <label
@@ -107,6 +124,9 @@ export function CommunityPostCard({
           >
             <MessageCircle className="size-5" />
             Comentar
+            {post.commentCount ? (
+              <span className="tabular-nums">{post.commentCount.toLocaleString('pt-BR')}</span>
+            ) : null}
           </label>
           {canRemovePost ? (
             <div className="ms-auto">
@@ -124,12 +144,20 @@ export function CommunityPostCard({
             </div>
           ) : null}
         </div>
+      ) : post.likeCount || post.commentCount ? (
+        // Sem os botões (quem acessa como a aluna, só para ver), as contagens ficam escritas.
+        <p className="mx-5 flex flex-wrap gap-x-4 gap-y-1 border-t border-border py-3 text-sm text-muted-foreground sm:mx-6 forced-colors:border-[CanvasText]">
+          {post.likeCount ? <span>{countLabel(post.likeCount, 'curtida', 'curtidas')}</span> : null}
+          {post.commentCount ? (
+            <span>{countLabel(post.commentCount, 'comentário', 'comentários')}</span>
+          ) : null}
+        </p>
       ) : null}
 
       {post.comments.length || canWrite ? (
         // Sem marco (region): várias publicações da mesma autora repetiriam o nome. A lista
         // leva o nome “Comentários”, e o leitor de tela chega pelo título da publicação.
-        <div className="flex flex-col gap-4 border-t border-border p-5 sm:p-6 forced-colors:border-[CanvasText]">
+        <div className="flex flex-col gap-4 rounded-b-card bg-muted/40 p-5 sm:px-6 forced-colors:border-t forced-colors:border-[CanvasText]">
           {hiddenComments > 0 ? (
             <Link
               href={expandHref}
@@ -150,14 +178,24 @@ export function CommunityPostCard({
 
                 return (
                   <li key={comment.id} className="flex items-start gap-3">
-                    <Avatar name={name} className="mt-0.5 size-10" />
+                    <Avatar
+                      name={name}
+                      image={imageOf(comment.authorId)}
+                      className="mt-0.5 size-10"
+                    />
                     <div className="flex min-w-0 flex-1 flex-col gap-1">
-                      <div className="rounded-2xl bg-muted px-4 py-3 forced-colors:border forced-colors:border-[CanvasText]">
-                        <p className="flex flex-wrap items-baseline gap-x-2">
+                      <div
+                        className={cn(
+                          'rounded-2xl px-4 py-3 forced-colors:border forced-colors:border-[CanvasText]',
+                          comment.isTeam ? 'bg-primary-soft' : 'bg-card',
+                        )}
+                      >
+                        <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <span className="text-body font-semibold wrap-anywhere">{name}</span>
-                          <PostDate date={comment.createdAt} />
+                          {comment.isTeam ? <TeamBadge onSoft /> : null}
+                          <PostDate date={comment.createdAt} now={now} />
                         </p>
-                        <p className="text-body wrap-anywhere whitespace-pre-wrap">
+                        <p className="mt-1 text-body text-pretty wrap-anywhere whitespace-pre-wrap">
                           {comment.body}
                         </p>
                       </div>
@@ -185,6 +223,7 @@ export function CommunityPostCard({
               postId={post.id}
               fieldId={fieldId}
               authorName={viewerName}
+              authorImage={viewerImage}
               submissionId={crypto.randomUUID()}
               basePath={basePath}
             />

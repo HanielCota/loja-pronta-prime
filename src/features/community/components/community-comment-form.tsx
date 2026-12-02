@@ -14,6 +14,7 @@ export function CommunityCommentForm({
   postId,
   fieldId,
   authorName,
+  authorImage,
   submissionId,
   basePath,
 }: {
@@ -21,6 +22,7 @@ export function CommunityCommentForm({
   postId: number;
   fieldId: string;
   authorName: string;
+  authorImage?: string | null | undefined;
   /** Gerado no servidor: o mesmo valor na página pronta e depois de carregar o JavaScript. */
   submissionId: string;
 }) {
@@ -34,7 +36,7 @@ export function CommunityCommentForm({
   return (
     <form action={action} className="flex items-start gap-3">
       <input type="hidden" name="submissionId" value={state.submissionId} />
-      <Avatar name={authorName} className="mt-0.5 size-10" />
+      <Avatar name={authorName} image={authorImage} className="mt-0.5 size-10" />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <label htmlFor={fieldId} className="sr-only">
           Escreva um comentário
@@ -52,7 +54,7 @@ export function CommunityCommentForm({
             aria-invalid={state.fieldInvalid}
             aria-describedby={state.error ? errorId : undefined}
             placeholder="Escreva um comentário…"
-            className="field-sizing-content max-h-60 min-h-12"
+            className="field-sizing-content max-h-60 min-h-12 bg-card"
           />
           <Button
             type="submit"

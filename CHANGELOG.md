@@ -5,6 +5,9 @@ recorded separately from code integration.
 
 ## 2026-12-02
 
+- Redesign the community feed cards: relative dates (`postedAgo`, tested), totals inside the
+  like and comment actions, an “Equipe” badge and soft-purple bubble for administrator authors
+  (`isTeam` from the feed query), the viewer's own profile photo, and a compact composer.
 - Provision 14-day Hotmart review accounts for the Zé Mauro mentorship through a maintenance
   command. The account and its grant are created together, purchases and paid resources remain
   independent, and sessions expire by the review deadline.

@@ -253,6 +253,15 @@ o tema escuro e o alto contraste.
 - Later on December 1, 2026, the owner made the feed private. Each member sees only her own posts
   and the conversation on them; administrators see every post and answer there. The intro and the
   composer say that only the member and the team can read what she publishes.
+- On December 2, 2026, the owner asked for a more professional community feed. Dates read like a
+  social feed (“agora”, “há 2 horas”, “ontem”, then “12 de nov.”), with the full date in the
+  `<time>` title. Like and comment totals live inside the “Curtir” and “Comentar” actions instead
+  of a separate line. Team members (administrators) get an “Equipe” badge and their comments use a
+  soft-purple bubble; member comments use card bubbles over a subtly muted conversation area.
+  The composer is labeled “Nova publicação”, with the avatar beside the field on larger screens
+  and a lock icon before the privacy note. The heading says “Suas publicações” to members and
+  “Publicações das alunas” to administrators. The viewer's own profile photo appears on her posts,
+  comments and composer; other people keep initials because profile photos are private.
 - A linha de baixo da barra do topo é fina (1px, `border-border`).
 - Nas áreas (`AreaShell`), do tablet pra cima, a barra fica **presa no topo** ao rolar, com fundo
   `bg-background/80` desfocado; com "Mais contraste" ou menos transparência no aparelho, o fundo
