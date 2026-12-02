@@ -65,14 +65,12 @@ export function AreaFrame({
   account,
   hasSidebar = false,
   memberNavigation,
-  compactNavigation = false,
   sticky = true,
   children,
 }: {
   account: NavbarAccount;
   hasSidebar?: boolean;
   memberNavigation?: ReactNode;
-  compactNavigation?: boolean;
   sticky?: boolean;
   children: ReactNode;
 }) {
@@ -89,14 +87,14 @@ export function AreaFrame({
       </nav>
       <MemberNavbar
         account={account}
-        hasSidebar={hasSidebar || Boolean(memberNavigation && !compactNavigation)}
+        hasSidebar={hasSidebar || Boolean(memberNavigation)}
         sticky={sticky}
       />
       {memberNavigation ? (
         <div
           className={cn(
             'member-area-with-navigation mx-auto grid w-full gap-5 pt-6 sm:pt-8',
-            compactNavigation ? 'max-w-[1040px]' : MEMBER_AREA_MAX_WIDTH,
+            MEMBER_AREA_MAX_WIDTH,
             MEMBER_AREA_GUTTERS,
             MEMBER_AREA_SIDEBAR_COLUMNS,
             MEMBER_AREA_COLUMN_GAP,
@@ -121,8 +119,9 @@ export function AreaShell({ account, memberNavigation, ...page }: AreaShellProps
     <AreaFrame
       account={account}
       hasSidebar={Boolean(page.sidebar)}
+      // A coluna estreita fica dentro da mesma moldura larga do painel: ao trocar de página, a
+      // marca e o menu lateral não pulam de lugar.
       memberNavigation={memberNavigation}
-      compactNavigation={Boolean(memberNavigation && page.narrow)}
     >
       <AreaPage {...page} />
     </AreaFrame>
@@ -197,7 +196,12 @@ export function AreaPage({
       className={cn(
         'mx-auto w-full pt-6 pb-12 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring in-[.member-area-with-navigation]:px-0! in-[.member-area-with-navigation]:pt-0! sm:pt-8',
         MEMBER_AREA_GUTTERS,
-        sidebar ? MEMBER_AREA_MAX_WIDTH : narrow ? 'max-w-[688px]' : 'max-w-[1040px]',
+        sidebar
+          ? MEMBER_AREA_MAX_WIDTH
+          : narrow
+            ? // Ao lado do menu lateral, a coluna estreita começa na mesma linha dos títulos das outras páginas.
+              'max-w-[688px] in-[.member-area-with-navigation]:mx-0'
+            : 'max-w-[1040px]',
       )}
     >
       {sidebar ? (

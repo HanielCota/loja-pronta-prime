@@ -423,14 +423,16 @@ function SupplierDeadlines({
   supplier: { acceptWithinHours?: number; dispatchWithinHours?: number };
 }) {
   return (
+    // Rótulos curtos: com "Prazo para aceitar o pedido", a primeira linha quebrava no celular e
+    // ficava diferente da segunda.
     <dl className="flex flex-col gap-2 text-body">
       <div className="flex flex-wrap justify-between gap-x-3">
-        <dt>Prazo para aceitar o pedido</dt>
-        <dd>{formatDeadline(supplier.acceptWithinHours)}</dd>
+        <dt className="text-muted-foreground">Aceite do pedido</dt>
+        <dd className="font-semibold">{formatDeadline(supplier.acceptWithinHours)}</dd>
       </div>
       <div className="flex flex-wrap justify-between gap-x-3">
-        <dt>Prazo para despachar</dt>
-        <dd>{formatDeadline(supplier.dispatchWithinHours)}</dd>
+        <dt className="text-muted-foreground">Envio</dt>
+        <dd className="font-semibold">{formatDeadline(supplier.dispatchWithinHours)}</dd>
       </div>
     </dl>
   );

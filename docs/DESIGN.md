@@ -893,3 +893,23 @@ Completed lessons in the SLL lesson list use `bg-progress/10` (`bg-progress/20` 
 with `border-progress` and `text-progress-text` on the number ring and check icon. The current
 lesson keeps its primary purple treatment. The check icon continues to label completion for
 assistive technology, so completion never depends on color alone.
+
+### Screen review (December 2, 2026)
+
+The owner asked for a review of every screen for hierarchy, color and visual bugs. Changes:
+
+- Member pages with a side menu keep the same 1440px frame. A `narrow` page (Communities, the
+  store welcome) narrows only its content column and aligns it with the page titles, so the brand
+  and the rail never shift between pages.
+- Loja Pronta panel: Suppliers (and SellBridge, when available) live in a "Mais para sua loja"
+  card with a titled row, instead of a loose link below the path.
+- Minhas Lojas: the store card spans the content width with a `text-title` store name (no
+  uppercase). The Shopee chip sits with the status badges. "Adicionar loja" is a compact dashed
+  row below the store.
+- Método SLL: only the current stage uses the filled purple action. Locked and finished stages use
+  `soft`, so one action leads the screen.
+- Complementary courses: the featured course is not repeated in the full library list.
+- Supplier deadlines use short labels ("Aceite do pedido", "Envio") in muted text with the value
+  in semibold, so both rows keep the same layout on phones.
+- Login: the "Esqueceu a senha" link wraps on phones instead of overflowing the form column.
+- Community composer and comment avatars use the full account name, matching the header initials.

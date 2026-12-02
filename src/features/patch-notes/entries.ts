@@ -96,6 +96,18 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a atualização, a calculadora ficará com os cartões e os destaques da aula da Pri. A linha da promoção mostra quanto a cliente paga, e a explicação abaixo mostra o valor do desconto.',
       },
+      {
+        kind: 'Melhoria',
+        title: 'Telas da aluna mais organizadas',
+        description:
+          'Após a atualização, em Minhas Lojas a loja ocupa a largura toda e Adicionar loja vira uma linha discreta. No Método SLL, só a etapa atual tem o botão roxo cheio. No painel da Loja Pronta, Fornecedores fica num cartão Mais para sua loja. Cursos complementares não repete o curso em destaque na lista.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Ajustes de layout no celular e na Comunidade',
+        description:
+          'Após a atualização, o link Esqueceu a senha não passa mais da borda do formulário no celular. Ao abrir Comunidades, a marca e o menu lateral não mudam de lugar. O avatar do campo de escrever mostra as mesmas iniciais do topo. Os prazos dos fornecedores aparecem alinhados.',
+      },
     ],
   },
   {

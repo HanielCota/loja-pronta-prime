@@ -105,12 +105,14 @@ export default async function SllStoresPage() {
         {summary.failed ? (
           <StoreLoadFailure />
         ) : (
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] gap-4">
+          // A loja ocupa a largura toda (antes, numa coluna de 19rem, cada passo quebrava em quatro
+          // linhas) e "Adicionar loja" vira uma linha discreta embaixo, sem competir com ela.
+          <div className="flex flex-col gap-4">
             <StoreCard summary={summary} hasLojaPronta={hasLojaPronta} />
             {!summary.connection ? (
               <Link
                 href="/sll/minhas-lojas/adicionar"
-                className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-card border border-dashed border-border p-5 text-body font-semibold text-foreground outline-none hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring forced-colors:border-[CanvasText]"
+                className="flex min-h-16 items-center gap-3 rounded-card border border-dashed border-border px-5 py-3 text-body font-semibold text-foreground outline-none hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring forced-colors:border-[CanvasText]"
               >
                 <SllRowIcon>
                   <PlusIcon />
@@ -142,7 +144,7 @@ function StoreCard({
         <div className="min-w-0">
           <h2
             id="store-title"
-            className="text-body font-semibold text-pretty break-words text-foreground uppercase"
+            className="text-title font-semibold text-pretty break-words text-foreground"
           >
             {summary.assembly?.name ?? 'Minha loja'}
           </h2>
@@ -150,10 +152,10 @@ function StoreCard({
             <p className="text-body text-muted-foreground">Montagem pela Loja Pronta</p>
           ) : null}
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-sm font-medium text-foreground">
-          <SllBrandLogo brand="shopee" className="size-4" /> Shopee
-        </span>
         <div className="flex w-full flex-wrap gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-sm font-medium text-foreground">
+            <SllBrandLogo brand="shopee" className="size-4" /> Shopee
+          </span>
           {summary.assembly ? <span className={statusBadge}>Em montagem</span> : null}
           <span className={statusBadge}>
             {summary.connected

@@ -14,7 +14,7 @@ import { STORE_PHASES, STORE_STAGES } from '@/config/store-phases';
 import { brandStepPath } from '@/features/brand/steps';
 import { AreaPage, panelCard } from '@/features/member/components/area-shell';
 import { greetingName } from '@/features/products/names';
-import { LojaProntaSuppliersLink } from '@/features/sellbridge/components/catalog-link';
+import { LojaProntaStoreTools } from '@/features/sellbridge/components/catalog-link';
 import { cn } from '@/lib/utils';
 import { storeStages, type StageView } from '../stages';
 import { canReviseDonePhases } from '../editing';
@@ -113,8 +113,7 @@ export function StorePanel({
             : []
         }
       />
-      <LojaProntaSuppliersLink />
-      {sellBridgeLink}
+      <LojaProntaStoreTools>{sellBridgeLink}</LojaProntaStoreTools>
     </AreaPage>
   );
 }

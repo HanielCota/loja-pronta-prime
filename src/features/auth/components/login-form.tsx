@@ -60,7 +60,13 @@ export function LoginForm({ next, initialError }: LoginFormProps) {
         hint="É seu primeiro acesso? Crie sua senha pelo email da compra."
         below={
           <div className="-my-1 flex justify-end">
-            <Button asChild variant="link" size="inline" className="text-sm">
+            {/* Quebra a linha no celular: sem isso, o link passava da coluna dos campos. */}
+            <Button
+              asChild
+              variant="link"
+              size="inline"
+              className="shrink text-right text-sm text-balance whitespace-normal"
+            >
               <Link
                 href={authHref('/recuperar-senha', next)}
                 onClick={() => rememberEmail(fields.email.value ?? '')}

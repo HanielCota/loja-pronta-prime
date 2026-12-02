@@ -5,7 +5,7 @@ import { STORE_STAGES } from '@/config/store-phases';
 import { AreaPage, panelCard } from '@/features/member/components/area-shell';
 import type { NavbarAccount } from '@/features/member/components/member-navbar';
 import { greetingName } from '@/features/products/names';
-import { LojaProntaSuppliersLink } from '@/features/sellbridge/components/catalog-link';
+import { LojaProntaStoreTools } from '@/features/sellbridge/components/catalog-link';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { CONVERSATION_PATH } from '../steps';
@@ -110,8 +110,7 @@ export function StoreWelcome({
           </Link>
         </Button>
       </section>
-      <LojaProntaSuppliersLink />
-      {sellBridgeLink}
+      <LojaProntaStoreTools>{sellBridgeLink}</LojaProntaStoreTools>
     </AreaPage>
   );
 }

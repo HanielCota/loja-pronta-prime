@@ -32,7 +32,9 @@ export async function CommunityFeed({
 }) {
   const before = rowParam(antes);
   const expanded = rowParam(comentarios);
-  const viewerName = greetingName(session.user) || 'Aluna';
+  // O nome completo, como no avatar da barra do topo: com só o primeiro nome, as iniciais viravam
+  // "A" aqui e "AT" lá em cima.
+  const viewerName = session.user.name.trim() || greetingName(session.user) || 'Aluna';
   const viewerImage = session.user.image;
   const { posts, nextCursor, now } = await readCommunityFeed(before, session.user.id, {
     seeAll: canModerate,
