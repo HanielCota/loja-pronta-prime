@@ -54,4 +54,6 @@ access**. If the existing key has **Sending access**, set the optional
 `RESEND_REPORTING_API_KEY` to a **Full access** key from the relevant Resend team. In Coolify,
 set any new key as a secret runtime variable. The override is used only for reporting.
 
-The page makes read-only requests for account-wide metrics and message metadata.
+The page filters reporting to the exact sending domain in `EMAIL_FROM`. Metrics use the matching
+domain group, and the paginated history shows only messages sent from that domain. Use a dedicated
+sending domain for Escala Shop because all senders on that domain share the same reporting scope.

@@ -5,6 +5,7 @@ recorded separately from code integration.
 
 ## 2026-12-02
 
+- Scope admin email totals and delivery history to the sending domain configured in `EMAIL_FROM`.
 - Add `/admin/emails` with Resend account metrics and paginated delivery history. The page uses
   `RESEND_API_KEY` by default, supports a server-only `RESEND_REPORTING_API_KEY` override, and
   requires administrator access.
