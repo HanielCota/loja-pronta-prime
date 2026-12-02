@@ -13,6 +13,7 @@ import {
   Library,
   LockKeyhole,
   MessagesSquare,
+  ShoppingBag,
   Store,
   Video,
   Wrench,
@@ -215,7 +216,8 @@ export function SllSidebarLinks({
     otherAreas.push({
       href: PRODUCTS['loja-pronta'].path,
       label: PRODUCTS['loja-pronta'].name,
-      icon: Store,
+      // A sacola, como no cartão "Minha loja" do painel: a loja (Store) já marca Minhas Lojas.
+      icon: ShoppingBag,
     });
   }
   if (hasZeCourse) {

@@ -108,6 +108,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a atualização, o link Esqueceu a senha não passa mais da borda do formulário no celular. Ao abrir Comunidades, a marca e o menu lateral não mudam de lugar. O avatar do campo de escrever mostra as mesmas iniciais do topo. Os prazos dos fornecedores aparecem alinhados.',
       },
+      {
+        kind: 'Melhoria',
+        title: 'Ícones diferentes em cada item do menu',
+        description:
+          'Após a atualização, cada item dos menus tem um ícone próprio. No menu do SLL, Loja Pronta usa uma sacola e Minhas Lojas continua com a loja. No painel administrativo, Visão geral, Contas, Compras da Hotmart, Cursos, Especialistas e vídeos e Conexão Bling deixam de repetir o ícone do grupo ou de outro item.',
+      },
     ],
   },
   {
