@@ -69,6 +69,11 @@ const bundles = [
     name: 'create-mentorship-review-account.mjs',
     failure: 'Failed to prepare mentorship review account provisioning.',
   },
+  {
+    entry: 'scripts/manage-mentorship-products.ts',
+    name: 'manage-mentorship-products.mjs',
+    failure: 'Failed to prepare Hotmart mentorship product maintenance.',
+  },
 ];
 
 // allSettled: espera todos terminarem e mostra cada pacote que falhou, não só o primeiro.

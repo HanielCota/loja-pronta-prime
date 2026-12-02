@@ -9,6 +9,7 @@ import {
   processHotmartEvent,
 } from '@/features/hotmart/server/process-event';
 import { readLimitedBody, RequestBodyTooLargeError } from '@/lib/request-body';
+import { revalidateAdminOverview } from '@/features/admin/server/overview-cache';
 
 export async function POST(request: Request) {
   const setting = await db.query.hotmartSettings.findFirst({
@@ -58,6 +59,7 @@ export async function POST(request: Request) {
   if (!parsed.success) return NextResponse.json({ error: 'Aviso incompleto.' }, { status: 400 });
   try {
     const result = await processHotmartEvent(parsed.data);
+    revalidateAdminOverview();
     // A mesma lista que o processamento reabre: responder 200 a um deles faria a Hotmart parar de
     // reenviar, e uma compra sem data ficaria sem acesso para sempre.
     return NextResponse.json({ result }, { status: isRetryableHotmartResult(result) ? 503 : 200 });

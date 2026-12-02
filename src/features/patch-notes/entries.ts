@@ -13,6 +13,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-02',
     changes: [
       {
+        kind: 'Correção',
+        title: 'Liberação da Mentoria do Zé Mauro pela Hotmart',
+        description:
+          'Após a atualização, compras válidas da mentoria principal e da mentoria comercial da Pri liberarão a Mentoria C/ Zé Mauro. O produto da conta do Thiago foi preparado para liberar a mesma mentoria assim que a Hotmart enviar os avisos de compra.',
+      },
+      {
         kind: 'Melhoria',
         title: 'Comunidade com visual mais profissional',
         description:

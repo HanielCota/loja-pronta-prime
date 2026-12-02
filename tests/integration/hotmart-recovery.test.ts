@@ -7,6 +7,8 @@ import { auth } from '@/server/auth/auth';
 import { DEFAULT_STUDENT_PASSWORD } from '@/server/auth/student-password';
 import { parseHotmartEvent } from '@/features/hotmart/event';
 import { pendingRefundResult } from '@/features/hotmart/recovery';
+import { hasMentorshipPurchase } from '@/features/hotmart/server/mentorship-purchase';
+import { productIdentityConflict } from '@/features/hotmart/server/product-identity';
 import { rejectionMessage } from '../support/rejection';
 
 let authorized = true;
@@ -27,15 +29,14 @@ mock.module('next/navigation', () => ({
   },
 }));
 const { processHotmartEvent } = await import('@/features/hotmart/server/process-event');
-const { replayPendingHotmartEvents, getHotmartPendingState } =
-  await import('@/features/hotmart/server/pending-events');
+const { getHotmartPendingState } = await import('@/features/hotmart/server/pending-events');
+const { replayPendingHotmartEvents } = await import('@/features/hotmart/server/replay-events');
 const { saveExpertOffer } = await import('@/features/sll/server/experience-actions');
 const { retryHotmartPendingEvents } = await import('@/features/hotmart/server/actions');
 const codes: string[] = [];
 const emails: string[] = [];
 
-function purchase() {
-  const code = randomUUID();
+function purchase(productId = 6102550, code: string = randomUUID()) {
   const email = `${randomUUID()}@example.invalid`;
   codes.push(code);
   emails.push(email);
@@ -45,7 +46,7 @@ function purchase() {
     version: '2.0.0',
     creation_date: Date.now() - 1000,
     data: {
-      product: { id: 6102550, ucode: code, name: 'Recovery course' },
+      product: { id: productId, ucode: code, name: 'Recovery course' },
       buyer: { email, name: 'Recovered student' },
       purchase: { transaction: randomUUID(), order_date: Date.now() - 86400000 },
     },
@@ -62,8 +63,91 @@ afterAll(async () => {
   await db
     .delete(s.hotmartProductMappings)
     .where(inArray(s.hotmartProductMappings.productUcode, codes));
+  await db.delete(s.hotmartProductIds).where(inArray(s.hotmartProductIds.productUcode, codes));
   await db.delete(s.user).where(inArray(s.user.email, emails));
   await db.$client.end();
+});
+
+test('all three mentorship offers bind their codes and grant only the mentorship', async () => {
+  for (const id of [8885750, 8895636, 9082512]) {
+    await db
+      .insert(s.hotmartProductIds)
+      .values({ productId: id, access: 'mentorship', expert: 'ze' });
+    const approval = purchase(id);
+    expect(await processHotmartEvent(approval)).toBe(
+      'Compra aprovada; acesso à mentoria liberado.',
+    );
+    const buyer = await db.query.user.findFirst({
+      where: eq(s.user.email, approval.data.buyer.email),
+    });
+    expect(await hasMentorshipPurchase(buyer!.id)).toBe(true);
+    expect(
+      await db.query.studentProducts.findMany({ where: eq(s.studentProducts.userId, buyer!.id) }),
+    ).toEqual([]);
+    expect(await processHotmartEvent(purchase(6102550, approval.data.product.ucode))).toBe(
+      productIdentityConflict,
+    );
+    const otherDelivery = purchase(id, approval.data.product.ucode);
+    otherDelivery.data.product.id = undefined;
+    expect(await processHotmartEvent(otherDelivery)).toBe(
+      'Compra aprovada; acesso à mentoria liberado.',
+    );
+    const refunded = {
+      ...approval,
+      id: randomUUID(),
+      event: 'PURCHASE_REFUNDED',
+      creation_date: approval.creation_date + 1,
+      data: { ...approval.data, product: { ...approval.data.product, id: undefined } },
+    };
+    expect(await processHotmartEvent(refunded)).toBe('Reembolso recebido; acesso recalculado.');
+    expect(await hasMentorshipPurchase(buyer!.id)).toBe(false);
+    const unrelated = new FormData();
+    unrelated.set('code', approval.data.product.ucode);
+    unrelated.set('access', 'sll');
+    unrelated.set('expert', 'ze');
+    expect(await rejectionMessage(saveExpertOffer(unrelated))).toContain('resultado=offer-used');
+  }
+});
+
+test('a scoped mentorship replay preserves refunds and skips other products', async () => {
+  const id = 6_129_712;
+  const paid = purchase(id);
+  const refunded = purchase(id, paid.data.product.ucode);
+  const unrelated = purchase();
+  for (const event of [
+    paid,
+    refunded,
+    unrelated,
+    {
+      ...refunded,
+      id: randomUUID(),
+      event: 'PURCHASE_REFUNDED',
+      creation_date: refunded.creation_date + 1,
+    },
+  ]) {
+    expect(await processHotmartEvent(event)).toBe('Produto sem acesso configurado.');
+  }
+
+  await db
+    .insert(s.hotmartProductIds)
+    .values({ productId: id, access: 'mentorship', expert: 'ze' });
+  await map(unrelated.data.product.ucode);
+  expect(await replayPendingHotmartEvents({ productIds: [id] })).toEqual({
+    recovered: 3,
+    failed: 0,
+  });
+  const buyer = await db.query.user.findFirst({ where: eq(s.user.email, paid.data.buyer.email) });
+  expect(await hasMentorshipPurchase(buyer!.id)).toBe(true);
+  expect(
+    await db.query.hotmartPurchases.findFirst({
+      where: eq(s.hotmartPurchases.transaction, refunded.data.purchase.transaction),
+    }),
+  ).toMatchObject({ active: false, userId: null });
+  expect(
+    await db.query.hotmartPurchases.findFirst({
+      where: eq(s.hotmartPurchases.transaction, unrelated.data.purchase.transaction),
+    }),
+  ).toBeUndefined();
 });
 
 test('configuring a product recovers its retained approval and creates a working account', async () => {

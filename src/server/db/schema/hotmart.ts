@@ -35,7 +35,7 @@ export const hotmartProductMappings = pgTable(
 export const hotmartProductIds = pgTable('hotmart_product_ids', {
   productId: bigint('product_id', { mode: 'number' }).primaryKey(),
   productUcode: text('product_ucode').unique(),
-  access: text('access', { enum: ['sll', 'loja-pronta'] }).notNull(),
+  access: text('access', { enum: ['sll', 'loja-pronta', 'mentorship'] }).notNull(),
   expert: text('expert').$type<ExpertId>().notNull(),
 });
 
