@@ -12,6 +12,7 @@ import { SllPlatforms } from '@/features/sll/components/sll-platforms';
 import { SllProgress } from '@/features/sll/components/sll-progress';
 import { cn } from '@/lib/utils';
 import { formatDuration } from '@/features/sll/duration';
+import { getZePublishedStageLinks } from '@/features/ze-mauro/server/catalog';
 
 export const metadata: Metadata = { title: 'Cursos complementares · SLL' };
 
@@ -39,11 +40,12 @@ function lessonSummary(lessonCount: number, minutes: number) {
 }
 
 export default async function ComplementaryCoursesPage() {
-  const [{ products }, courses, copy, hasMethod] = await Promise.all([
+  const [{ products }, courses, copy, hasMethod, platformLinks] = await Promise.all([
     requireProduct('sll'),
     getSllPublishedTracks('complementary_course'),
     getSllCopy(),
     hasSllPublishedTracks('method'),
+    getZePublishedStageLinks(),
   ]);
   const catalog: CourseCatalogEntry[] = courses.map((course) => {
     const lessons = course.stages.flatMap((stage) =>
@@ -64,7 +66,7 @@ export default async function ComplementaryCoursesPage() {
       intro={copy.coursesIntro}
       backLink={{ href: '/sll', label: 'Voltar' }}
     >
-      <SllPlatforms />
+      <SllPlatforms showUpcoming={false} courseLinks={platformLinks} />
       {catalog.length && hasMethod ? (
         <div className="flex flex-wrap items-center gap-4 rounded-card border border-border/60 p-5 forced-colors:border-[CanvasText]">
           <Lightbulb aria-hidden="true" className="size-6 shrink-0 text-link" />

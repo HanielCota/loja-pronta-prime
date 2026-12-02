@@ -442,9 +442,11 @@ o tema escuro e o alto contraste.
   and four-column tool grid use 1rem gutters. The two-column tool grid keeps 0.75rem gutters to
   give labels room. Dashboard sections are 1.5rem apart, rising to 2rem from `sm`.
 - Minhas Lojas, Resources, and Complementary Courses put a platform strip below the page
-  heading. Resources shows Shopee, which is the platform supported by the calculators. The other
-  strips and the add-store picker label unavailable platforms “em breve”. The strip ends with a
-  divider. Use the existing border token for dividers at meaningful section changes
+  heading. Resources shows Shopee, which is the platform supported by the calculators.
+  Complementary Courses links to the TikTok Shop and Mercado Livre sections when the viewer has
+  access to the Zé course and the section has published video lessons. Minhas Lojas and the
+  add-store picker label unavailable platforms “em breve”. The strip ends with a divider. Use
+  the existing border token for dividers at meaningful section changes
   and a system border color in forced-colors mode.
 - Minhas Lojas uses a compact status card and an “Adicionar loja” tile for accounts without a
   connection. When space is available, they sit side by side. Accounts with Loja Pronta can still

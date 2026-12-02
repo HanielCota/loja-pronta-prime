@@ -5,6 +5,8 @@ recorded separately from code integration.
 
 ## 2026-12-02
 
+- Link Complementary Courses to the published TikTok Shop and Mercado Livre sections of the
+  separate Zé Mauro course for authorized viewers.
 - Require an active Zé Mauro mentorship purchase for `/sll/recursos`, its tools, and its
   downloads. Reuse the existing Hotmart entitlement, including expiration and refunds.
   Mentorship-only members can open Resources from the mentorship page. The platform strip on

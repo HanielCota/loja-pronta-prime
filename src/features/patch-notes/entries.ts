@@ -30,6 +30,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a atualização, quem tem uma compra ativa da Mentoria C/ Zé Mauro poderá abrir as calculadoras, os assistentes, os fornecedores e os materiais pela página da mentoria. Na tela de Recursos, a lista de plataformas mostra apenas a Shopee.',
       },
+      {
+        kind: 'Correção',
+        title: 'Atalhos para TikTok Shop e Mercado Livre',
+        description:
+          'Após a atualização, quem tem acesso aos cursos da Pri e do Zé Mauro poderá abrir as aulas de TikTok Shop e Mercado Livre pela tela de Cursos complementares.',
+      },
     ],
   },
   {

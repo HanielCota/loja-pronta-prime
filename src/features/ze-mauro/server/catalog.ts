@@ -152,6 +152,33 @@ export async function getZeCourseForShortcut() {
   return account ? readZeCourse(account.session.user.id, false) : null;
 }
 
+export async function getZePublishedStageLinks() {
+  const account = await readProductAccess('sll');
+
+  if (!account) {
+    return new Map<string, string>();
+  }
+
+  const preview = hasAdminRole(account.session.user.role);
+
+  if (!preview && !(await readProductAccess('sll', 'ze'))) {
+    return new Map<string, string>();
+  }
+
+  const course = await readPublishedCourse();
+  const stages = course?.stages ?? [];
+
+  return new Map(
+    stages
+      .filter((stage) =>
+        stage.modules.some((module) =>
+          module.lessons.some((lesson) => zeLessonVideo(lesson.blocks)),
+        ),
+      )
+      .map((stage) => [stage.slug, `${ZE_COURSE_PATH}#${zeCourseStageAnchor(stage)}`]),
+  );
+}
+
 /** Verify current access and published ancestry before loading one lesson's full content. */
 export async function getZeLesson(lessonId: string) {
   const data = await getZeCourse(`/ze-mauro/aula/${lessonId}`);
