@@ -4,6 +4,7 @@ import { readProductAccess, requireStudent } from '@/features/products/server/ac
 import { db } from '@/server/db';
 import { mentorshipLessons, mentorshipLives } from '@/server/db/schema';
 import { MENTORSHIP_LESSONS, mentorshipLiveInput } from '../mentorship';
+import { hasMentorshipReviewAccess } from './mentorship-review-access';
 import { hasSllResourceAccess } from './resource-access';
 
 export async function getMentorshipAccess(path: string) {
@@ -14,12 +15,15 @@ export async function getMentorshipAccess(path: string) {
     readProductAccess('sll'),
     hasSllResourceAccess(session.user.id),
   ]);
+  const mentorshipAccess =
+    adminPreview || hasResources || (await hasMentorshipReviewAccess(session.user.id));
+
   return {
     session,
     products,
     sllAccess,
     hasResources,
-    mentorshipAccess: adminPreview || hasResources,
+    mentorshipAccess,
   };
 }
 

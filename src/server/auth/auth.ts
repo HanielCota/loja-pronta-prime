@@ -23,6 +23,7 @@ import {
 } from '@/features/auth/auth-roles';
 import { recordVisitStep } from '@/features/staff/server/visit-log';
 import { VISIT_SESSION_SECONDS } from '@/features/staff/visit-window';
+import { getMentorshipReviewExpiry } from '@/features/sll/server/mentorship-review-access';
 import { sendPasswordResetEmail, sendVerificationEmail } from './emails';
 import { revokeFirstPasswordLink } from './first-password-link';
 import { reportAuthError } from './report-error';
@@ -195,6 +196,25 @@ export const auth = betterAuth({
   databaseHooks: {
     session: {
       create: {
+        before: async (session) => {
+          const reviewExpiry = await getMentorshipReviewExpiry(session.userId);
+          if (!reviewExpiry) {
+            return undefined;
+          }
+
+          if (reviewExpiry.getTime() <= Date.now()) {
+            throw APIError.from('UNAUTHORIZED', {
+              code: 'INVALID_EMAIL_OR_PASSWORD',
+              message: 'Email ou senha inválidos.',
+            });
+          }
+
+          if (reviewExpiry < session.expiresAt) {
+            return { data: { ...session, expiresAt: reviewExpiry } };
+          }
+
+          return undefined;
+        },
         // "Entrar como aluna": a entrada vai pro registro da visita com o nome de quem entrou.
         after: async (session) => {
           const staffId = impersonatorOf(session);
