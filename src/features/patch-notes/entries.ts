@@ -19,6 +19,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
           'Após a atualização, compras válidas da mentoria principal e da mentoria comercial da Pri liberarão a Mentoria C/ Zé Mauro. O produto da conta do Thiago foi preparado para liberar a mesma mentoria assim que a Hotmart enviar os avisos de compra.',
       },
       {
+        kind: 'Melhoria',
+        title: 'Comunidade com visual mais profissional',
+        description:
+          'Após a atualização, as publicações mostram há quanto tempo foram feitas, as curtidas e os comentários aparecem nos próprios botões e as respostas da equipe ganham a etiqueta Equipe e um balão roxo. A aluna vê a própria foto de perfil nas publicações e no campo de escrever.',
+      },
+      {
         kind: 'Novo',
         title: 'Acesso temporário para validação da mentoria',
         description:

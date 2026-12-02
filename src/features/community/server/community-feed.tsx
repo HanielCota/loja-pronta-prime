@@ -33,7 +33,8 @@ export async function CommunityFeed({
   const before = rowParam(antes);
   const expanded = rowParam(comentarios);
   const viewerName = greetingName(session.user) || 'Aluna';
-  const { posts, nextCursor } = await readCommunityFeed(before, session.user.id, {
+  const viewerImage = session.user.image;
+  const { posts, nextCursor, now } = await readCommunityFeed(before, session.user.id, {
     seeAll: canModerate,
     expandedPostId: expanded,
   });
@@ -46,6 +47,7 @@ export async function CommunityFeed({
           <CommunityPostForm
             submissionId={crypto.randomUUID()}
             authorName={viewerName}
+            authorImage={viewerImage}
             basePath={basePath}
           />
         </div>
@@ -56,7 +58,11 @@ export async function CommunityFeed({
           tabIndex={-1}
           className="scroll-mt-24 text-headline font-semibold focus-visible:outline-2 focus-visible:outline-ring"
         >
-          {before === undefined ? 'Publicações recentes' : 'Publicações anteriores'}
+          {before !== undefined
+            ? 'Publicações anteriores'
+            : canModerate
+              ? 'Publicações das alunas'
+              : 'Suas publicações'}
         </h2>
         {resultado === 'removida' ? (
           <output className="text-body text-progress-text">Publicação removida.</output>
@@ -90,8 +96,10 @@ export async function CommunityFeed({
               <li key={post.id}>
                 <CommunityPostCard
                   post={post}
+                  now={now}
                   viewerId={session.user.id}
                   viewerName={viewerName}
+                  viewerImage={viewerImage}
                   canWrite={canWrite}
                   canModerate={canModerate}
                   basePath={basePath}

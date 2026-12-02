@@ -45,3 +45,37 @@ export function rowParam(value: string | string[] | undefined) {
 export function countLabel(count: number, singular: string, plural: string) {
   return `${count.toLocaleString('pt-BR')} ${count === 1 ? singular : plural}`;
 }
+
+const relativeFormat = new Intl.RelativeTimeFormat('pt-BR', { numeric: 'auto' });
+const shortDateFormat = new Intl.DateTimeFormat('pt-BR', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'America/Sao_Paulo',
+});
+const longDateFormat = new Intl.DateTimeFormat('pt-BR', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'America/Sao_Paulo',
+});
+const yearFormat = new Intl.DateTimeFormat('pt-BR', {
+  year: 'numeric',
+  timeZone: 'America/Sao_Paulo',
+});
+
+/**
+ * A data de uma publicação como nas redes: “agora”, “há 5 minutos”, “ontem”, “há 3 dias”. Depois
+ * de uma semana, a data curta (“12 de nov.”), com o ano só quando não é o ano corrente.
+ */
+export function postedAgo(date: Date, now: Date) {
+  const seconds = Math.max(0, Math.round((now.getTime() - date.getTime()) / 1000));
+
+  if (seconds < 60) return 'agora';
+  if (seconds < 3600) return relativeFormat.format(-Math.floor(seconds / 60), 'minute');
+  if (seconds < 86_400) return relativeFormat.format(-Math.floor(seconds / 3600), 'hour');
+  if (seconds < 7 * 86_400) return relativeFormat.format(-Math.floor(seconds / 86_400), 'day');
+
+  return yearFormat.format(date) === yearFormat.format(now)
+    ? shortDateFormat.format(date)
+    : longDateFormat.format(date);
+}
