@@ -59,7 +59,8 @@ function CopyGroup({
   return (
     <details className={`${adminCard} group/admin-disclosure @container`}>
       <AdminDisclosureSummary>
-        <span className="block text-title">{group.title}</span>
+        {/* Mesmo tamanho dos outros resumos do admin: em título grande, seis linhas roxas gritavam. */}
+        <span className="block">{group.title}</span>
         <AdminContentStatus state={dirty ? 'unsaved' : hasDraft ? 'draft' : 'published'}>
           {dirty ? 'Alterações não salvas' : hasDraft ? 'Rascunho salvo' : 'Texto publicado'}
         </AdminContentStatus>
