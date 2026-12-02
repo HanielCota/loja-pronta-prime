@@ -5,6 +5,9 @@ recorded separately from code integration.
 
 ## 2026-12-02
 
+- Add `/admin/emails` with Resend account metrics and paginated delivery history. The page uses
+  `RESEND_API_KEY` by default, supports a server-only `RESEND_REPORTING_API_KEY` override, and
+  requires administrator access.
 - Link Complementary Courses to the published TikTok Shop and Mercado Livre sections of the
   separate Zé Mauro course for authorized viewers.
 - Require an active Zé Mauro mentorship purchase for `/sll/recursos`, its tools, and its

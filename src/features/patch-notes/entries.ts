@@ -36,6 +36,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a atualização, quem tem acesso aos cursos da Pri e do Zé Mauro poderá abrir as aulas de TikTok Shop e Mercado Livre pela tela de Cursos complementares.',
       },
+      {
+        kind: 'Novo',
+        title: 'Acompanhamento de e-mails no painel',
+        description:
+          'Após a atualização, administradores poderão acompanhar os e-mails enviados, entregues ou com problemas nos últimos 7 dias e consultar o destinatário e a situação de cada envio.',
+      },
     ],
   },
   {
