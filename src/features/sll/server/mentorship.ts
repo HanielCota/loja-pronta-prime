@@ -1,20 +1,26 @@
 import { asc, inArray } from 'drizzle-orm';
 import { hasAdminRole } from '@/features/admin/access';
-import { hasMentorshipPurchase } from '@/features/hotmart/server/mentorship-purchase';
 import { readProductAccess, requireStudent } from '@/features/products/server/access';
 import { db } from '@/server/db';
 import { mentorshipLessons, mentorshipLives } from '@/server/db/schema';
 import { MENTORSHIP_LESSONS, mentorshipLiveInput } from '../mentorship';
+import { hasSllResourceAccess } from './resource-access';
 
 export async function getMentorshipAccess(path: string) {
   const { session, products } = await requireStudent(path);
   const adminPreview =
     Boolean(session.session.impersonatedBy) === false && hasAdminRole(session.user.role);
-  const [sllAccess, mentorshipAccess] = await Promise.all([
+  const [sllAccess, hasResources] = await Promise.all([
     readProductAccess('sll'),
-    adminPreview || hasMentorshipPurchase(session.user.id),
+    hasSllResourceAccess(session.user.id),
   ]);
-  return { session, products, sllAccess, mentorshipAccess };
+  return {
+    session,
+    products,
+    sllAccess,
+    hasResources,
+    mentorshipAccess: adminPreview || hasResources,
+  };
 }
 
 export function getMentorshipLessons() {

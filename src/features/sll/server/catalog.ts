@@ -18,6 +18,7 @@ import { storageKeyVersion } from '@/lib/storage-version';
 import { isSafeContentDestination } from '@/lib/urls';
 import { isProgressId } from '../progress-rules';
 import { SLL_CONTENT_SECONDS, SLL_CONTENT_TAG } from './content-cache';
+import { requireSllResourceAccess } from './resource-access';
 
 export type SllTrackKind = (typeof learningTrackKind.enumValues)[number];
 const cacheOptions = { revalidate: SLL_CONTENT_SECONDS, tags: [SLL_CONTENT_TAG] };
@@ -228,6 +229,6 @@ const readResources = unstable_cache(
 );
 
 export async function getSllPublishedResources() {
-  await requireProduct('sll');
+  await requireSllResourceAccess();
   return readResources();
 }

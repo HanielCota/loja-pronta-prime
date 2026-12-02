@@ -1,7 +1,7 @@
 'use server';
 
 import { runAsStudent } from '@/features/staff/server/impersonation';
-import { requireProductAction } from '@/features/products/server/access';
+import { requireSllResourceAccess } from '@/features/sll/server/resource-access';
 import { suggestPrice, simulateDiscount, advertisingLimits } from '../calculations';
 import { readCalculatorInput, type CalculatorKind } from '../form-input';
 import type { CalculatorResult, CalculatorState } from '../state';
@@ -26,7 +26,7 @@ function calculatorResult(
 }
 
 async function calculate(kind: CalculatorKind, form: FormData): Promise<CalculatorState> {
-  await requireProductAction('sll');
+  await requireSllResourceAccess();
   const input = readCalculatorInput(form, kind);
   const state = { values: input.values, errors: input.errors, message: '' };
   if (Object.keys(input.errors).length)

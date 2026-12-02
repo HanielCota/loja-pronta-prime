@@ -17,6 +17,7 @@ import { SllPage } from '@/features/sll/sll-area-shell';
 import { getFirstSllPublishedTrack } from '@/features/sll/server/catalog';
 import { requireProduct } from '@/features/products/server/access';
 import { getSllCopy } from '@/features/sll/server/copy';
+import { hasSllResourceAccess } from '@/features/sll/server/resource-access';
 import { SllProgress } from '@/features/sll/components/sll-progress';
 import { getSllStageCardState } from '@/features/sll/stage-card-state';
 import { cn } from '@/lib/utils';
@@ -58,10 +59,11 @@ const stageOverviews: Partial<
 
 /** Resumo das três etapas, com avanço em sequência conforme o progresso salvo. */
 export default async function MethodPage() {
-  const [{ products }, track, copy] = await Promise.all([
-    requireProduct('sll'),
+  const { products, session } = await requireProduct('sll');
+  const [track, copy, hasResources] = await Promise.all([
     getFirstSllPublishedTrack('method'),
     getSllCopy(),
+    hasSllResourceAccess(session.user.id),
   ]);
 
   // A etapa que trava as outras é a primeira ainda pendente (a mesma regra do progresso), não
@@ -211,31 +213,33 @@ export default async function MethodPage() {
               })}
             </div>
           </section>
-          <section
-            aria-labelledby="method-tools-title"
-            className={cn(panelCard, 'gap-4 p-5 sm:p-5 md:flex-row md:items-center')}
-          >
-            <div className="flex min-w-0 flex-1 items-center gap-3">
-              <SllRowIcon>
-                <Wrench />
-              </SllRowIcon>
-              <div>
-                <h2 id="method-tools-title" className="text-body font-semibold text-foreground">
-                  {copy.methodToolsTitle}
-                </h2>
-                {copy.methodToolsDetail ? (
-                  <p className="text-body text-pretty text-muted-foreground">
-                    {copy.methodToolsDetail}
-                  </p>
-                ) : null}
+          {hasResources ? (
+            <section
+              aria-labelledby="method-tools-title"
+              className={cn(panelCard, 'gap-4 p-5 sm:p-5 md:flex-row md:items-center')}
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <SllRowIcon>
+                  <Wrench />
+                </SllRowIcon>
+                <div>
+                  <h2 id="method-tools-title" className="text-body font-semibold text-foreground">
+                    {copy.methodToolsTitle}
+                  </h2>
+                  {copy.methodToolsDetail ? (
+                    <p className="text-body text-pretty text-muted-foreground">
+                      {copy.methodToolsDetail}
+                    </p>
+                  ) : null}
+                </div>
               </div>
-            </div>
-            <Button asChild className="md:w-fit">
-              <Link href="/sll/recursos">
-                {copy.methodToolsButton} <ArrowRight aria-hidden="true" />
-              </Link>
-            </Button>
-          </section>
+              <Button asChild className="md:w-fit">
+                <Link href="/sll/recursos">
+                  {copy.methodToolsButton} <ArrowRight aria-hidden="true" />
+                </Link>
+              </Button>
+            </section>
+          ) : null}
         </div>
       ) : (
         <section className={panelCard}>

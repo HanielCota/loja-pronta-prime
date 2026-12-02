@@ -34,7 +34,8 @@ As taxas não são atualizadas automaticamente. Uma alteração oficial exige re
 - `form-input.ts` e `number-input.ts`: leitura e apresentação de números.
 - `catalog.ts`: rotas, materiais e instruções dos assistentes.
 - `components/`: campos, formulário e resultado, usando os componentes e tokens existentes.
-- `server/actions.ts`: exige acesso ao SLL antes de validar e calcular. Não grava os valores da simulação.
+- `server/actions.ts` checks for an active Zé Mauro mentorship purchase before validating inputs
+  and calculating a result. Calculator inputs are not stored.
 - `server/materials.ts`: reúne os arquivos publicados e confere as etapas.
 - `server/import-tools.ts`: entrega transacional única de três novos recursos, ativação da calculadora original e ligações às aulas.
 - `server/publish-materials.ts`: valida os arquivos versionados e confere o SHA-256 no bucket privado.

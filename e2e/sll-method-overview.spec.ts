@@ -11,7 +11,7 @@ const trackId = randomUUID();
 const stageIds = [randomUUID(), randomUUID(), randomUUID()];
 const moduleIds = [randomUUID(), randomUUID(), randomUUID()];
 const lessonIds = [randomUUID(), randomUUID(), randomUUID()];
-const bannerIds = [randomUUID(), randomUUID()];
+const bannerIds = [randomUUID(), randomUUID(), randomUUID()];
 const email = `e2e-method-${run}@teste.com`;
 let userId = '';
 
@@ -85,8 +85,10 @@ test('dashboard highlights precede the greeting without interrupting the heading
        (id, slug, title, description, button_label, destination, image_alt, image_storage_key, status, position)
      values ($1, $1::uuid::text, 'Primeiro destaque', 'Um atalho para o método.',
        'Abrir método', '/sll/metodo', 'Imagem do primeiro destaque', 'tests/first.png', 'published', 0),
-       ($2, $2::uuid::text, 'Segundo destaque', 'Um atalho para as ferramentas.',
-       'Abrir recursos', '/sll/recursos', 'Imagem do segundo destaque', 'tests/second.png', 'published', 1)`,
+       ($2, $2::uuid::text, 'Segundo destaque', 'Um atalho para os cursos.',
+       'Abrir cursos', '/sll/cursos', 'Imagem do segundo destaque', 'tests/second.png', 'published', 1),
+       ($3, $3::uuid::text, 'Destaque da mentoria', 'Um atalho para as ferramentas.',
+       'Abrir recursos', '/sll/recursos', 'Imagem do destaque da mentoria', 'tests/third.png', 'published', 2)`,
     bannerIds,
   );
   await page.route('**/api/sll/banner/**', (route) =>
@@ -114,7 +116,8 @@ test('dashboard highlights precede the greeting without interrupting the heading
 
   const next = carousel.getByRole('button', { name: 'Próximo banner' });
   await next.press('Enter');
-  await expect(carousel.getByRole('link', { name: 'Abrir recursos' })).toBeVisible();
+  await expect(carousel.getByRole('link', { name: 'Abrir cursos' })).toBeVisible();
+  await expect(carousel.getByRole('link', { name: 'Abrir recursos' })).toHaveCount(0);
   await expect(carousel.getByRole('figure', { name: '2 de 2' })).toBeVisible();
   await expect(next).toBeFocused();
 
@@ -171,8 +174,7 @@ test('mostra estados corretos e mantém cartão, menu e URL direta coerentes', a
   await expect(planLink).toHaveAccessibleDescription('Abre depois da Etapa 1');
   await expect(libraryLink).toHaveAccessibleDescription('Abre depois da Etapa 1');
   const toolsLink = page.getByRole('link', { name: 'Acessar Ferramentas', exact: true });
-  await expect(toolsLink).toBeVisible();
-  await expect(toolsLink).toHaveAttribute('href', '/sll/recursos');
+  await expect(toolsLink).toHaveCount(0);
   await mkdir('.data/sll-stage05-screens', { recursive: true });
   await page.screenshot({
     path: '.data/sll-stage05-screens/method-1440-light.png',
@@ -218,7 +220,7 @@ test('mostra estados corretos e mantém cartão, menu e URL direta coerentes', a
   await expect(page.getByRole('link', { name: /Aula da biblioteca/ })).toBeVisible();
 });
 
-test('opens automatic tools from the mobile menu without JavaScript', async ({ browser }) => {
+test('hides mentorship tools from the mobile menu without JavaScript', async ({ browser }) => {
   const context = await browser.newContext({
     javaScriptEnabled: false,
     viewport: { width: 390, height: 844 },
@@ -233,7 +235,7 @@ test('opens automatic tools from the mobile menu without JavaScript', async ({ b
     const method = page.locator('#sll-content summary').filter({ hasText: 'Etapas do Método SLL' });
     const tools = page.getByRole('link', { name: 'Ferramentas Automáticas', exact: true });
     const stage = page.getByRole('link', { name: 'Etapa 1 - Sua Loja No Ar', exact: true });
-    await expect(tools).toBeVisible();
+    await expect(tools).toHaveCount(0);
     await expect(stage).toBeHidden();
     for (let index = 0; index < 5; index += 1) {
       await page.keyboard.press('Tab');
@@ -244,12 +246,8 @@ test('opens automatic tools from the mobile menu without JavaScript', async ({ b
     await expect(stage).toBeVisible();
     await page.keyboard.press('Space');
     await expect(stage).toBeHidden();
-    await tools.press('Enter');
-    await expect(page).toHaveURL(/\/sll\/recursos$/);
-    await expect(page.getByRole('heading', { name: 'Recursos', exact: true })).toBeVisible();
-    await expect(sections).toContainText('Ferramentas Automáticas');
-    await sections.press('Enter');
-    await expect(tools).toHaveAttribute('aria-current', 'page');
+    await page.goto('/sll/recursos');
+    await expect(page).toHaveURL('/sll/mentoria');
   } finally {
     await context.close();
   }

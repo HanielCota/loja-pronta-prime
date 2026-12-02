@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { requireProductAction } from '@/features/products/server/access';
 import { getSllPublishedResources } from '@/features/sll/server/catalog';
+import { requireSllResourceAccess } from '@/features/sll/server/resource-access';
 import { runAsStudent } from '@/features/staff/server/impersonation';
 import { consumeAttempt } from '@/server/auth/rate-limit';
 import {
@@ -40,16 +41,18 @@ function selectionHref(context: SelectionContext, status: string) {
 }
 
 async function requireSelectionAccess(area: SupplierCatalogArea) {
-  const { userId } = await requireProductAction(area);
-
   if (area === 'sll') {
+    const { session } = await requireSllResourceAccess(supplierCatalogPaths.sll);
     const resources = await getSllPublishedResources();
 
     if (!resources.some((resource) => resource.slug === 'sellbridge' && resource.destination)) {
       redirect('/sll/recursos');
     }
+
+    return session.user.id;
   }
 
+  const { userId } = await requireProductAction(area);
   return userId;
 }
 

@@ -3,10 +3,10 @@ import type { Metadata } from 'next';
 import { ArrowUpRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { env } from '@/config/env';
-import { requireProduct } from '@/features/products/server/access';
 import { panelCard } from '@/features/member/components/area-shell';
 import { SllPage } from '@/features/sll/sll-area-shell';
 import { getSllPublishedResources } from '@/features/sll/server/catalog';
+import { requireSllResourceAccess } from '@/features/sll/server/resource-access';
 import { ASSISTANT_GUIDES } from '@/features/sll/tools/catalog';
 import { RepresentativeForm } from '@/features/sll/tools/components/representative-form';
 import { getRepresentativeHistory } from '@/features/sll/tools/server/representative-chat';
@@ -36,10 +36,8 @@ export default async function AssistantPage({
     notFound();
   }
 
-  const [{ products, session }, resources] = await Promise.all([
-    requireProduct('sll', `/sll/recursos/assistentes/${slug}`),
-    getSllPublishedResources(),
-  ]);
+  const { products, session } = await requireSllResourceAccess(`/sll/recursos/assistentes/${slug}`);
+  const resources = await getSllPublishedResources();
   const resource = resources.find((item) => item.slug === slug);
   if (!resource?.destination) {
     notFound();

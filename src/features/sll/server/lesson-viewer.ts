@@ -20,6 +20,7 @@ import { isPlanReferenceAvailable } from '../lesson-access';
 import { studentContentBlocks } from './experience';
 import { hasAssistantLessonReference } from '@/features/assistant/server/plans';
 import { pandaPlaybackVideoId } from '../panda-video';
+import { hasSllResourceAccess } from './resource-access';
 
 // A leitura comum fica em cache; publicação e acesso da aluna são conferidos abaixo.
 const readPublishedLesson = unstable_cache(
@@ -138,9 +139,10 @@ export async function getSllLessonViewer(lessonId: string) {
   )
     return null;
 
-  const [track, assistantReference] = await Promise.all([
+  const [track, assistantReference, hasResources] = await Promise.all([
     getSllTrackProgress(lesson.module.stage.track.id),
     hasAssistantLessonReference(session.user.id, lesson.id),
+    hasSllResourceAccess(session.user.id),
   ]);
   const stage = track?.stages.find((item) => item.id === lesson.module.stage.id);
   if (!track || !stage || !stage.access) return null;
@@ -186,7 +188,7 @@ export async function getSllLessonViewer(lessonId: string) {
   // Etapa fechada: nem procura as ferramentas da aula nem manda o conteúdo pro navegador (a
   // tela só mostra o aviso de bloqueio).
   const [linkedResources, blocks] = await Promise.all([
-    isUnlocked ? readLessonResources(lesson.id) : [],
+    isUnlocked && hasResources ? readLessonResources(lesson.id) : [],
     studentContentBlocks(session.user.id, isUnlocked ? lesson.blocks : []),
   ]);
   const primaryVideo = blocks.find((block) => block.kind === 'video');
@@ -194,6 +196,7 @@ export async function getSllLessonViewer(lessonId: string) {
 
   return {
     user: session.user,
+    hasResources,
     hasChoice: products.length > 1,
     track: { id: track.id, slug: track.slug, title: track.title, kind: track.kind },
     progress: { completedCount: track.completedCount, totalCount: track.totalCount },

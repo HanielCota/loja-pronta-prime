@@ -10,7 +10,7 @@ import { closeDatabase, database, PASSWORD } from './support/students';
 import { expectNoA11yViolations, signIn } from './support/auth';
 
 const run = randomUUID();
-const emails = ['admin', 'student', 'ze', 'both', 'mentorship'].map(
+const emails = ['admin', 'student', 'ze', 'both', 'mentorship', 'other-mentorship'].map(
   (role) => `${role}-${run}@example.invalid`,
 );
 const hottok = randomUUID();
@@ -78,6 +78,15 @@ test.beforeAll(async () => {
       await database().query(
         "insert into student_experiences (user_id, expert, manual_expert) values ($1, 'ze', 'ze')",
         [user.id],
+      );
+    }
+
+    if (index === 5) {
+      await database().query(
+        `insert into hotmart_purchases
+          (transaction, buyer_email, product_ucode, user_id, active, purchased_at, expires_at, last_event_at)
+         values ($1, $2, $3, $4, true, now() - interval '1 day', now() + interval '1 year', now())`,
+        [`HP-${randomUUID()}`, email, product.ucode, user.id],
       );
     }
   }
@@ -177,7 +186,7 @@ test('administrators can preview the mentorship from their own account without a
   await expect(page.getByRole('complementary', { name: 'Acesso à conta da aluna' })).toBeVisible();
   await page.goto('/sll/mentoria');
   await expect(
-    page.getByText('As aulas e as lives são exclusivas de quem comprou a mentoria.'),
+    page.getByText('As aulas, as lives e os recursos são exclusivos de quem comprou a mentoria.'),
   ).toBeVisible();
   const response = await page.request.get('/sll/mentoria');
   expect(await response.text()).not.toMatch(/abcdefghijk|lmnopqrstuv/);
@@ -209,10 +218,28 @@ test('SLL students without the mentorship purchase never receive the protected l
     'page',
   );
   await expect(
-    page.getByText('As aulas e as lives são exclusivas de quem comprou a mentoria.'),
+    page.getByText('As aulas, as lives e os recursos são exclusivos de quem comprou a mentoria.'),
   ).toBeVisible();
   const response = await page.request.get('/sll/mentoria');
   expect(await response.text()).not.toMatch(/abcdefghijk|lmnopqrstuv/);
+  await expect(page.getByRole('link', { name: 'Acessar recursos' })).toHaveCount(0);
+
+  for (const path of [
+    '/sll/recursos',
+    '/sll/recursos/calculadora-shopee',
+    '/sll/recursos/materiais',
+    '/sll/recursos/fornecedores',
+    representativePath,
+  ]) {
+    await page.goto(path);
+    await expect(page).toHaveURL('/sll/mentoria');
+  }
+
+  const download = await page.request.get('/api/sll/ferramentas/material/planilha-custos', {
+    maxRedirects: 0,
+  });
+  expect(download.headers().location).toBe('/sll/mentoria');
+  expect(download.headers()['content-disposition']).toBeUndefined();
 });
 
 test('mentorship buyers reach published content on desktop and mobile', async ({ page }) => {
@@ -270,6 +297,15 @@ test('mentorship buyers reach published content on desktop and mobile', async ({
       }
 
       await expectNoA11yViolations(page);
+
+      await page.getByRole('link', { name: 'Acessar recursos' }).click();
+      await expect(page).toHaveURL('/sll/recursos');
+      await expect(page.locator('html')).toHaveClass(new RegExp(theme));
+      await expect(page.getByRole('heading', { name: 'Recursos', exact: true })).toBeVisible();
+      const platforms = page.getByRole('list', { name: 'Plataformas do SLL' });
+      await expect(platforms.getByRole('listitem')).toHaveText(['Shopee']);
+      await expectNoA11yViolations(page);
+      await page.getByRole('link', { name: 'Voltar à mentoria' }).click();
 
       await page.getByRole('link', { name: /Assistir aula · Aula 1/ }).click();
       await expect(page).toHaveURL('/sll/mentoria/aula/1');
@@ -343,6 +379,14 @@ test('the webhook unlocks the mentorship alone and a refund removes access', asy
   await signIn(page, emails[4]!, PASSWORD);
   await page.goto('/');
   await expect(page).toHaveURL('/sll/mentoria');
+  await page.getByRole('link', { name: 'Acessar recursos' }).click();
+  await expect(page).toHaveURL('/sll/recursos');
+  await page.goto('/sll/recursos/calculadora-shopee');
+  await page.getByLabel('Custo do produto (R$)').fill('20,00');
+  await page.getByLabel('Margem de lucro desejada (%)').fill('20');
+  await page.getByRole('button', { name: 'Calcular meu preço' }).click();
+  await expect(page.getByText('Cálculo concluído. Seu resultado está disponível.')).toBeAttached();
+  await page.goto('/sll/mentoria');
   await page.getByRole('link', { name: /Ver gravação/ }).click();
   await expect(page.locator('iframe')).toHaveAttribute('src', /embed\/lmnopqrstuv/);
   await page.goto('/sll/metodo');
@@ -362,7 +406,7 @@ test('the webhook unlocks the mentorship alone and a refund removes access', asy
 
   const refunded = await notify('PURCHASE_REFUNDED', refundedAt);
   expect(await refunded.json()).toEqual({ result: 'Reembolso recebido; acesso recalculado.' });
-  await page.goto('/sll/mentoria');
+  await page.goto('/sll/recursos/calculadora-shopee');
   await expect(
     page.getByRole('heading', { name: 'Seu acesso ainda não foi liberado' }),
   ).toBeVisible();
@@ -373,11 +417,11 @@ test('Zé-only course access redirects to its own area', async ({ page }) => {
   await expect(page).toHaveURL('/ze-mauro');
 });
 
-test('SLL students can send a screenshot and reopen their own representative history', async ({
+test('mentorship buyers can send a screenshot and reopen their own representative history', async ({
   browser,
   page,
 }) => {
-  await signIn(page, emails[1]!, PASSWORD, '/sll/recursos');
+  await signIn(page, emails[3]!, PASSWORD, '/sll/recursos');
   const assistant = page.getByRole('article').filter({
     has: page.getByRole('heading', { name: 'Anúncio Lucrativo', exact: true }),
   });
@@ -399,7 +443,7 @@ test('SLL students can send a screenshot and reopen their own representative his
 
   const second = await browser.newPage();
   try {
-    await signIn(second, emails[3]!, PASSWORD, representativePath);
+    await signIn(second, emails[5]!, PASSWORD, representativePath);
     await expect(second.getByRole('heading', { name: 'Sua conversa' })).toBeVisible();
     await expect(second.getByText('Pode conferir este print?')).toHaveCount(0);
   } finally {
@@ -411,7 +455,7 @@ test('representative accepts an attachment with JavaScript disabled', async ({ b
   const context = await browser.newContext({ javaScriptEnabled: false });
   try {
     const page = await context.newPage();
-    await signIn(page, emails[1]!, PASSWORD, '/sll/recursos/assistentes/fotografo-profissional');
+    await signIn(page, emails[3]!, PASSWORD, '/sll/recursos/assistentes/fotografo-profissional');
     await page.locator('input[type=file]').setInputFiles(await productScreenshot());
     await page.getByRole('button', { name: 'Enviar mensagem' }).click();
     await expect(page.getByText('Confirmei o print enviado.')).toBeVisible();

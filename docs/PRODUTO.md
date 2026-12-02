@@ -62,8 +62,9 @@ Curso em vídeo para a aluna aprender e vender por conta própria.
 - Aulas de apoio vinculadas ao plano ficam disponíveis quando a Etapa 2 abre, mesmo antes de liberar toda a Biblioteca. Cada dia mostra todas as suas ações obrigatórias e só fica concluído quando todas terminam.
 - Biblioteca da Etapa 3 com busca, retorno à busca e numeração original das aulas.
 - 71 aulas vinculadas ao Panda, com reprodução iniciada pela aluna; o catálogo também tem aulas em texto. Conteúdo e publicação podem ser editados no admin.
-- Calculadoras de preço e lucro, descontos e anúncios; guia em PDF e planilha de custos em XLSX com download protegido pelo acesso ao SLL.
-- Quatro guias de uso que levam aos assistentes externos no ChatGPT. O acesso externo depende da conta e das condições do serviço.
+- Resources requires an active Zé Mauro mentorship purchase. It includes the Shopee calculators,
+  a PDF guide, an XLSX cost sheet, the supplier catalog, and the assistant guides. Access to
+  external ChatGPT assistants depends on the member's account and the service's terms.
 - Minhas Lojas permite cadastrar e autorizar a Shopee usando somente SLL, quando a integração está configurada. A conexão é compartilhada com Loja Pronta. Coletas completas mostram os contadores disponíveis e seu horário; comparações usam o mesmo intervalo e não dependem de IA. Ausência e falha não viram zero.
 - Variantes de vídeo Pri/Zé seguem a origem da compra na mesma plataforma e aula, sem misturar progresso ou apresentar rascunhos. O admin configura as ofertas e os vídeos.
 

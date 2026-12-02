@@ -176,12 +176,14 @@ export function SllSidebarLinks({
   copy,
   hasZeCourse,
   hasStore,
+  hasResources,
 }: {
   variant: 'rail' | 'disclosure';
   stages: Stage[];
   copy: SllCopy;
   hasZeCourse: boolean;
   hasStore: boolean;
+  hasResources: boolean;
 }) {
   const pathname = usePathname();
   const groupId = useId();
@@ -194,10 +196,14 @@ export function SllSidebarLinks({
   ];
   const method: Destination = { href: methodPath, label: copy.sidebarMethod, icon: GraduationCap };
   const learning: Destination[] = [
-    { href: '/sll/recursos', label: copy.sidebarResources, icon: Wrench },
     { href: '/sll/cursos', label: copy.sidebarCourses, icon: Library },
     { href: '/sll/comece-aqui', label: copy.sidebarWelcome, icon: CirclePlay },
   ];
+
+  if (hasResources) {
+    learning.unshift({ href: '/sll/recursos', label: copy.sidebarResources, icon: Wrench });
+  }
+
   const together: Destination[] = [
     { href: SLL_COMMUNITY_PATH, label: COMMUNITY_TITLE, icon: MessagesSquare, exact: true },
     { href: MENTORSHIP_PATH, label: MENTORSHIP_TITLE, icon: Video },

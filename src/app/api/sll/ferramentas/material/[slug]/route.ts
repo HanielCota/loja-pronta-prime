@@ -1,11 +1,11 @@
-import { requireProduct } from '@/features/products/server/access';
 import { getSllPublishedResources } from '@/features/sll/server/catalog';
+import { requireSllResourceAccess } from '@/features/sll/server/resource-access';
 import { TOOL_MATERIALS } from '@/features/sll/tools/catalog';
 import { storage } from '@/server/storage';
 
 export async function GET(_request: Request, { params }: { params: Promise<{ slug: string }> }) {
-  await requireProduct('sll');
   const { slug } = await params;
+  await requireSllResourceAccess('/sll/recursos/materiais');
   const material = TOOL_MATERIALS.find((item) => item.slug === slug);
   if (!material)
     return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });

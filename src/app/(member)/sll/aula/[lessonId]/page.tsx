@@ -31,6 +31,7 @@ export default async function SllLessonPage({
   const hasSupplierCatalog =
     isSupplierLesson &&
     data.stage.access.isUnlocked &&
+    data.hasResources &&
     (await getSllPublishedResources()).some(
       (resource) => resource.slug === 'sellbridge' && resource.destination,
     );

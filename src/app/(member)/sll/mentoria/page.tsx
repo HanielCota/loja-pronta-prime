@@ -62,7 +62,7 @@ function WatchLink({ href, label, title }: { href: string; label: string; title:
 }
 
 export default async function MentorshipPage() {
-  const { session, products, sllAccess, mentorshipAccess } =
+  const { session, products, sllAccess, hasResources, mentorshipAccess } =
     await getMentorshipAccess(MENTORSHIP_PATH);
 
   if (!mentorshipAccess) {
@@ -76,7 +76,7 @@ export default async function MentorshipPage() {
       >
         <div className={panelCard}>
           <p className="text-body">
-            As aulas e as lives são exclusivas de quem comprou a mentoria.
+            As aulas, as lives e os recursos são exclusivos de quem comprou a mentoria.
           </p>
         </div>
       </SllPage>
@@ -94,6 +94,13 @@ export default async function MentorshipPage() {
       title={MENTORSHIP_TITLE}
       backLink={sllAccess ? { href: '/sll', label: 'Voltar ao painel' } : undefined}
     >
+      {hasResources ? (
+        <Button asChild variant="soft" size="inline" className="w-fit">
+          <Link href="/sll/recursos">
+            Acessar recursos <ArrowRight aria-hidden="true" />
+          </Link>
+        </Button>
+      ) : null}
       <div className="@container">
         <div className="grid items-start gap-4 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <section

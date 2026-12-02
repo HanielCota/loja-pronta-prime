@@ -24,6 +24,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a atualização, a mentoria do Zé Mauro começa na Aula 1 – Introdução. A entrada de boas-vindas sai da lista de aulas e do painel administrativo.',
       },
+      {
+        kind: 'Correção',
+        title: 'Recursos exclusivos da mentoria',
+        description:
+          'Após a atualização, quem tem uma compra ativa da Mentoria C/ Zé Mauro poderá abrir as calculadoras, os assistentes, os fornecedores e os materiais pela página da mentoria. Na tela de Recursos, a lista de plataformas mostra apenas a Shopee.',
+      },
     ],
   },
   {
