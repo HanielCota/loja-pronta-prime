@@ -10,7 +10,13 @@ Entrega de 7 de outubro de 2026, em `/sll/recursos`.
 - **Assistentes:** quatro guias com instruções e texto para copiar. O botão abre o GPT original no ChatGPT. A Mentora Pri acompanha as aulas; os demais ficam associados às aulas relevantes. Não há envio automático de mensagens.
 - **Materiais:** guia em PDF e planilha XLSX próprios das ferramentas, com downloads privados. A página também reúne arquivos publicados das aulas, respeitando o desbloqueio das etapas.
 
-Todos os cálculos são estimativas por unidade. Embalagem, frete da loja, outros custos, anúncios, impostos e campanhas são entradas da aluna. Campos opcionais vazios valem zero; campos obrigatórios e taxas personalizadas exigem valores explícitos. Custos não informados não entram na conta. Margem é a porcentagem do preço final que sobra, não um acréscimo sobre o custo.
+Todos os cálculos são estimativas por unidade. Embalagem, frete da loja, outros custos, anúncios, impostos e campanhas são entradas da aluna. Campos opcionais vazios valem zero; campos obrigatórios e taxas personalizadas exigem valores explícitos. Custos não informados não entram na conta.
+
+The default Shopee price form follows Pri's pricing lesson. It uses a percentage of the product
+cost as the target profit. The suggested listing price and fixed discount illustrate a 20% promotion.
+The advanced price form and the ads calculator use a margin based on the final sale price.
+The guided form remembers the seller type and order-volume answer in the browser. Entered product
+costs and profit targets are kept only for the current calculation.
 
 ## Taxas conferidas
 
@@ -34,8 +40,8 @@ As taxas não são atualizadas automaticamente. Uma alteração oficial exige re
 - `form-input.ts` e `number-input.ts`: leitura e apresentação de números.
 - `catalog.ts`: rotas, materiais e instruções dos assistentes.
 - `components/`: campos, formulário e resultado, usando os componentes e tokens existentes.
-- `server/actions.ts` checks for an active Zé Mauro mentorship purchase before validating inputs
-  and calculating a result. Calculator inputs are not stored.
+- `server/actions.ts` checks for an active Zé Mauro mentorship purchase on every submission.
+  The guided form uses the same pure calculation for immediate updates and form submissions.
 - `server/materials.ts`: reúne os arquivos publicados e confere as etapas.
 - `server/import-tools.ts`: entrega transacional única de três novos recursos, ativação da calculadora original e ligações às aulas.
 - `server/publish-materials.ts`: valida os arquivos versionados e confere o SHA-256 no bucket privado.

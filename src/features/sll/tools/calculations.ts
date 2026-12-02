@@ -73,9 +73,32 @@ export function calculateSale(priceCents: number, costs: SaleCosts) {
 
 /** Busca em cada faixa: cobrar mais pode reduzir o lucro quando muda a taxa fixa. */
 export function suggestPrice(costs: SaleCosts, targetMarginBps: number): SaleResult {
-  validateCosts(costs);
-  if (!Number.isInteger(targetMarginBps) || targetMarginBps < 0 || targetMarginBps >= 10_000)
+  if (!Number.isInteger(targetMarginBps) || targetMarginBps < 0 || targetMarginBps >= 10_000) {
     throw new Error('A margem desejada deve ficar entre 0% e 99,99%.');
+  }
+
+  return findPrice(costs, targetMarginBps, 0);
+}
+
+export const TEACHING_DISCOUNT_PERCENT = 20;
+
+export function suggestTeachingPrice(costs: SaleCosts, markupPercent: number) {
+  if (!Number.isInteger(markupPercent) || markupPercent < 0 || markupPercent > 100) {
+    throw new Error('Escolha um lucro entre 0% e 100% do custo do produto.');
+  }
+
+  const targetProfitCents = Math.ceil((costs.productCents * markupPercent) / 100);
+  const sale = findPrice(costs, 0, targetProfitCents);
+  const listPriceCents = Math.ceil((sale.priceCents * 100) / (100 - TEACHING_DISCOUNT_PERCENT));
+  return { sale, listPriceCents, promotionDiscountCents: listPriceCents - sale.priceCents };
+}
+
+function findPrice(
+  costs: SaleCosts,
+  targetMarginBps: number,
+  targetProfitCents: number,
+): SaleResult {
+  validateCosts(costs);
   let best: SaleResult | undefined;
   let aboveMaximum = false;
   for (const band of feeBands(costs.policy)) {
@@ -85,16 +108,18 @@ export function suggestPrice(costs: SaleCosts, targetMarginBps: number): SaleRes
       costs.taxBps +
       costs.extraFeeBps +
       targetMarginBps;
-    if (variableBps >= 10_000) continue;
-    const enough = (price: number) =>
-      calculateSale(price, costs).profitCents >= Math.ceil((price * targetMarginBps) / 10_000);
+    if (variableBps >= 10_000) {
+      continue;
+    }
+
     const fixed =
       costs.productCents +
       costs.packagingCents +
       costs.shippingCents +
       costs.otherCents +
       costs.advertisingCents +
-      band.fixedCents;
+      band.fixedCents +
+      targetProfitCents;
     const available = 10_000 - variableBps;
     // Quatro arredondamentos podem oscilar: uma busca binária perderia o primeiro preço válido.
     // Estes limites cobrem todo o erro possível (2 centavos nas taxas + 1 na margem).
@@ -103,23 +128,37 @@ export function suggestPrice(costs: SaleCosts, targetMarginBps: number): SaleRes
     const estimatedEnd = Math.max(band.min, Math.ceil(((fixed + 3) * 10_000) / available));
     const end = Math.min(band.max, estimatedEnd);
     // A busca para no teto: sem preço achado, o necessário ficou acima de R$ 1.000.000,00.
-    if (band.max === MAX_PRICE_CENTS && estimatedEnd > band.max) aboveMaximum = true;
+    if (band.max === MAX_PRICE_CENTS && estimatedEnd > band.max) {
+      aboveMaximum = true;
+    }
+
     for (let price = start; price <= end; price++) {
-      if (enough(price)) {
-        const candidate = calculateSale(price, costs);
-        if (!best || price < best.priceCents) best = candidate;
-        break;
+      const candidate = calculateSale(price, costs);
+      const requiredProfit = targetProfitCents + Math.ceil((price * targetMarginBps) / 10_000);
+      if (candidate.profitCents < requiredProfit) {
+        continue;
       }
+
+      if (!best || price < best.priceCents) {
+        best = candidate;
+      }
+
+      break;
     }
   }
-  if (!best && aboveMaximum)
+
+  if (!best && aboveMaximum) {
     throw new Error(
       'Com esses custos e percentuais, o preço passaria de R$ 1.000.000,00. Confira os valores ou reduza a margem.',
     );
-  if (!best)
+  }
+
+  if (!best) {
     throw new Error(
       'Com esses custos e percentuais, não há preço que alcance a margem desejada. Confira as taxas ou reduza a margem.',
     );
+  }
+
   return best;
 }
 

@@ -109,6 +109,7 @@ export const QUIET_DURING_VISIT: ReadonlySet<string> = new Set([
 export const READ_ONLY_DURING_VISIT: ReadonlySet<string> = new Set([
   'getMyUnreadSupportCount',
   'calculatePrice',
+  'calculateTeachingPriceAction',
   'calculateDiscount',
   'calculateAds',
 ]);

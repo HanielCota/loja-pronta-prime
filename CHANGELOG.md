@@ -5,6 +5,9 @@ recorded separately from code integration.
 
 ## 2026-12-02
 
+- Match the Shopee price calculator to Pri's lesson with a guided seller choice, product markup,
+  proposed listing and promotion prices, and unit profit. Keep the configured fee schedule and
+  the existing detailed calculation behind an advanced options disclosure.
 - Remove the seven-day summary and its metrics request from the administrator email page.
 - Scope admin email totals and delivery history to the sending domain configured in `EMAIL_FROM`.
 - Add `/admin/emails` with Resend account metrics and paginated delivery history. The page uses

@@ -5,6 +5,7 @@ import { requireSllResourceAccess } from '@/features/sll/server/resource-access'
 import { suggestPrice, simulateDiscount, advertisingLimits } from '../calculations';
 import { readCalculatorInput, type CalculatorKind } from '../form-input';
 import type { CalculatorResult, CalculatorState } from '../state';
+import { readTeachingPriceInput, type TeachingPriceInput } from '../teaching-price';
 
 // Cada calculadora usa só os campos dela; o erro de cálculo sobe pra mensagem da tela.
 function calculatorResult(
@@ -50,6 +51,20 @@ export async function calculatePrice(_previous: CalculatorState, form: FormData)
     return calculate('price', form);
   });
 }
+
+export async function calculateTeachingPriceAction(_previous: TeachingPriceInput, form: FormData) {
+  return runAsStudent('calculateTeachingPriceAction', async () => {
+    await requireSllResourceAccess();
+    const input = readTeachingPriceInput(form);
+
+    if (form.get('intent') === 'reset') {
+      return { ...input, product: '', markup: 0 };
+    }
+
+    return input;
+  });
+}
+
 export async function calculateDiscount(_previous: CalculatorState, form: FormData) {
   return runAsStudent('calculateDiscount', async () => {
     return calculate('discount', form);
