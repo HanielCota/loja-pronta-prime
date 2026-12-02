@@ -22,14 +22,6 @@ const dateFormat = new Intl.DateTimeFormat('pt-BR', {
   timeStyle: 'short',
   timeZone: 'America/Sao_Paulo',
 });
-const numberFormat = new Intl.NumberFormat('pt-BR');
-
-const metrics = [
-  { key: 'sent', label: 'Enviados' },
-  { key: 'delivered', label: 'Entregues' },
-  { key: 'bounced', label: 'Devolvidos' },
-  { key: 'failed', label: 'Falhas no envio' },
-] as const;
 
 const eventLabels: Readonly<Record<string, string>> = {
   sent: 'Enviado',
@@ -66,33 +58,6 @@ function readCursor(params: SearchParams): EmailActivityCursor | undefined {
 
 type Activity = Extract<Awaited<ReturnType<typeof getEmailActivity>>, { configured: true }>;
 type HistoryPage = Extract<Activity['history'], { status: 'ok' }>['data'];
-
-function EmailMetrics({ result }: { result: Activity['metrics'] }) {
-  return (
-    <section aria-labelledby="email-metrics" className={cn(adminCard, '@container gap-4')}>
-      <h2 id="email-metrics" className="text-headline font-semibold">
-        Últimos 7 dias
-      </h2>
-      {result.status === 'ok' ? (
-        <dl className="grid grid-cols-2 gap-3 @min-[40rem]:grid-cols-4">
-          {metrics.map(({ key, label }) => (
-            <div
-              key={key}
-              className="flex min-w-0 flex-col gap-1 rounded-2xl bg-muted p-3 sm:p-4 forced-colors:border forced-colors:border-[CanvasText]"
-            >
-              <dt className="text-sm wrap-anywhere text-muted-foreground">{label}</dt>
-              <dd className="text-headline font-semibold tabular-nums">
-                {numberFormat.format(result.data[key])}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      ) : (
-        <p className="text-body text-muted-foreground">{providerErrors[result.status]}</p>
-      )}
-    </section>
-  );
-}
 
 function EmailStatus({ event }: { event: string }) {
   const label = Object.hasOwn(eventLabels, event) ? eventLabels[event] : 'Sem atualização';
@@ -254,17 +219,14 @@ export default async function EmailActivityPage({
   return (
     <AdminPage title="E-mails" intro="Acompanhe os envios e as entregas de e-mails da Escala Shop.">
       {activity.configured ? (
-        <>
-          <EmailMetrics result={activity.metrics} />
-          <EmailHistory history={activity.history} cursor={cursor} />
-        </>
+        <EmailHistory history={activity.history} cursor={cursor} />
       ) : (
         <section aria-labelledby="email-connection" className={cn(adminCard, 'gap-2')}>
           <h2 id="email-connection" className="text-headline font-semibold">
             Consulta de e-mails pendente
           </h2>
           <p className="text-body text-muted-foreground">
-            Os totais e o histórico aparecem após configurar o remetente e a consulta no servidor.
+            O histórico aparece após configurar o remetente e a consulta no servidor.
           </p>
         </section>
       )}

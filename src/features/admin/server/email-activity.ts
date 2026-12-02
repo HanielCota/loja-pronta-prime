@@ -2,11 +2,6 @@ import { z } from 'zod';
 import { env } from '@/config/env';
 import { emailSenderDomain } from '../email-sender-domain';
 
-const metric = z.number().int().nonnegative();
-const totalsSchema = z.object({ sent: metric, delivered: metric, bounced: metric, failed: metric });
-const metricsSchema = z.object({
-  data: z.array(totalsSchema.extend({ domain_name: z.string().nullish() })),
-});
 const historySchema = z.object({
   has_more: z.boolean(),
   data: z.array(
@@ -32,7 +27,6 @@ export type EmailActivityCursor = { direction: 'after' | 'before'; id: string };
 export type EmailActivityError = 'access' | 'busy' | 'unavailable';
 
 type ResendResult<T> = { status: 'ok'; data: T } | { status: EmailActivityError };
-type Metrics = z.infer<typeof totalsSchema>;
 type HistoryEntry = Omit<z.infer<typeof historySchema>['data'][number], 'from'>;
 type HistoryPage = {
   entries: HistoryEntry[];
@@ -68,31 +62,6 @@ async function readResend<T>(
   } catch {
     return { status: 'unavailable' };
   }
-}
-
-async function getMetrics(key: string, domain: string): Promise<ResendResult<Metrics>> {
-  const result = await readResend(
-    key,
-    '/emails/metrics?metrics=sent,delivered,bounced,failed&dimensions=domain',
-    metricsSchema,
-  );
-  if (result.status !== 'ok') {
-    return result;
-  }
-
-  const totals = { sent: 0, delivered: 0, bounced: 0, failed: 0 };
-  for (const group of result.data.data) {
-    if (group.domain_name?.toLowerCase() !== domain) {
-      continue;
-    }
-
-    totals.sent += group.sent;
-    totals.delivered += group.delivered;
-    totals.bounced += group.bounced;
-    totals.failed += group.failed;
-  }
-
-  return { status: 'ok', data: totals };
 }
 
 async function getHistory(
@@ -167,10 +136,6 @@ export async function getEmailActivity(cursor?: EmailActivityCursor) {
     return { configured: false } as const;
   }
 
-  const [metrics, history] = await Promise.all([
-    getMetrics(key, domain),
-    getHistory(key, domain, cursor),
-  ]);
-
-  return { configured: true, metrics, history } as const;
+  const history = await getHistory(key, domain, cursor);
+  return { configured: true, history } as const;
 }
