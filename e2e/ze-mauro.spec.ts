@@ -21,11 +21,13 @@ test.use({ extraHTTPHeaders: {} });
 let lessonId = '';
 let pendingId = '';
 let priLessonId = '';
+let courseVideoCount = 0;
 test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async () => {
   assertTestDatabase();
-  await importZeCourse(database());
+  const imported = await importZeCourse(database());
+  courseVideoCount = imported.videos;
   await importInitialSllContent(database());
   for (const [index, email] of emails.entries()) {
     const { user } = await auth.api.createUser({
@@ -148,7 +150,9 @@ test('administrators can preview the entire course without buying it or saving p
       await page.evaluate((value) => localStorage.setItem('theme', value), theme);
       await page.goto('/ze-mauro');
       await expect(page.getByRole('region', { name: 'Prévia de administrador' })).toBeVisible();
-      await expect(page.getByText('57 aulas disponíveis', { exact: true })).toBeVisible();
+      await expect(
+        page.getByText(`${courseVideoCount} aulas disponíveis`, { exact: true }),
+      ).toBeVisible();
       await expect(page.getByRole('progressbar')).toHaveCount(0);
       await expect(page.getByRole('link', { name: 'Ir para o curso da Pri' })).toHaveCount(0);
       await expectNoA11yViolations(page);
@@ -201,7 +205,7 @@ test('Zé course works on desktop and mobile in both themes with accessible less
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(
         'Seu caminho com o Zé Mauro',
       );
-      await expect(page.getByText('0 de 57 aulas concluídas')).toBeVisible();
+      await expect(page.getByText(`0 de ${courseVideoCount} aulas concluídas`)).toBeVisible();
       await expect(page.getByRole('link', { name: 'Ir para o curso da Pri' })).toHaveCount(0);
       await expect(page.locator('html')).toHaveClass(new RegExp(theme));
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
@@ -216,7 +220,10 @@ test('Zé course works on desktop and mobile in both themes with accessible less
       });
       await page.getByRole('link', { name: 'Começar meu curso', exact: true }).click();
       await expect(page).toHaveURL(`/ze-mauro/aula/${lessonId}`);
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cuidado com o Dinheiro');
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Módulo 1 – Avisos Gerais');
+      await expect(
+        page.getByRole('heading', { level: 2, name: 'Cuidado com o Dinheiro' }),
+      ).toBeVisible();
       await expect(page.locator('iframe')).toHaveAttribute(
         'src',
         /v=4b6b9002-4a5a-4030-8d6a-20696b11e117&autoplay=false/,
@@ -270,7 +277,7 @@ test('Zé completion works without JavaScript and unavailable lessons cannot be 
     await plain.reload();
     await expect(plain.getByRole('button', { name: 'Desfazer conclusão' })).toBeVisible();
     await plain.goto('/ze-mauro');
-    await expect(plain.getByText('1 de 57 aulas concluídas')).toBeVisible();
+    await expect(plain.getByText(`1 de ${courseVideoCount} aulas concluídas`)).toBeVisible();
     await plain.goto(`/ze-mauro/aula/${pendingId}`);
     await expect(plain.getByRole('heading', { name: 'Vídeo em breve' })).toBeVisible();
     await expect(plain.getByRole('button', { name: 'Marcar como concluída' })).toHaveCount(0);
@@ -299,8 +306,8 @@ test('purchases from one expert cannot open the other expert course through dire
     await expect(pri.getByRole('heading', { name: 'Seu caminho com o Zé Mauro' })).toHaveCount(0);
     await page.goto('/menu');
     await expect(
-      page.getByRole('link', { name: 'Acessar meu curso, Curso Zé Mauro' }),
-    ).toHaveAttribute('href', '/ze-mauro');
+      page.getByRole('link', { name: /^(Começar o curso|Continuar aula), Curso Zé Mauro$/ }),
+    ).toHaveAttribute('href', /^\/ze-mauro\/aula\/[\w-]+$/);
   } finally {
     await context.close();
   }

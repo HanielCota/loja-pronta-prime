@@ -1,7 +1,21 @@
 import { asc } from 'drizzle-orm';
+import { hasAdminRole } from '@/features/admin/access';
+import { hasMentorshipPurchase } from '@/features/hotmart/server/mentorship-purchase';
+import { readProductAccess, requireStudent } from '@/features/products/server/access';
 import { db } from '@/server/db';
 import { mentorshipLessons, mentorshipLives } from '@/server/db/schema';
 import { mentorshipLiveInput } from '../mentorship';
+
+export async function getMentorshipAccess(path: string) {
+  const { session, products } = await requireStudent(path);
+  const adminPreview =
+    Boolean(session.session.impersonatedBy) === false && hasAdminRole(session.user.role);
+  const [sllAccess, mentorshipAccess] = await Promise.all([
+    readProductAccess('sll'),
+    adminPreview || hasMentorshipPurchase(session.user.id),
+  ]);
+  return { session, products, sllAccess, mentorshipAccess };
+}
 
 export function getMentorshipLessons() {
   return db.select().from(mentorshipLessons).orderBy(asc(mentorshipLessons.slot));

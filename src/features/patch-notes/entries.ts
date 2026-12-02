@@ -10,6 +10,17 @@ export type PatchNoteDay = {
 /** Curated daily notes, newest first. Dates follow America/Sao_Paulo. */
 export const patchNotes: readonly PatchNoteDay[] = [
   {
+    date: '2026-12-02',
+    changes: [
+      {
+        kind: 'Melhoria',
+        title: 'Player na área de membros do Zé Mauro',
+        description:
+          'Após a atualização, as aulas gravadas e as gravações das lives da mentoria abrirão dentro da plataforma. As aulas do curso do Zé seguem o mesmo formato das aulas da Pri, com o título abaixo do player, a lista de aulas ao lado e os materiais na própria aula.',
+      },
+    ],
+  },
+  {
     date: '2026-12-01',
     changes: [
       {

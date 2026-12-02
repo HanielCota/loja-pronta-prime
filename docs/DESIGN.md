@@ -391,13 +391,15 @@ o tema escuro e o alto contraste.
   in the menu. Existing module and support anchors keep their destinations. Additional modules
   with a repeated slug use a distinct fragment linked to their stable ID.
 - The layout shown at 5:48–5:51 puts the 16:9 player in the wider left column and the compact
-  lesson sequence beside it from 42rem of content width. The Method header shows the stage and
+  lesson sequence beside it from 40rem of content width. The Method header shows the stage and
   step above the player. In welcome, Method, and complementary lessons, the lesson number and
   title sit directly below the video. “Sobre a aula” follows on the page surface, above the compact
   navigation and completion controls. On narrow screens, the sequence follows those controls,
   then the separate materials and resources card. The current lesson
   uses a purple number and edge marker; durations, completion, and return links stay visible in
   the sequence. An unavailable video uses the compact “Vídeo em breve” notice.
+- Zé Mauro course lessons, mentorship lessons and mentorship recordings share the lesson grid
+  and responsive 16:9 player. Mentorship materials appear on the corresponding lesson page.
 - O vídeo usa o player Panda da conta conferida, com início apenas ao tocar em reproduzir.
   O mesmo player aparece nas prévias do admin. O campo “Link ou ID do vídeo Panda” aceita o
   endereço do player ou seu ID; o servidor confere o endereço e salva somente o ID.
