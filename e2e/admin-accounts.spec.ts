@@ -174,7 +174,7 @@ test('editar, liberar produto, desconectar e bloquear uma conta tem efeito real'
       .fill(new Date().toISOString().slice(0, 10));
     await page.getByRole('button', { name: 'Salvar alteração', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Resumo', exact: true })).toContainText('SLL');
-    await page.getByRole('button', { name: 'Desconectar de todos os aparelhos' }).click();
+    await page.getByRole('button', { name: 'Sair de todos os aparelhos' }).click();
     await expect(
       page.getByText('Sessões encerradas. A pessoa vai precisar entrar de novo.'),
     ).toBeVisible();

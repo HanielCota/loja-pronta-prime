@@ -1,6 +1,13 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowRight, ArrowUpRight, CalendarDays, CirclePlay, Video } from 'lucide-react';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  CalendarDays,
+  CirclePlay,
+  LockKeyhole,
+  Video,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   CenteredMemberPage,
@@ -74,10 +81,22 @@ export default async function MentorshipPage() {
         title={MENTORSHIP_TITLE}
         backLink={{ href: '/sll', label: 'Voltar ao painel' }}
       >
-        <div className={panelCard}>
-          <p className="text-body">
-            As aulas, as lives e os recursos são exclusivos de quem comprou a mentoria.
+        {/* Sem a compra, a tela era só uma frase solta: agora diz o que falta e oferece um caminho. */}
+        <div className={cn(panelCard, 'items-start gap-3 p-5 sm:p-6')}>
+          <SllRowIcon tone="muted">
+            <LockKeyhole />
+          </SllRowIcon>
+          <h2 className="text-body font-semibold">A mentoria não faz parte do seu acesso</h2>
+          <p className="text-body text-pretty text-muted-foreground">
+            As aulas, as lives e os recursos são exclusivos de quem comprou a mentoria. Enquanto
+            isso, siga o Método SLL: ele já leva sua loja do zero às vendas.
           </p>
+          <Button asChild className="w-fit max-w-full whitespace-normal">
+            <Link href="/sll/metodo">
+              Ir para o Método SLL
+              <ArrowRight aria-hidden="true" />
+            </Link>
+          </Button>
         </div>
       </SllPage>
     );

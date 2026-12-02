@@ -183,7 +183,7 @@ export function AccountSessionsForm({ id }: { id: string }) {
       <input name="id" type="hidden" value={id} />
       <Button disabled={pending} loading={pending} type="submit" variant="soft">
         <LogOut aria-hidden="true" data-icon="inline-start" />
-        Desconectar de todos os aparelhos
+        Sair de todos os aparelhos
       </Button>
       <Result state={state} />
     </form>
@@ -198,7 +198,8 @@ export function AccountPasswordResetForm({ id }: { id: string }) {
       <input name="id" type="hidden" value={id} />
       <Button disabled={pending} loading={pending} type="submit" variant="soft">
         <KeyRound aria-hidden="true" data-icon="inline-start" />
-        Desativar senha para recuperação por email
+        {/* Rótulos curtos: na coluna de 400px, os longos quebravam em duas linhas na pílula. */}
+        Desativar senha atual
       </Button>
       <Result state={state} />
     </form>

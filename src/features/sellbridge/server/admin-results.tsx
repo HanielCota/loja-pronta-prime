@@ -44,7 +44,33 @@ const statusLabels = new Map([
   ['medium', 'Média'],
   ['high', 'Alta'],
   ['urgent', 'Urgente'],
+  // Assinatura (os mesmos estados do Stripe no SellBridge).
+  ['free', 'Gratuita'],
+  ['trialing', 'Em teste'],
+  ['incomplete', 'Pagamento incompleto'],
+  ['incomplete_expired', 'Pagamento expirado'],
+  ['past_due', 'Pagamento atrasado'],
+  ['unpaid', 'Não paga'],
 ]);
+
+/**
+ * O SellBridge manda alguns valores como códigos em inglês ("seller", "free"); a interface é toda
+ * em português, então eles ganham um rótulo. Código desconhecido continua aparecendo como veio.
+ */
+const valueLabels: Readonly<Record<string, ReadonlyMap<string, string>>> = {
+  kind: new Map([
+    ['seller', 'Vendedora'],
+    ['supplier', 'Fornecedor'],
+    ['admin', 'Administração'],
+  ]),
+  'subscription.plan': new Map([
+    ['free', 'Gratuito'],
+    ['start', 'Start'],
+    ['pro', 'Pro'],
+    ['essential', 'Essencial'],
+    ['essencial', 'Essencial'],
+  ]),
+};
 
 const scopeLabels = new Map([
   ['organizations:read', 'Organizações'],
@@ -260,6 +286,11 @@ function fieldValue(record: Record<string, unknown>, key: string) {
     Number.isFinite(Date.parse(value))
   ) {
     return (value.length === 10 ? calendarFormat : timeFormat).format(new Date(value));
+  }
+
+  const labels = Object.hasOwn(valueLabels, key) ? valueLabels[key] : undefined;
+  if (labels) {
+    return labels.get(value.toLowerCase()) ?? value;
   }
 
   return /status$|^priority$/i.test(key) ? (statusLabels.get(value) ?? value) : value;

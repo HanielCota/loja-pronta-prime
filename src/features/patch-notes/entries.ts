@@ -114,6 +114,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a atualização, cada item dos menus tem um ícone próprio. No menu do SLL, Loja Pronta usa uma sacola e Minhas Lojas continua com a loja. No painel administrativo, Visão geral, Contas, Compras da Hotmart, Cursos, Especialistas e vídeos e Conexão Bling deixam de repetir o ícone do grupo ou de outro item.',
       },
+      {
+        kind: 'Correção',
+        title: 'Telas do painel e da mentoria mais claras',
+        description:
+          'Após a atualização, os resultados do SellBridge no painel administrativo aparecem em português (tipo de conta, plano e situação da assinatura). Em Textos das páginas, os títulos dos grupos ficam do mesmo tamanho dos outros resumos. Na conta da aluna, os botões Desativar senha atual e Sair de todos os aparelhos cabem em uma linha. Quem abre a Mentoria sem ter comprado vê o motivo e um botão para o Método SLL.',
+      },
     ],
   },
   {
