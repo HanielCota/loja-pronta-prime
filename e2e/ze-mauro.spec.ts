@@ -437,7 +437,7 @@ test('publishes a renamed module and a pending video from the Zé course lists',
 
     await page.reload();
     await expect(studentLesson.getByText('Em breve', { exact: true })).toHaveCount(0);
-    await expect(page.getByText(/de 58 aulas concluídas/)).toBeVisible();
+    await expect(page.getByText(`0 de ${courseVideoCount + 1} aulas concluídas`)).toBeVisible();
     await studentLesson.getByRole('link', { name: new RegExp(lessonTitle) }).click();
     await expect(page).toHaveURL(`/ze-mauro/aula/${fixture.lesson_id}`);
     await expect(page.locator('iframe')).toHaveAttribute('src', new RegExp(`[?&]v=${videoId}&`));
