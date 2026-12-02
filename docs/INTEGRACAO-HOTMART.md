@@ -6,16 +6,19 @@ After deployment, new Hotmart student accounts start with the owner-requested te
 
 ## Zé Mauro mentorship offers
 
-Migration `0096_hotmart-mentorship-products` registers the Pri main and commercial products
-(`8885750`, `8895636`) and the Thiago account product (`9082512`). Authenticated events bind each
-ID to its ucode. The offer unlocks the mentorship and its resources. A refund or chargeback
-removes the affected purchase's access. The legacy environment ucode is still supported.
+The Pri main and commercial products (`8885750`, `8895636`) and the Thiago account product
+(`9082512`) unlock the mentorship and its resources. Authenticated events bind each ID to its
+ucode. A refund or chargeback removes the affected purchase's access. The legacy environment
+ucode is still supported.
 
-After the deployment, reprocess retained events from Pri's products in the application container:
+Once the rolling deployment has finished and the updated application is serving traffic,
+register the three product IDs and reprocess retained events from Pri's products in the
+application container:
 
 ```sh
 cd /app/build/runtime
-node replay-mentorship-purchases.mjs 8885750 8895636
+node manage-mentorship-products.mjs configure 8885750 8895636 9082512
+node manage-mentorship-products.mjs replay 8885750 8895636
 ```
 
 Each batch processes up to 50 stored events, starting with refunds and chargebacks. Check for

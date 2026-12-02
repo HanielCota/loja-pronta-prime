@@ -673,13 +673,6 @@
       "when": 1796240734256,
       "tag": "0095_mentorship-review-accounts",
       "breakpoints": true
-    },
-    {
-      "idx": 96,
-      "version": "7",
-      "when": 1796242767153,
-      "tag": "0096_hotmart-mentorship-products",
-      "breakpoints": true
     }
   ]
 }

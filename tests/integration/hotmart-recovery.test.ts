@@ -63,17 +63,16 @@ afterAll(async () => {
   await db
     .delete(s.hotmartProductMappings)
     .where(inArray(s.hotmartProductMappings.productUcode, codes));
-  await db
-    .update(s.hotmartProductIds)
-    .set({ productUcode: null })
-    .where(inArray(s.hotmartProductIds.productUcode, codes));
-  await db.delete(s.hotmartProductIds).where(eq(s.hotmartProductIds.productId, 6_129_712));
+  await db.delete(s.hotmartProductIds).where(inArray(s.hotmartProductIds.productUcode, codes));
   await db.delete(s.user).where(inArray(s.user.email, emails));
   await db.$client.end();
 });
 
 test('all three mentorship offers bind their codes and grant only the mentorship', async () => {
   for (const id of [8885750, 8895636, 9082512]) {
+    await db
+      .insert(s.hotmartProductIds)
+      .values({ productId: id, access: 'mentorship', expert: 'ze' });
     const approval = purchase(id);
     expect(await processHotmartEvent(approval)).toBe(
       'Compra aprovada; acesso à mentoria liberado.',

@@ -70,9 +70,9 @@ const bundles = [
     failure: 'Failed to prepare mentorship review account provisioning.',
   },
   {
-    entry: 'scripts/replay-mentorship-purchases.ts',
-    name: 'replay-mentorship-purchases.mjs',
-    failure: 'Failed to prepare mentorship purchase recovery.',
+    entry: 'scripts/manage-mentorship-products.ts',
+    name: 'manage-mentorship-products.mjs',
+    failure: 'Failed to prepare Hotmart mentorship product maintenance.',
   },
 ];
 
