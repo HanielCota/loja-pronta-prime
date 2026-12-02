@@ -531,3 +531,54 @@ test('published course cache survives private completion and publication invalid
     await operatorContext.close();
   }
 });
+
+test('complementary courses links published platform sections for members with both courses', async ({
+  page,
+}) => {
+  test.slow();
+  await signIn(page, emails[1]!, PASSWORD, '/sll/cursos');
+  const platforms = page.getByRole('list', { name: 'Plataformas do SLL' });
+  await expect(platforms.getByRole('listitem')).toHaveText(['Shopee']);
+
+  const productUcode = `e2e-complementary-${run}`;
+  await database().query(
+    "insert into hotmart_product_mappings (product_ucode, access, expert) values ($1, 'sll', 'ze')",
+    [productUcode],
+  );
+  await database().query(
+    "insert into student_experiences (user_id, expert, manual_expert) values ($1, 'pri', 'pri')",
+    [userIds[1]],
+  );
+  await database().query(
+    `insert into hotmart_purchases
+      (transaction, buyer_email, product_ucode, user_id, expert, active, purchased_at, expires_at, last_event_at)
+     values ($1, $2, $3, $4, 'ze', true, now() - interval '1 day', now() + interval '1 year', now())`,
+    [productUcode, emails[1], productUcode, userIds[1]],
+  );
+
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((value) => localStorage.setItem('theme', value), theme);
+      await page.goto('/sll/cursos');
+      await expect(page.locator('html')).toHaveClass(new RegExp(theme));
+      await expect(platforms).not.toContainText('em breve');
+      await expectNoA11yViolations(page);
+
+      for (const [name, slug] of [
+        ['TikTok Shop', 'tiktok-shop'],
+        ['Mercado Livre', 'mercado-livre'],
+      ] as const) {
+        const link = platforms.getByRole('link', { name, exact: true });
+        await expect(link).toHaveAttribute('href', `/ze-mauro#${slug}`);
+        await link.press('Enter');
+        await expect(page).toHaveURL(`/ze-mauro#${slug}`);
+        const section = page.getByRole('region', { name: `Curso ${name}`, exact: true });
+        await expect(section).toBeInViewport();
+        await expect(section.getByRole('link').first()).toBeVisible();
+        await page.goBack();
+      }
+    }
+  }
+});
