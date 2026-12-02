@@ -3,7 +3,13 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, ArrowRight, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { panelCard } from '@/features/member/components/area-shell';
+import { SllLessonHeading } from '@/features/sll/components/sll-lesson-heading';
+import {
+  SllLessonLayout,
+  lessonContentClass,
+  lessonMaterialsClass,
+  lessonSequenceClass,
+} from '@/features/sll/components/sll-lesson-layout';
 import { SllLessonVideo } from '@/features/sll/components/sll-lesson-video';
 import { isProgressId } from '@/features/sll/progress-rules';
 import { ZeCourseShell } from '@/features/ze-mauro/components/course-shell';
@@ -38,6 +44,9 @@ export default async function ZeLessonPage({
     .flatMap(({ module }) => module.lessons)
     .filter((item) => zeLessonVideo(item.blocks));
   const index = available.findIndex((item) => item.id === lessonId);
+  const moduleLessons = location.module.lessons;
+  const number = moduleLessons.findIndex((item) => item.id === lessonId) + 1;
+  const isCompleted = completed.has(lesson.id);
   const previous = index > 0 ? available[index - 1] : undefined;
   const next = index >= 0 ? available[index + 1] : undefined;
   const saved = (await searchParams).resultado === 'saved';
@@ -57,16 +66,35 @@ export default async function ZeLessonPage({
       stages={modules.map(({ module }) => module)}
       currentModule={location.module}
       product="Curso Zé Mauro"
-      title={lesson.title}
-      intro={location.module.title}
+      title={location.module.title}
       backLink={{ href: `/ze-mauro#${location.module.anchor}`, label: 'Voltar às aulas' }}
     >
-      <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
-        <section className={`${panelCard} min-w-0 gap-5`} aria-label="Conteúdo da aula">
+      <SllLessonLayout>
+        <section className={lessonContentClass} aria-labelledby="lesson-title">
+          {video === null && (
+            <SllLessonHeading
+              title={lesson.title}
+              label={`Aula ${number} de ${moduleLessons.length}`}
+            />
+          )}
           <SllLessonVideo title={lesson.title} data={video ?? {}} main />
-          {description ? (
-            <p className="text-body text-pretty text-muted-foreground">{description}</p>
-          ) : null}
+          {video !== null && (
+            <SllLessonHeading
+              title={lesson.title}
+              label={`Aula ${number} de ${moduleLessons.length}`}
+            />
+          )}
+          {description && (
+            <section
+              aria-labelledby="lesson-details-title"
+              className="flex max-w-[65ch] flex-col gap-2"
+            >
+              <h2 id="lesson-details-title" className="text-headline font-semibold">
+                Sobre a aula
+              </h2>
+              <p className="text-body text-pretty text-muted-foreground">{description}</p>
+            </section>
+          )}
           {lesson.blocks
             .filter((block) => block.kind === 'text')
             .map((block) => {
@@ -77,79 +105,76 @@ export default async function ZeLessonPage({
                 </p>
               ) : null;
             })}
-          {links.length ? (
-            <section className="flex flex-col gap-2" aria-labelledby="lesson-links">
-              <h2 id="lesson-links" className="text-body font-semibold">
-                Links da aula
-              </h2>
-              <ul className="flex flex-col gap-1">
-                {links.map((link) => (
-                  <li key={link.id}>
-                    <a
-                      className="inline-flex min-h-11 items-center gap-2 text-body font-medium wrap-anywhere text-link underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&_svg]:shrink-0"
-                      href={link.url}
-                      rel="noreferrer"
-                      target="_blank"
-                    >
-                      <ExternalLink aria-hidden="true" className="size-5" />
-                      {link.label || link.url}
-                      <span className="sr-only"> (abre em outra aba)</span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-          {video && !preview ? (
-            <form action={setZeLessonCompletion} className="flex flex-col gap-3">
-              <input type="hidden" name="lessonId" value={lesson.id} />
-              <input
-                type="hidden"
-                name="completed"
-                value={completed.has(lesson.id) ? 'false' : 'true'}
-              />
-              <Button type="submit" variant={completed.has(lesson.id) ? 'soft' : 'default'}>
-                {completed.has(lesson.id) ? 'Desfazer conclusão' : 'Marcar como concluída'}
-              </Button>
-              <output className="text-sm text-muted-foreground">
-                {saved ? 'Seu progresso foi salvo. ' : ''}
-                {completed.has(lesson.id)
-                  ? 'Aula concluída.'
-                  : 'Marque quando terminar de assistir.'}
-              </output>
-            </form>
-          ) : null}
-          <nav aria-label="Navegar entre aulas" className="flex flex-wrap justify-between gap-3">
-            {previous ? (
-              <Button asChild variant="ghost" size="inline">
-                <Link href={`/ze-mauro/aula/${previous.id}`}>
-                  <ArrowLeft aria-hidden="true" />
-                  Aula anterior
-                </Link>
-              </Button>
-            ) : null}
-            {next ? (
-              <Button asChild variant="soft" size="inline">
-                <Link href={`/ze-mauro/aula/${next.id}`}>
-                  Próxima aula
-                  <ArrowRight aria-hidden="true" />
-                </Link>
-              </Button>
-            ) : null}
-          </nav>
+          <div className="flex flex-wrap items-start gap-3 border-t border-border pt-4 forced-colors:border-[CanvasText]">
+            <nav aria-label="Navegação da aula" className="flex min-w-0 flex-wrap gap-2">
+              {previous && (
+                <Button asChild variant="ghost" size="inline" className="px-3 whitespace-normal">
+                  <Link href={`/ze-mauro/aula/${previous.id}`}>
+                    <ArrowLeft aria-hidden="true" /> Aula anterior
+                  </Link>
+                </Button>
+              )}
+              {next && (
+                <Button asChild variant="soft" size="inline" className="px-3 whitespace-normal">
+                  <Link href={`/ze-mauro/aula/${next.id}`}>
+                    Próxima aula <ArrowRight aria-hidden="true" />
+                  </Link>
+                </Button>
+              )}
+            </nav>
+            {video && preview === false && (
+              <form
+                action={setZeLessonCompletion}
+                className="flex min-w-0 flex-col items-start gap-2 @3xl:ms-auto"
+              >
+                <input type="hidden" name="lessonId" value={lesson.id} />
+                <input type="hidden" name="completed" value={String(isCompleted === false)} />
+                <Button
+                  size="inline"
+                  type="submit"
+                  className="max-w-full px-4 whitespace-normal"
+                  variant={isCompleted ? 'soft' : 'default'}
+                >
+                  {isCompleted ? 'Desfazer conclusão' : 'Marcar como concluída'}
+                </Button>
+                <output className="text-sm text-muted-foreground">
+                  {saved && 'Seu progresso foi salvo. '}
+                  {isCompleted ? 'Aula concluída.' : 'Marque quando terminar de assistir.'}
+                </output>
+              </form>
+            )}
+          </div>
         </section>
-        <section
-          className={`${panelCard} min-w-0 gap-4 self-start`}
-          aria-label="Aulas deste módulo"
-        >
-          <h2 className="text-body font-semibold">{location.module.title}</h2>
-          <ZeLessonList
-            lessons={location.module.lessons}
-            completed={completed}
-            currentId={lesson.id}
-          />
-        </section>
-      </div>
+        <aside className={lessonSequenceClass} aria-label="Aulas deste módulo">
+          <h2 className="shrink-0 border-b border-border px-1 pb-3 text-body font-semibold">
+            {location.module.title}
+          </h2>
+          <ZeLessonList lessons={moduleLessons} completed={completed} currentId={lesson.id} />
+        </aside>
+        {links.length > 0 && (
+          <section className={lessonMaterialsClass} aria-labelledby="lesson-links">
+            <h2 id="lesson-links" className="text-headline font-semibold">
+              Links da aula
+            </h2>
+            <ul className="flex flex-col gap-1">
+              {links.map((link) => (
+                <li key={link.id}>
+                  <a
+                    className="inline-flex min-h-11 items-center gap-2 text-body font-medium wrap-anywhere text-link underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&_svg]:shrink-0"
+                    href={link.url}
+                    rel="noreferrer"
+                    target="_blank"
+                  >
+                    <ExternalLink aria-hidden="true" className="size-5" />
+                    {link.label || link.url}
+                    <span className="sr-only"> (abre em outra aba)</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </SllLessonLayout>
     </ZeCourseShell>
   );
 }

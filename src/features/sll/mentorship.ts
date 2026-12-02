@@ -2,6 +2,10 @@ import { pandaVideoId, PANDA_PLAYER_ORIGIN } from './panda-video';
 
 export const MENTORSHIP_PATH = '/sll/mentoria';
 export const MENTORSHIP_TITLE = 'Mentoria C/ Zé Mauro';
+
+export function mentorshipVideoPath(kind: 'aula' | 'gravacao', key: number | string): string {
+  return [MENTORSHIP_PATH, kind, key].join('/');
+}
 export const MENTORSHIP_LESSONS = [
   'Aula de boas-vindas',
   'Aula 1',
@@ -59,7 +63,7 @@ export type MentorshipFormState = {
   values?: Record<string, string>;
 };
 
-export function youtubeWatchUrl(value: string): string | null {
+export function youtubeVideoId(value: string): string | null {
   try {
     const url = new URL(value.trim());
     if (url.protocol !== 'https:' || url.username || url.password || url.port) {
@@ -75,10 +79,23 @@ export function youtubeWatchUrl(value: string): string | null {
           : youtube
             ? /^\/live\/([^/]+)\/?$/.exec(url.pathname)?.[1]
             : null;
-    return id && /^[\w-]{11}$/.test(id) ? `https://www.youtube.com/watch?v=${id}` : null;
+    return id && isYouTubeVideoId(id) ? id : null;
   } catch {
     return null;
   }
+}
+
+export function isYouTubeVideoId(value: unknown): value is string {
+  return typeof value === 'string' && /^[\w-]{11}$/.test(value);
+}
+
+export function youtubeWatchUrl(value: string): string | null {
+  const id = youtubeVideoId(value);
+  if (id === null) {
+    return null;
+  }
+
+  return 'https://www.youtube.com/watch?v=' + id;
 }
 
 export function mentorshipLessonUrl(value: string): string | null {

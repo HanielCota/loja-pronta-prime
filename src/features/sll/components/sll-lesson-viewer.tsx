@@ -23,6 +23,13 @@ import { cn } from '@/lib/utils';
 import { SLL_SUPPLIERS_PATH } from '@/features/sellbridge/catalog-links';
 import { SllProgress } from './sll-progress';
 import { SllLessonVideo } from './sll-lesson-video';
+import { SllLessonHeading } from './sll-lesson-heading';
+import {
+  SllLessonLayout,
+  lessonContentClass,
+  lessonSequenceClass,
+  lessonMaterialsClass,
+} from './sll-lesson-layout';
 import { sllLessonHref, sllLibraryReturnHref } from '../lesson-navigation';
 import { describeSllMaterial } from '../material-format';
 import { formatDuration } from '../duration';
@@ -216,21 +223,14 @@ export function SllLessonViewer({
     window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'instant' : 'smooth' });
   }, [data.lesson.id, isLocked]);
 
+  const lessonNumber = data.lesson.sourceNumber
+    ? `Aula ${data.lesson.sourceNumber}`
+    : `Aula ${data.lesson.number} de ${data.lesson.total}`;
+  const lessonDuration = data.lesson.durationMinutes
+    ? ` · ${formatDuration(data.lesson.durationMinutes)}`
+    : '';
   const lessonHeading = (
-    <div className="flex flex-col gap-2">
-      <p className="text-sm font-semibold tracking-wide text-link uppercase">
-        {data.lesson.sourceNumber
-          ? `Aula ${data.lesson.sourceNumber}`
-          : `Aula ${data.lesson.number} de ${data.lesson.total}`}
-        {data.lesson.durationMinutes ? ` · ${formatDuration(data.lesson.durationMinutes)}` : ''}
-      </p>
-      <h2
-        id="lesson-title"
-        tabIndex={-1}
-        className="text-title font-bold text-balance wrap-anywhere text-foreground outline-none sm:text-title-lg"
-      >
-        {data.lesson.title}
-      </h2>
+    <SllLessonHeading title={data.lesson.title} label={lessonNumber + lessonDuration}>
       {isMethodLesson ? (
         <p className="text-sm text-muted-foreground">
           {data.stage.slug === 'etapa-3'
@@ -238,11 +238,11 @@ export function SllLessonViewer({
             : `Passo ${data.module.number} · ${data.stage.title}`}
         </p>
       ) : null}
-    </div>
+    </SllLessonHeading>
   );
 
   return (
-    <div className="@container flex flex-col gap-6">
+    <>
       {isLocked ? (
         <section className={cn(panelCard, 'gap-4')} aria-labelledby="locked-lesson-title">
           <h2
@@ -260,11 +260,8 @@ export function SllLessonViewer({
           </Button>
         </section>
       ) : (
-        <div className="grid items-start gap-5 @[40rem]:grid-cols-[minmax(0,3fr)_minmax(14rem,1fr)] @[40rem]:grid-rows-[auto_1fr]">
-          <section
-            className="flex min-w-0 flex-col gap-4 @[40rem]:col-start-1 @[40rem]:row-start-1"
-            aria-labelledby="lesson-title"
-          >
+        <SllLessonLayout>
+          <section className={lessonContentClass} aria-labelledby="lesson-title">
             {hasPrimaryPlayer ? null : lessonHeading}
             {firstVideo ? (
               <SllLessonVideo
@@ -365,13 +362,7 @@ export function SllLessonViewer({
             </div>
           </section>
 
-          <aside
-            className={cn(
-              panelCard,
-              'min-w-0 gap-3 p-3 sm:p-3 @[40rem]:sticky @[40rem]:top-6 @[40rem]:col-start-2 @[40rem]:row-span-2 @[40rem]:row-start-1 @[40rem]:max-h-[calc(100dvh-3rem)]',
-            )}
-            aria-label="Aulas deste módulo"
-          >
+          <aside className={lessonSequenceClass} aria-label="Aulas deste módulo">
             <div className="flex shrink-0 flex-col gap-2 border-b border-border px-1 pb-3 forced-colors:border-[CanvasText]">
               <h2 className="text-body font-semibold text-foreground">{sequenceTitle}</h2>
               {isMethodLesson ? (
@@ -450,13 +441,7 @@ export function SllLessonViewer({
             ) : null}
           </aside>
           {hasLessonResources ? (
-            <section
-              aria-labelledby="lesson-resources-title"
-              className={cn(
-                panelCard,
-                'min-w-0 gap-4 p-5 sm:p-6 @[40rem]:col-start-1 @[40rem]:row-start-2',
-              )}
-            >
+            <section aria-labelledby="lesson-resources-title" className={lessonMaterialsClass}>
               <h2 id="lesson-resources-title" className="text-headline font-semibold">
                 {hasSupplementaryContent ? 'Materiais e recursos' : 'Recursos desta aula'}
               </h2>
@@ -571,9 +556,9 @@ export function SllLessonViewer({
               ) : null}
             </section>
           ) : null}
-        </div>
+        </SllLessonLayout>
       )}
-    </div>
+    </>
   );
 }
 

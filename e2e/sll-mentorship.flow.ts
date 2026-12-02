@@ -19,6 +19,7 @@ const checkoutDate = Date.now() - 60_000;
 const bothPurchase = `HP-${randomUUID()}`;
 const mentorshipPurchase = `HP-${randomUUID()}`;
 const representativePath = '/sll/recursos/assistentes/anuncio-lucrativo';
+const pandaVideo = '9763f4fe-4937-44ea-b50b-0f1ccc7d7779';
 function futureLiveTime() {
   return mentorshipLiveInput(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000));
 }
@@ -28,6 +29,14 @@ test.describe.configure({ mode: 'serial' });
 test.beforeAll(async () => {
   assertTestDatabase();
   await importInitialSllContent(database());
+  await database().query(
+    'insert into mentorship_lessons (slot, title, video_url, materials) values (1, $1, $2, $3)',
+    [
+      'Aula 1 – Introdução',
+      pandaVideo,
+      JSON.stringify([{ label: 'Planilha', value: 'https://example.com/planilha' }]),
+    ],
+  );
   await database().query(
     "insert into hotmart_settings (id, encrypted_hottok) values ('main', $1)",
     [encryptHottok(hottok)],
@@ -141,7 +150,7 @@ test('administrators can preview the mentorship from their own account without a
       await page.goto('/sll/mentoria');
       await expect(
         page.getByRole('link', { name: /Assistir aula · Aula de boas-vindas/ }),
-      ).toHaveAttribute('href', 'https://www.youtube.com/watch?v=abcdefghijk');
+      ).toHaveAttribute('href', '/sll/mentoria/aula/0');
       await expect(page.getByRole('link', { name: /Abrir live no YouTube/ })).toBeVisible();
       await expect(page.getByRole('link', { name: /Ver gravação/ })).toBeVisible();
     }
@@ -162,6 +171,9 @@ test('administrators can preview the mentorship from their own account without a
   ).toBeVisible();
   const response = await page.request.get('/sll/mentoria');
   expect(await response.text()).not.toMatch(/abcdefghijk|lmnopqrstuv/);
+  await page.goto('/sll/mentoria/aula/1');
+  await expect(page).toHaveURL('/sll/mentoria');
+  await expect(page.locator('iframe')).toHaveCount(0);
 });
 
 test('the history identifies a pending purchase and lets an administrator recover it', async ({
@@ -217,8 +229,8 @@ test('mentorship buyers reach published content on desktop and mobile', async ({
       );
       await expect(
         page.getByRole('link', { name: /Assistir aula · Aula de boas-vindas/ }),
-      ).toHaveAttribute('href', 'https://www.youtube.com/watch?v=abcdefghijk');
-      await expect(page.getByText('Em breve', { exact: true })).toHaveCount(6);
+      ).toHaveAttribute('href', '/sll/mentoria/aula/0');
+      await expect(page.getByText('Em breve', { exact: true })).toHaveCount(5);
       await expect(
         page
           .getByRole('region', { name: 'Calendário das lives' })
@@ -226,7 +238,7 @@ test('mentorship buyers reach published content on desktop and mobile', async ({
       ).toBeVisible();
       await expect(page.getByRole('link', { name: /Ver gravação/ })).toHaveAttribute(
         'href',
-        'https://www.youtube.com/watch?v=lmnopqrstuv',
+        /^\/sll\/mentoria\/gravacao\/[\w-]+$/,
       );
       const lessons = page.getByRole('region', { name: 'Aulas gravadas' });
       const calendar = page.getByRole('region', { name: 'Calendário das lives' });
@@ -241,6 +253,48 @@ test('mentorship buyers reach published content on desktop and mobile', async ({
       }
 
       await expectNoA11yViolations(page);
+
+      await page.getByRole('link', { name: /Assistir aula · Aula 1/ }).click();
+      await expect(page).toHaveURL('/sll/mentoria/aula/1');
+      const player = page.locator('iframe[title="Vídeo da aula: Aula 1 – Introdução"]');
+      const sequence = page.getByRole('complementary', { name: 'Aulas gravadas' });
+      await expect(player).toHaveAttribute(
+        'src',
+        new RegExp('v=' + pandaVideo + '&autoplay=false'),
+      );
+      await expect(sequence.locator('[aria-current="step"]')).toHaveText('Aula 1 – Introdução');
+      await expect(page.getByRole('link', { name: /Planilha/ })).toHaveAttribute(
+        'href',
+        'https://example.com/planilha',
+      );
+      const playerBox = await player.boundingBox();
+      const sequenceBox = await sequence.boundingBox();
+      const headingBox = await page
+        .getByRole('heading', { name: 'Aula 1 – Introdução' })
+        .boundingBox();
+      expect(playerBox).not.toBeNull();
+      expect(sequenceBox).not.toBeNull();
+      expect(headingBox!.y).toBeGreaterThanOrEqual(playerBox!.y + playerBox!.height);
+      if (width === 390) {
+        expect(sequenceBox!.y).toBeGreaterThanOrEqual(playerBox!.y + playerBox!.height);
+      } else {
+        expect(sequenceBox!.x).toBeGreaterThanOrEqual(playerBox!.x + playerBox!.width);
+      }
+
+      await expectNoA11yViolations(page, ['iframe']);
+      await page.getByRole('link', { name: 'Aula anterior' }).click();
+      await expect(page).toHaveURL('/sll/mentoria/aula/0');
+      await expect(page.locator('iframe')).toHaveAttribute(
+        'src',
+        'https://www.youtube-nocookie.com/embed/abcdefghijk?playsinline=1',
+      );
+      await page.getByRole('link', { name: 'Voltar às aulas' }).click();
+      await page.getByRole('link', { name: /Ver gravação/ }).click();
+      await expect(page).toHaveURL(/\/sll\/mentoria\/gravacao\//);
+      await expect(page.locator('iframe')).toHaveAttribute(
+        'src',
+        'https://www.youtube-nocookie.com/embed/lmnopqrstuv?playsinline=1',
+      );
     }
   }
 });
@@ -270,7 +324,8 @@ test('the webhook unlocks the mentorship alone and a refund removes access', asy
   await signIn(page, emails[4]!, PASSWORD);
   await page.goto('/');
   await expect(page).toHaveURL('/sll/mentoria');
-  await expect(page.getByRole('link', { name: /Ver gravação/ })).toBeVisible();
+  await page.getByRole('link', { name: /Ver gravação/ }).click();
+  await expect(page.locator('iframe')).toHaveAttribute('src', /embed\/lmnopqrstuv/);
   await page.goto('/sll/metodo');
   await expect(page).toHaveURL('/sll/mentoria');
 

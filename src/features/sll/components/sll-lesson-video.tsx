@@ -5,6 +5,7 @@ import { preconnect } from 'react-dom';
 import { CirclePlay } from 'lucide-react';
 import { PANDA_PLAYER_ORIGIN, pandaPlaybackVideoId, pandaVideoEmbedUrl } from '../panda-video';
 import { parseProgressPosition } from '../progress-rules';
+import { isYouTubeVideoId } from '../mentorship';
 
 const SAVE_INTERVAL_MS = 15_000;
 
@@ -35,10 +36,18 @@ export function SllLessonVideo({
   main?: boolean;
   progress?: PlaybackProgress;
 }) {
-  const embedUrl = pandaVideoEmbedUrl(data);
+  const pandaUrl = pandaVideoEmbedUrl(data);
+  let src = pandaUrl;
+
+  if (data.provider === 'youtube' && isYouTubeVideoId(data.videoId)) {
+    src = `https://www.youtube-nocookie.com/embed/${data.videoId}?playsinline=1`;
+  }
+
   const [startTime] = useState(() => parseProgressPosition(progress?.positionSeconds) ?? 0);
-  const src =
-    embedUrl && progress ? `${embedUrl}&saveProgress=false&startTime=${startTime}` : embedUrl;
+  if (pandaUrl !== null && progress !== undefined) {
+    src = `${pandaUrl}&saveProgress=false&startTime=${startTime}`;
+  }
+
   const iframe = useRef<HTMLIFrameElement>(null);
   const { trackId, lessonId, enabled } = progress ?? {};
   const videoId = progress ? pandaPlaybackVideoId(data) : null;
@@ -130,7 +139,7 @@ export function SllLessonVideo({
   }, [enabled, trackId, lessonId, startTime, videoId]);
 
   if (src && main) {
-    preconnect(PANDA_PLAYER_ORIGIN);
+    preconnect(new URL(src).origin);
   }
 
   if (!src) {

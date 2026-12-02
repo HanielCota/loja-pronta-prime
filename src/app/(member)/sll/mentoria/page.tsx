@@ -1,28 +1,26 @@
 import type { Metadata } from 'next';
-import { ArrowUpRight, CalendarDays, CirclePlay, ExternalLink, Video } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowRight, ArrowUpRight, CalendarDays, CirclePlay, Video } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { hasAdminRole } from '@/features/admin/access';
 import {
   CenteredMemberPage,
   panelCard,
   statusBadge,
 } from '@/features/member/components/area-shell';
-import {
-  readProductAccess,
-  requireProduct,
-  requireStudent,
-} from '@/features/products/server/access';
-import { hasMentorshipPurchase } from '@/features/hotmart/server/mentorship-purchase';
+import { requireProduct } from '@/features/products/server/access';
 import {
   MENTORSHIP_LESSONS,
   MENTORSHIP_PATH,
   MENTORSHIP_TITLE,
   mentorshipLiveDate,
-  mentorshipMaterialUrl,
   mentorshipRecordingDate,
-  type MentorshipMaterial,
+  mentorshipVideoPath,
 } from '@/features/sll/mentorship';
-import { getMentorshipLessons, getMentorshipSchedule } from '@/features/sll/server/mentorship';
+import {
+  getMentorshipAccess,
+  getMentorshipLessons,
+  getMentorshipSchedule,
+} from '@/features/sll/server/mentorship';
 import { SllRowIcon } from '@/features/sll/components/sll-grouped-list';
 import { cn } from '@/lib/utils';
 import { SllPage } from '@/features/sll/sll-area-shell';
@@ -46,45 +44,26 @@ function VideoLink({ href, label, title }: { href: string; label: string; title:
   );
 }
 
-function LessonMaterials({ title, materials }: { title: string; materials: MentorshipMaterial[] }) {
-  if (!materials.length) return null;
+function WatchLink({ href, label, title }: { href: string; label: string; title: string }) {
   return (
-    <ul className="flex w-full flex-col gap-1" aria-label={`Materiais · ${title}`}>
-      {materials.map((material) => {
-        const url = mentorshipMaterialUrl(material.value);
-        return (
-          <li key={`${material.label}:${material.value}`} className="text-body wrap-anywhere">
-            {url ? (
-              <a
-                className="inline-flex min-h-11 items-center gap-2 font-medium text-link underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&_svg]:shrink-0"
-                href={url}
-                rel="noreferrer"
-                target="_blank"
-              >
-                <ExternalLink aria-hidden="true" className="size-5" />
-                {material.label}
-                <span className="sr-only"> (abre em outra aba)</span>
-              </a>
-            ) : (
-              <>
-                <span className="text-muted-foreground">{material.label}: </span>
-                <span className="font-medium select-all">{material.value}</span>
-              </>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+    <Button
+      asChild
+      variant="soft"
+      size="inline"
+      className="w-fit max-w-full self-start px-4 whitespace-normal"
+    >
+      <Link href={href}>
+        {label}
+        <ArrowRight aria-hidden="true" />
+        <span className="sr-only"> · {title}</span>
+      </Link>
+    </Button>
   );
 }
 
 export default async function MentorshipPage() {
-  const { session, products } = await requireStudent(MENTORSHIP_PATH);
-  const adminPreview = !session.session.impersonatedBy && hasAdminRole(session.user.role);
-  const [sllAccess, mentorshipAccess] = await Promise.all([
-    readProductAccess('sll'),
-    adminPreview || hasMentorshipPurchase(session.user.id),
-  ]);
+  const { session, products, sllAccess, mentorshipAccess } =
+    await getMentorshipAccess(MENTORSHIP_PATH);
 
   if (!mentorshipAccess) {
     await requireProduct('sll', MENTORSHIP_PATH);
@@ -140,11 +119,14 @@ export default async function MentorshipPage() {
                   >
                     <span className="text-body font-medium wrap-anywhere">{title}</span>
                     {lesson?.videoUrl ? (
-                      <VideoLink href={lesson.videoUrl} label="Assistir aula" title={title} />
+                      <WatchLink
+                        href={mentorshipVideoPath('aula', slot)}
+                        label="Assistir aula"
+                        title={title}
+                      />
                     ) : (
                       <span className={statusBadge}>Em breve</span>
                     )}
-                    <LessonMaterials title={title} materials={lesson?.materials ?? []} />
                   </li>
                 );
               })}
@@ -217,8 +199,8 @@ export default async function MentorshipPage() {
                         {mentorshipRecordingDate.format(live.startsAt)}
                       </time>
                       {live.recordingUrl ? (
-                        <VideoLink
-                          href={live.recordingUrl}
+                        <WatchLink
+                          href={mentorshipVideoPath('gravacao', live.id)}
                           label="Ver gravação"
                           title={live.title}
                         />
