@@ -222,8 +222,10 @@ test('SLL students without the mentorship purchase use the tools but not the men
   ).toBeVisible();
   const response = await page.request.get('/sll/mentoria');
   expect(await response.text()).not.toMatch(/abcdefghijk|lmnopqrstuv/);
-  // As Ferramentas são de todo o SLL: só a mentoria continua exclusiva de quem a comprou.
-  await expect(page.getByRole('link', { name: 'Acessar recursos' })).toBeVisible();
+  // Sem a compra, a página da mentoria só mostra o aviso e o caminho para o Método. As Ferramentas
+  // são de todo o SLL: elas abrem pelo menu, sem voltar para a mentoria.
+  await expect(page.getByRole('link', { name: 'Ir para o Método SLL' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ferramentas Automáticas' }).first()).toBeVisible();
 
   for (const path of [
     '/sll/recursos',
