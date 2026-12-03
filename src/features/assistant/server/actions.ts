@@ -43,6 +43,8 @@ export async function startAssistantPlan(form: FormData): Promise<void> {
           target: sllPlanIntake.userId,
           set: { storeAge: storeAge.data, updatedAt: new Date() },
         });
+      // O menu do SLL (no layout) passa a mostrar "Meu plano" depois do pedido.
+      revalidatePath('/sll', 'layout');
       redirect('/sll/plano?resultado=history');
     }
     // Só a loja nova precisa de um caminho válido.
@@ -52,7 +54,7 @@ export async function startAssistantPlan(form: FormData): Promise<void> {
     });
     if (!parsed.success) redirect('/sll/plano?resultado=invalid');
     const plan = await createAssistantPlan(userId, parsed.data);
-    revalidatePath('/sll/plano');
+    revalidatePath('/sll', 'layout');
     redirect(`/sll/plano?resultado=${plan ? 'started' : 'preparing'}`);
   });
 }

@@ -186,7 +186,7 @@ test('administrators can preview the mentorship from their own account without a
   await expect(page.getByRole('complementary', { name: 'Acesso à conta da aluna' })).toBeVisible();
   await page.goto('/sll/mentoria');
   await expect(
-    page.getByText('As aulas, as lives e os recursos são exclusivos de quem comprou a mentoria.'),
+    page.getByText('As aulas e as lives são exclusivas de quem comprou a mentoria.'),
   ).toBeVisible();
   const response = await page.request.get('/sll/mentoria');
   expect(await response.text()).not.toMatch(/abcdefghijk|lmnopqrstuv/);
@@ -209,7 +209,7 @@ test('the history identifies a pending purchase and lets an administrator recove
   await expect(history.getByText('Compra aprovada; acesso à mentoria liberado.')).toBeVisible();
 });
 
-test('SLL students without the mentorship purchase never receive the protected links', async ({
+test('SLL students without the mentorship purchase use the tools but not the mentorship', async ({
   page,
 }) => {
   await signIn(page, emails[1]!, PASSWORD, '/sll/mentoria');
@@ -218,11 +218,12 @@ test('SLL students without the mentorship purchase never receive the protected l
     'page',
   );
   await expect(
-    page.getByText('As aulas, as lives e os recursos são exclusivos de quem comprou a mentoria.'),
+    page.getByText('As aulas e as lives são exclusivas de quem comprou a mentoria.'),
   ).toBeVisible();
   const response = await page.request.get('/sll/mentoria');
   expect(await response.text()).not.toMatch(/abcdefghijk|lmnopqrstuv/);
-  await expect(page.getByRole('link', { name: 'Acessar recursos' })).toHaveCount(0);
+  // As Ferramentas são de todo o SLL: só a mentoria continua exclusiva de quem a comprou.
+  await expect(page.getByRole('link', { name: 'Acessar recursos' })).toBeVisible();
 
   for (const path of [
     '/sll/recursos',
@@ -232,14 +233,13 @@ test('SLL students without the mentorship purchase never receive the protected l
     representativePath,
   ]) {
     await page.goto(path);
-    await expect(page).toHaveURL('/sll/mentoria');
+    await expect(page).toHaveURL(path);
   }
 
   const download = await page.request.get('/api/sll/ferramentas/material/planilha-custos', {
     maxRedirects: 0,
   });
-  expect(download.headers().location).toBe('/sll/mentoria');
-  expect(download.headers()['content-disposition']).toBeUndefined();
+  expect(download.headers().location).not.toBe('/sll/mentoria');
 });
 
 test('mentorship buyers reach published content on desktop and mobile', async ({ page }) => {

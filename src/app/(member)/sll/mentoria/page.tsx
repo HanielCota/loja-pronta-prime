@@ -88,8 +88,8 @@ export default async function MentorshipPage() {
           </SllRowIcon>
           <h2 className="text-body font-semibold">A mentoria não faz parte do seu acesso</h2>
           <p className="text-body text-pretty text-muted-foreground">
-            As aulas, as lives e os recursos são exclusivos de quem comprou a mentoria. Enquanto
-            isso, siga o Método SLL: ele já leva sua loja do zero às vendas.
+            As aulas e as lives são exclusivas de quem comprou a mentoria. Enquanto isso, siga o
+            Método SLL: ele já leva sua loja do zero às vendas.
           </p>
           <Button asChild className="w-fit max-w-full whitespace-normal">
             <Link href="/sll/metodo">

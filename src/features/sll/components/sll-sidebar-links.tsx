@@ -178,6 +178,7 @@ export function SllSidebarLinks({
   hasZeCourse,
   hasStore,
   hasResources,
+  hasPlan,
 }: {
   variant: 'rail' | 'disclosure';
   stages: Stage[];
@@ -185,20 +186,31 @@ export function SllSidebarLinks({
   hasZeCourse: boolean;
   hasStore: boolean;
   hasResources: boolean;
+  /** Ela já pediu o plano na Etapa 2: só então "Meu plano" entra no menu. */
+  hasPlan: boolean;
 }) {
   const pathname = usePathname();
   const groupId = useId();
+  // "Comece aqui" abre o menu, antes dos grupos: é o primeiro passo de quem acabou de chegar.
+  const start: Destination = {
+    href: '/sll/comece-aqui',
+    label: copy.sidebarWelcome,
+    icon: CirclePlay,
+  };
   // Os itens do vídeo de boas-vindas ficam no lugar gravado, no topo de cada grupo; o que veio
   // depois entra no fim do grupo a que pertence, em vez de uma lista solta sem título.
   const operation: Destination[] = [
     { href: '/sll', label: copy.sidebarPanel, icon: ChartNoAxesCombined, exact: true },
     { href: '/sll/minhas-lojas', label: copy.sidebarStores, icon: Store },
-    { href: '/sll/plano', label: 'Meu plano', icon: CalendarDays },
   ];
+  // Antes do pedido, o plano mora na Etapa 2 (o botão "Abrir meu plano"): um item vazio no menu
+  // confundia quem ainda não chegou lá.
+  if (hasPlan) {
+    operation.push({ href: '/sll/plano', label: 'Meu plano', icon: CalendarDays });
+  }
   const method: Destination = { href: methodPath, label: copy.sidebarMethod, icon: GraduationCap };
   const learning: Destination[] = [
     { href: '/sll/cursos', label: copy.sidebarCourses, icon: Library },
-    { href: '/sll/comece-aqui', label: copy.sidebarWelcome, icon: CirclePlay },
   ];
 
   if (hasResources) {
@@ -225,7 +237,15 @@ export function SllSidebarLinks({
   }
 
   const section = sllSidebarSection(pathname, stages);
-  const destinations = [...stages, ...operation, method, ...learning, ...together, ...otherAreas];
+  const destinations = [
+    start,
+    ...stages,
+    ...operation,
+    method,
+    ...learning,
+    ...together,
+    ...otherAreas,
+  ];
   const current =
     destinations.find((item) => item.href === section) ??
     destinations.find((item) => !item.exact && section.startsWith(`${item.href}/`));
@@ -251,6 +271,7 @@ export function SllSidebarLinks({
 
   const navigation = (
     <nav aria-label="Seções do SLL" className="flex flex-col gap-4">
+      <ul>{links([start])}</ul>
       {group('operation', 'Minha operação', links(operation))}
       {group(
         'learning',

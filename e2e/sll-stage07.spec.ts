@@ -119,13 +119,13 @@ test('navega entre passos e libera a Etapa 2 somente após concluir as aulas obr
   await expect(page.getByRole('heading', { name: 'Etapa 2 de teste', exact: true })).toBeVisible();
 });
 
-test('Etapa 2 continua fechada para uma aluna sem a Etapa 1 concluída', async ({ page }) => {
+test('Etapa 2 abre para uma aluna sem a Etapa 1 concluída', async ({ page }) => {
   await signIn(page, lockedEmail, password, `/sll/metodo/etapa/${stageTwoId}`);
   await expect(page).toHaveURL(new RegExp(`/sll/metodo/etapa/${stageTwoId}$`));
+  await expect(page.getByRole('heading', { name: 'Etapa 2 de teste', exact: true })).toBeVisible();
   await expect(
     page.getByText('Conclua Etapa 1 de teste para abrir Etapa 2 de teste.', { exact: true }),
-  ).toBeVisible();
-  await expect(page.getByRole('link', { name: /Primeira aula de teste/ })).toHaveCount(0);
+  ).toHaveCount(0);
 });
 
 test('mantém a aluna no contexto quando a próxima etapa está em preparação', async ({ page }) => {

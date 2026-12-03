@@ -62,6 +62,8 @@ export const readSllTrackProgress = cache(async (trackId: string, userId: string
   const completedLessonIds = new Set(
     summary.lessons.filter((item) => item.completedAt !== null).map((item) => item.lessonId),
   );
+  // Todas as etapas ficam abertas desde o início: a aluna precisa ver o plano (Etapa 2) e o
+  // conhecimento prático (Etapa 3) enquanto monta a loja. O progresso continua contando.
   const stageAccess = new Map(
     resolveSequentialStageAccess(
       track.stages.map((stage) => ({
@@ -73,12 +75,7 @@ export const readSllTrackProgress = cache(async (trackId: string, userId: string
             .map((lesson) => ({ completed: completedLessonIds.has(lesson.id) })),
         ),
       })),
-    ).map((stage) => {
-      if (track.kind !== 'method') {
-        return [stage.stageId, { ...stage, isUnlocked: true, lockMessage: null }] as const;
-      }
-      return [stage.stageId, stage] as const;
-    }),
+    ).map((stage) => [stage.stageId, { ...stage, isUnlocked: true, lockMessage: null }] as const),
   );
 
   return {
