@@ -30,6 +30,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a atualização, Comece aqui será o primeiro item do menu do SLL. Meu plano só aparecerá no menu depois que a aluna pedir o plano na Etapa 2.',
       },
+      {
+        kind: 'Novo',
+        title: 'Fotos nas publicações da comunidade',
+        description:
+          'Após a atualização, a aluna poderá anexar uma foto (JPG, PNG ou WebP) a cada publicação, como um print de venda ou a foto de um depoimento. A foto aparece no cartão, só para ela e para a equipe, e sai junto quando a publicação é removida.',
+      },
     ],
   },
   {

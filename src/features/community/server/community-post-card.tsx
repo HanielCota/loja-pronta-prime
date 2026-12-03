@@ -7,6 +7,7 @@ import { greetingName } from '@/features/products/names';
 import { ConfirmAction } from '@/features/staff/components/confirm-action';
 import { cn } from '@/lib/utils';
 import { countLabel, postedAgo, type CommunityPath } from '../model';
+import { communityPhotoSrc } from '../photo';
 import { removeCommunityComment, removeCommunityPost, toggleCommunityLike } from './actions';
 import type { readCommunityFeed } from './feed';
 import { CommunityCommentForm } from '../components/community-comment-form';
@@ -109,6 +110,20 @@ export function CommunityPostCard({
           </div>
         </header>
         <p className="text-body text-pretty wrap-anywhere whitespace-pre-wrap">{post.body}</p>
+        {post.photoId && post.photoWidth && post.photoHeight ? (
+          // Foto privada, servida pela rota que confere quem pode ver; o tamanho guardado reserva
+          // o espaço antes de ela carregar. Foto em pé não passa da altura da tela.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={communityPhotoSrc(post.id, post.photoId)}
+            alt={`Foto da publicação de ${author}`}
+            width={post.photoWidth}
+            height={post.photoHeight}
+            loading="lazy"
+            decoding="async"
+            className="h-auto max-h-[70vh] w-full rounded-2xl bg-muted object-contain forced-colors:border forced-colors:border-[CanvasText]"
+          />
+        ) : null}
       </div>
 
       {canWrite ? (
@@ -133,7 +148,11 @@ export function CommunityPostCard({
               <ConfirmAction
                 label="Remover publicação"
                 title="Quer remover esta publicação?"
-                description="O texto e os comentários deixarão de aparecer para você e para a equipe."
+                description={
+                  post.photoId
+                    ? 'O texto, a foto e os comentários deixarão de aparecer para você e para a equipe.'
+                    : 'O texto e os comentários deixarão de aparecer para você e para a equipe.'
+                }
               >
                 <form action={removeCommunityPost.bind(null, post.id, basePath)}>
                   <Button type="submit" variant="destructive" className="w-fit">

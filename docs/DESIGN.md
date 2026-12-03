@@ -253,6 +253,13 @@ o tema escuro e o alto contraste.
 - Later on December 1, 2026, the owner made the feed private. Each member sees only her own posts
   and the conversation on them; administrators see every post and answer there. The intro and the
   composer say that only the member and the team can read what she publishes.
+- On December 3, 2026, the owner asked for photos in community posts. The composer has an
+  optional “Adicionar foto” soft button under the text field (the file input's label, as in the
+  profile photo form; without JavaScript the native file input shows). A chosen photo shows a
+  20-unit rounded thumbnail with the file name and a ghost “Remover foto” button. In the card,
+  the photo sits under the text, full width, `rounded-2xl` on `bg-muted`, `object-contain`, with
+  its stored size reserving the space and a 70vh cap so portrait photos fit the screen. Text is
+  still required; one photo per post.
 - On December 2, 2026, the owner asked for a more professional community feed. Dates read like a
   social feed (“agora”, “há 2 horas”, “ontem”, then “12 de nov.”), with the full date in the
   `<time>` title. Like and comment totals live inside the “Curtir” and “Comentar” actions instead

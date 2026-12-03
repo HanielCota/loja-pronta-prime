@@ -1,6 +1,7 @@
 'use server';
 
 import { and, eq, isNotNull } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
@@ -16,11 +17,25 @@ import {
   type CommunityCommentState,
   type CommunityPostState,
 } from '../model';
+import { storage } from '@/server/storage';
+import { COMMUNITY_PHOTO_MAX_BYTES, communityPhotoKey } from '../photo';
 import { requireCommunityAccess } from './access';
+import { normalizeCommunityPhoto, type CommunityPhoto } from './photo-image';
 
 const postBody = z.string().trim().min(1).max(COMMUNITY_POST_MAX_LENGTH);
 const commentBody = z.string().trim().min(1).max(COMMUNITY_COMMENT_MAX_LENGTH);
 const rowId = z.int32().positive();
+
+/** Falhar ao limpar o bucket não pode virar erro na tela: a publicação já foi tratada. */
+async function removePhotoFile(authorId: string, photoId: string) {
+  try {
+    await storage().remove(communityPhotoKey(authorId, photoId));
+  } catch (error) {
+    console.error('[community] Photo removal failed', {
+      error: error instanceof Error ? error.name : 'Unknown error',
+    });
+  }
+}
 
 /** O mural aparece em dois endereços (área geral e SLL): os dois precisam da versão nova. */
 function refreshFeeds() {
@@ -37,35 +52,68 @@ export async function publishCommunityPost(
     const request = z.uuid().safeParse(form.get('submissionId'));
     const value = form.get('body');
     const body = postBody.safeParse(value);
+    const selected = form.get('photo');
+    const file = selected instanceof File && selected.size ? selected : null;
     const draft = {
       submissionId: request.success ? request.data : crypto.randomUUID(),
       body: typeof value === 'string' ? value.slice(0, COMMUNITY_POST_MAX_LENGTH) : '',
     };
+    // A foto escolhida não volta no campo depois de um erro: o aviso pede para escolher de novo.
+    const again = file ? ' Escolha a foto de novo antes de publicar.' : '';
 
     if (!request.success) {
-      return { ...draft, error: 'Não foi possível publicar agora. Tente de novo.' };
+      return { ...draft, error: `Não foi possível publicar agora. Tente de novo.${again}` };
     }
 
     if (!body.success || body.data.includes('\0')) {
       return {
         ...draft,
         fieldInvalid: true,
-        error: 'Escreva uma publicação com até 2.000 caracteres.',
+        error: `Escreva uma publicação com até 2.000 caracteres.${again}`,
       };
     }
 
+    if (file && file.size > COMMUNITY_PHOTO_MAX_BYTES) {
+      return { ...draft, photoInvalid: true, error: 'Escolha uma foto de até 5 MB.' };
+    }
+
     if (!(await consumeAttempt('communityPostPerUser', authorId))) {
-      return { ...draft, error: 'Aguarde um minuto para publicar de novo.' };
+      return { ...draft, error: `Aguarde um minuto para publicar de novo.${again}` };
+    }
+
+    let photo: (CommunityPhoto & { id: string }) | null = null;
+    if (file) {
+      const normalized = await normalizeCommunityPhoto(new Uint8Array(await file.arrayBuffer()));
+      if (!normalized) {
+        return {
+          ...draft,
+          photoInvalid: true,
+          error: 'Não deu pra abrir essa foto. Escolha uma imagem JPG, PNG ou WebP.',
+        };
+      }
+      photo = { ...normalized, id: crypto.randomUUID() };
     }
 
     try {
+      if (photo) {
+        await storage().put(communityPhotoKey(authorId, photo.id), photo.bytes, 'image/webp');
+      }
       const [created] = await db
         .insert(communityPosts)
-        .values({ authorId, submissionId: request.data, body: body.data })
+        .values({
+          authorId,
+          submissionId: request.data,
+          body: body.data,
+          photoId: photo?.id ?? null,
+          photoWidth: photo?.width ?? null,
+          photoHeight: photo?.height ?? null,
+        })
         .onConflictDoNothing({ target: [communityPosts.authorId, communityPosts.submissionId] })
         .returning({ id: communityPosts.id });
 
       if (!created) {
+        // Reenvio da mesma publicação (duplo clique): a foto desta tentativa não foi usada.
+        if (photo) await removePhotoFile(authorId, photo.id);
         const [previous] = await db
           .select({ body: communityPosts.body })
           .from(communityPosts)
@@ -80,7 +128,7 @@ export async function publishCommunityPost(
           return {
             ...draft,
             submissionId: crypto.randomUUID(),
-            error: 'O texto está salvo no campo. Toque em Publicar para tentar de novo.',
+            error: `O texto está salvo no campo. Toque em Publicar para tentar de novo.${again}`,
           };
         }
       }
@@ -88,8 +136,9 @@ export async function publishCommunityPost(
       console.error('[community] Post creation failed', {
         error: error instanceof Error ? error.name : 'Unknown error',
       });
+      if (photo) await removePhotoFile(authorId, photo.id);
 
-      return { ...draft, error: 'Não foi possível publicar agora. Tente de novo.' };
+      return { ...draft, error: `Não foi possível publicar agora. Tente de novo.${again}` };
     }
 
     refreshFeeds();
@@ -106,17 +155,25 @@ export async function removeCommunityPost(postId: number, returnTo: string): Pro
       return;
     }
 
+    // Remover leva a foto junto: a linha antiga diz qual arquivo sai do bucket logo depois.
+    const previous = alias(communityPosts, 'previous');
     const removed = await db
       .update(communityPosts)
-      .set({ body: null })
+      .set({ body: null, photoId: null, photoWidth: null, photoHeight: null })
+      .from(previous)
       .where(
         and(
+          eq(previous.id, communityPosts.id),
           eq(communityPosts.id, id.data),
           isNotNull(communityPosts.body),
           canModerate ? undefined : eq(communityPosts.authorId, session.user.id),
         ),
       )
-      .returning({ id: communityPosts.id })
+      .returning({
+        id: communityPosts.id,
+        authorId: communityPosts.authorId,
+        photoId: previous.photoId,
+      })
       .catch((error: unknown) => {
         console.error('[community] Post removal failed', {
           error: error instanceof Error ? error.name : 'Unknown error',
@@ -125,7 +182,9 @@ export async function removeCommunityPost(postId: number, returnTo: string): Pro
         redirect(`${communityPath(returnTo)}?resultado=erro-remocao#publicacoes`);
       });
 
-    if (removed.length) {
+    if (removed[0]) {
+      const { authorId, photoId } = removed[0];
+      if (photoId) await removePhotoFile(authorId, photoId);
       refreshFeeds();
       redirect(`${communityPath(returnTo)}?resultado=removida#publicacoes`);
     }
