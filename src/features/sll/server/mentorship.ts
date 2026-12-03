@@ -4,6 +4,7 @@ import { readProductAccess, requireStudent } from '@/features/products/server/ac
 import { db } from '@/server/db';
 import { mentorshipLessons, mentorshipLives } from '@/server/db/schema';
 import { MENTORSHIP_LESSONS, mentorshipLiveInput } from '../mentorship';
+import { hasMentorshipPurchase } from '@/features/hotmart/server/mentorship-purchase';
 import { hasMentorshipReviewAccess } from './mentorship-review-access';
 import { hasSllResourceAccess } from './resource-access';
 
@@ -11,12 +12,14 @@ export async function getMentorshipAccess(path: string) {
   const { session, products } = await requireStudent(path);
   const adminPreview =
     Boolean(session.session.impersonatedBy) === false && hasAdminRole(session.user.role);
-  const [sllAccess, hasResources] = await Promise.all([
+  const [sllAccess, hasResources, hasMentorship] = await Promise.all([
     readProductAccess('sll'),
     hasSllResourceAccess(session.user.id),
+    hasMentorshipPurchase(session.user.id),
   ]);
+  // As Ferramentas são de todo o SLL; a Mentoria continua só pra quem a comprou (ou revisa).
   const mentorshipAccess =
-    adminPreview || hasResources || (await hasMentorshipReviewAccess(session.user.id));
+    adminPreview || hasMentorship || (await hasMentorshipReviewAccess(session.user.id));
 
   return {
     session,

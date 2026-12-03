@@ -27,6 +27,9 @@ export async function readCommunityFeed(
       preferredName: user.preferredName,
       role: user.role,
       body: sql<string>`${communityPosts.body}`,
+      photoId: communityPosts.photoId,
+      photoWidth: communityPosts.photoWidth,
+      photoHeight: communityPosts.photoHeight,
       createdAt: communityPosts.createdAt,
     })
     .from(communityPosts)

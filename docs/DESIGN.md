@@ -253,6 +253,13 @@ o tema escuro e o alto contraste.
 - Later on December 1, 2026, the owner made the feed private. Each member sees only her own posts
   and the conversation on them; administrators see every post and answer there. The intro and the
   composer say that only the member and the team can read what she publishes.
+- On December 3, 2026, the owner asked for photos in community posts. The composer has an
+  optional “Adicionar foto” soft button under the text field (the file input's label, as in the
+  profile photo form; without JavaScript the native file input shows). A chosen photo shows a
+  20-unit rounded thumbnail with the file name and a ghost “Remover foto” button. In the card,
+  the photo sits under the text, full width, `rounded-2xl` on `bg-muted`, `object-contain`, with
+  its stored size reserving the space and a 70vh cap so portrait photos fit the screen. Text is
+  still required; one photo per post.
 - On December 2, 2026, the owner asked for a more professional community feed. Dates read like a
   social feed (“agora”, “há 2 horas”, “ontem”, then “12 de nov.”), with the full date in the
   `<time>` title. Like and comment totals live inside the “Curtir” and “Comentar” actions instead
@@ -331,14 +338,15 @@ o tema escuro e o alto contraste.
   to the restored layout.
 - The desktop rail is 18rem wide with the recorded Escala Shop wordmark. Every link belongs to a
   titled group, and each list is named by its title for screen readers. The recorded items keep
-  their positions at the top of each group, and later links follow them:
-  - Minha operação: Painel, Minhas Lojas, then Meu plano.
-  - Aprender: SLL - Sistema Loja Lucrativa, Ferramentas Automáticas, Cursos Complementares, then
-    Comece aqui.
+  their positions at the top of each group, and later links follow them. Comece aqui opens the
+  rail, alone above the groups, as the first step for new members:
+  - Minha operação: Painel, Minhas Lojas, then Meu plano once the member has requested her plan
+    in Etapa 2 (before that, the plan is reached from Etapa 2).
+  - Aprender: SLL - Sistema Loja Lucrativa, Ferramentas Automáticas, then Cursos Complementares.
   - Comunidade: Comunidades, Mentoria C/ Zé Mauro, and the Zé Mauro course when available.
     The native Method disclosure holds the published stage shortcuts and works without JavaScript
-    on desktop and mobile. Closed stages render as text with a lock and the stage to finish first,
-    as in the recording; they are not links. Each top-level link uses a distinct icon. The round support shortcut links to the current help contacts
+    on desktop and mobile. All Method stages are open from the start; a stage that is ever closed
+    renders as text with a lock and the stage to finish first, not as a link. Each top-level link uses a distinct icon. The round support shortcut links to the current help contacts
     throughout SLL. It sits beside the mobile section selector and floats at the bottom of the
     desktop viewport.
 - Published highlights use a full-width image with overlaid text and a shaded leading side on

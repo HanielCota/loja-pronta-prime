@@ -26,6 +26,11 @@ export const communityPosts = pgTable(
     submissionId: uuid('submission_id').notNull(),
     // Remover limpa o texto e guarda a chave para um reenvio antigo não recriar o post.
     body: text('body'),
+    // Foto opcional, guardada no bucket como `community/<autora>/<id>.webp`. O tamanho reserva o
+    // espaço da imagem no cartão antes de ela carregar.
+    photoId: uuid('photo_id'),
+    photoWidth: integer('photo_width'),
+    photoHeight: integer('photo_height'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
@@ -36,6 +41,11 @@ export const communityPosts = pgTable(
     check(
       'community_posts_body_length_check',
       sql`char_length(${table.body}) between 1 and ${sql.raw(String(COMMUNITY_POST_MAX_LENGTH))}`,
+    ),
+    // A foto vem inteira (id e tamanho) ou não vem.
+    check(
+      'community_posts_photo_check',
+      sql`(${table.photoId} is null and ${table.photoWidth} is null and ${table.photoHeight} is null) or (${table.photoId} is not null and ${table.photoWidth} > 0 and ${table.photoHeight} > 0)`,
     ),
   ],
 );

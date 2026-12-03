@@ -110,7 +110,7 @@ test('publicar e salvar ao mesmo tempo preserva o novo rascunho', async () => {
   }
 }, 15_000);
 
-test('a aula de apoio abre com seus materiais e progresso sem liberar as outras aulas da Biblioteca', async () => {
+test('as aulas da Biblioteca abrem com materiais e progresso sem concluir as etapas anteriores', async () => {
   const stages = [randomUUID(), randomUUID(), randomUUID()];
   const modules = [randomUUID(), randomUUID(), randomUUID()];
   const lessons = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];
@@ -211,51 +211,42 @@ test('a aula de apoio abre com seus materiais e progresso sem liberar as outras 
   const { GET } = await import('@/app/api/sll/material/[blockId]/route');
   const material = (id: string) =>
     GET(new Request('http://localhost/material'), { params: Promise.resolve({ blockId: id }) });
-  expect((await getTrackStageAccess(userId, trackId))?.stages[2]?.isUnlocked).toBe(false);
-  expect((await getSllLessonViewer(lessons[2]!))?.blocks).toHaveLength(2);
+  // Todas as etapas do Método ficam abertas desde o início: a Etapa 1 só tem uma aula concluída
+  // e a Etapa 2 nenhuma, mas as duas aulas da Biblioteca abrem por inteiro.
+  expect(
+    (await getTrackStageAccess(userId, trackId))?.stages.map((stage) => stage.isUnlocked),
+  ).toEqual([true, true, true]);
+  for (const lessonId of [lessons[2]!, lessons[3]!]) {
+    expect((await getSllLessonViewer(lessonId))?.blocks).toHaveLength(2);
+  }
   expect((await getSllLessonViewer(lessons[2]!))?.lessons.map((item) => item.id)).toEqual([
     lessons[2]!,
+    lessons[3]!,
   ]);
-  expect((await getSllLessonViewer(lessons[2]!))?.lesson.nextId).toBeNull();
-  expect((await getSllLessonViewer(lessons[3]!))?.blocks).toHaveLength(0);
-  expect((await recordSllLessonView(trackId, lessons[2]!)).saved).toBe(true);
-  expect((await recordSllLessonView(trackId, lessons[3]!)).saved).toBe(false);
+  expect((await getSllLessonViewer(lessons[2]!))?.lesson.nextId).toBe(lessons[3]!);
   const observedAt = Date.now();
-  expect((await saveSllLessonPosition(trackId, lessons[2]!, 30, videoId, observedAt)).saved).toBe(
-    true,
-  );
-  expect((await saveSllLessonPosition(trackId, lessons[3]!, 30, videoId, observedAt)).saved).toBe(
-    false,
-  );
-  expect((await setSllLessonCompletion(trackId, lessons[2]!, true)).saved).toBe(true);
-  expect((await setSllLessonCompletion(trackId, lessons[3]!, true)).saved).toBe(false);
+  for (const lessonId of [lessons[2]!, lessons[3]!]) {
+    expect((await recordSllLessonView(trackId, lessonId)).saved).toBe(true);
+    expect((await saveSllLessonPosition(trackId, lessonId, 30, videoId, observedAt)).saved).toBe(
+      true,
+    );
+    expect((await setSllLessonCompletion(trackId, lessonId, true)).saved).toBe(true);
+  }
   expect((await material(blocks[0]!)).status).toBe(200);
-  expect((await material(blocks[1]!)).status).toBe(404);
+  expect((await material(blocks[1]!)).status).toBe(200);
   const listed = await getLessonMaterials();
   expect(listed.find((item) => item.lessonId === lessons[2])?.destination).toBe(
     `/api/sll/material/${blocks[0]}`,
   );
-  expect(listed.find((item) => item.lessonId === lessons[3])?.destination).toBeNull();
+  expect(listed.find((item) => item.lessonId === lessons[3])?.destination).toBe(
+    `/api/sll/material/${blocks[1]}`,
+  );
 
-  // Retirar a ação de publicação também retira a exceção, mesmo com progresso já salvo.
-  await database
-    .update(schema.learningLessons)
-    .set({ status: 'draft' })
-    .where(eq(schema.learningLessons.id, lessons[1]!));
-  expect((await getSllLessonViewer(lessons[2]!))?.blocks).toHaveLength(0);
-  expect(
-    (await getLessonMaterials()).find((item) => item.lessonId === lessons[2])?.destination,
-  ).toBeNull();
-  expect((await material(blocks[0]!)).status).toBe(404);
-  expect((await recordSllLessonView(trackId, lessons[2]!)).saved).toBe(false);
-  await database
-    .update(schema.learningLessons)
-    .set({ status: 'published' })
-    .where(eq(schema.learningLessons.id, lessons[1]!));
+  // Desfazer a conclusão da Etapa 1 não fecha nada de novo.
   await database
     .update(schema.learningLessonProgress)
     .set({ completedAt: null })
     .where(eq(schema.learningLessonProgress.lessonId, lessons[0]!));
-  expect((await getSllLessonViewer(lessons[2]!))?.blocks).toHaveLength(0);
-  expect((await material(blocks[0]!)).status).toBe(404);
+  expect((await getSllLessonViewer(lessons[3]!))?.blocks).toHaveLength(2);
+  expect((await material(blocks[1]!)).status).toBe(200);
 }, 15_000);

@@ -171,10 +171,13 @@ test('mostra estados corretos e mantém cartão, menu e URL direta coerentes', a
   await expect(progressCaption.getByText('0 de 3 concluídas', { exact: true })).toBeVisible();
   await expect(stage1).toContainText('0 de 1 ações obrigatórias concluídas.');
   await expect(stage1.getByRole('link', { name: 'Ver passo a passo', exact: true })).toBeVisible();
-  await expect(planLink).toHaveAccessibleDescription('Abre depois da Etapa 1');
-  await expect(libraryLink).toHaveAccessibleDescription('Abre depois da Etapa 1');
+  // Todas as etapas abrem desde o início: nada de cadeado no cartão nem no menu.
+  await expect(planLink).toBeVisible();
+  await expect(planLink).not.toHaveAttribute('aria-describedby');
+  await expect(libraryLink).toBeVisible();
+  await expect(libraryLink).not.toHaveAttribute('aria-describedby');
   const toolsLink = page.getByRole('link', { name: 'Acessar Ferramentas', exact: true });
-  await expect(toolsLink).toHaveCount(0);
+  await expect(toolsLink).toBeVisible();
   await mkdir('.data/sll-stage05-screens', { recursive: true });
   await page.screenshot({
     path: '.data/sll-stage05-screens/method-1440-light.png',
@@ -184,12 +187,11 @@ test('mostra estados corretos e mantém cartão, menu e URL direta coerentes', a
 
   await planLink.click();
   await expect(page).toHaveURL(new RegExp(`/sll/metodo/etapa/${stageIds[1]}$`));
-  await expect(page.getByText('Conclua Sua loja no ar em 7 dias', { exact: false })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Passos da etapa' })).toHaveCount(0);
+  await expect(page.getByText('Conclua Sua loja no ar em 7 dias', { exact: false })).toHaveCount(0);
   await page.goto('/sll/metodo');
   await libraryLink.click();
   await expect(page).toHaveURL(new RegExp(`/sll/metodo/etapa/${stageIds[2]}$`));
-  await expect(page.getByRole('region', { name: 'Passos da etapa' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Passos da etapa' })).toBeVisible();
 
   await database().query(
     'insert into learning_lesson_progress (user_id,lesson_id,completed_at) values ($1,$2,now())',
@@ -198,8 +200,6 @@ test('mostra estados corretos e mantém cartão, menu e URL direta coerentes', a
   await page.goto('/sll/metodo');
   await expect(progressCaption.getByText('1 de 3 concluídas', { exact: true })).toBeVisible();
   await expect(stage1.getByRole('link', { name: 'Revisar etapa', exact: true })).toBeVisible();
-  await expect(planLink).toBeVisible();
-  await expect(libraryLink).toHaveAccessibleDescription('Abre depois da Etapa 2');
 
   await database().query(
     'insert into learning_lesson_progress (user_id,lesson_id,completed_at) values ($1,$2,now())',
@@ -220,7 +220,7 @@ test('mostra estados corretos e mantém cartão, menu e URL direta coerentes', a
   await expect(page.getByRole('link', { name: /Aula da biblioteca/ })).toBeVisible();
 });
 
-test('hides mentorship tools from the mobile menu without JavaScript', async ({ browser }) => {
+test('shows the tools in the mobile menu without JavaScript', async ({ browser }) => {
   const context = await browser.newContext({
     javaScriptEnabled: false,
     viewport: { width: 390, height: 844 },
@@ -235,7 +235,6 @@ test('hides mentorship tools from the mobile menu without JavaScript', async ({ 
     const method = page.locator('#sll-content summary').filter({ hasText: 'Etapas do Método SLL' });
     const tools = page.getByRole('link', { name: 'Ferramentas Automáticas', exact: true });
     const stage = page.getByRole('link', { name: 'Etapa 1 - Sua Loja No Ar', exact: true });
-    await expect(tools).toHaveCount(0);
     await expect(stage).toBeHidden();
     for (let index = 0; index < 5; index += 1) {
       await page.keyboard.press('Tab');
@@ -246,8 +245,9 @@ test('hides mentorship tools from the mobile menu without JavaScript', async ({ 
     await expect(stage).toBeVisible();
     await page.keyboard.press('Space');
     await expect(stage).toBeHidden();
+    await expect(tools).toBeVisible();
     await page.goto('/sll/recursos');
-    await expect(page).toHaveURL('/sll/mentoria');
+    await expect(page).toHaveURL('/sll/recursos');
   } finally {
     await context.close();
   }

@@ -3,6 +3,21 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-12-03
+
+- Open SLL Resources (Ferramentas Automáticas) to every SLL member again, keeping mentorship
+  buyers' access; mentorship lessons and lives still require the mentorship purchase or a review
+  account. The mentorship gate copy no longer calls the resources exclusive.
+- Unlock every Method stage from the start. Lesson progress is still recorded; e2e specs that
+  asserted locked stages and mentorship-only tools were updated.
+- Put Comece aqui at the top of the SLL menu and show Meu plano only after the plan intake is
+  saved; the plan action revalidates the SLL layout so the menu updates at once.
+- Add optional photos to community posts (migration `0096_community-post-photos`). Photos are
+  re-encoded with sharp (WebP, max 1600px, metadata stripped), stored at
+  `community/<author>/<id>.webp`, served by `/comunidades/foto/[postId]` with the feed's
+  visibility rule, and deleted when the post is removed. Upload was verified locally only up to
+  the bucket call: the local environment has no working bucket credentials.
+
 ## 2026-12-02
 
 - Register Hotmart products 8885750, 8895636 and 9082512 as Zé Mauro mentorship offers.

@@ -10,6 +10,35 @@ export type PatchNoteDay = {
 /** Curated daily notes, newest first. Dates follow America/Sao_Paulo. */
 export const patchNotes: readonly PatchNoteDay[] = [
   {
+    date: '2026-12-03',
+    changes: [
+      {
+        kind: 'Correção',
+        title: 'Ferramentas Automáticas para todo o SLL',
+        description:
+          'Após a atualização, toda aluna do SLL verá Ferramentas Automáticas no menu e poderá criar anúncios e fotos. Quem comprou só a Mentoria C/ Zé Mauro continua abrindo as ferramentas pela página da mentoria. As aulas e as lives da Mentoria seguem exclusivas de quem a comprou.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Etapas 2 e 3 abertas desde o início',
+        description:
+          'Após a atualização, as três etapas do Método SLL ficarão abertas sem precisar concluir a etapa anterior. O progresso das aulas continua sendo salvo.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Comece aqui no topo do menu',
+        description:
+          'Após a atualização, Comece aqui será o primeiro item do menu do SLL. Meu plano só aparecerá no menu depois que a aluna pedir o plano na Etapa 2.',
+      },
+      {
+        kind: 'Novo',
+        title: 'Fotos nas publicações da comunidade',
+        description:
+          'Após a atualização, a aluna poderá anexar uma foto (JPG, PNG ou WebP) a cada publicação, como um print de venda ou a foto de um depoimento. A foto aparece no cartão, só para ela e para a equipe, e sai junto quando a publicação é removida.',
+      },
+    ],
+  },
+  {
     date: '2026-12-02',
     changes: [
       {

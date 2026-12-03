@@ -9,8 +9,8 @@ import { hasAssistantLessonReference } from '@/features/assistant/server/plans';
 // Fica fora do arquivo 'use server': exportada de lá, viraria uma ação que qualquer
 // navegador pode chamar. Aqui ela serve às ações de progresso e à rota de materiais.
 /**
- * Quais etapas da trilha publicada estão abertas pra aluna, pelo progresso gravado. Só o Método
- * tranca etapas; nas outras trilhas, tudo fica aberto. `null`: trilha fora do ar.
+ * Quais etapas da trilha publicada estão abertas pra aluna, com o progresso gravado. Hoje todas
+ * ficam abertas, em todas as trilhas. `null`: trilha fora do ar.
  */
 export async function getTrackStageAccess(userId: string, trackId: string) {
   const track = await getPublishedSllTrack(trackId);
@@ -46,7 +46,9 @@ export async function getTrackStageAccess(userId: string, trackId: string) {
     relatedLessonIds: track.stages[index]!.modules.flatMap((module) =>
       module.lessons.map((lesson) => lesson.relatedLessonId),
     ),
-    ...(track.kind === 'method' ? {} : { isUnlocked: true, lockMessage: null }),
+    // Nenhuma etapa tranca mais (nem a do Método): a mesma regra da leitura do progresso.
+    isUnlocked: true,
+    lockMessage: null,
   }));
   return { kind: track.kind, stages };
 }

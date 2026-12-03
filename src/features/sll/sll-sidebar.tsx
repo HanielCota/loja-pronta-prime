@@ -2,6 +2,7 @@ import { requireProduct } from '@/features/products/server/access';
 import { SllSidebarLinks } from './components/sll-sidebar-links';
 import { getFirstSllPublishedTrack, getSllSidebarStages } from './server/catalog';
 import { getSllCopy } from './server/copy';
+import { getSllPlanIntake } from './server/plan';
 import { getStudentExperience } from './server/experience';
 import { hasSllResourceAccess } from './server/resource-access';
 
@@ -13,12 +14,14 @@ const stageSidebarNames = new Map([
 
 export async function SllSidebar({ variant }: { variant: 'rail' | 'disclosure' }) {
   const { session, products } = await requireProduct('sll');
-  const [stages, copy, experience, method, hasResources] = await Promise.all([
+  const [stages, copy, experience, method, hasResources, planIntake] = await Promise.all([
     getSllSidebarStages(),
     getSllCopy(),
     getStudentExperience(session.user.id),
     getFirstSllPublishedTrack('method'),
     hasSllResourceAccess(session.user.id),
+    // O pedido do plano (loja nova ou com histórico) sempre grava esta resposta.
+    getSllPlanIntake(session.user.id),
   ]);
   // Como no vídeo de boas-vindas: a etapa que ainda não abriu aparece com cadeado no menu. Quem
   // trava é a primeira etapa pendente, a mesma regra dos cartões do Método.
@@ -44,6 +47,7 @@ export async function SllSidebar({ variant }: { variant: 'rail' | 'disclosure' }
       hasZeCourse={experience.allowed.includes('ze')}
       hasStore={products.includes('loja-pronta')}
       hasResources={hasResources}
+      hasPlan={planIntake !== null}
       stages={stages.map((stage, index) => ({
         href: `/sll/metodo/etapa/${stage.id}`,
         label: `Etapa ${index + 1} - ${stageSidebarNames.get(stage.slug) ?? stage.title}`,

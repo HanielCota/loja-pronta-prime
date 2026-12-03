@@ -40,7 +40,7 @@ As taxas não são atualizadas automaticamente. Uma alteração oficial exige re
 - `form-input.ts` e `number-input.ts`: leitura e apresentação de números.
 - `catalog.ts`: rotas, materiais e instruções dos assistentes.
 - `components/`: campos, formulário e resultado, usando os componentes e tokens existentes.
-- `server/actions.ts` checks for an active Zé Mauro mentorship purchase on every submission.
+- `server/actions.ts` checks for SLL access or an active Zé Mauro mentorship purchase on every submission.
   The guided form uses the same pure calculation for immediate updates and form submissions.
 - `server/materials.ts`: reúne os arquivos publicados e confere as etapas.
 - `server/import-tools.ts`: entrega transacional única de três novos recursos, ativação da calculadora original e ligações às aulas.

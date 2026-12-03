@@ -24,6 +24,8 @@ export type CommunityPostState = {
   body?: string;
   error?: string;
   fieldInvalid?: boolean;
+  /** O erro é da foto escolhida (tamanho ou formato), não do texto. */
+  photoInvalid?: boolean;
   published?: boolean;
 };
 
