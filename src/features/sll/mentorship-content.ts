@@ -15,7 +15,16 @@ export type MentorshipSeedLesson = {
   videoUrl: string;
   materials: MentorshipMaterial[];
 };
-export type MentorshipSeedRecording = { title: string; startsAt: Date; recordingUrl: string };
+/**
+ * `release` separa gravações que chegaram depois da primeira entrega: cada uma tem a própria
+ * entrega única, pra uma gravação nova entrar no deploy sem trazer de volta o que o admin removeu.
+ */
+export type MentorshipSeedRecording = {
+  title: string;
+  startsAt: Date;
+  recordingUrl: string;
+  release: string | null;
+};
 
 /**
  * Confere o conteúdo da mentoria vindo do documento do Zé com as mesmas regras do admin, pra o
@@ -47,9 +56,18 @@ export function prepareMentorshipContent(seed: MentorshipSeed = content): {
       ? parseMentorshipLiveTime(`${recording.date}T12:00`)
       : null;
     const recordingUrl = mentorshipLessonUrl(recording.videoId);
-    if (!startsAt || !recordingUrl || !recording.title.trim() || recording.title.length > 120)
+    const rawRelease: unknown = 'release' in recording ? recording.release : undefined;
+    const release = typeof rawRelease === 'string' ? rawRelease : null;
+    if (
+      !startsAt ||
+      !recordingUrl ||
+      !recording.title.trim() ||
+      recording.title.length > 120 ||
+      (rawRelease !== undefined &&
+        (release === null || !/^mentorship-recording-\d{4}-\d{2}-\d{2}$/.test(release)))
+    )
       throw new Error(`Invalid mentorship recording: ${recording.date}`);
-    return { title: recording.title, startsAt, recordingUrl };
+    return { title: recording.title, startsAt, recordingUrl, release };
   });
   return { lessons, recordings };
 }
