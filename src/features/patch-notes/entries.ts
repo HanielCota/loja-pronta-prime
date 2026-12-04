@@ -10,6 +10,17 @@ export type PatchNoteDay = {
 /** Curated daily notes, newest first. Dates follow America/Sao_Paulo. */
 export const patchNotes: readonly PatchNoteDay[] = [
   {
+    date: '2026-12-04',
+    changes: [
+      {
+        kind: 'Novo',
+        title: 'Gravação da Mentoria de 02/12',
+        description:
+          'Após a atualização, a gravação da live de 02/12 da Mentoria C/ Zé Mauro aparecerá junto das outras gravações. As gravações que o admin já removeu ou editou continuam como estão.',
+      },
+    ],
+  },
+  {
     date: '2026-12-03',
     changes: [
       {

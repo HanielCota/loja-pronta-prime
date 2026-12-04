@@ -5,12 +5,15 @@ import { prepareMentorshipContent } from '@/features/sll/mentorship-content';
 import { db } from '@/server/db';
 import { learningContentImports, mentorshipLessons, mentorshipLives } from '@/server/db/schema';
 
-const RELEASE = 'mentorship-ze-doc-2026-12-01';
 const { recordings } = prepareMentorshipContent();
+const RELEASES = [
+  'mentorship-ze-doc-2026-12-01',
+  ...recordings.flatMap((item) => (item.release ? [item.release] : [])),
+];
 const recordingUrls = recordings.map((item) => item.recordingUrl);
 
 async function cleanUp() {
-  await db.delete(learningContentImports).where(eq(learningContentImports.key, RELEASE));
+  await db.delete(learningContentImports).where(inArray(learningContentImports.key, RELEASES));
   await db.delete(mentorshipLessons);
   await db.delete(mentorshipLives).where(inArray(mentorshipLives.recordingUrl, recordingUrls));
 }
@@ -31,14 +34,14 @@ test('mentorship delivery fills empty slots once and never overwrites or restore
   expect(await importMentorshipContent(db.$client, true)).toEqual({
     applied: true,
     lessons: 5,
-    recordings: 3,
+    recordings: 4,
   });
   expect(await db.select().from(mentorshipLessons)).toHaveLength(2);
 
   expect(await importMentorshipContent(db.$client)).toEqual({
     applied: true,
     lessons: 5,
-    recordings: 3,
+    recordings: 4,
   });
   const lessons = await db.select().from(mentorshipLessons);
   expect(lessons.map((lesson) => lesson.slot).toSorted()).toEqual([1, 2, 3, 4, 5, 6]);
@@ -57,5 +60,30 @@ test('mentorship delivery fills empty slots once and never overwrites or restore
       .select()
       .from(mentorshipLives)
       .where(inArray(mentorshipLives.recordingUrl, recordingUrls)),
-  ).toHaveLength(2);
+  ).toHaveLength(3);
+});
+
+test('a recording added after the first delivery arrives once on the next deploy', async () => {
+  await cleanUp();
+  const [later] = RELEASES.slice(1);
+  // The first delivery already ran before this recording was added to the course document.
+  await db.insert(learningContentImports).values({ key: RELEASES[0]! });
+  expect(await importMentorshipContent(db.$client)).toEqual({
+    applied: true,
+    lessons: 0,
+    recordings: 1,
+  });
+  const added = recordings.find((item) => item.release === later)!;
+  await db.delete(mentorshipLives).where(eq(mentorshipLives.recordingUrl, added.recordingUrl));
+  expect(await importMentorshipContent(db.$client)).toEqual({
+    applied: false,
+    lessons: 0,
+    recordings: 0,
+  });
+  expect(
+    await db
+      .select()
+      .from(mentorshipLives)
+      .where(inArray(mentorshipLives.recordingUrl, recordingUrls)),
+  ).toHaveLength(0);
 });

@@ -23,6 +23,13 @@ describe('mentorship content from the course document', () => {
       'quarta-feira, 11 de novembro de 2026',
       'quarta-feira, 18 de novembro de 2026',
       'quarta-feira, 25 de novembro de 2026',
+      'quarta-feira, 2 de dezembro de 2026',
+    ]);
+    expect(recordings.map((item) => item.release)).toEqual([
+      null,
+      null,
+      null,
+      'mentorship-recording-2026-12-02',
     ]);
   });
 
@@ -35,6 +42,9 @@ describe('mentorship content from the course document', () => {
       broken((seed) => seed.lessons[1]!.materials.push({ label: 'Site', value: 'http://x.com' })),
     ).toThrow('Invalid mentorship lesson');
     expect(broken((seed) => (seed.recordings[0]!.date = '2026-02-30'))).toThrow(
+      'Invalid mentorship recording',
+    );
+    expect(broken((seed) => ((seed.recordings[3] as { release?: string }).release = 'x'))).toThrow(
       'Invalid mentorship recording',
     );
   });

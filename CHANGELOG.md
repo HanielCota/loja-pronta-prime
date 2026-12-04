@@ -3,6 +3,13 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-12-04
+
+- Add the 2026-12-02 Zé Mauro mentorship live recording to `data/mentorship/content.json`.
+  Recordings added after the first delivery carry their own one-time release key
+  (`mentorship-recording-YYYY-MM-DD`), so the deploy inserts only the new recording and never
+  restores recordings or lessons an administrator removed or edited.
+
 ## 2026-12-03
 
 - Open SLL Resources (Ferramentas Automáticas) to every SLL member again, keeping mentorship
