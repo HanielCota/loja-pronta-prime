@@ -59,3 +59,21 @@ export const SHOPEE_REFRESH_MARGIN_MS = 10 * 60_000;
 export function shopeeAccessNeedsRefresh(expiresAt: Date, now = Date.now()) {
   return expiresAt.getTime() <= now + SHOPEE_REFRESH_MARGIN_MS;
 }
+
+/** A Shopee aceita o refresh token por 30 dias depois de emitido. */
+export const SHOPEE_REFRESH_TOKEN_LIFETIME_MS = 30 * 24 * 60 * 60_000;
+
+/**
+ * Uma semana de folga: a rotina roda de hora em hora, e vários dias de Shopee fora do ar ou de
+ * worker parado ainda deixam tempo para renovar antes de a aluna perder a conexão.
+ */
+export const SHOPEE_REFRESH_TOKEN_RENEWAL_WINDOW_MS = 7 * 24 * 60 * 60_000;
+
+export function shopeeRefreshTokenExpiry(issuedAt = Date.now()) {
+  return new Date(issuedAt + SHOPEE_REFRESH_TOKEN_LIFETIME_MS);
+}
+
+/** Até quando o refresh token precisa vencer para entrar na rotina de renovação. */
+export function shopeeRenewalCutoff(now = Date.now()) {
+  return new Date(now + SHOPEE_REFRESH_TOKEN_RENEWAL_WINDOW_MS);
+}

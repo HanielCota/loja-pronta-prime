@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { effectiveProductAccess } from '@/features/products/server/eligibility';
-import { and, eq, gt, isNull, lt, ne } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, lt, ne } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { db } from '@/server/db';
 import {
@@ -18,7 +18,11 @@ import {
   hashShopeeAuthorizationState,
   shopeeLockKey,
 } from '@/lib/shopee-protocol';
-import { shopeeAccessNeedsRefresh } from '../api-policy';
+import {
+  shopeeAccessNeedsRefresh,
+  shopeeRefreshTokenExpiry,
+  shopeeRenewalCutoff,
+} from '../api-policy';
 import {
   buildShopeeAuthorizationUrl,
   shopeeApplicationId,
@@ -256,6 +260,7 @@ export async function finishShopeeAuthorization(
             owner,
           ),
           accessTokenExpiresAt: tokens.expiresAt,
+          refreshTokenExpiresAt: shopeeRefreshTokenExpiry(),
           revokedAt: null,
           updatedAt: new Date(),
         };
@@ -349,7 +354,11 @@ export async function readShopeeAccess(
   userId: string,
   config: ShopeeConfiguration,
   fetcher: typeof fetch = fetch,
-  options: { lockWaitMs?: number } = {},
+  options: {
+    lockWaitMs?: number;
+    /** Renova também quando o refresh token vence antes desta data (rotina do worker). */
+    renewRefreshBefore?: Date;
+  } = {},
 ) {
   const scope = shopeeConnectionFor(userId, shopeeApplicationId(config));
   const access = await locked(
@@ -360,8 +369,12 @@ export async function readShopeeAccess(
       if (!stored || stored.revokedAt) throw new ShopeeApiError('rejected');
       const tokens = decryptStoredTokens(userId, config, stored);
       let accessToken = tokens.accessToken;
+      // Conferido já com a trava: se outra rotina acabou de renovar, a data nova a tira da fila.
+      const refreshExpiring =
+        options.renewRefreshBefore !== undefined &&
+        stored.refreshTokenExpiresAt.getTime() < options.renewRefreshBefore.getTime();
       // Margem de 10 min: uma tarefa longa não pode ver o token vencer no meio de uma escrita.
-      if (shopeeAccessNeedsRefresh(stored.accessTokenExpiresAt)) {
+      if (refreshExpiring || shopeeAccessNeedsRefresh(stored.accessTokenExpiresAt)) {
         const current = and(scope, eq(shopeeConnections.authorizationId, stored.authorizationId));
         let refreshed: Awaited<ReturnType<typeof requestShopeeTokens>>;
         try {
@@ -404,6 +417,7 @@ export async function readShopeeAccess(
                   tokens.owner,
                 ),
                 accessTokenExpiresAt: refreshed.expiresAt,
+                refreshTokenExpiresAt: shopeeRefreshTokenExpiry(),
               })
               .where(current),
           );
@@ -421,6 +435,43 @@ export async function readShopeeAccess(
   return trackShopeeAccess(access, () =>
     revokeRejectedAccess(userId, config, access.authorizationId, access.accessToken),
   );
+}
+
+/**
+ * Renova as conexões cujo refresh token vence em até uma semana. Sem isso, uma aluna que passava
+ * 30 dias sem usar a loja aqui perdia a conexão e só descobria quando voltava. Poucas por rodada,
+ * uma de cada vez, para respeitar o limite de chamadas da Shopee.
+ */
+export async function renewExpiringShopeeConnections(
+  config: ShopeeConfiguration,
+  fetcher: typeof fetch = fetch,
+  limit = 20,
+) {
+  const cutoff = shopeeRenewalCutoff();
+  const due = await db
+    .select({ userId: shopeeConnections.userId })
+    .from(shopeeConnections)
+    .where(
+      and(
+        eq(shopeeConnections.applicationId, shopeeApplicationId(config)),
+        isNull(shopeeConnections.revokedAt),
+        lt(shopeeConnections.refreshTokenExpiresAt, cutoff),
+      ),
+    )
+    .orderBy(asc(shopeeConnections.refreshTokenExpiresAt))
+    .limit(limit);
+  for (const { userId } of due) {
+    try {
+      // Uma tela da aluna segurando a trava não pode prender a rotina: desiste rápido e tenta depois.
+      await readShopeeAccess(userId, config, fetcher, {
+        renewRefreshBefore: cutoff,
+        lockWaitMs: 2000,
+      });
+    } catch {
+      // A renovação já registrou o motivo; quem não foi revogado volta na próxima rodada.
+    }
+  }
+  return due.length;
 }
 
 /** Consulta o vínculo local. Renovação só acontece em uma operação que usa o token. */

@@ -10,6 +10,8 @@ import { queueAutomaticBrands } from '../src/features/brand/server/publication';
 import { syncSupplierFeeds } from '../src/features/assistant/server/supplier-sync';
 import { processRecoveredPublication } from '../src/features/legacy-stores/server/publication-runtime';
 import { processStoreChange } from '../src/features/assistant/server/store-changes';
+import { getShopeeConfiguration } from '../src/features/shopee/server/client';
+import { renewExpiringShopeeConnections } from '../src/features/shopee/server/connection';
 import {
   claimAssistantJob,
   processAssistantJob,
@@ -87,6 +89,7 @@ async function run() {
 
     let nextSupportRun = 0;
     let nextAuthCleanup = 0;
+    let nextShopeeRenewal = 0;
     let failures = 0;
     for (;;) {
       if (stopping) break;
@@ -111,6 +114,15 @@ async function run() {
         await pruneExpiredAuthRows().catch(() =>
           console.error('[auth] Expired session cleanup unavailable.'),
         );
+      }
+      // O refresh da Shopee vale 30 dias: renova antes quem ficou sem usar a loja aqui.
+      if (Date.now() >= nextShopeeRenewal) {
+        nextShopeeRenewal = Date.now() + 60 * 60_000;
+        const shopee = getShopeeConfiguration();
+        if (shopee?.SHOPEE_ENABLED === 'true')
+          await renewExpiringShopeeConnections(shopee).catch(() =>
+            console.error('[shopee] Renovação agendada indisponível.'),
+          );
       }
       if (Date.now() >= nextBrandScan) {
         nextBrandScan = Date.now() + 60_000;

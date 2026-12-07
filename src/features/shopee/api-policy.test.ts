@@ -4,6 +4,8 @@ import {
   parseRetryAfter,
   SHOPEE_REFRESH_MARGIN_MS,
   shopeeAccessNeedsRefresh,
+  shopeeRefreshTokenExpiry,
+  shopeeRenewalCutoff,
   shopeeRetryDelay,
 } from './api-policy';
 
@@ -45,5 +47,13 @@ describe('Shopee API policy', () => {
     expect(shopeeAccessNeedsRefresh(new Date(now + SHOPEE_REFRESH_MARGIN_MS), now)).toBe(true);
     expect(shopeeAccessNeedsRefresh(new Date(now + SHOPEE_REFRESH_MARGIN_MS + 1), now)).toBe(false);
     expect(shopeeAccessNeedsRefresh(new Date(0), now)).toBe(true);
+  });
+
+  test('the refresh token lasts 30 days and is renewed a week ahead', () => {
+    const now = Date.parse('2026-12-07T12:00:00Z');
+    expect(shopeeRefreshTokenExpiry(now).toISOString()).toBe('2027-01-06T12:00:00.000Z');
+    expect(shopeeRenewalCutoff(now).toISOString()).toBe('2026-12-14T12:00:00.000Z');
+    // Um token recém-renovado fica bem fora da janela da rotina.
+    expect(shopeeRefreshTokenExpiry(now) > shopeeRenewalCutoff(now)).toBe(true);
   });
 });
