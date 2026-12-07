@@ -93,6 +93,8 @@ async function queueFirstAccessEmail(tx: Transaction, userId: string, purchaseEm
           userId: user.id,
           email: user.email,
           attempts: sql<number>`0`.as('attempts'),
+          // O insert...select precisa de todas as colunas, na ordem da tabela: o link nasce sem nonce.
+          linkNonce: sql<string | null>`null`.as('link_nonce'),
           nextAttemptAt: sql<Date>`now()`.as('next_attempt_at'),
         })
         .from(user)
