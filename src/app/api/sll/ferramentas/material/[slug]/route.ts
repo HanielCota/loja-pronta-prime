@@ -1,5 +1,6 @@
-import { getSllPublishedResources } from '@/features/sll/server/catalog';
+import { and, eq, isNull } from 'drizzle-orm';
 import {
+  confirmLearningMedia,
   mediaNotFound,
   mediaUnavailable,
   openLearningMedia,
@@ -8,24 +9,33 @@ import {
 import { requireSllResourceAccess } from '@/features/sll/server/resource-access';
 import { TOOL_MATERIALS, TOOL_MATERIALS_RESOURCE_SLUG } from '@/features/sll/tools/catalog';
 import { isSafeContentDestination } from '@/lib/urls';
+import { db } from '@/server/db';
+import { learningResources } from '@/server/db/schema';
+
+/**
+ * Lê direto do banco, sem o cache da lista de recursos: o arquivo só sai enquanto a página de
+ * materiais estiver publicada agora, inclusive se ela for arquivada durante a abertura.
+ */
+async function toolMaterialsPublished() {
+  const [resource] = await db
+    .select({ destination: learningResources.destination })
+    .from(learningResources)
+    .where(
+      and(
+        eq(learningResources.slug, TOOL_MATERIALS_RESOURCE_SLUG),
+        eq(learningResources.status, 'published'),
+        isNull(learningResources.archivedAt),
+      ),
+    )
+    .limit(1);
+  return Boolean(resource?.destination && isSafeContentDestination(resource.destination));
+}
 
 export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   await requireSllResourceAccess('/sll/recursos/materiais');
   const material = TOOL_MATERIALS.find((item) => item.slug === slug);
-  if (!material) {
-    return mediaNotFound();
-  }
-
-  const resources = await getSllPublishedResources();
-  if (
-    !resources.some(
-      (resource) =>
-        resource.slug === TOOL_MATERIALS_RESOURCE_SLUG &&
-        resource.destination &&
-        isSafeContentDestination(resource.destination),
-    )
-  ) {
+  if (!material || !(await toolMaterialsPublished())) {
     return mediaNotFound();
   }
 
@@ -43,6 +53,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
   const { stored } = result;
   if (!stored) {
     return mediaUnavailable();
+  }
+
+  // A abertura do arquivo pode demorar: confere de novo antes de mandar o primeiro byte.
+  if (!(await confirmLearningMedia(stored, toolMaterialsPublished))) {
+    return mediaNotFound();
   }
 
   return streamLearningMedia(stored, material.contentType, request.signal, material.fileName);
