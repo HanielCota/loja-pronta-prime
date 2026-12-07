@@ -13,6 +13,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-07',
     changes: [
       {
+        kind: 'Correção',
+        title: 'Entrar na SellBridge depois de várias tentativas',
+        description:
+          'Após a atualização, quem clicar em Acessar SellBridge muitas vezes seguidas volta para o painel da Loja Pronta com um aviso para esperar um minuto, em vez de a SellBridge dizer que o plano não está incluído. Entrar pelo benefício e enviar a seleção de produtos passam a ter limites separados. O envio da seleção para a SellBridge continua em breve, até a chave da SellBridge ter a permissão de criar links.',
+      },
+      {
         kind: 'Novo',
         title: 'Erros no painel',
         description:

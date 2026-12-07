@@ -1,5 +1,6 @@
 import { authHref } from '@/features/auth/links';
 import { getActiveSession, needsFirstPassword } from '@/features/auth/server/session';
+import { SELLBRIDGE_BUSY_HREF } from '@/features/sellbridge/catalog-links';
 import {
   bridgeToken,
   createSellBridgeCode,
@@ -31,8 +32,19 @@ export async function GET(request: Request) {
   }
 
   if (
+    !session.session.impersonatedBy &&
+    !(await consumeAttempt('sellBridgeAuthorizePerUser', session.user.id))
+  ) {
+    // Voltar sem código faria a SellBridge dizer que ela não tem o benefício. Quem só clicou
+    // várias vezes volta pro painel com o aviso de esperar um minuto.
+    return new Response(null, {
+      status: 303,
+      headers: { ...headers, Location: SELLBRIDGE_BUSY_HREF },
+    });
+  }
+
+  if (
     session.session.impersonatedBy ||
-    !(await consumeAttempt('sellBridgeEntryPerUser', session.user.id)) ||
     !(await findLojaProntaPurchase(session.user.id, session.session.id))
   ) {
     return new Response(null, { status: 303, headers: { ...headers, Location: callback.href } });

@@ -7,6 +7,7 @@ import {
   isSellBridgeRequest,
   sellBridgeConnection,
 } from '@/features/sellbridge/server/loja-pronta-bridge';
+import { readLimitedBody } from '@/lib/request-body';
 
 const requestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('exchange'), code: bridgeToken, verifier: bridgeToken }),
@@ -20,7 +21,11 @@ export async function POST(request: Request) {
     return new Response(null, { status: 404, headers });
   }
 
-  const parsed = requestSchema.safeParse(await request.json().catch(() => null));
+  // O pedido tem só alguns campos curtos: 4 KB sobra e impede um corpo enorme na memória.
+  const body = await readLimitedBody(request, 4096)
+    .then((bytes) => JSON.parse(new TextDecoder().decode(bytes)) as unknown)
+    .catch(() => null);
+  const parsed = requestSchema.safeParse(body);
   if (!parsed.success) {
     return new Response(null, { status: 400, headers });
   }

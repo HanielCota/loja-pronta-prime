@@ -10,6 +10,8 @@ import { PRODUCTS } from '@/features/products/catalog';
 import { requireProduct } from '@/features/products/server/access';
 import { LojaProntaStoreTools } from '@/features/sellbridge/components/catalog-link';
 import { SellBridgeAccessLink } from '@/features/sellbridge/server/access-link';
+import { SELLBRIDGE_BUSY_PARAM } from '@/features/sellbridge/catalog-links';
+import { getParam, type SearchParams } from '@/lib/search-params';
 import { listLegacyStoresForUser } from '@/features/legacy-stores/server/queries';
 import { LegacyStoreHistory } from '@/features/legacy-stores/components/store-history';
 import { AreaPage, panelCard } from '@/features/member/components/area-shell';
@@ -23,8 +25,9 @@ export const metadata: Metadata = {
 };
 
 /** Área do produto: só pra quem tem o produto (os outros voltam pro início). */
-export default async function Page() {
+export default async function Page({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const { session, products } = await requireProduct('loja-pronta');
+  const sellBridgeBusy = getParam((await searchParams)[SELLBRIDGE_BUSY_PARAM]) === 'aguarde';
   const [{ phase, conversation }, brand, previousStores] = await Promise.all([
     getStoreOverview(session.user.id),
     getBrand(session.user.id),
@@ -57,7 +60,7 @@ export default async function Page() {
           </Button>
         </details>
         <LojaProntaStoreTools>
-          <SellBridgeAccessLink />
+          <SellBridgeAccessLink busy={sellBridgeBusy} />
         </LojaProntaStoreTools>
       </AreaPage>
     );
@@ -71,7 +74,7 @@ export default async function Page() {
       deliveryStatus={deliveryStatus}
       connectionOpen={canUseShopee(getShopeeConfiguration(), session.user.id, session.user.role)}
       conversation={conversation}
-      sellBridgeLink={<SellBridgeAccessLink />}
+      sellBridgeLink={<SellBridgeAccessLink busy={sellBridgeBusy} />}
       previousStores={
         <LegacyStoreHistory
           stores={previousStores}

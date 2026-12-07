@@ -22,7 +22,13 @@ export const VERIFICATION_LINK_TTL_HOURS = 24;
  */
 export const RATE_LIMITS_PER_MINUTE = {
   sellBridgePerUser: 18,
+  /** Mandar a seleção de produtos pra SellBridge: cada envio cria um link na API deles. */
   sellBridgeEntryPerUser: 3,
+  /**
+   * Entrar na SellBridge pelo benefício da compra. Separado do envio da seleção, pra um não
+   * gastar as tentativas do outro.
+   */
+  sellBridgeAuthorizePerUser: 6,
   /** Começar uma autorização: evita rajadas e links antigos em várias abas. */
   shopeePerUser: 3,
   shopeeManualReturnPerUser: 6,
