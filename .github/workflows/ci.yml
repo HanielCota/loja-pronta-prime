@@ -40,7 +40,9 @@ jobs:
   integration:
     name: PostgreSQL integration tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Integração e quatro suítes do Playwright já levam ~14 min; com 15, o job era cancelado
+    # mesmo com todos os testes passando.
+    timeout-minutes: 25
     container:
       # Match the browser revisions in bun.lock.
       image: mcr.microsoft.com/playwright:v1.63.0-noble
