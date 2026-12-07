@@ -24,6 +24,24 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a atualização, quem comprou o curso pelo Zé Mauro verá Minha loja na Shopee no menu do curso e poderá conectar a própria loja. Antes, essas alunas eram levadas de volta ao curso e não tinham como vincular a loja. A conexão segue as mesmas regras de liberação da Shopee das outras alunas.',
       },
+      {
+        kind: 'Correção',
+        title: 'Conexão com a Shopee mais estável',
+        description:
+          'Após a atualização, uma falha rápida da Shopee ao renovar o acesso não desconecta mais a loja: a plataforma tenta de novo depois. A loja só pede nova conexão quando a própria Shopee recusa. Quando a Shopee pedir para esperar, a leitura dos dados da loja é repetida sozinha, até três vezes; o envio de produtos nunca é repetido. O acesso passa a ser renovado 10 minutos antes de vencer, e várias abas abertas durante uma publicação não travam mais o site para as outras alunas.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Aviso quando a Shopee recusa a conexão',
+        description:
+          'Após a atualização, se a aluna remover a plataforma na Central do Vendedor ou a autorização da Shopee vencer, a loja aparece como não conectada e mostra o botão para conectar de novo. Antes, ela continuava como conectada e as tarefas falhavam sem aviso.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Entrar como aluna não avança a loja dela',
+        description:
+          'Após a atualização, durante Entrar como aluna, o botão Continuar para os produtos da tela da Shopee fica bloqueado, como já acontecia com conectar e desconectar. Assim, a equipe não muda a etapa da montagem da aluna.',
+      },
     ],
   },
   {
