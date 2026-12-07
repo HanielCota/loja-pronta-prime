@@ -5,6 +5,23 @@ recorded separately from code integration.
 
 ## 2026-12-07
 
+- Integrate the unmerged `fix/codebase-audit` branch (2026-11-13 audit) onto main as 49
+  commits, keeping main's behaviour wherever both changed the same area. Highlights: Hotmart
+  webhook event locks, credential-version and body/token limits, recorded-refund recovery;
+  hashed password-recovery and first-access links with an account email queue
+  (`account_email_jobs`) and an explicit `/confirmar-email` step; atomic and audited staff
+  visits with worker reconciliation of missing exits; admin rechecks on every write and
+  one-snapshot listings; Shopee/Bling callback expiry and refresh claims; storage reads and
+  streams with deadlines and `private, no-store` for private media (community photos
+  included); per-account SLL progress locks; shared, IPv6-/64-grouped rate limits; bounded
+  presence, health and cleanup queries.
+- Migrations: the branch's unpublished migrations are regenerated after main's 0098:
+  `0099_codebase-audit-checkpoint` (the branch's 11 checkpoint migrations in one file, plus
+  the hand-written store-job status fix), then `0100_rate-limit-expiry-index` through
+  `0108_bling-refresh-attempt`. All are additive (new tables, columns and indexes) except the
+  one `UPDATE` on blocked clone jobs that already have a recorded result.
+- A manual course choice (`student_experiences.manual_expert`) now counts only while an active
+  manual SLL grant exists.
 - SellBridge benefit bridge: `/api/sellbridge/authorize` now uses its own rate-limit scope
   (`sellBridgeAuthorizePerUser`, 6/min) instead of sharing `sellBridgeEntryPerUser` with the
   supplier-selection hand-off. When the limit is hit, the member is sent to

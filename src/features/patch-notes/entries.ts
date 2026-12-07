@@ -14,6 +14,66 @@ export const patchNotes: readonly PatchNoteDay[] = [
     changes: [
       {
         kind: 'Correção',
+        title: 'Confirmação de email com um clique',
+        description:
+          'Após a atualização, o link do email de confirmação abre uma tela com o botão Confirmar email. A confirmação só acontece quando a aluna clica. Antes, a pré-visualização de links de alguns aplicativos de email podia gastar o link sozinha, e a aluna recebia aviso de link inválido.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Links de troca de senha mais seguros',
+        description:
+          'Após a atualização, os links de troca de senha e de primeiro acesso ficam guardados de forma protegida, e abrir o link não gasta mais o pedido: ele só é usado ao salvar a senha nova. Os emails de troca de senha e de confirmação entram numa fila e são reenviados sozinhos se o envio falhar. Trocar a senha pelo link também encerra as outras sessões da conta.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Avisos da Hotmart',
+        description:
+          'Após a atualização, cada aviso da Hotmart é processado uma vez só, mesmo se chegar repetido ao mesmo tempo. Avisos grandes demais ou com token inválido são recusados. Um reembolso que chegou antes da compra ser registrada é aplicado quando a compra aparece, e o resumo do painel conta só as compras que liberam acesso, incluindo a mentoria.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Visitas da equipe à conta da aluna',
+        description:
+          'Após a atualização, entrar e sair da conta da aluna fica registrado junto com a própria ação, e visitas que acabam por tempo, por sair da conta ou por fechar o navegador também ficam registradas como encerradas.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Entregas de loja feitas pela equipe',
+        description:
+          'Após a atualização, só quem assumiu a entrega vê o acesso da aluna à Shopee, e cada vez que esse acesso é aberto fica registrado. A lista de entregas mostra Aguardando atendente para as entregas que ninguém assumiu.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Conferência de acesso nas ações do painel',
+        description:
+          'Após a atualização, as ações de administração (contas, acessos manuais, contatos, importações e exportações) conferem de novo se quem clicou ainda é administrador no momento de salvar. As listas de contas, acessos, contatos e pendências da Hotmart mostram páginas e totais do mesmo instante.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Vídeos, materiais e imagens',
+        description:
+          'Após a atualização, vídeos, materiais e imagens privadas conferem o acesso da aluna a cada abertura e não ficam guardados no aparelho. Arquivos que demoram demais para chegar do armazenamento são interrompidos em vez de travar a página.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Progresso das aulas',
+        description:
+          'Após a atualização, marcar aula como vista, concluída ou desfeita em várias abas ao mesmo tempo não deixa mais o progresso inconsistente. A escolha manual do curso (Pri ou Zé) só vale enquanto o acesso manual ao SLL estiver em vigor.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Conexão com a Shopee e com o Bling',
+        description:
+          'Após a atualização, um retorno antigo da autorização da Shopee ou do Bling é recusado antes de salvar. A conexão confere de novo a conta e a sessão de quem iniciou, e a renovação do acesso ao Bling não é enviada duas vezes.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Limites de tentativas',
+        description:
+          'Após a atualização, os limites de tentativas (entrar, pedir troca de senha, WhatsApp do suporte) valem para todos os servidores ao mesmo tempo e tratam endereços IPv6 da mesma rede como um só.',
+      },
+      {
+        kind: 'Correção',
         title: 'Internet caiu ao concluir uma ação do plano',
         description:
           'Após a atualização, se a internet cair quando a aluna marcar ou desmarcar uma ação do plano de 7 dias, a página continua aberta e aparece um aviso pedindo para conferir a internet e tentar de novo, em vez da tela de erro. As telas de acesso também passam a mostrar esse aviso todo em português.',
