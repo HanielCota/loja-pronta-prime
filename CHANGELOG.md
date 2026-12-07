@@ -5,6 +5,15 @@ recorded separately from code integration.
 
 ## 2026-12-07
 
+- Add `/admin/erros`, an administrator-only error log (migration `0097_app-errors`). Server
+  errors are captured by `onRequestError` in `src/instrumentation.ts`; client render errors that
+  reach `error.tsx` or `global-error.tsx` without a digest are sent through the
+  `reportBrowserError` Server Action (rate limited per IP). Occurrences are grouped by source,
+  route type, error name, the first message line without numbers, and the route pattern. Only the
+  path is stored, never the query string or the account. Each process writes at most 60
+  occurrences per minute, a new occurrence reopens a resolved group, and groups without
+  occurrences for 90 days are deleted when the page loads. Errors caught and handled inside
+  actions, and client errors outside a React error boundary, are not captured.
 - Let Zé-only SLL accounts connect their Shopee store. `/sll/minhas-lojas/conectar` and the
   Shopee connection actions now accept either SLL expert (`requireProduct`/`requireProductAction`
   with a null expert); Zé-only accounts see the page inside the Zé course frame, reached from a

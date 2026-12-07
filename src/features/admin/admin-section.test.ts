@@ -15,6 +15,7 @@ describe('adminSectionFor', () => {
     expect(adminSectionFor('/admin/online', 'method')).toBe('online');
     expect(adminSectionFor('/admin/novidades', null)).toBe('updates');
     expect(adminSectionFor('/admin/emails', null)).toBe('emails');
+    expect(adminSectionFor('/admin/erros', null)).toBe('errors');
   });
 
   test('o grupo Suporte marca cada parte', () => {

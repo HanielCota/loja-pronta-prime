@@ -13,6 +13,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-07',
     changes: [
       {
+        kind: 'Novo',
+        title: 'Erros no painel',
+        description:
+          'Após a atualização, o painel terá a seção Erros. Ela mostra os erros que acontecerem no servidor e nas telas, agrupados, com quantas vezes cada um aconteceu, a página e os detalhes técnicos. Dá para marcar um erro como resolvido; se ele voltar, reabre sozinho. Os erros que aconteceram antes da atualização não aparecem.',
+      },
+      {
         kind: 'Correção',
         title: 'Conexão da loja para quem comprou pelo Zé',
         description:

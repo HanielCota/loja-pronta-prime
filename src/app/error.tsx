@@ -5,6 +5,7 @@ import { BrandCard } from '@/components/brand/brand-card';
 import { CardHeading } from '@/components/brand/card-heading';
 import { PageShell } from '@/components/brand/page-shell';
 import { Button } from '@/components/ui/button';
+import { useReportBrowserError } from '@/features/errors/components/report-browser-error';
 
 type ErrorPageProps = {
   error: Error & { digest?: string };
@@ -13,6 +14,7 @@ type ErrorPageProps = {
 
 /** Erro inesperado numa página: nunca mostra a mensagem técnica, só o que fazer. */
 export default function ErrorPage({ error, retry }: ErrorPageProps) {
+  useReportBrowserError(error);
   return (
     <PageShell>
       <BrandCard expression="worried">

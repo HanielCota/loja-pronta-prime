@@ -5,6 +5,7 @@ import { Manrope } from 'next/font/google';
 import { CardHeading } from '@/components/brand/card-heading';
 import { PageShell } from '@/components/brand/page-shell';
 import { Button } from '@/components/ui/button';
+import { useReportBrowserError } from '@/features/errors/components/report-browser-error';
 import { THEME_COLORS } from '@/features/theme/theme';
 import { ThemeProvider } from '@/features/theme/use-theme';
 import './globals.css';
@@ -24,6 +25,7 @@ type GlobalErrorProps = {
  * mascote: o erro pode ter vindo justamente de algo que ele usa.
  */
 export default function GlobalError({ error, retry }: GlobalErrorProps) {
+  useReportBrowserError(error);
   return (
     <html lang="pt-BR" className={manrope.variable} suppressHydrationWarning>
       <body>
