@@ -1,7 +1,16 @@
 import { z } from 'zod';
 import { signShopeeRequest } from '@/lib/shopee-protocol';
 import { shopeeApiOrigin, type ShopeeConfiguration } from '../authorization';
-import { readShopeeJson, ShopeeApiError } from './client';
+import { setTimeout as delay } from 'node:timers/promises';
+import { shopeeRetryDelay } from '../api-policy';
+import {
+  readShopeeJson,
+  reportShopeeAuthorizationLost,
+  ShopeeApiError,
+  shopeeBodyError,
+  shopeeFailedResponse,
+  shopeeNetworkError,
+} from './client';
 
 const READ_PATHS = [
   '/api/v2/shop/get_shop_info',
@@ -19,8 +28,29 @@ const READ_PATHS = [
 ] as const;
 export type ShopeeReadPath = (typeof READ_PATHS)[number];
 
-/** Origem fixa, assinatura por loja e erros sem o URL que contém os tokens. */
+/**
+ * Origem fixa, assinatura por loja e erros sem o URL que contém os tokens. Se a Shopee disser que
+ * o token não vale mais, a conexão passa a pedir reconexão em vez de seguir "conectada".
+ */
 export async function requestShopeeResource<T>(
+  config: ShopeeConfiguration,
+  shop: { shopId: number; accessToken: string },
+  path: string,
+  schema: z.ZodType<T>,
+  query: Record<string, string>,
+  body: unknown | undefined,
+  fetcher: typeof fetch,
+) {
+  try {
+    return await sendShopeeRequest(config, shop, path, schema, query, body, fetcher);
+  } catch (error) {
+    if (error instanceof ShopeeApiError && error.authorization)
+      await reportShopeeAuthorizationLost(shop);
+    throw error;
+  }
+}
+
+async function sendShopeeRequest<T>(
   config: ShopeeConfiguration,
   shop: { shopId: number; accessToken: string },
   path: string,
@@ -57,20 +87,16 @@ export async function requestShopeeResource<T>(
       signal: AbortSignal.timeout(15000),
     });
   } catch (error) {
-    if (error instanceof ShopeeApiError) throw error;
-    throw new ShopeeApiError('unavailable');
+    throw shopeeNetworkError(error);
   }
-  if (!response.ok)
-    throw new ShopeeApiError(
-      response.status >= 500 || response.status === 429 ? 'unavailable' : 'rejected',
-    );
+  if (!response.ok) throw await shopeeFailedResponse(response);
   // Uma página de 100 anúncios fica bem abaixo de 2 MB.
   const decoded = await readShopeeJson(response, 2_000_000);
   const envelope = z
     .object({ error: z.string(), response: z.unknown().optional() })
     .safeParse(decoded);
   if (!envelope.success) throw new ShopeeApiError('response');
-  if (envelope.data.error) throw new ShopeeApiError('rejected');
+  if (envelope.data.error) throw shopeeBodyError(envelope.data.error);
   const parsed = schema.safeParse(envelope.data.response ?? decoded);
   if (!parsed.success) throw new ShopeeApiError('response');
   return parsed.data;
@@ -85,7 +111,19 @@ export async function readShopeeResource<T>(
   fetcher: typeof fetch = fetch,
 ) {
   if (!READ_PATHS.includes(path)) throw new ShopeeApiError('rejected');
-  return requestShopeeResource(config, shop, path, schema, query, undefined, fetcher);
+  // Só leituras se repetem: uma escrita com resultado incerto nunca é enviada duas vezes.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await requestShopeeResource(config, shop, path, schema, query, undefined, fetcher);
+    } catch (error) {
+      const wait =
+        error instanceof ShopeeApiError && error.retryable
+          ? shopeeRetryDelay(attempt, error.retryAfterMs)
+          : null;
+      if (wait === null) throw error;
+      await delay(wait);
+    }
+  }
 }
 
 /** Uma escrita é enviada uma única vez; resultado incerto exige conciliação pelo SKU. */
@@ -149,13 +187,10 @@ export async function uploadShopeeMedia(
       signal: AbortSignal.timeout(20_000),
       cache: 'no-store',
     });
-  } catch {
-    throw new ShopeeApiError('unavailable');
+  } catch (error) {
+    throw shopeeNetworkError(error);
   }
-  if (!response.ok)
-    throw new ShopeeApiError(
-      response.status >= 500 || response.status === 429 ? 'unavailable' : 'rejected',
-    );
+  if (!response.ok) throw await shopeeFailedResponse(response);
   const decoded = z
     .object({
       error: z.string(),
