@@ -21,7 +21,7 @@ recorded separately from code integration.
   accounts were redirected to `/ze-mauro` and had no way to link a store. The Shopee pilot and
   enablement settings still apply. Mentorship-only buyers (no `sll` product) are unchanged.
 - Make the Shopee per-account lock (`locked()` in `src/features/shopee/server/connection.ts`) wait
-  with a 20 s deadline using `pg_try_advisory_lock` and release the pooled connection between
+  with a 25 s deadline (above the 20 s image upload timeout) using `pg_try_advisory_lock` and release the pooled connection between
   attempts. Before, every waiter held a pool connection inside an unbounded `pg_advisory_lock`, so
   a few tabs of one student during a publication could exhaust the default 10-connection pool and
   fail every request on the site. A timeout now surfaces as `ShopeeApiError('unavailable')`. Lock

@@ -44,8 +44,11 @@ export function shopeeConnectionFor(userId: string, applicationId: string) {
   );
 }
 
-/** Uma escrita (15 s) ou renovação (10 s) em andamento cabe nesse prazo com folga. */
-const LOCK_WAIT_MS = 20_000;
+/**
+ * Uma escrita (15 s), um envio de imagem pela trava de escrita (20 s) ou uma renovação (10 s) em
+ * andamento cabem nesse prazo com folga. Com 20 s, quem esperava um envio de imagem desistia junto.
+ */
+const LOCK_WAIT_MS = 25_000;
 
 /**
  * Trava de sessão numa conexão reservada: sobrevive aos commits que precedem chamadas externas.
