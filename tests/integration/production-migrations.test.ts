@@ -46,7 +46,10 @@ test('fresh production migrations and concurrent catalog imports are repeatable'
       expect(await importInitialSllContent(check, undefined, true)).toEqual(initialPri);
       expect(await importZeCourse(check, undefined, true)).toEqual(initialZe);
       expect((await check.query('select id from learning_tracks')).rows).toHaveLength(0);
-      expect((await check.query('select id from learning_resources')).rows).toHaveLength(0);
+      // A migração 0087 já cria o recurso da SellBridge; a prévia não pode criar mais nenhum.
+      expect(
+        (await check.query("select id from learning_resources where slug <> 'sellbridge'")).rows,
+      ).toHaveLength(0);
 
       const pri = await Promise.all([
         importInitialSllContent(check),
@@ -76,7 +79,7 @@ test('fresh production migrations and concurrent catalog imports are repeatable'
         group by track.expert order by track.expert
       `);
       expect(catalogCounts).toEqual([
-        { expert: 'pri', lessons: 84, videos: 71 },
+        { expert: 'pri', lessons: 83, videos: 70 },
         { expert: 'ze', lessons: 89, videos: 74 },
       ]);
 

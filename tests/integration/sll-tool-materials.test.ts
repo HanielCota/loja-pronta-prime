@@ -41,6 +41,13 @@ const put = mock(async (key: string, bytes: Uint8Array) => {
 });
 const userId = randomUUID();
 const sessionId = randomUUID();
+// Fora do Next não há cache de dados: a lista de recursos é lida direto do banco.
+mock.module('next/cache', () => ({
+  unstable_cache: (read: (...args: unknown[]) => unknown) => read,
+  revalidatePath: () => {},
+  revalidateTag: () => {},
+  updateTag: () => {},
+}));
 mock.module('@/server/storage', () => ({ storage: () => ({ stream, put }) }));
 mock.module('@/features/auth/server/session', () => ({
   getSessionState: async () => ({
