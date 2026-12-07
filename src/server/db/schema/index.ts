@@ -28,3 +28,4 @@ export * from './mentorship';
 export * from './representative-chat';
 export * from './sellbridge';
 export * from './community';
+export * from './app-errors';

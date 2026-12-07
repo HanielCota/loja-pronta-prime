@@ -49,6 +49,8 @@ export const RATE_LIMITS_PER_MINUTE = {
   communityCommentPerUser: 10,
   /** Curtir e descurtir: evita cliques automáticos em sequência. */
   communityLikePerUser: 40,
+  /** Erros de tela que o navegador manda pro registro: um defeito em loop não enche o banco. */
+  browserErrorPerIp: 10,
 } as const;
 
 /**

@@ -600,6 +600,14 @@ o tema escuro e o alto contraste.
   accordion on each viewport. The active route opens its group, and the dashboard can restore
   the last manually opened group. Mobile shows the current section in its menu summary and closes
   the menu when navigating. Permission checks still determine which entries each account can see.
+- Errors (`/admin/erros`, requested by the owner on 2026-12-07) sits in the always-visible
+  "Painel" list after E-mails, with the lucide `Bug` icon. It uses `AdminPage` and `adminCard`: a
+  summary card with three `bg-muted` metric tiles (open, last 24 hours, resolved), then the open
+  groups as a divided list. Each row shows the error name and message, neutral source and type
+  pills, a destructive-soft occurrence pill, the route pattern in Inconsolata and the last and
+  first times. Technical details (last path, error code, stack in a scrollable `pre`) open in a
+  native disclosure. "Marcar como resolvido" and "Reabrir" are soft buttons in plain forms that
+  work without JavaScript. Resolved groups sit in a closed native disclosure below.
 - The mobile admin navigation summary uses the menu rows' 0.75rem inset so the title and icon
   align with the expanded links.
 - Admin alignment, requested by the owner on 2026-11-26. Task groups and direct links use the

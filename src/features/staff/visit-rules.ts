@@ -112,6 +112,8 @@ export const READ_ONLY_DURING_VISIT: ReadonlySet<string> = new Set([
   'calculateTeachingPriceAction',
   'calculateDiscount',
   'calculateAds',
+  // Registra um erro de tela pro admin; não muda nada da aluna.
+  'reportBrowserError',
 ]);
 
 /** "Sair" durante a visita encerra a visita e devolve a sessão da equipe. */

@@ -2,6 +2,7 @@ export type AdminSection =
   | 'overview'
   | 'updates'
   | 'emails'
+  | 'errors'
   | 'leads'
   | 'online'
   | 'welcome'
@@ -29,6 +30,7 @@ export type AdminSection =
 const SECTION_BY_SEGMENT: Readonly<Record<string, AdminSection>> = {
   novidades: 'updates',
   emails: 'emails',
+  erros: 'errors',
   online: 'online',
   contas: 'accounts',
   acessos: 'access',
