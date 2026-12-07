@@ -42,6 +42,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Após a atualização, durante Entrar como aluna, o botão Continuar para os produtos da tela da Shopee fica bloqueado, como já acontecia com conectar e desconectar. Assim, a equipe não muda a etapa da montagem da aluna.',
       },
+      {
+        kind: 'Melhoria',
+        title: 'A loja continua conectada mesmo sem uso',
+        description:
+          'Após a atualização, a plataforma renova sozinha o acesso à loja na Shopee uma semana antes de ele vencer. Antes, quem passava 30 dias sem usar a loja aqui perdia a conexão e precisava conectar de novo. A renovação só acontece com a conexão com a Shopee ligada.',
+      },
     ],
   },
   {

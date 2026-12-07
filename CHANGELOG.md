@@ -45,6 +45,14 @@ recorded separately from code integration.
   the new pair is retried three times. The advisory lock still serializes concurrent refreshes.
 - Block `continueWithConnectedShopee` during staff visits: it uses the student's connection and
   moves her store from phase 4 to 5.
+- Renew Shopee refresh tokens before their 30-day limit (migration
+  `0098_shopee-refresh-token-expiry`). `shopee_connections.refresh_token_expires_at` is set on
+  authorization and every refresh; existing rows are backfilled from `updated_at + 30 days`. The
+  assistant worker runs `renewExpiringShopeeConnections` hourly when `SHOPEE_ENABLED=true`,
+  renewing up to 20 active connections that expire within 7 days, one at a time, with a 2 s lock
+  wait so a student's open screen never stalls the loop. The due check is repeated under the lock,
+  so a connection just renewed elsewhere is skipped. Failures follow the refresh rules: only an
+  explicit Shopee refusal revokes.
 
 ## 2026-12-04
 
