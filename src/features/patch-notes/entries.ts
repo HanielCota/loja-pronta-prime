@@ -14,6 +14,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     changes: [
       {
         kind: 'Correção',
+        title: 'Internet caiu ao concluir uma ação do plano',
+        description:
+          'Após a atualização, se a internet cair quando a aluna marcar ou desmarcar uma ação do plano de 7 dias, a página continua aberta e aparece um aviso pedindo para conferir a internet e tentar de novo, em vez da tela de erro. As telas de acesso também passam a mostrar esse aviso todo em português.',
+      },
+      {
+        kind: 'Correção',
         title: 'Entrar na SellBridge depois de várias tentativas',
         description:
           'Após a atualização, quem clicar em Acessar SellBridge muitas vezes seguidas volta para o painel da Loja Pronta com um aviso para esperar um minuto, em vez de a SellBridge dizer que o plano não está incluído. Entrar pelo benefício e enviar a seleção de produtos passam a ter limites separados. O envio da seleção para a SellBridge continua em breve, até a chave da SellBridge ter a permissão de criar links.',
