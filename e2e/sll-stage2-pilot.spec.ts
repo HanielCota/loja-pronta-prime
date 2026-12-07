@@ -45,6 +45,11 @@ test.beforeAll(async () => {
     userId,
     'sll',
   ]);
+  // O acesso só vale com uma liberação (manual, Hotmart ou compra antiga): sem ela, a tela é bloqueada.
+  await database().query('insert into manual_product_grants (user_id, product) values ($1, $2)', [
+    userId,
+    'sll',
+  ]);
   await database().query(
     `insert into learning_tracks (id,kind,slug,title,description,status)
      values ($1,'method',$2,'Método SLL — piloto da Etapa 2',$3,'published')`,
@@ -199,4 +204,28 @@ test('entrada do plano e conclusão do Dia 1 persistem', async ({ page }) => {
     fullPage: true,
     style: 'nextjs-portal { visibility: hidden; }',
   });
+});
+
+test('falha de rede ao concluir: a página fica, com o aviso, e o envio volta a funcionar', async ({
+  page,
+}) => {
+  const stagePath = `/sll/metodo/etapa/${stageTwoId}`;
+  await signIn(page, email, PASSWORD, stagePath);
+  await expect(page.getByRole('heading', { name: 'Comece pelo primeiro dia' })).toBeVisible();
+
+  // Derruba só o envio do formulário (a Server Action é um POST pra própria página).
+  await page.route(`**${stagePath}`, (route) =>
+    route.request().method() === 'POST' ? route.abort('internetdisconnected') : route.continue(),
+  );
+  const markDay = page.getByRole('button', { name: 'Marcar este dia como concluído' });
+  await markDay.click();
+  await expect(page.getByText('Não deu pra falar com o servidor')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Comece pelo primeiro dia' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Algo deu errado' })).toHaveCount(0);
+  await expectNoA11yViolations(page);
+
+  // Voltou a internet: o mesmo botão salva normalmente.
+  await page.unroute(`**${stagePath}`);
+  await markDay.click();
+  await expect(page.getByRole('button', { name: 'Desmarcar como concluída' })).toBeVisible();
 });

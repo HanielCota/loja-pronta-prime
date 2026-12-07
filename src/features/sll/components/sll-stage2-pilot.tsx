@@ -3,6 +3,7 @@
 import { useActionState, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Check, ChevronDown, Circle, RotateCcw } from 'lucide-react';
+import { ActionErrorBoundary } from '@/components/ui/action-error-boundary';
 import { Button } from '@/components/ui/button';
 import { LiveRegion } from '@/components/ui/live-region';
 import { panelCard } from '@/features/member/components/area-shell';
@@ -238,10 +239,6 @@ function PlanLessonContent({
   /** O dia da vez: o único botão roxo do plano. */
   emphasized?: boolean;
 }) {
-  const [state, action, isPending] = useActionState(setSllLessonCompletionForm, INITIAL_STATE);
-  const completed = state.completed ?? lesson.completed;
-  const nextLesson = nextModule?.lessons.find((item) => !item.completed) ?? nextModule?.lessons[0];
-
   return (
     <div className="mt-4 border-t border-border pt-4">
       <p className="text-sm font-semibold text-muted-foreground">
@@ -263,6 +260,45 @@ function PlanLessonContent({
         </Link>
       ) : null}
 
+      {/* Se a internet cair no envio, só este formulário volta, com o aviso: a página fica. */}
+      <ActionErrorBoundary scope="plano" alertClassName="mt-5">
+        <LessonCompletionForm
+          lesson={lesson}
+          trackId={trackId}
+          returnHref={returnHref}
+          nextModule={nextModule}
+          optional={optional}
+          wholeDay={wholeDay}
+          emphasized={emphasized}
+        />
+      </ActionErrorBoundary>
+    </div>
+  );
+}
+
+function LessonCompletionForm({
+  lesson,
+  trackId,
+  returnHref,
+  nextModule,
+  optional,
+  wholeDay,
+  emphasized,
+}: {
+  lesson: SllStage2PlanLesson;
+  trackId: string;
+  returnHref: string;
+  nextModule: SllStage2PlanModule | null | undefined;
+  optional: boolean;
+  wholeDay: boolean;
+  emphasized: boolean;
+}) {
+  const [state, action, isPending] = useActionState(setSllLessonCompletionForm, INITIAL_STATE);
+  const completed = state.completed ?? lesson.completed;
+  const nextLesson = nextModule?.lessons.find((item) => !item.completed) ?? nextModule?.lessons[0];
+
+  return (
+    <>
       <form action={action} className="mt-5 flex flex-col gap-4">
         <input name="trackId" type="hidden" value={trackId} />
         <input name="lessonId" type="hidden" value={lesson.id} />
@@ -306,6 +342,6 @@ function PlanLessonContent({
           {state.message}
         </p>
       ) : null}
-    </div>
+    </>
   );
 }
