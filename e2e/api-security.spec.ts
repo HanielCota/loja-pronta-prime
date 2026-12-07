@@ -28,12 +28,26 @@ test('login, cadastro e senha pela API ficam desligados (só as telas fazem isso
   }
 });
 
-test('criar conta pela API exige sessão de administrador', async ({ request }) => {
+test('account creation is unavailable through the public auth API', async ({ request }) => {
   const response = await request.post('/api/auth/admin/create-user', {
     headers,
     data: { email: studentEmail('invasora'), password: '12345678', name: 'x' },
   });
-  expect(response.status()).toBe(401);
+  expect(response.status()).toBe(404);
+});
+
+test('public auth keeps session and health reads available', async ({ request }) => {
+  const health = await request.get('/api/auth/ok');
+  expect(health.status()).toBe(200);
+  expect(await health.json()).toEqual({ ok: true });
+
+  const session = await request.get('/api/auth/get-session');
+  expect(session.status()).toBe(200);
+  expect(session.headers()['cache-control']).toContain('no-store');
+  expect(await session.json()).toBeNull();
+  expect((await request.post('/api/auth/get-session')).status()).toBe(405);
+  expect((await request.head('/api/auth/get-session')).status()).toBe(200);
+  expect((await request.get('/api/auth/list-accounts')).status()).toBe(404);
 });
 
 test('o aviso de presença só vale para quem está logada e vem do próprio site', async ({
@@ -68,6 +82,36 @@ test('o aviso de presença guarda a página e recusa caminhos de fora', async ({
     });
   expect((await send('/sll/metodo')).status()).toBe(204);
   expect((await send('https://outro-site.example/x')).status()).toBe(400);
+});
+
+test('presence reports the visible page while optional device hints are pending', async ({
+  page,
+}) => {
+  const reports: { path: string; device?: { model?: string } }[] = [];
+  await page.addInitScript(() => {
+    const { promise, resolve } = Promise.withResolvers<{ model: string }>();
+    Object.defineProperty(navigator, 'userAgentData', {
+      value: { getHighEntropyValues: () => promise },
+    });
+    window.addEventListener('resolve-presence-hints', () => {
+      resolve({ model: 'Test browser device' });
+    });
+  });
+  await page.route('**/api/presence', async (route) => {
+    reports.push(route.request().postDataJSON());
+    await route.continue();
+  });
+
+  await signIn(page, studentEmail('aluna'), PASSWORD, '/perfil');
+  await expect(page).toHaveURL(/\/perfil$/);
+  await expect.poll(() => reports.some((report) => report.path === '/perfil')).toBe(true);
+  expect(reports.find((report) => report.path === '/perfil')?.device?.model).toBeUndefined();
+
+  await page.evaluate(() => window.dispatchEvent(new Event('resolve-presence-hints')));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect
+    .poll(() => reports.some((report) => report.device?.model === 'Test browser device'))
+    .toBe(true);
 });
 
 test('registro de aula exige origem, sessão, acesso SLL e identificadores válidos', async ({

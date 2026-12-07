@@ -29,7 +29,7 @@ async function signInWithProduct(
 ) {
   if (!new URL(process.env.DATABASE_URL ?? '').pathname.startsWith('/loja_pronta_test_'))
     throw new Error('Shopee authorization verification requires the isolated test database.');
-  const email = `${name}@example.com`;
+  const email = `${name}-${randomUUID()}@example.com`;
   const { user } = await auth.api.createUser({
     body: {
       email,
@@ -143,6 +143,13 @@ test('an older authorization returns an SLL-only account to SLL with the expiry 
   const older = await beginAuthorization(page, 458000);
   await page.goto(sllPath);
   await beginAuthorization(page, 458001);
+  const response = await page.request.get(older.toString(), { maxRedirects: 0 });
+  expect(response.status()).toBe(303);
+  expect(response.headers()['cache-control']).toBe('no-store');
+  expect(response.headers()['referrer-policy']).toBe('no-referrer');
+  expect(response.headers()['location']).toBe(
+    new URL(`${sllPath}?resultado=expired`, older.origin).href,
+  );
   await page.goto(older.toString());
   await expect(page).toHaveURL(/sll\/minhas-lojas\/conectar\?resultado=expired$/);
   await expect(
@@ -212,6 +219,41 @@ test('SLL manages a connected shop from My Stores and confirms a replacement', a
     [userId],
   );
   expect(rows.map((row) => Number(row.shop_id))).toEqual([shopId + 10]);
+});
+
+test('continuing requires the shop connection to remain active after the page loads', async ({
+  page,
+}, info) => {
+  const connectionPath = '/loja-pronta/shopee/conectar';
+  const userId = await signInWithProduct(
+    page,
+    `continue-${info.project.name}`,
+    'loja-pronta',
+    recoveredPath,
+  );
+  await selectTheme(page, info.project.name);
+  const shopId =
+    462000 + info.config.projects.findIndex((project) => project.name === info.project.name);
+  await page.goto((await beginAuthorization(page, shopId)).toString());
+  await expect(page.getByRole('heading', { name: 'Loja conectada' })).toBeVisible();
+
+  const pool = database();
+  await pool.query('insert into stores (user_id, phase) values ($1, 4)', [userId]);
+  await page.goto(connectionPath);
+  const button = page.getByRole('button', { name: 'Continuar para os produtos' });
+  await expect(button).toBeVisible();
+  await pool.query('update shopee_connections set revoked_at = now() where user_id = $1', [userId]);
+  await button.click();
+  await expect(page).toHaveURL(/\/shopee\/conectar\?resultado=failed$/);
+  const phase = () =>
+    pool.query<{ phase: number }>('select phase from stores where user_id = $1', [userId]);
+  expect((await phase()).rows[0]?.phase).toBe(4);
+
+  await pool.query('update shopee_connections set revoked_at = null where user_id = $1', [userId]);
+  await page.goto(connectionPath);
+  await button.click();
+  await expect(page).toHaveURL(/\/loja-pronta\/produtos$/);
+  expect((await phase()).rows[0]?.phase).toBe(5);
 });
 
 test('reconnecting the same shop removes the old confirmation button', async ({ page }, info) => {
@@ -292,6 +334,23 @@ test('reconnecting the same shop removes the old confirmation button', async ({ 
   const confirmation = page.getByRole('button', { name: 'Confirmar e publicar na Shopee' });
   await page.goto(publishPath);
   await expect(confirmation).toBeVisible();
+  await pool.query(
+    "update shopee_connections set access_token_expires_at=now() - interval '1 minute' where user_id=$1",
+    [userId],
+  );
+  await page.locator('input[name="confirmation"]').check();
+  await confirmation.click();
+  await expect(page).toHaveURL(/resultado=confirmed$/);
+  const {
+    rows: [queued],
+  } = await pool.query('select status from legacy_catalog_publications where id=$1', [saved!.id]);
+  expect(queued?.status).toBe('pending');
+  // Restore the fixture review to exercise reconnection before confirmation independently.
+  await pool.query(
+    "update legacy_catalog_publications set status='review',confirmed_at=null where id=$1",
+    [saved!.id],
+  );
+  await page.goto(publishPath);
   await page.getByRole('link', { name: 'Gerenciar conexão da Shopee' }).click();
   await page.getByRole('button', { name: 'Desconectar desta plataforma' }).click();
   await expect(page).toHaveURL(/resultado=disconnected$/);
@@ -305,6 +364,17 @@ test('reconnecting the same shop removes the old confirmation button', async ({ 
     page.getByRole('button', { name: 'Voltar aos dados e revisar novamente' }),
   ).toBeVisible();
   await expectNoA11yViolations(page);
+
+  // Prepared option rows also carry their authorization, before a review is submitted.
+  await pool.query("update legacy_catalog_publications set status='editing' where id=$1", [
+    saved!.id,
+  ]);
+  await page.reload();
+  await expect(page.getByText('A autorização da Shopee mudou.', { exact: false })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Preparar publicação', exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Conferir categoria' })).toHaveCount(0);
 });
 
 test.describe('without JavaScript', () => {
@@ -327,7 +397,9 @@ test('a stalled connection link can be retried with a new document request', asy
 }, info) => {
   test.setTimeout(65_000);
   const shopId =
-    460000 + info.config.projects.findIndex((project) => project.name === info.project.name);
+    460000 +
+    info.repeatEachIndex * info.config.projects.length +
+    info.config.projects.findIndex((project) => project.name === info.project.name);
   const userId = await signInWithProduct(
     page,
     `retry-${info.project.name}`,
@@ -338,6 +410,8 @@ test('a stalled connection link can be retried with a new document request', asy
   await expect(page.getByRole('heading', { name: 'Loja conectada' })).toBeVisible();
   const { storeId, ids } = await seedRecoveredCatalog(database(), userId, 1);
   await importRecoveredProducts(database(), userId, { storeId, productIds: ids });
+  const theme = info.project.name.endsWith('dark') ? 'dark' : 'light';
+  await page.evaluate((preference) => localStorage.setItem('theme', preference), theme);
 
   const stalled = Promise.withResolvers<void>();
   await page.route(
@@ -355,7 +429,7 @@ test('a stalled connection link can be retried with a new document request', asy
 
   try {
     await page.goto(`${catalogPath}/${ids[0]}/publish`);
-    await selectTheme(page, info.project.name);
+    await expect(page.locator('html')).toHaveClass(new RegExp(theme));
     await page.clock.install();
     await page.getByRole('link', { name: 'Gerenciar conexão da Shopee' }).click();
     await expect(page.getByText('Carregando…', { exact: true })).toBeAttached();

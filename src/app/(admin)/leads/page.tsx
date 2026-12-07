@@ -18,10 +18,16 @@ import { AdminPage } from '@/features/admin/components/admin-shell';
 import { requireAdmin } from '@/features/admin/server/access';
 import { LeadDirectory } from '@/features/leads/components/lead-directory';
 import { LeadFilters } from '@/features/leads/components/lead-filters';
-import { LEAD_STAGES, parseLeadFilters, stageLabels, todayInBrazil } from '@/features/leads/model';
-import { leadOptions, leadOverview, listLeads } from '@/features/leads/server/queries';
+import {
+  LEAD_STAGES,
+  leadFilterParams,
+  parseLeadFilters,
+  stageLabels,
+  todayInBrazil,
+} from '@/features/leads/model';
+import { getLeadListing, leadOptions } from '@/features/leads/server/queries';
 import { adminCard } from '@/features/admin/components/admin-card';
-import { getParam, type SearchParams } from '@/lib/search-params';
+import { type SearchParams } from '@/lib/search-params';
 import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Contatos', robots: { index: false, follow: false } };
@@ -35,17 +41,13 @@ const numberFormat = new Intl.NumberFormat('pt-BR');
 
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   await requireAdmin('/leads');
-  const raw = await searchParams;
-  const params = new URLSearchParams(
-    Object.entries(raw).flatMap(([key, value]) => {
-      const item = getParam(value);
-      return item ? [[key, item]] : [];
-    }),
-  );
-  const filters = parseLeadFilters(params);
-  const [list, overview, options] = await Promise.all([
-    listLeads(filters),
-    leadOverview(),
+  const filters = parseLeadFilters(await searchParams);
+  // Só os filtros conhecidos e já normalizados seguem pros links de página e de exportação.
+  const params = leadFilterParams(filters);
+  // Uma data só pra lista, os números e os destaques de retorno, lidos da mesma foto do banco.
+  const today = todayInBrazil();
+  const [{ list, overview }, options] = await Promise.all([
+    getLeadListing(filters, today),
     leadOptions(),
   ]);
 
@@ -207,7 +209,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
               </Link>
             </Button>
             <Button asChild size="inline" variant="ghost" className="px-3">
-              <a href={`/leads/exportar?${params}`}>
+              <a href={params.size ? `/leads/exportar?${params}` : '/leads/exportar'}>
                 <Download aria-hidden="true" /> Exportar CSV
               </a>
             </Button>
@@ -228,7 +230,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         />
 
         {list.rows.length ? (
-          <LeadDirectory rows={list.rows} today={todayInBrazil()} />
+          <LeadDirectory rows={list.rows} today={today} />
         ) : (
           <div className="flex flex-col items-start gap-2 rounded-2xl bg-muted p-4 sm:p-6">
             <SearchX aria-hidden="true" className="size-6 text-muted-foreground" />

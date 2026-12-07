@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test } from '@playwright/test';
+import { expect, test, type APIRequestContext } from '@playwright/test';
 import { auth } from '@/server/auth/auth';
 import { SUPPORT_CONTACTS, SUPPORT_TOPICS } from '@/features/support/contacts';
 import { closeDatabase, database, PASSWORD, studentEmail } from './support/students';
-import { expectNoA11yViolations, signIn } from './support/auth';
+import { expectNoA11yViolations, signIn, studentIp } from './support/auth';
 import { assertTestDatabase } from './support/cleanup';
 
 test.afterEach(async () => {
@@ -17,9 +17,32 @@ test.afterEach(async () => {
 test.afterAll(closeDatabase);
 test.setTimeout(120_000);
 
+const clickCount = async (source: 'platform' | 'login', userId: string | null) => {
+  const { rows } = await database().query<{ count: number }>(
+    `select count(*)::int as count from support_whatsapp_clicks
+     where topic = 'technical' and source = $1 and user_id is not distinct from $2`,
+    [source, userId],
+  );
+  return rows[0]?.count;
+};
+const clickHeaders = {
+  'sec-fetch-mode': 'navigate',
+  'sec-fetch-dest': 'document',
+  'sec-fetch-user': '?1',
+};
+const checkRedirect = async (
+  client: APIRequestContext,
+  path: string,
+  headers: Record<string, string>,
+) => {
+  const response = await client.get(path, { headers, maxRedirects: 0 });
+  expect(response.status()).toBe(302);
+  expect(response.headers().location).toMatch(/^https:\/\/wa[.]me\//);
+};
 test('administrators configure support contacts and students see the saved departments', async ({
   page,
   browser,
+  request,
 }) => {
   const attempt = randomUUID();
   const email = studentEmail(`support-admin-${attempt}`);
@@ -119,6 +142,49 @@ test('administrators configure support contacts and students see the saved depar
       expect(response.headers().location).toMatch(
         new RegExp(`^https://wa[.]me/551199999123${index}[?]text=`),
       );
+    }
+
+    const technical = '/suporte/whatsapp/technical';
+    await checkRedirect(request, `${technical}?origem=login`, {
+      ...clickHeaders,
+      'x-forwarded-for': '203.0.113.4',
+      'sec-purpose': 'prefetch',
+    });
+    await checkRedirect(student.request, technical, {});
+    await checkRedirect(student.request, technical, {
+      ...clickHeaders,
+      'x-forwarded-for': studentIp(memberEmail),
+    });
+    await expect.poll(() => clickCount('platform', member.id)).toBe(1);
+    expect(await clickCount('login', null)).toBe(0);
+
+    // Concurrent legitimate-looking requests share the same budget while the links stay usable.
+    await Promise.all(
+      Array.from({ length: 14 }, () =>
+        checkRedirect(request, `${technical}?origem=login`, {
+          ...clickHeaders,
+          'x-forwarded-for': '203.0.113.5',
+        }),
+      ),
+    );
+    await expect.poll(() => clickCount('login', null)).toBe(12);
+
+    const publicContext = await browser.newContext({
+      javaScriptEnabled: false,
+      extraHTTPHeaders: { 'x-forwarded-for': '203.0.113.6' },
+    });
+    try {
+      await publicContext.route('https://wa.me/**', (route) => route.fulfill({ status: 204 }));
+      const publicHelp = await publicContext.newPage();
+      await publicHelp.goto('/suporte/acesso');
+      const opened = publicContext.waitForEvent('request', {
+        predicate: (outgoing) => new URL(outgoing.url()).hostname === 'wa.me',
+      });
+      await publicHelp.getByRole('link', { name: /Chamar Mylena no WhatsApp/ }).click();
+      expect((await opened).url()).toMatch(/^https:\/\/wa[.]me\//);
+      await expect.poll(() => clickCount('login', null)).toBe(13);
+    } finally {
+      await publicContext.close();
     }
 
     for (const mobile of [false, true]) {

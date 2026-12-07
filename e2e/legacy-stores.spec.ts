@@ -164,6 +164,11 @@ for (const mobile of [false, true])
           .getByRole('region', { name: 'Produtos salvos (31)', exact: true })
           .getByRole('listitem'),
       ).toHaveCount(1);
+      const path = `/loja-pronta/previous-stores/${id}`;
+      await page.goto(`${path}?page=9000000000000&page=1`);
+      const pagination = page.getByRole('navigation', { name: 'Páginas dos produtos salvos' });
+      await expect(pagination.locator('[aria-current="page"]')).toHaveText('Página 2 de 2');
+      await expect(pagination.getByRole('link', { name: 'Próxima' })).toHaveCount(0);
       await page.screenshot({
         path: `/tmp/legacy-store-${mobile ? 'mobile' : 'desktop'}-${dark ? 'dark' : 'light'}.png`,
         fullPage: true,
@@ -197,7 +202,7 @@ for (const mobile of [false, true])
 
 test('previous stores can be resumed without JavaScript', async ({ browser, baseURL }) => {
   const student = await account();
-  await savedStore(student, 'No JavaScript store', 20);
+  const id = await savedStore(student, 'No JavaScript store', 31);
   const context = await browser.newContext({
     javaScriptEnabled: false,
     ...(baseURL ? { baseURL } : {}),
@@ -205,11 +210,14 @@ test('previous stores can be resumed without JavaScript', async ({ browser, base
   const page = await context.newPage();
   try {
     await signIn(page, student.email, PASSWORD, '/loja-pronta');
+    await page.goto(`/loja-pronta/previous-stores/${id}?page=200`);
+    await page.getByRole('link', { name: 'Anterior', exact: true }).click();
+    await expect(page.getByText('Página 1 de 2', { exact: true })).toBeVisible();
     await page.getByRole('link', { name: 'Retomar esta loja', exact: true }).click();
     await expect(
       page.getByRole('heading', { name: 'Continue sua loja anterior', exact: true }),
     ).toBeVisible();
-    await expect(page.getByText(/Seus dados e 20 produtos salvos estão preservados/)).toBeVisible();
+    await expect(page.getByText(/Seus dados e 31 produtos salvos estão preservados/)).toBeVisible();
   } finally {
     await context.close();
   }
@@ -262,7 +270,7 @@ test('student ownership and blocked account administration preserve current setu
   const owner = await account();
   const other = await account();
   const admin = await account(true);
-  const id = await savedStore(owner, 'Protected original store');
+  const id = await savedStore(owner, 'Protected original store', 31);
   await signIn(page, other.email, PASSWORD, `/loja-pronta/previous-stores/${id}`);
   await expect(page.getByRole('heading', { name: 'Protected original store' })).toHaveCount(0);
   expect((await page.goto(`/loja-pronta/previous-stores/${id}`))?.status()).toBe(404);
@@ -277,10 +285,20 @@ test('student ownership and blocked account administration preserve current setu
   await expect(
     page.getByRole('heading', { name: 'Protected original store', exact: true }),
   ).toBeVisible();
-  await page.goto(`/admin/contas/${owner.id}/previous-stores/${id}`);
+  await page.goto(`/admin/contas/${owner.id}/previous-stores/${id}?page=80&page=1`);
   await expect(
     page.getByRole('heading', { name: 'Protected original store', exact: true }),
   ).toBeVisible();
+  await expect(page.getByText('Página 2 de 2', { exact: true })).toBeVisible();
+  await database().query(
+    'DELETE FROM legacy_store_products WHERE id=(SELECT id FROM legacy_store_products WHERE store_id=$1 ORDER BY id DESC LIMIT 1)',
+    [id],
+  );
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Produtos salvos (30)' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Páginas dos produtos salvos' })).toHaveCount(
+    0,
+  );
   expect((await page.goto(`/admin/contas/${other.id}/previous-stores/${id}`))?.status()).toBe(404);
   const {
     rows: [state],

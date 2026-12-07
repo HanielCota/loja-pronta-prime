@@ -39,8 +39,8 @@ export function visitDestination(raw: string | null | undefined): string {
 
 /** O que o botão "Entrar como aluna" manda. */
 export const startVisitSchema = z.object({
-  aluna: z.string().trim().min(1).max(64),
-  destino: z.string().trim().max(200).optional(),
+  studentId: z.string().trim().min(1).max(64),
+  destination: z.string().trim().max(200).optional(),
 });
 
 /**

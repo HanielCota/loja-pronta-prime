@@ -22,8 +22,12 @@ export const trafficReportSchema = z
       .max(10_000),
   })
   .superRefine((report, context) => {
-    if (Date.parse(report.start) >= Date.parse(report.end))
-      context.addIssue({ code: 'custom', message: 'Período inválido.' });
+    const start = Date.parse(report.start);
+    const end = Date.parse(report.end);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) {
+      context.addIssue({ code: 'custom', message: 'Invalid traffic reporting period.' });
+    }
+
     if (new Set(report.items.map((row) => row.itemId)).size !== report.items.length)
       context.addIssue({ code: 'custom', message: 'Anúncio repetido.' });
     if (report.items.some((row) => row.clicks > row.impressions))

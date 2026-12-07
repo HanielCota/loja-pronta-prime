@@ -1,3 +1,4 @@
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
 import { getActiveSession, needsFirstPassword } from '@/features/auth/server/session';
 import { canReviseDonePhases } from '@/features/loja-pronta/editing';
@@ -8,40 +9,40 @@ import {
   requireProduct,
   requireProductAction,
 } from '@/features/products/server/access';
+import { effectiveProductAccess } from '@/features/products/server/eligibility';
+import { db } from '@/server/db';
+import {
+  session as accountSession,
+  storeBrand,
+  storeOnboarding,
+  stores,
+  user,
+} from '@/server/db/schema';
 import { brandStepPath } from '../steps';
 import { getBrand, type Brand } from './brand-store';
 
-/**
- * Quem pode abrir a marca e como (as guardas das páginas, das actions e das imagens). Ler e
- * gravar a marca fica em brand-store.ts.
- */
-
 export { getBrand, type Brand };
 
-/**
- * A vez da marca: conversa enviada e loja ainda na fase 2 (ou na 1, com a conversa enviada: é a
- * fase 2 que ela vê, ver displayedPhase), com a marca ainda não confirmada.
- */
-function isBrandTurn(storePhase: number, conversationSent: boolean, brand: Brand): boolean {
-  return conversationSent && storePhase <= 2 && !brand.completedAt;
-}
-
-/**
- * Como ela pode abrir a marca: criando (na vez dela), revendo (já confirmada, antes da
- * publicação: cada mudança fica salva, sem voltar de fase) ou só o logo (marca confirmada antes
- * do chat do logo, que ficou sem imagem quando o logo antigo saiu: em qualquer fase, ela cria o
- * logo de novo, e só ele). Fora disso, nada.
- */
+/** Older confirmed brands without an image can still open the logo studio after publication. */
 type BrandAccess = 'creating' | 'revising' | 'logo-only';
 
 function brandAccess(
   storePhase: number,
   conversationSent: boolean,
-  brand: Brand,
+  brand: Pick<Brand, 'completedAt' | 'logoImage'>,
 ): BrandAccess | null {
-  if (isBrandTurn(storePhase, conversationSent, brand)) return 'creating';
-  if (conversationSent && brand.completedAt && canReviseDonePhases(storePhase)) return 'revising';
-  if (conversationSent && brand.completedAt && !brand.logoImage) return 'logo-only';
+  if (conversationSent && storePhase <= 2 && !brand.completedAt) {
+    return 'creating';
+  }
+
+  if (conversationSent && brand.completedAt && canReviseDonePhases(storePhase)) {
+    return 'revising';
+  }
+
+  if (conversationSent && brand.completedAt && !brand.logoImage) {
+    return 'logo-only';
+  }
+
   return null;
 }
 
@@ -85,12 +86,46 @@ export async function requireBrandAction({ logo = false }: { logo?: boolean } = 
   if (access === 'logo-only' && !logo) redirect('/loja-pronta');
   return {
     userId,
+    sessionId: session.session.id,
     studentName: session.user.name,
     answers: onboarding.answers,
     brand,
     revising: access !== 'creating',
     logoOnly: access === 'logo-only',
   };
+}
+
+/** Recheck the exact session and current brand access before sending audio outside the platform. */
+export async function canTranscribeBrandSpeech(
+  userId: string,
+  sessionId: string,
+): Promise<boolean> {
+  const [state] = await db
+    .select({
+      phase: stores.phase,
+      conversationCompletedAt: storeOnboarding.completedAt,
+      completedAt: storeBrand.completedAt,
+      logoImage: storeBrand.logoImage,
+    })
+    .from(accountSession)
+    .innerJoin(user, eq(user.id, accountSession.userId))
+    .innerJoin(storeOnboarding, eq(storeOnboarding.userId, user.id))
+    .leftJoin(stores, eq(stores.userId, user.id))
+    .leftJoin(storeBrand, eq(storeBrand.userId, user.id))
+    .where(
+      and(
+        eq(accountSession.id, sessionId),
+        eq(accountSession.userId, userId),
+        isNull(accountSession.impersonatedBy),
+        sql`${accountSession.expiresAt} > statement_timestamp() at time zone 'UTC'`,
+        sql`${user.banned} is not true`,
+        eq(user.mustChangePassword, false),
+        effectiveProductAccess(user.id, 'loja-pronta'),
+      ),
+    );
+  return Boolean(
+    state && brandAccess(state.phase ?? 1, Boolean(state.conversationCompletedAt), state),
+  );
 }
 
 /**

@@ -6,7 +6,7 @@ import { LEGACY_CATALOG_RUN } from '@/config/legacy-catalog';
 import { Button } from '@/components/ui/button';
 import { AreaPage, panelCard } from '@/features/member/components/area-shell';
 import { requireProduct } from '@/features/products/server/access';
-import { recoveredStores } from '@/features/legacy-stores/server/catalog-data';
+import { recoveredStore } from '@/features/legacy-stores/server/catalog-data';
 import { readRecoveredLegacyCatalog } from '@/features/legacy-stores/server/recovery';
 import { importRecoveredCatalog } from '@/features/legacy-stores/server/catalog-actions';
 import {
@@ -28,8 +28,11 @@ export default async function ImportPreviousProductsPage({
   const { session, products } = await requireProduct('loja-pronta', path);
   const requested = (await searchParams).page;
   const page = /^\d{1,5}$/.test(requested ?? '') && Number(requested) > 0 ? Number(requested) : 1;
-  const store = (await recoveredStores(db.$client, session.user.id)).find((row) => row.id === id);
-  if (!store || (page - 1) * 30 >= store.available) notFound();
+  const store = await recoveredStore(db.$client, session.user.id, id);
+  if (!store || (page - 1) * 30 >= store.available) {
+    notFound();
+  }
+
   const recovered = (
     await readRecoveredLegacyCatalog(db.$client, session.user.id, id, {
       runId: LEGACY_CATALOG_RUN,

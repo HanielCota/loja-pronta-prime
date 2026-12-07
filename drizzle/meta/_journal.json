@@ -694,6 +694,76 @@
       "when": 1796671534908,
       "tag": "0098_shopee-refresh-token-expiry",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1796675745499,
+      "tag": "0099_codebase-audit-checkpoint",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1796676565834,
+      "tag": "0100_rate-limit-expiry-index",
+      "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1796676622032,
+      "tag": "0101_hotmart-first-access-link-nonce",
+      "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1796676781172,
+      "tag": "0102_account-email-queue",
+      "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1796677211444,
+      "tag": "0103_auth-expiry-indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1796677305744,
+      "tag": "0104_admin-account-list-indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1796677512571,
+      "tag": "0105_staff-visit-expiry",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1796677556821,
+      "tag": "0106_visit-exit-reconciliation",
+      "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1796677575110,
+      "tag": "0107_bling-authorization-expiry",
+      "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1796677585312,
+      "tag": "0108_bling-refresh-attempt",
+      "breakpoints": true
     }
   ]
 }

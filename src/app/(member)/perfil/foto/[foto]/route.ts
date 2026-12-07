@@ -1,28 +1,18 @@
+import { PROFILE_PHOTO_MAX_BYTES } from '@/config/profile-photo';
 import { profilePhotoId, profilePhotoKey } from '@/features/auth/profile-photo';
 import { getActiveSession, needsFirstPassword } from '@/features/auth/server/session';
-import { PROFILE_PHOTO_CACHE } from '@/lib/storage-version';
-import { storage } from '@/server/storage';
+import { privateImageNotFound, privateImageResponse } from '@/server/storage/private-image';
 
-/** Sem cache também no "não encontrado": a foto pode aparecer logo depois de salva. */
-function notFound() {
-  return new Response('Não encontrado', { status: 404, headers: { 'Cache-Control': 'no-store' } });
-}
-
-/** Foto privada: a sessão só alcança a foto atual da própria conta. */
-export async function GET(_request: Request, { params }: { params: Promise<{ foto: string }> }) {
+/** Serve the current profile photo for the authenticated account. */
+export async function GET(request: Request, { params }: { params: Promise<{ foto: string }> }) {
   const session = await getActiveSession();
   const { foto } = await params;
   if (!session || needsFirstPassword(session.user) || profilePhotoId(session.user.image) !== foto) {
-    return notFound();
+    return privateImageNotFound();
   }
-  const bytes = await storage().get(profilePhotoKey(session.user.id, foto));
-  if (!bytes) return notFound();
-  return new Response(new Uint8Array(bytes), {
-    headers: {
-      'Content-Type': 'image/webp',
-      // Cada foto nova ganha outro endereço, então a do menu pode ficar guardada (ver o prazo).
-      'Cache-Control': PROFILE_PHOTO_CACHE,
-      'X-Content-Type-Options': 'nosniff',
-    },
+
+  return privateImageResponse(request, profilePhotoKey(session.user.id, foto), {
+    type: 'image/webp',
+    maxBytes: PROFILE_PHOTO_MAX_BYTES,
   });
 }

@@ -1,19 +1,20 @@
-import { and, eq, exists, isNotNull, lte, notExists, or } from 'drizzle-orm';
-import { mentorshipPurchaseExists } from './mentorship-purchase';
+import { randomBytes } from 'node:crypto';
+import { and, eq, exists, isNotNull, lte, notExists, or, sql } from 'drizzle-orm';
+import { effectiveProductAccess } from '@/features/products/server/eligibility';
 import { EmailDeliveryError, sendFirstPasswordEmail } from '@/server/auth/emails';
 import { getFirstPasswordLink } from '@/server/auth/first-password-link';
 import { db } from '@/server/db';
 import { account, hotmartFirstAccessEmails, studentProducts, user } from '@/server/db/schema';
+import { mentorshipPurchaseExists } from './mentorship-purchase';
 
 const retryDelays = [1, 5, 15].map((minutes) => minutes * 60_000);
 
 async function claimFirstAccessEmail() {
   return db.transaction(async (tx) => {
-    const now = new Date();
     const [pending] = await tx
       .select()
       .from(hotmartFirstAccessEmails)
-      .where(lte(hotmartFirstAccessEmails.nextAttemptAt, now))
+      .where(lte(hotmartFirstAccessEmails.nextAttemptAt, sql`statement_timestamp()`))
       .orderBy(hotmartFirstAccessEmails.nextAttemptAt)
       .limit(1)
       .for('update', { skipLocked: true });
@@ -43,7 +44,7 @@ async function claimFirstAccessEmail() {
               tx
                 .select({ id: studentProducts.userId })
                 .from(studentProducts)
-                .where(eq(studentProducts.userId, userId)),
+                .where(and(eq(studentProducts.userId, userId), effectiveProductAccess())),
             ),
             mentorshipPurchaseExists(userId),
           ),
@@ -65,8 +66,15 @@ async function claimFirstAccessEmail() {
         ),
       )
       .for('update');
-    const invitation = student ? await getFirstPasswordLink(tx, userId, attempts === 0) : null;
+    if (!student) {
+      await tx.delete(hotmartFirstAccessEmails).where(target);
+      return null;
+    }
 
+    // O nonce fica na fila para as novas tentativas repetirem exatamente o mesmo link.
+    const firstAttempt = attempts === 0;
+    const linkNonce = firstAttempt ? randomBytes(24).toString('base64url') : pending.linkNonce;
+    const invitation = await getFirstPasswordLink(tx, userId, firstAttempt, linkNonce);
     if (!invitation) {
       await tx.delete(hotmartFirstAccessEmails).where(target);
       return null;
@@ -78,7 +86,8 @@ async function claimFirstAccessEmail() {
       .update(hotmartFirstAccessEmails)
       .set({
         attempts: attempt,
-        nextAttemptAt: new Date(Date.now() + retryDelay),
+        linkNonce,
+        nextAttemptAt: sql`clock_timestamp() + ${retryDelay} * interval '1 millisecond'`,
       })
       .where(target);
     return { userId, email, invitation, attempt };
@@ -92,7 +101,11 @@ export async function processHotmartFirstAccessEmail(): Promise<void> {
   }
 
   const { userId, email, invitation, attempt } = claimed;
-  const target = eq(hotmartFirstAccessEmails.userId, userId);
+  // Um envio anterior pode terminar depois que outra tentativa já reservou a linha.
+  const target = and(
+    eq(hotmartFirstAccessEmails.userId, userId),
+    eq(hotmartFirstAccessEmails.attempts, attempt),
+  );
   try {
     await sendFirstPasswordEmail({ to: email, ...invitation });
   } catch (error) {

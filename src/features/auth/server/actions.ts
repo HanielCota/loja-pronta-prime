@@ -4,15 +4,15 @@ import { runAsStudent } from '@/features/staff/server/impersonation';
 import { parseWithZod } from '@conform-to/zod/v4';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { after } from 'next/server';
+import { enqueuePasswordRecovery } from '@/server/auth/account-email-queue';
 import { auth } from '@/server/auth/auth';
 import { consumeAttempt, consumeAttempts } from '@/server/auth/rate-limit';
 import { reportAuthError } from '@/server/auth/report-error';
+import { completePasswordRecovery } from '@/server/auth/password-recovery';
 import { isRetiredStudentPassword } from '@/server/auth/student-password';
-import { getClientIp } from '@/server/request/client-ip';
+import { getClientRateLimitIdentity } from '@/server/request/client-ip';
 import { ENHANCED_SUBMIT_FIELD } from '@/lib/forms';
 import { staffLandingPath } from '@/features/staff/server/staff-landing';
-import { sanitizeRedirect } from '../redirect';
 import { EMAIL_CONFIRMED_REASON } from '../login-reason';
 import { loginSchema, recoverSchema, resetPasswordSchema } from '../schemas';
 import { toAuthErrorCode } from './better-auth-errors';
@@ -25,14 +25,14 @@ export type RecoverResult = { submission?: FormResult; sentTo?: string } | undef
 export type ResetResult = { submission?: FormResult; completed?: boolean } | undefined;
 
 /**
- * Login: limite por conta vinda de um mesmo IP, por IP (quando conhecido) e teto por conta, nessa
- * ordem. Sem IP conhecido, o limite apertado vale pra conta inteira (o lado seguro).
+ * Apply the account-and-IP budget first, then the IP and account budgets.
+ * With no known IP, the tightest budget applies to the whole account.
  */
 async function canAttemptLogin(email: string): Promise<boolean> {
-  const ip = await getClientIp();
+  const address = await getClientRateLimitIdentity();
   const exceeded = await consumeAttempts([
-    ['loginPerEmailAndIp', ip ? `${email} ${ip}` : email],
-    ['loginPerIp', ip],
+    ['loginPerEmailAndIp', address ? `${email} ${address}` : email],
+    ['loginPerIp', address],
     ['loginPerEmail', email],
   ]);
   return exceeded === undefined;
@@ -55,8 +55,7 @@ export async function login(_state: LoginResult, formData: FormData): Promise<Lo
     let signedIn: Awaited<ReturnType<typeof auth.api.signInEmail>>['user'];
     try {
       const { user } = await auth.api.signInEmail({
-        // callbackURL: pra onde volta o link de confirmação de email, se ele for enviado. O login
-        // avisa que deu certo (ou que o link venceu) e mantém o destino que ela queria.
+        // Bring users back to sign-in after email confirmation and preserve their destination.
         body: {
           email,
           password,
@@ -64,7 +63,7 @@ export async function login(_state: LoginResult, formData: FormData): Promise<Lo
         },
         headers: await headers(),
       });
-      // Conta com senha temporária (ou sem a marca): primeiro cria a própria senha.
+      // Require a personal password for temporary credentials and legacy accounts missing the flag.
       mustChangePassword = needsFirstPassword(user);
       signedIn = user;
     } catch (error) {
@@ -73,13 +72,13 @@ export async function login(_state: LoginResult, formData: FormData): Promise<Lo
       return { submission: reject(submission, code) };
     }
 
-    // Fora do try: uma falha ao ler os produtos não pode recusar um login que já deu certo.
+    // Allow successful sign-in even if the staff destination lookup fails.
     const staffPanelPath = await staffLandingPath(signedIn).catch((error: unknown) => {
-      reportAuthError('destino da equipe depois do login', error);
+      reportAuthError('staff landing page lookup after sign-in', error);
       return null;
     });
     const destination = resolvePostLoginPath(next, { mustChangePassword, staffPanelPath });
-    // Com JavaScript: a tela comemora e depois navega. Sem: redireciona direto.
+    // Enhanced forms show a confirmation before navigation. Native forms redirect directly.
     if (formData.get(ENHANCED_SUBMIT_FIELD)) return { redirectTo: destination };
     redirect(destination);
   });
@@ -94,18 +93,12 @@ export async function requestPasswordReset(
     if (submission.status !== 'success') return { submission: submission.reply() };
 
     const { email } = submission.value;
-    const next = sanitizeRedirect(submission.value.next);
-    // O link do email traz o destino de volta: depois de criar a senha, ela entra e segue pra ele.
-    const redirectTo = next
-      ? `/redefinir-senha?${new URLSearchParams({ next })}`
-      : '/redefinir-senha';
-
-    // Por IP: ninguém dispara links pra uma lista inteira de emails. Por email (no minuto e no dia):
-    // ninguém enche a caixa de entrada de outra pessoa com links. Nessa ordem: pedido barrado no IP
-    // não gasta o limite do dia da dona do email.
-    const ip = await getClientIp();
+    const next = submission.value.next;
+    // Apply the IP budget first so a blocked request cannot consume the recipient's budget.
+    // The email budgets limit repeated requests against the same inbox.
+    const address = await getClientRateLimitIdentity();
     const exceeded = await consumeAttempts([
-      ['recoverPerIp', ip],
+      ['recoverPerIp', address],
       ['recoverPerEmail', email],
       ['recoverPerEmailPerDay', email],
     ]);
@@ -114,19 +107,12 @@ export async function requestPasswordReset(
     }
     if (exceeded) return { submission: reject(submission, 'rate_limited') };
 
-    // Depois da resposta: com conta, o Better Auth grava o token no banco; sem conta, só consulta.
-    // Respondendo antes, o tempo de resposta é o mesmo nos dois casos e não revela se o email existe.
-    const requestHeaders = await headers();
-    after(async () => {
-      try {
-        await auth.api.requestPasswordReset({
-          body: { email, redirectTo },
-          headers: requestHeaders,
-        });
-      } catch (error) {
-        reportAuthError('recuperação de senha', error);
-      }
-    });
+    try {
+      await enqueuePasswordRecovery(email, next);
+    } catch (error) {
+      reportAuthError('password recovery enqueue', error);
+      return { submission: reject(submission, 'unknown') };
+    }
 
     return { sentTo: email };
   });
@@ -140,24 +126,23 @@ export async function resetPassword(_state: ResetResult, formData: FormData): Pr
     }
 
     const { password, token } = submission.value;
-    if (isRetiredStudentPassword(password))
+    if (isRetiredStudentPassword(password)) {
       return { submission: reject(submission, 'retired_password') };
+    }
 
-    // Por IP, não por token: quem tenta adivinhar tokens troca de token a cada tentativa.
-    const ip = await getClientIp();
-    if (ip && !(await consumeAttempt('resetPerIp', ip))) {
+    // Limit attempts by address independently of the submitted token.
+    const address = await getClientRateLimitIdentity();
+    if (address && !(await consumeAttempt('resetPerIp', address))) {
       return { submission: reject(submission, 'rate_limited') };
     }
 
     try {
-      await auth.api.resetPassword({
-        body: { newPassword: password, token },
-        headers: await headers(),
-      });
+      if (!(await completePasswordRecovery(token, password))) {
+        return { submission: reject(submission, 'reset_link_invalid') };
+      }
     } catch (error) {
-      const code = toAuthErrorCode(error);
-      if (code === 'unknown') reportAuthError('redefinição de senha', error);
-      return { submission: reject(submission, code) };
+      reportAuthError('password reset', error);
+      return { submission: reject(submission, 'unknown') };
     }
 
     return { completed: true };

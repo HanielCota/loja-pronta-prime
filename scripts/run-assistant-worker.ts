@@ -1,60 +1,78 @@
 import { runSupportMaintenance } from '../src/features/support/server/maintenance';
-import { pruneExpiredAuthRows } from '../src/features/auth/server/maintenance';
+import {
+  pruneExpiredAuthRows,
+  pruneExpiredRateLimits,
+} from '../src/features/auth/server/maintenance';
 import { processHotmartFirstAccessEmail } from '../src/features/hotmart/server/first-access-email';
+import { processAccountEmail } from '../src/server/auth/account-email-queue';
 import { setTimeout as delay } from 'node:timers/promises';
 import { db } from '../src/server/db';
+import { databaseErrorMetadata } from '../src/server/db/error';
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
-import { runtimeHeartbeats } from '../src/server/db/schema';
+import { errorMetadata } from '../src/lib/error-metadata';
+import {
+  ASSISTANT_HEARTBEAT_INTERVAL_MS,
+  pruneStaleAssistantHeartbeats,
+  removeAssistantHeartbeat,
+  writeAssistantHeartbeat,
+} from '../src/server/runtime-health';
 import { queueAutomaticBrands } from '../src/features/brand/server/publication';
 import { syncSupplierFeeds } from '../src/features/assistant/server/supplier-sync';
+import { discardAbandonedCollections } from '../src/features/assistant/server/collection-maintenance';
 import { processRecoveredPublication } from '../src/features/legacy-stores/server/publication-runtime';
 import { processStoreChange } from '../src/features/assistant/server/store-changes';
 import { getShopeeConfiguration } from '../src/features/shopee/server/client';
 import { renewExpiringShopeeConnections } from '../src/features/shopee/server/connection';
 import {
+  reconcileMissingVisitExits,
+  type VisitReconciliationCursor,
+} from '../src/features/staff/server/visit-reconciliation';
+import {
   claimAssistantJob,
   processAssistantJob,
 } from '../src/features/assistant/server/operations';
 
-let stopping = false;
-process.on('SIGINT', () => {
-  stopping = true;
-});
-process.on('SIGTERM', () => {
-  stopping = true;
-});
-const once = process.argv.includes('--once');
 /**
- * Falhas seguidas toleradas antes de encerrar. Sair do worker reinicia o site inteiro (ver
- * scripts/start-production.mjs): uma queda rápida do banco não pode derrubar as alunas, mas uma
- * falha que persiste precisa reiniciar o conjunto.
+ * The production supervisor restarts the site if the worker exits. Tolerate short database
+ * outages before signaling a persistent failure.
  */
 const MAX_CONSECUTIVE_FAILURES = 5;
 
-/** Só o tipo e o código: a mensagem crua pode trazer SQL, tokens ou dados da aluna. */
+/** Report the error type and code because raw messages can contain SQL, tokens or student data. */
 function describeError(error: unknown) {
-  const kind = error instanceof Error ? error.name : typeof error;
-  const code =
-    typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : '';
-  return code ? `${kind} ${code}` : kind;
+  const { kind, code } = errorMetadata(error);
+  const database = databaseErrorMetadata(error);
+  const diagnosticCode = database ? database.sqlState : code;
+  return diagnosticCode ? `${kind} ${diagnosticCode}` : kind;
 }
 
-async function run() {
+async function waitForNextCycle(signal: AbortSignal) {
+  try {
+    await delay(5_000, undefined, { signal });
+  } catch (error) {
+    if (!signal.aborted) {
+      throw error;
+    }
+  }
+}
+
+export async function runAssistantWorker(shutdown: AbortController, once: boolean) {
+  const { signal } = shutdown;
   const id = randomUUID();
-  const heartbeat = async () => {
-    await db
-      .insert(runtimeHeartbeats)
-      .values({ id, service: 'assistant', seenAt: new Date() })
-      .onConflictDoUpdate({ target: runtimeHeartbeats.id, set: { seenAt: new Date() } });
-  };
   let timer: ReturnType<typeof setInterval> | undefined;
+  let heartbeat: Promise<void> | undefined;
   let firstAccessTimer: ReturnType<typeof setInterval> | undefined;
+  let accountEmailTimer: ReturnType<typeof setInterval> | undefined;
   let nextBrandScan = 0;
+  let brandScan: Promise<void> | null = null;
   let feedSync: Promise<void> | null = null;
+  let supportRetention: Promise<void> | null = null;
   let firstAccessEmail: Promise<void> | null = null;
+  let accountEmail: Promise<void> | null = null;
+  let rateLimitCleanup: Promise<void> | null = null;
+  let heartbeatExhausted = false;
   const pollFirstAccessEmails = () => {
-    if (stopping || firstAccessEmail) {
+    if (signal.aborted || firstAccessEmail) {
       return;
     }
 
@@ -66,55 +84,130 @@ async function run() {
         firstAccessEmail = null;
       });
   };
+  const pollAccountEmails = () => {
+    if (signal.aborted || accountEmail) {
+      return;
+    }
+
+    accountEmail = processAccountEmail()
+      .catch((error: unknown) => {
+        console.error(`[auth] Account email queue unavailable (${describeError(error)}).`);
+      })
+      .finally(() => {
+        accountEmail = null;
+      });
+  };
   try {
-    await heartbeat();
     let heartbeatFailures = 0;
-    timer = setInterval(() => {
-      void heartbeat()
-        .then(() => {
-          heartbeatFailures = 0;
-        })
-        .catch((error: unknown) => {
-          heartbeatFailures += 1;
-          console.error(`[assistant] Sinal de vida falhou: ${describeError(error)}`);
-          if (heartbeatFailures < MAX_CONSECUTIVE_FAILURES) return;
-          stopping = true;
-          process.exitCode = 1;
-        });
-    }, 15_000);
+    if (!once && !signal.aborted) {
+      await writeAssistantHeartbeat(id);
+      timer = setInterval(() => {
+        if (signal.aborted || heartbeat) {
+          return;
+        }
+
+        heartbeat = writeAssistantHeartbeat(id)
+          .then(() => {
+            heartbeatFailures = 0;
+          })
+          .catch((error: unknown) => {
+            heartbeatFailures += 1;
+            console.error(`[assistant] Heartbeat failed (${describeError(error)}).`);
+            if (heartbeatFailures >= MAX_CONSECUTIVE_FAILURES) {
+              heartbeatExhausted = true;
+              shutdown.abort();
+            }
+          })
+          .finally(() => {
+            heartbeat = undefined;
+          });
+      }, ASSISTANT_HEARTBEAT_INTERVAL_MS);
+    }
+
     pollFirstAccessEmails();
-    if (!once) {
+    pollAccountEmails();
+    if (!once && !signal.aborted) {
       firstAccessTimer = setInterval(pollFirstAccessEmails, 5000);
+      accountEmailTimer = setInterval(pollAccountEmails, 1000);
     }
 
     let nextSupportRun = 0;
     let nextAuthCleanup = 0;
     let nextShopeeRenewal = 0;
+    let visitReconciliationCursor: VisitReconciliationCursor | null = null;
+    let nextCollectionCleanup = 0;
+    let nextRateLimitCleanup = 0;
     let failures = 0;
-    for (;;) {
-      if (stopping) break;
-      if (!feedSync)
+    while (!signal.aborted) {
+      if (!feedSync) {
         feedSync = syncSupplierFeeds()
-          .catch(() => {
-            console.error('[supplier] Atualização indisponível.');
+          .catch((error: unknown) => {
+            console.error(`[supplier] Feed synchronization failed (${describeError(error)}).`);
           })
           .finally(() => {
             feedSync = null;
           });
-      // Preserve retention for historical records without running the retired inbox.
-      if (Date.now() >= nextSupportRun) {
+      }
+
+      // Slow storage deletion must not delay marketplace and assistant jobs.
+      if (!supportRetention && Date.now() >= nextSupportRun) {
         nextSupportRun = Date.now() + 60_000;
-        await runSupportMaintenance().catch(() =>
-          console.error('[support] Retention unavailable.'),
-        );
+        supportRetention = runSupportMaintenance()
+          .catch((error: unknown) => {
+            console.error(`[support] Retention unavailable (${describeError(error)}).`);
+          })
+          .finally(() => {
+            supportRetention = null;
+          });
       }
-      // Sessões vencidas não servem pra nada; uma limpeza por hora basta.
+
+      // Limpa os contadores vencidos em lotes, fora das requisições de login.
+      if (!rateLimitCleanup && Date.now() >= nextRateLimitCleanup) {
+        nextRateLimitCleanup = Date.now() + 60_000;
+        rateLimitCleanup = pruneExpiredRateLimits()
+          .catch((error: unknown) =>
+            console.warn(`[rate-limit] Expired counter cleanup failed (${describeError(error)}).`),
+          )
+          .finally(() => {
+            rateLimitCleanup = null;
+          });
+      }
+
+      // Lotes pequenos a cada minuto: dá conta de um acúmulo sem um delete grande que trava a tabela.
       if (Date.now() >= nextAuthCleanup) {
-        nextAuthCleanup = Date.now() + 60 * 60_000;
-        await pruneExpiredAuthRows().catch(() =>
-          console.error('[auth] Expired session cleanup unavailable.'),
+        nextAuthCleanup = Date.now() + 60_000;
+        await pruneExpiredAuthRows(signal).catch((error: unknown) =>
+          console.error(
+            `[auth] Expired authentication record cleanup failed (${describeError(error)}).`,
+          ),
+        );
+        if (!signal.aborted) {
+          try {
+            visitReconciliationCursor = await reconcileMissingVisitExits(visitReconciliationCursor);
+          } catch (error) {
+            console.error(`[staff] Visit reconciliation failed (${describeError(error)}).`);
+          }
+        }
+      }
+
+      if (!signal.aborted && Date.now() >= nextCollectionCleanup) {
+        nextCollectionCleanup = Date.now() + 60 * 60_000;
+        await pruneStaleAssistantHeartbeats().catch((error: unknown) =>
+          console.warn(`[assistant] Heartbeat cleanup failed (${describeError(error)}).`),
+        );
+        if (signal.aborted) {
+          break;
+        }
+
+        await discardAbandonedCollections().catch((error: unknown) =>
+          console.warn(`[assistant] Collection cleanup failed (${describeError(error)}).`),
         );
       }
+
+      if (signal.aborted) {
+        break;
+      }
+
       // O refresh da Shopee vale 30 dias: renova antes quem ficou sem usar a loja aqui.
       if (Date.now() >= nextShopeeRenewal) {
         nextShopeeRenewal = Date.now() + 60 * 60_000;
@@ -124,48 +217,114 @@ async function run() {
             console.error('[shopee] Renovação agendada indisponível.'),
           );
       }
-      if (Date.now() >= nextBrandScan) {
-        nextBrandScan = Date.now() + 60_000;
-        await queueAutomaticBrands().catch(() =>
-          console.error('[brand] Automatic preparation unavailable.'),
-        );
+
+      if (signal.aborted) {
+        break;
       }
+
+      if (!brandScan && Date.now() >= nextBrandScan) {
+        nextBrandScan = Date.now() + 60_000;
+        brandScan = queueAutomaticBrands(fetch, undefined, () => !signal.aborted)
+          .then(() => {})
+          .catch((error: unknown) =>
+            console.error(`[brand] Automatic preparation unavailable (${describeError(error)}).`),
+          )
+          .finally(() => {
+            brandScan = null;
+          });
+        if (once) {
+          await brandScan;
+        }
+      }
+
+      if (signal.aborted) {
+        break;
+      }
+
       try {
         const recovered = await processRecoveredPublication();
-        if (once && recovered) break;
+        if (signal.aborted || (once && recovered)) {
+          break;
+        }
+
         const changed = await processStoreChange();
-        if (once && changed) break;
+        if (signal.aborted || (once && changed)) {
+          break;
+        }
+
         const job = await claimAssistantJob();
-        failures = 0;
+        // Finish a job if the claim committed while the worker was receiving the stop signal.
         if (job) {
           const status = await processAssistantJob(job);
           console.log(`[assistant] ${job.kind} ${job.id}: ${status}`);
         }
-        if (!job && !recovered && !once) await delay(5000);
+
+        failures = 0;
+        if (!job && !recovered && !once) {
+          await waitForNextCycle(signal);
+        }
       } catch (error) {
         failures += 1;
         console.error(
-          `[assistant] Ciclo falhou (${failures}/${MAX_CONSECUTIVE_FAILURES}): ${describeError(error)}`,
+          `[assistant] Worker cycle failed (${failures}/${MAX_CONSECUTIVE_FAILURES}): ${describeError(error)}`,
         );
-        if (once || failures >= MAX_CONSECUTIVE_FAILURES) throw error;
-        await delay(5000);
+        if (once || failures >= MAX_CONSECUTIVE_FAILURES) {
+          throw error;
+        }
+
+        await waitForNextCycle(signal);
       }
-      if (once || stopping) break;
+
+      if (once) {
+        break;
+      }
     }
   } finally {
+    shutdown.abort();
     clearInterval(timer);
     clearInterval(firstAccessTimer);
+    clearInterval(accountEmailTimer);
     try {
-      await Promise.all([feedSync, firstAccessEmail]);
-      await db.delete(runtimeHeartbeats).where(eq(runtimeHeartbeats.id, id));
+      // Let an in-flight upsert finish before removing this worker's row.
+      await heartbeat;
+      if (!once) {
+        await removeAssistantHeartbeat(id).catch((error: unknown) =>
+          console.warn(`[assistant] Could not remove its heartbeat (${describeError(error)}).`),
+        );
+      }
+
+      await Promise.all([
+        feedSync,
+        firstAccessEmail,
+        accountEmail,
+        supportRetention,
+        brandScan,
+        rateLimitCleanup,
+      ]);
     } finally {
       await db.$client.end();
     }
   }
+
+  if (heartbeatExhausted) {
+    throw new Error('Worker heartbeat failed repeatedly.');
+  }
 }
-void run().catch((error: unknown) => {
-  console.error(
-    `[assistant] Rotina interrompida (${describeError(error)}). Confira a conexão e a configuração do servidor.`,
-  );
-  process.exitCode = 1;
-});
+
+if (import.meta.main) {
+  const shutdown = new AbortController();
+  const stop = () => shutdown.abort();
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+  void runAssistantWorker(shutdown, process.argv.includes('--once'))
+    .catch((error: unknown) => {
+      console.error(
+        `[assistant] Worker stopped (${describeError(error)}). Check the database connection and runtime configuration.`,
+      );
+      process.exitCode = 1;
+    })
+    .finally(() => {
+      process.off('SIGINT', stop);
+      process.off('SIGTERM', stop);
+    });
+}

@@ -1,30 +1,64 @@
-import { getSllPublishedResources } from '@/features/sll/server/catalog';
+import { and, eq, isNull } from 'drizzle-orm';
+import {
+  confirmLearningMedia,
+  mediaNotFound,
+  mediaUnavailable,
+  openLearningMedia,
+  streamLearningMedia,
+} from '@/features/sll/server/media-response';
 import { requireSllResourceAccess } from '@/features/sll/server/resource-access';
-import { TOOL_MATERIALS } from '@/features/sll/tools/catalog';
-import { storage } from '@/server/storage';
+import { TOOL_MATERIALS, TOOL_MATERIALS_RESOURCE_SLUG } from '@/features/sll/tools/catalog';
+import { isSafeContentDestination } from '@/lib/urls';
+import { db } from '@/server/db';
+import { learningResources } from '@/server/db/schema';
 
-export async function GET(_request: Request, { params }: { params: Promise<{ slug: string }> }) {
+/**
+ * Lê direto do banco, sem o cache da lista de recursos: o arquivo só sai enquanto a página de
+ * materiais estiver publicada agora, inclusive se ela for arquivada durante a abertura.
+ */
+async function toolMaterialsPublished() {
+  const [resource] = await db
+    .select({ destination: learningResources.destination })
+    .from(learningResources)
+    .where(
+      and(
+        eq(learningResources.slug, TOOL_MATERIALS_RESOURCE_SLUG),
+        eq(learningResources.status, 'published'),
+        isNull(learningResources.archivedAt),
+      ),
+    )
+    .limit(1);
+  return Boolean(resource?.destination && isSafeContentDestination(resource.destination));
+}
+
+export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   await requireSllResourceAccess('/sll/recursos/materiais');
   const material = TOOL_MATERIALS.find((item) => item.slug === slug);
-  if (!material)
-    return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
-  const resources = await getSllPublishedResources();
-  if (!resources.some((resource) => resource.slug === 'materiais-sll' && resource.destination))
-    return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
-  const stored = await storage().stream(material.storageKey);
-  if (!stored)
-    return new Response('Este material não está disponível. Tente novamente mais tarde.', {
-      status: 503,
-      headers: { 'Cache-Control': 'no-store' },
-    });
-  return new Response(stored.body, {
-    headers: {
-      'Content-Type': material.contentType,
-      ...(stored.length === undefined ? {} : { 'Content-Length': String(stored.length) }),
-      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(material.fileName)}`,
-      'Cache-Control': 'private, no-store',
-      'X-Content-Type-Options': 'nosniff',
-    },
-  });
+  if (!material || !(await toolMaterialsPublished())) {
+    return mediaNotFound();
+  }
+
+  // Se a aluna cancelar o download, o pedido ao bucket também para.
+  const result = await openLearningMedia(
+    material.storageKey,
+    request.signal,
+    'tool',
+    material.slug,
+  );
+  if ('response' in result) {
+    return result.response;
+  }
+
+  const { stored } = result;
+  if (!stored) {
+    return mediaUnavailable();
+  }
+
+  // A abertura do arquivo pode demorar: confere de novo antes de mandar o primeiro byte.
+  if (!(await confirmLearningMedia(stored, toolMaterialsPublished))) {
+    return mediaNotFound();
+  }
+
+  return streamLearningMedia(stored, material.contentType, request.signal, material.fileName);
 }

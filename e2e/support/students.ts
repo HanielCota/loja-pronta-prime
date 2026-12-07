@@ -1,4 +1,7 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { expect } from '@playwright/test';
 import { Pool } from 'pg';
+import { passwordResetIdentifier } from '@/server/auth/password-reset-token';
 
 /** Senha de todas as alunas criadas pelos testes. */
 export const PASSWORD = 'senha-teste-123';
@@ -8,6 +11,7 @@ export type StudentKind =
   | 'naoconfirmada'
   | 'desativada'
   | 'redefinir'
+  | 'recover-native'
   | 'comemora'
   | 'primeiroacesso'
   | 'primeiroacessosenha'
@@ -60,6 +64,7 @@ export type StudentKind =
   | 'perfilfotooutra'
   | 'revisaconversa'
   | 'revisamarca'
+  | 'brand-private-images'
   | 'revisatravada'
   | 'mascotesono';
 
@@ -88,15 +93,36 @@ export async function closeDatabase(): Promise<void> {
   await current?.end();
 }
 
-/** Token do link de redefinição mais recente da aluna (o "email" que ainda não é enviado). */
-export async function latestResetToken(email: string): Promise<string | undefined> {
-  const { rows } = await database().query<{ identifier: string }>(
-    `select v.identifier from verification v
-       join "user" u on u.id = v.value
-      where u.email = $1 and v.identifier like 'reset-password:%'
-      order by v.created_at desc
+async function pendingResetAccount(email: string): Promise<string | undefined> {
+  const { rows } = await database().query<{ value: string }>(
+    `select jobs.user_id as value from account_email_jobs jobs
+      where jobs.email = $1 and jobs.kind = 'password-reset'
       limit 1`,
     [email],
   );
-  return rows[0]?.identifier.replace('reset-password:', '');
+  return rows[0]?.value;
+}
+
+/** The real email contract is verified in integration tests. Issue a known link for browser tests. */
+export async function seedBrowserResetToken(email: string): Promise<string> {
+  const url = new URL(process.env.DATABASE_URL ?? '');
+  if (!url.pathname.startsWith('/loja_pronta_test_')) {
+    throw new Error('An isolated test database is required.');
+  }
+
+  let userId: string | undefined;
+  await expect
+    .poll(async () => {
+      userId = await pendingResetAccount(email);
+      return userId;
+    })
+    .toBeDefined();
+
+  const token = randomBytes(24).toString('base64url');
+  await database().query(
+    `insert into verification (id, identifier, value, expires_at)
+     values ($1, $2, $3, (clock_timestamp() at time zone 'UTC') + interval '1 hour')`,
+    [randomUUID(), passwordResetIdentifier(token), userId],
+  );
+  return token;
 }

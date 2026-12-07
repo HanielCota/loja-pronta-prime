@@ -1,5 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import { csvCell, decodeLeadCsv, MAX_IMPORT_COLUMNS, parseCsv, readLeadCsv, writeCsv } from './csv';
+import {
+  csvCell,
+  decodeLeadCsv,
+  MAX_IMPORT_COLUMNS,
+  MAX_IMPORT_ROWS,
+  parseCsv,
+  readLeadCsv,
+  writeCsv,
+} from './csv';
 
 const line = (count: number) => Array.from({ length: count }, (_, index) => `c${index}`).join(';');
 
@@ -13,6 +21,7 @@ const readLeadCsvError = (content: string) => {
 };
 import {
   EMPTY_LEAD,
+  leadFilterParams,
   leadSchema,
   NEXT_CONTACT_MAX,
   NEXT_CONTACT_MIN,
@@ -113,6 +122,38 @@ describe('cadastro de leads', () => {
     expect(filters.due).toBe(true);
     expect(filters.archived).toBe(true);
   });
+
+  test('normalizes the same first filter values for the page and CSV export', () => {
+    const values = {
+      q: ['  Maria\0%  ', 'ignored'],
+      etapa: ['', 'won'],
+      origem: ' Feira\0 ',
+      responsavel: 'owner\0-id',
+      pagina: ['8', '1'],
+      unknown: 'ignored',
+    };
+    const raw = new URLSearchParams();
+    for (const [key, value] of Object.entries(values)) {
+      for (const item of Array.isArray(value) ? value : [value]) {
+        raw.append(key, item);
+      }
+    }
+
+    const filters = parseLeadFilters(values);
+    expect(filters).toEqual(parseLeadFilters(raw));
+    expect(filters).toMatchObject({
+      q: 'Maria%',
+      stage: '',
+      source: ' Feira ',
+      owner: 'owner-id',
+      page: 8,
+    });
+    expect(Object.fromEntries(leadFilterParams(filters))).toEqual({
+      q: 'Maria%',
+      origem: ' Feira ',
+      responsavel: 'owner-id',
+    });
+  });
 });
 
 describe('planilha de leads', () => {
@@ -150,9 +191,30 @@ describe('planilha de leads', () => {
     expect(unknown).toContain('e mais 15');
     expect(unknown.length).toBeLessThan(200);
   });
+  test('enforces the row limit with and without a trailing newline', () => {
+    const row = 'Ana;ana@example.com';
+    const atLimit = `nome;email\n${`${row}\n`.repeat(MAX_IMPORT_ROWS - 1)}${row}`;
+    expect(parseCsv(atLimit)).toHaveLength(MAX_IMPORT_ROWS + 1);
+    expect(parseCsv(`${atLimit}\n`)).toHaveLength(MAX_IMPORT_ROWS + 1);
+    expect(() => parseCsv(`${atLimit}\n${row}`)).toThrow('Envie até');
+    expect(() => parseCsv(`${atLimit}\n${row}\n`)).toThrow('Envie até');
+  });
   test('exportação escapa aspas e impede fórmulas em células', () => {
-    for (const value of ['=HYPERLINK("url")', '+123', '-cmd', '@SUM(1)', '  =2+2', '\tformula'])
+    for (const value of [
+      '=HYPERLINK("url")',
+      '+123',
+      '-cmd',
+      '@SUM(1)',
+      '  =2+2',
+      '\tformula',
+      '＝1',
+      ' ＋1',
+      '－1',
+      '＠1',
+    ]) {
       expect(csvCell(value)).toStartWith('"\'');
+    }
+
     expect(csvCell('Ana "Maria"')).toBe('"Ana ""Maria"""');
     expect(
       parseCsv(

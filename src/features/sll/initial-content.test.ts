@@ -64,4 +64,24 @@ describe('inventário inicial do SLL', () => {
     invalidReference.tracks[1]!.stages[1]!.modules[1]!.lessons[0]!.relatedLessonSlug = 'ausente';
     expect(() => validateInitialSllContent(invalidReference)).toThrow();
   });
+
+  test('rejects an ambiguous reference and duplicate resource slugs before import', () => {
+    const content = initialSllContent();
+    const method = content.tracks.find((track) => track.kind === 'method')!;
+    const action = method.stages[1]!.modules[1]!.lessons[0]!;
+    method.stages[0]!.modules[0]!.lessons[0]!.slug = action.relatedLessonSlug!;
+    expect(() => validateInitialSllContent(content)).toThrow(
+      'Invalid or ambiguous lesson reference',
+    );
+
+    const duplicate = initialSllContent();
+    duplicate.resources[1]!.slug = duplicate.resources[0]!.slug;
+    expect(() => validateInitialSllContent(duplicate)).toThrow('8 distinct resources');
+  });
+
+  test.each([NaN, Infinity, 0, -1, 1.5, 32_768])('rejects a duration of %s', (duration) => {
+    const content = initialSllContent();
+    content.tracks[0]!.stages[0]!.modules[0]!.lessons[0]!.durationMinutes = duration;
+    expect(() => validateInitialSllContent(content)).toThrow('Invalid lesson duration');
+  });
 });

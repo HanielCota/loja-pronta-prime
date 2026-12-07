@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '@/server/db';
 import {
   assistantPlaybooks,
@@ -8,6 +8,7 @@ import {
   learningTracks,
 } from '@/server/db/schema';
 import { starterPlaybooks, type Strategy } from '../model';
+import { lockPlaybookStrategy } from './plans';
 
 const lessonSlugs: Record<Strategy, string[]> = {
   organic: [
@@ -38,8 +39,9 @@ const lessonSlugs: Record<Strategy, string[]> = {
     'informacoes-gerenciais',
   ],
 };
+const referencedSlugs = [...new Set(Object.values(lessonSlugs).flat())];
 
-/** Roteiros iniciais autorizados pelo dono; sem atribuir uma aprovação pessoal aos experts. */
+/** Install the approved starter playbooks with lesson references from the Pri catalog. */
 export async function ensureInitialAssistantPlaybooks() {
   await db.transaction(async (tx) => {
     const lessons = await tx
@@ -54,16 +56,30 @@ export async function ensureInitialAssistantPlaybooks() {
           eq(learningModules.status, 'published'),
           eq(learningStages.status, 'published'),
           eq(learningTracks.status, 'published'),
+          eq(learningTracks.expert, 'pri'),
+          inArray(learningLessons.slug, referencedSlugs),
           isNull(learningLessons.archivedAt),
           isNull(learningModules.archivedAt),
           isNull(learningStages.archivedAt),
           isNull(learningTracks.archivedAt),
         ),
+      )
+      .orderBy(
+        learningTracks.position,
+        learningStages.position,
+        learningModules.position,
+        learningLessons.position,
+        learningLessons.id,
       );
+    const lessonIds = new Map<string, string>();
+    for (const { id, slug } of lessons) {
+      if (!lessonIds.has(slug)) {
+        lessonIds.set(slug, id);
+      }
+    }
+
     for (const book of starterPlaybooks()) {
-      await tx.execute(
-        sql`select pg_advisory_xact_lock(hashtext(${`assistant-playbook:${book.strategy}`}))`,
-      );
+      await lockPlaybookStrategy(tx, book.strategy);
       const [published] = await tx
         .select({ id: assistantPlaybooks.id })
         .from(assistantPlaybooks)
@@ -75,7 +91,10 @@ export async function ensureInitialAssistantPlaybooks() {
           ),
         )
         .limit(1);
-      if (published) continue;
+      if (published) {
+        continue;
+      }
+
       const [last] = await tx
         .select({ revision: assistantPlaybooks.revision })
         .from(assistantPlaybooks)
@@ -88,8 +107,7 @@ export async function ensureInitialAssistantPlaybooks() {
         publishedAt: new Date(),
         actions: book.actions.map((action, index) => ({
           ...action,
-          lessonId:
-            lessons.find((lesson) => lesson.slug === lessonSlugs[book.strategy][index])?.id ?? null,
+          lessonId: lessonIds.get(lessonSlugs[book.strategy][index] ?? '') ?? null,
         })),
       });
     }

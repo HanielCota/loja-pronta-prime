@@ -1,5 +1,9 @@
 # Escala Shop design system
 
+Email confirmation uses the access layout (`PageShell` and `BrandCard`), `CardHeading`
+and one primary `Button`. The email link opens the card and the form submits with or without
+JavaScript. Sign-in displays the result and preserves the requested destination.
+
 ## WhatsApp support (October 28, 2026)
 
 The owner requested retiring the internal ticket inbox to consolidate support on WhatsApp.
@@ -585,6 +589,8 @@ o tema escuro e o alto contraste.
   "Ver a área das alunas" e a conta. O conteúdo vai até 1400px. No celular, volta a barra do topo
   e as seções abrem por "Seções do painel", acima do título. O que fica preso ao rolar usa
   `top-10`. A seção atual fica em `bg-primary-soft` com texto `text-link`.
+  Scrollable sidebars reserve space for focus outlines and clear their edge fade for visible
+  keyboard focus and forced-colors mode.
 - As ações do admin têm ícones lucide junto do texto: salvar, editar, adicionar, publicar,
   descartar, restaurar e arquivar; arquivar usa o ícone de caixa de arquivo, sem lixeira.
   Os selects do admin são o mesmo `SelectMenu` das alunas.

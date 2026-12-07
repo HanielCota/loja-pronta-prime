@@ -19,8 +19,9 @@ export type FeeBand = {
 };
 
 export const MAX_PRICE_CENTS = 100_000_000;
+export const BASIS_POINTS = 10_000;
 
-/** Cada faixa é contínua. A recomendação de preço considera todas, inclusive os degraus. */
+/** Return the bands in increasing price order, including any rate changes at the boundaries. */
 export function feeBands(policy: FeePolicy): FeeBand[] {
   if (policy.mode === 'custom') {
     return [{ min: 1, max: MAX_PRICE_CENTS, ...policy }];
@@ -44,12 +45,22 @@ export function feeBands(policy: FeePolicy): FeeBand[] {
 
 export function feeAt(priceCents: number, policy: FeePolicy) {
   const band = feeBands(policy).find(({ min, max }) => priceCents >= min && priceCents <= max);
-  if (!band)
+  if (!band) {
     throw new Error(
       'Para este preço no CPF, selecione Taxas personalizadas e informe a cobrança da sua loja.',
     );
+  }
+
+  return feesInBand(priceCents, band);
+}
+
+export function rateCents(priceCents: number, basisPoints: number) {
+  return Math.round((priceCents * basisPoints) / BASIS_POINTS);
+}
+
+export function feesInBand(priceCents: number, band: FeeBand) {
   return {
-    commissionCents: Math.round((priceCents * band.commissionBps) / 10_000),
-    fixedCents: band.fixedCents + Math.round((priceCents * (band.fixedRateBps ?? 0)) / 10_000),
+    commissionCents: rateCents(priceCents, band.commissionBps),
+    fixedCents: band.fixedCents + rateCents(priceCents, band.fixedRateBps ?? 0),
   };
 }

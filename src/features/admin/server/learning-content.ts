@@ -1,4 +1,4 @@
-import { asc, eq, isNotNull, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { zeLessonVideo } from '@/features/ze-mauro/course';
 import { contentPreviewData } from '../content-preview';
@@ -6,12 +6,13 @@ import {
   learningContentBlocks,
   learningLessons,
   learningNodeDrafts,
+  learningNodeHistory,
   learningModules,
   learningStages,
   learningTracks,
 } from '@/server/db/schema';
 
-/** Carrega a hierarquia na ordem cadastrada para a primeira lista do painel administrativo. */
+/** Load the editor hierarchy in catalog order. */
 export async function getAdminLearningContent() {
   const [tracks, drafts, history] = await Promise.all([
     db.query.learningTracks.findMany({
@@ -65,8 +66,14 @@ export async function getAdminLearningContent() {
         },
       },
     }),
-    db.query.learningNodeDrafts.findMany(),
-    db.query.learningNodeHistory.findMany(),
+    db.query.learningNodeDrafts.findMany({
+      columns: { kind: true, nodeId: true, data: true },
+      where: inArray(learningNodeDrafts.kind, ['track', 'stage', 'module', 'lesson']),
+    }),
+    db.query.learningNodeHistory.findMany({
+      columns: { kind: true, nodeId: true },
+      where: inArray(learningNodeHistory.kind, ['track', 'stage', 'module', 'lesson']),
+    }),
   ]);
 
   const byKey = new Map(drafts.map((draft) => [`${draft.kind}:${draft.nodeId}`, draft.data]));
@@ -140,8 +147,16 @@ export async function getAdminLearningContent() {
   }));
 }
 
-/** Carrega uma aula e seu caminho para a prévia protegida do painel. */
+/** Load the lesson, its navigation and drafts in the same module for administrative preview. */
 export async function getAdminLessonPreview(id: string) {
+  const moduleId = db
+    .select({ id: learningLessons.moduleId })
+    .from(learningLessons)
+    .where(eq(learningLessons.id, id));
+  const siblingIds = db
+    .select({ id: learningLessons.id })
+    .from(learningLessons)
+    .where(and(inArray(learningLessons.moduleId, moduleId), isNull(learningLessons.archivedAt)));
   const [lesson, siblingDrafts] = await Promise.all([
     db.query.learningLessons.findFirst({
       columns: {
@@ -175,7 +190,11 @@ export async function getAdminLessonPreview(id: string) {
       },
     }),
     db.query.learningNodeDrafts.findMany({
-      where: eq(learningNodeDrafts.kind, 'lesson'),
+      columns: { nodeId: true, data: true },
+      where: and(
+        eq(learningNodeDrafts.kind, 'lesson'),
+        inArray(learningNodeDrafts.nodeId, siblingIds),
+      ),
     }),
   ]);
   const draftsById = new Map(siblingDrafts.map((item) => [item.nodeId, item.data]));

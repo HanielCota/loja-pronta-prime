@@ -40,6 +40,9 @@ for (const mobile of [false, true]) {
       );
       const response = await page.request.get(firstUrl);
       expect(response.status()).toBe(200);
+      expect(firstUrl).toContain('?v=access-');
+      expect(response.headers()['cache-control']).toBe('private, no-store');
+      expect(response.headers()['cross-origin-resource-policy']).toBe('same-origin');
       expect(response.headers()['content-type']).toBe('image/webp');
       const metadata = await sharp(await response.body()).metadata();
       expect([metadata.width, metadata.height]).toEqual([512, 512]);
@@ -71,7 +74,7 @@ for (const mobile of [false, true]) {
       );
       const userId = rows[0]!.id;
       expect(await storage().get(profilePhotoKey(userId, profilePhotoId(firstUrl)!))).toBeNull();
-      expect((await page.request.get(firstUrl)).status()).toBe(404);
+      expect(await page.evaluate(async (url) => (await fetch(url)).status, firstUrl)).toBe(404);
       // A foto também acompanha a navegação para outra área.
       await page.goto('/');
       await expect(page.getByRole('button', { name: 'Sua conta' }).locator('img')).toHaveAttribute(
@@ -84,6 +87,7 @@ for (const mobile of [false, true]) {
       await expect(row).toContainText('Foto removida');
       await expect(photo).toHaveCount(0);
       expect(await storage().get(profilePhotoKey(userId, profilePhotoId(secondUrl)!))).toBeNull();
+      expect(await page.evaluate(async (url) => (await fetch(url)).status, secondUrl)).toBe(404);
       await page.reload();
       await expect(row).toContainText('Suas iniciais');
       await expectNoA11yViolations(page);

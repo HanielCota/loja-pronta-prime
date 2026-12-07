@@ -31,9 +31,14 @@ test.beforeAll(async () => {
       "insert into student_products(user_id,product) values($1,'sll'),($1,'loja-pronta')",
       [user.id],
     );
-    const owner = `shopee:live:123:${user.id}:${shop}`;
     await database().query(
-      'insert into shopee_connections(user_id,shop_id,application_id,access_token_encrypted,refresh_token_encrypted,access_token_expires_at) values($1,$2,$3,$4,$5,$6)',
+      "insert into manual_product_grants(user_id,product) values($1,'sll'),($1,'loja-pronta')",
+      [user.id],
+    );
+    const owner = `shopee:live:123:${user.id}:${shop}`;
+    const authorizationId = randomUUID();
+    await database().query(
+      'insert into shopee_connections(user_id,shop_id,application_id,access_token_encrypted,refresh_token_encrypted,access_token_expires_at,authorization_id) values($1,$2,$3,$4,$5,$6,$7)',
       [
         user.id,
         shop,
@@ -41,12 +46,13 @@ test.beforeAll(async () => {
         encryptShopeeToken('e2e-access', settings.SHOPEE_TOKEN_ENCRYPTION_KEY, owner),
         encryptShopeeToken('e2e-refresh', settings.SHOPEE_TOKEN_ENCRYPTION_KEY, owner),
         new Date(Date.now() + 3_600_000),
+        authorizationId,
       ],
     );
     const run = randomUUID();
     await database().query(
-      "insert into shopee_collection_runs(id,user_id,shop_id,application_id,status,completed_at,item_count) values($1,$2,$3,'live:123','completed',now(),2)",
-      [run, user.id, shop],
+      "insert into shopee_collection_runs(id,user_id,shop_id,application_id,status,completed_at,item_count,authorization_id) values($1,$2,$3,'live:123','completed',now(),2,$4)",
+      [run, user.id, shop, authorizationId],
     );
     await database().query(
       "insert into shopee_metric_snapshots(run_id,item_id,title,category_id,views,sales) values($1,101,'Camiseta azul',10,100,2),($1,102,'Camiseta verde',10,200,3)",
@@ -66,9 +72,15 @@ test('prepara um novo anúncio com os valores conferidos e preserva o original',
 }) => {
   const account = accounts.get('desktop-light')!;
   await signIn(page, account.email, PASSWORD, '/sll/anuncios?categoria=20');
+  await expect(page).toHaveURL(/\/sll\/anuncios\?categoria=20$/);
+  const blueListing = page.getByRole('checkbox', { name: /Camiseta azul/ });
+  await expect(blueListing).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'Camiseta verde', exact: true })).toBeVisible();
+  await expect(page.locator('input[name=cloneOffer]')).toHaveCount(1);
+  await expect(page.locator('input[name=cloneOffer]')).toHaveValue(/^\[101,/);
   await page.getByRole('combobox', { name: 'O que deseja fazer?' }).click();
   await page.getByRole('option', { name: 'Criar novos anúncios para comparar' }).click();
-  await page.getByLabel('Camiseta azul', { exact: true }).check();
+  await blueListing.check();
   await page.getByLabel('Novo título (opcional)').fill('Camiseta para comparar');
   await page.getByRole('combobox', { name: 'Material (obrigatório)' }).click();
   await page.getByRole('option', { name: 'Algodão' }).click();
@@ -112,8 +124,8 @@ for (const size of [
       await expect(
         page.getByRole('heading', { name: 'Ajustar anúncios', exact: true }),
       ).toBeVisible();
-      await page.getByLabel('Camiseta azul', { exact: true }).check();
-      await page.getByLabel('Camiseta verde', { exact: true }).check();
+      await page.getByRole('checkbox', { name: /Camiseta azul/ }).check();
+      await page.getByRole('checkbox', { name: 'Camiseta verde', exact: true }).check();
       await page.getByLabel('Novo título (opcional)').fill('Camiseta de algodão');
       await page.getByRole('combobox', { name: 'Material (obrigatório)' }).click();
       await page.getByRole('option', { name: 'Algodão' }).click();

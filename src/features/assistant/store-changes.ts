@@ -1,5 +1,25 @@
+import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { publicationPayloadSchema } from './model';
+
+const listingImage = z.object({
+  image_id_list: z.array(z.string().min(1).max(200)).min(1).max(9),
+});
+const listingAttributes = z
+  .array(
+    z.object({
+      attribute_id: z.number().int().positive().safe(),
+      attribute_value_list: z
+        .array(
+          z.object({
+            value_id: z.number().int().nonnegative().safe(),
+            original_value_name: z.string().max(500),
+          }),
+        )
+        .min(1),
+    }),
+  )
+  .max(100);
 
 export const listingCloneSchema = z.object({
   item_id: z.number().int().positive().safe(),
@@ -13,25 +33,8 @@ export const listingChangeSchema = z
     item_name: z.string().trim().min(1).max(120).optional(),
     description: z.string().trim().min(1).max(3000).optional(),
     category_id: z.number().int().positive().safe().optional(),
-    image: z
-      .object({ image_id_list: z.array(z.string().min(1).max(200)).min(1).max(9) })
-      .optional(),
-    attribute_list: z
-      .array(
-        z.object({
-          attribute_id: z.number().int().positive().safe(),
-          attribute_value_list: z
-            .array(
-              z.object({
-                value_id: z.number().int().nonnegative().safe(),
-                original_value_name: z.string().max(500),
-              }),
-            )
-            .min(1),
-        }),
-      )
-      .max(100)
-      .optional(),
+    image: listingImage.optional(),
+    attribute_list: listingAttributes.optional(),
   })
   .refine(
     (value) => Object.keys(value).some((key) => !['item_id', 'attribute_list'].includes(key)),
@@ -46,15 +49,18 @@ export function changeMatches(
   actual: Record<string, unknown>,
   expected: Record<string, unknown>,
 ): boolean {
-  return Object.entries(expected)
-    .filter(([key]) => key !== 'item_id')
-    .every(([key, value]) => {
-      if (key === 'image')
-        return (
-          JSON.stringify(
-            (actual.image as { image_id_list?: string[] } | undefined)?.image_id_list,
-          ) === JSON.stringify((value as { image_id_list: string[] }).image_id_list)
-        );
-      return JSON.stringify(actual[key]) === JSON.stringify(value);
-    });
+  for (const [key, value] of Object.entries(expected)) {
+    if (key === 'item_id') {
+      continue;
+    }
+
+    const schema =
+      key === 'image' ? listingImage : key === 'attribute_list' ? listingAttributes : null;
+    const actualValue = schema ? schema.safeParse(actual[key]).data : actual[key];
+    if (!isDeepStrictEqual(actualValue, value)) {
+      return false;
+    }
+  }
+
+  return true;
 }

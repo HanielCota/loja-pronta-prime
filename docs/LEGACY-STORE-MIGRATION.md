@@ -24,15 +24,15 @@ The source has no authentication users and no storage buckets or objects. It doe
 ## Account and access rules
 
 - Existing account IDs, passwords, roles, email verification, blocks, current store setup and course progress remain unchanged.
-- New accounts use the existing initial-password policy, with separate salted hashes and no mandatory first-access change.
-- Only legacy customers with a store or transaction reference qualify for Loja Pronta membership. SLL access is never inferred.
-- Blocked accounts, administrative/custom roles, and accounts with recorded revocations or refunds are excluded from access grants.
-- Added access is recorded as a manual legacy membership grant, with the snapshot fingerprint in the access history. Transaction references are historical evidence, not newly approved Hotmart purchases. As with other manual grants, a later Hotmart refund does not automatically remove that manual membership; support must review and remove it when appropriate.
+- New accounts start without a password. They can create a personal password through email recovery.
+- The importer creates historical links and records only. A Loja Pronta entitlement requires a dated Hotmart purchase or an explicit dated administrative grant. Transaction references in the snapshot do not establish a paid access term.
 - Each snapshot is imported once. Replaying it verifies the records and does not restore revoked access or replace passwords. A different snapshot from the same source requires explicit reconciliation.
 
 ## Private export files
 
 Keep exports and credentials outside the repository. The importer reads `customers.json`, `stores.json`, `products.json`, `purchases.json` and `manifest.json` from a private directory. The manifest identifies source project `voslzzgajgatdcrueikw`, export time, row counts and SHA-256 for each source file. Original fields and values are retained in JSONB alongside indexed relationships.
+
+The manifest is limited to 1 MiB and must declare an ISO timestamp with an offset or `Z`. The importer accepts up to 200,000 rows and 128 MiB per data file, with a combined data-file limit of 256 MiB. Files must be valid UTF-8. The manifest and the data files must come from a trusted private export.
 
 Never commit source records, passwords, API keys or database backups. Remove temporary export credentials after the final source reconciliation.
 
@@ -55,7 +55,7 @@ node /app/build/runtime/import-legacy-stores.mjs --input=/private/snapshot
 node /app/build/runtime/import-legacy-stores.mjs --input=/private/snapshot --apply
 ```
 
-All source checks happen before writes. New credential hashes are prepared before the write transaction. The transaction creates missing accounts, stores the original records, applies eligible grants, verifies every imported JSONB record and account relationship, and writes the import receipt. Any failure rolls back the entire import. Logs contain counts and error types, not source records or credentials.
+All source checks happen before writes. The transaction creates missing accounts in batches, locks the matched account bindings, stores the original records, verifies JSONB and indexed relationships, and writes the import receipt. Any failure rolls back the entire import. Concurrent attempts with the same snapshot verify the same receipt. Logs contain counts and error types.
 
 ## Verification and cutover
 

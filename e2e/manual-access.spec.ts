@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { auth } from '@/server/auth/auth';
+import { brasiliaDate } from '@/features/support/support-hours';
 import { closeDatabase, database, PASSWORD } from './support/students';
 import { expectNoA11yViolations, signIn } from './support/auth';
 
@@ -36,7 +37,10 @@ test('access deadlines and legacy review work across themes, sizes and without J
       target.id,
     ]);
     await signIn(page, admin.email, PASSWORD, '/admin/acessos');
-    await expect(page.getByRole('heading', { name: /Acessos antigos para revisar/ })).toBeVisible();
+    const reviewHeading = page.getByRole('heading', { name: /Acessos antigos para revisar/ });
+    await expect(reviewHeading).toBeVisible();
+    const pendingCount = Number((await reviewHeading.innerText()).match(/\((\d+)\)$/)?.[1]);
+    expect(pendingCount).toBeGreaterThan(0);
     await expect(
       page.getByRole('link', {
         name: new RegExp(target.email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
@@ -107,9 +111,7 @@ test('access deadlines and legacy review work across themes, sizes and without J
       const reader = await context.newPage();
       await reader.goto(`/admin/contas/${target.id}`);
       await reader.getByLabel('Prazo do acesso', { exact: true }).selectOption('purchase');
-      await reader
-        .getByLabel('Data da compra ou do vencimento')
-        .fill(new Date().toISOString().slice(0, 10));
+      await reader.getByLabel('Data da compra ou do vencimento').fill(brasiliaDate(new Date()));
       await reader
         .getByLabel('Motivo da alteração')
         .fill('Original receipt checked without JavaScript');
@@ -122,10 +124,17 @@ test('access deadlines and legacy review work across themes, sizes and without J
       ]);
       expect(grant.expires_at).toBeTruthy();
       expect(grant.expires_at.getTime()).toBeGreaterThan(Date.now());
-      await reader.goto('/admin/acessos');
+      await reader.goto('/admin/acessos?page=999999');
       await expect(
-        reader.getByRole('heading', { name: 'Acessos antigos para revisar (0)' }),
+        reader.getByRole('heading', { name: `Acessos antigos para revisar (${pendingCount - 1})` }),
       ).toBeVisible();
+      await expect(reader.getByRole('link', { name: 'Próxima', exact: true })).toHaveCount(0);
+      if (pendingCount - 1 > 50) {
+        await expect(reader.getByRole('link', { name: 'Anterior', exact: true })).toHaveAttribute(
+          'href',
+          `/admin/acessos?page=${Math.ceil((pendingCount - 1) / 50) - 1}#access-review`,
+        );
+      }
 
       const revokeAccess = reader.getByRole('radio', { name: 'Remover acesso', exact: true });
       await revokeAccess.check();

@@ -41,12 +41,37 @@ describe('API Bling', () => {
       reportBlingFailure('tokens', new Error('secret-code-and-response'));
       reportBlingFailure('company', new BlingError('permission'));
       expect(log.mock.calls).toEqual([
-        ['[bling] autorização falhou: tokens:unexpected'],
-        ['[bling] autorização falhou: company:permission'],
+        ['[bling] Authorization failed: tokens:unexpected'],
+        ['[bling] Authorization failed: company:permission'],
       ]);
     } finally {
       log.mockRestore();
     }
+  });
+
+  it('cancels the provider error body and rejects invalid UTF-8', async () => {
+    let cancelled = false;
+    const body = new ReadableStream({
+      cancel: () => {
+        cancelled = true;
+      },
+    });
+    await expect(
+      readBlingResource(
+        'token',
+        'products',
+        transport(() => new Response(body, { status: 403 })),
+      ),
+    ).rejects.toMatchObject({ reason: 'permission' });
+    expect(cancelled).toBe(true);
+
+    await expect(
+      readBlingResource(
+        'token',
+        'products',
+        transport(() => new Response(new Uint8Array([0xff]))),
+      ),
+    ).rejects.toMatchObject({ reason: 'response' });
   });
   it('pede JWT com credenciais no cabeçalho e código no corpo', async () => {
     const tokens = await requestBlingTokens(

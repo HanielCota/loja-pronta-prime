@@ -1,4 +1,5 @@
 import type { StepHeader } from '@/features/loja-pronta/steps';
+import { storageKeyVersion, versionedSrc } from '@/lib/storage-version';
 
 /**
  * Passos da marca (fase 2), na ordem. Cada passo é uma página (`/loja-pronta/marca/<passo>`) com
@@ -77,9 +78,12 @@ export function brandStepHeader(step: BrandStep): StepHeader {
   };
 }
 
-/** A imagem do logo salvo (`v` muda a cada escolha salva, pro cache não mostrar a de antes). */
-export function brandLogoSrc(brand: { updatedAt: Date | null }): string {
-  return `${BRAND_PATH}/logo.png?v=${brand.updatedAt?.getTime() ?? 0}`;
+/** Link to the current logo without disclosing its storage directory. */
+export function brandLogoSrc(brand: Pick<BrandDraft, 'logoImage'>): string {
+  return versionedSrc(
+    `${BRAND_PATH}/logo.png`,
+    brand.logoImage && storageKeyVersion(brand.logoImage),
+  );
 }
 
 /** O logo salvo, pra baixar (o mesmo arquivo, como anexo). */

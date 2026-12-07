@@ -1,6 +1,7 @@
 'use server';
 
 import { parseManualAccessTerm } from '@/features/products/manual-access-term';
+import { grantProductAccess, revokeProductAccess } from '@/features/products/server/manual-access';
 
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { effectiveProductAccess } from '@/features/products/server/eligibility';
@@ -15,23 +16,15 @@ import { changePresenceVisibility } from './presence-visibility-actions';
 import { revalidateSllContent } from '@/features/sll/server/content-cache';
 import { z } from 'zod';
 import { requireAdmin } from './access';
+import { lockAdminAccountTarget } from './current-session';
 import { parseLessonEdit, type LessonEditInput } from '../lesson-edit';
-import {
-  getEditableLessonBlocks,
-  saveNodeDraft,
-  withNodeDraftLock,
-  type DbTransaction,
-} from './node-drafts';
+import { getEditableLessonBlocks, saveNodeDraft, withNodeDraftLock } from './node-drafts';
 import { removeStorageKeyIfUnused } from './storage-references';
 import { db } from '@/server/db';
 import {
   learningContentBlocks,
   learningLessons,
-  hotmartProductMappings,
-  hotmartPurchases,
-  hotmartPurchaseAccessRevocations,
   productAccessEvents,
-  manualProductGrants,
   studentProducts,
   user,
   type LearningContentBlockData,
@@ -150,65 +143,6 @@ export type ProductAccessState = {
   draft?: ProductAccessDraft;
 };
 
-type ProductAccessChange = 'changed' | 'unchanged';
-
-async function grantProductAccess(
-  tx: DbTransaction,
-  userId: string,
-  product: 'sll' | 'loja-pronta',
-  expiresAt: Date,
-): Promise<ProductAccessChange> {
-  await tx.insert(studentProducts).values({ userId, product }).onConflictDoNothing();
-  const [granted] = await tx
-    .insert(manualProductGrants)
-    .values({ userId, product, expiresAt })
-    .onConflictDoUpdate({
-      target: [manualProductGrants.userId, manualProductGrants.product],
-      set: { expiresAt },
-      setWhere: sql`${manualProductGrants.expiresAt} is distinct from ${expiresAt}`,
-    })
-    .returning({ userId: manualProductGrants.userId });
-  return granted ? 'changed' : 'unchanged';
-}
-
-async function revokeProductAccess(
-  tx: DbTransaction,
-  userId: string,
-  product: 'sll' | 'loja-pronta',
-): Promise<ProductAccessChange> {
-  const removed = await tx
-    .delete(studentProducts)
-    .where(and(eq(studentProducts.userId, userId), eq(studentProducts.product, product)))
-    .returning({ userId: studentProducts.userId });
-  if (removed.length === 0) return 'unchanged';
-  await tx
-    .delete(manualProductGrants)
-    .where(and(eq(manualProductGrants.userId, userId), eq(manualProductGrants.product, product)));
-  if (product === 'sll')
-    await tx.execute(sql`
-    update historical_sll_purchases set revoked_at = now()
-    where user_id = ${userId} and revoked_at is null
-  `);
-  // Preserve the paid transaction and exclude only the selected area from its grants.
-  const purchases = await tx
-    .select({ transaction: hotmartPurchases.transaction })
-    .from(hotmartPurchases)
-    .innerJoin(
-      hotmartProductMappings,
-      and(
-        eq(hotmartProductMappings.productUcode, hotmartPurchases.productUcode),
-        eq(hotmartProductMappings.access, product),
-      ),
-    )
-    .where(and(eq(hotmartPurchases.userId, userId), eq(hotmartPurchases.active, true)));
-  if (purchases.length)
-    await tx
-      .insert(hotmartPurchaseAccessRevocations)
-      .values(purchases.map(({ transaction }) => ({ transaction, product })))
-      .onConflictDoNothing();
-  return 'changed';
-}
-
 function productAccessFailure(form: FormData, message: string): ProductAccessState {
   const field = (name: keyof ProductAccessDraft, limit: number) => {
     const value = form.get(name);
@@ -235,6 +169,7 @@ export async function changeStudentProductAccess(
   formData: FormData,
 ): Promise<ProductAccessState> {
   const session = await requireAdmin('/admin/acessos');
+  const actor = { userId: session.user.id, sessionId: session.session.id };
   const emailValue = formData.get('email');
   const productValue = formData.get('product');
   const actionValue = formData.get('action');
@@ -280,53 +215,72 @@ export async function changeStudentProductAccess(
 
   const product = productValue as 'sll' | 'loja-pronta';
   const action = actionValue as 'granted' | 'revoked';
-  const outcome = await db.transaction(async (tx): Promise<ProductAccessChange> => {
+  const outcome = await db.transaction(async (tx) => {
     await tx.execute(
       sql`select pg_advisory_xact_lock_shared(hashtext('hotmart-product-mappings'))`,
     );
-    // Mesma trava do aviso da Hotmart, para os dois não recalcularem o acesso ao mesmo tempo.
+    // Mesma trava do webhook antes de travar as linhas das contas.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${target.id}))`);
+    const locked = await lockAdminAccountTarget(tx, actor, target.id);
+    if (locked.status === 'admin_changed') {
+      return 'admin_changed';
+    }
+
+    if (locked.status === 'missing' || locked.target.email !== email) {
+      return 'account_changed';
+    }
+
     const result =
       action === 'granted'
         ? await grantProductAccess(tx, target.id, product, expiresAt!)
         : await revokeProductAccess(tx, target.id, product);
-    if (result === 'unchanged') return 'unchanged';
+    if (result === 'changed') {
+      await tx.insert(productAccessEvents).values({
+        id: randomUUID(),
+        targetUserId: target.id,
+        actorUserId: actor.userId,
+        product,
+        action,
+        reason,
+        expiresAt,
+      });
+    }
 
-    await tx.insert(productAccessEvents).values({
-      id: randomUUID(),
-      targetUserId: target.id,
-      actorUserId: session.user.id,
-      product,
-      action,
-      reason,
-      expiresAt,
-    });
-    return result;
+    const access = await tx
+      .select({ product: studentProducts.product })
+      .from(studentProducts)
+      .where(and(eq(studentProducts.userId, target.id), effectiveProductAccess()));
+    return { changed: result === 'changed', currentAccess: access.map((item) => item.product) };
   });
 
-  // Mesma regra da tela de contas: linha de compra vencida não é acesso atual.
-  const access = await db
-    .select({ product: studentProducts.product })
-    .from(studentProducts)
-    .where(and(eq(studentProducts.userId, target.id), effectiveProductAccess()));
+  if (outcome === 'admin_changed') {
+    return { message: 'Seu acesso mudou. Entre novamente para continuar.', saved: false };
+  }
+
+  if (outcome === 'account_changed') {
+    return productAccessFailure(
+      formData,
+      'O email da conta mudou. Confira o endereço e tente de novo.',
+    );
+  }
+
   revalidateAdminOverview();
   revalidatePath('/admin/acessos');
   revalidatePath(`/admin/contas/${target.id}`);
   revalidatePath('/perfil');
   revalidatePath('/');
   return {
-    message:
-      outcome === 'changed'
-        ? action === 'granted'
-          ? expiresAt! <= new Date()
-            ? 'Prazo vencido registrado. Esta liberação não dá acesso. Outras compras válidas continuam sendo respeitadas.'
-            : 'Prazo do acesso salvo e alteração registrada. Outras compras válidas continuam sendo respeitadas.'
-          : 'Acesso removido e alteração registrada.'
-        : action === 'granted'
-          ? 'Essa conta já tinha esse acesso. Nenhuma alteração foi feita.'
-          : 'Essa conta já não tinha esse acesso. Nenhuma alteração foi feita.',
-    saved: outcome !== 'unchanged',
-    currentAccess: access.map((item) => item.product),
+    message: outcome.changed
+      ? action === 'granted'
+        ? expiresAt! <= new Date()
+          ? 'Prazo vencido registrado. Esta liberação não dá acesso. Outras compras válidas continuam sendo respeitadas.'
+          : 'Prazo do acesso salvo e alteração registrada. Outras compras válidas continuam sendo respeitadas.'
+        : 'Acesso removido e alteração registrada.'
+      : action === 'granted'
+        ? 'Essa conta já tinha esse acesso. Nenhuma alteração foi feita.'
+        : 'Essa conta já não tinha esse acesso. Nenhuma alteração foi feita.',
+    saved: outcome.changed,
+    currentAccess: outcome.currentAccess,
   };
 }
 
@@ -882,7 +836,7 @@ export async function getOnlineCount(): Promise<number> {
 export async function getAdminDashboard() {
   const [overview, { now, rows: online, total: onlineTotal }] = await Promise.all([
     getAdminOverview(),
-    getOnlineStudents(),
+    getOnlineStudents('preview'),
   ]);
   return { overview, now, online, onlineTotal };
 }

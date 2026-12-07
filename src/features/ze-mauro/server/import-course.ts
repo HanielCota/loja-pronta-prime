@@ -1,13 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
-import {
-  learningContentBlocks,
-  learningLessons,
-  learningModules,
-  learningStages,
-  learningTracks,
-} from '@/server/db/schema';
+import { insertCatalogRows, type CatalogRows } from '@/features/sll/server/import-catalog-rows';
+import { learningStages, learningTracks } from '@/server/db/schema';
 import {
   initialZeCourse,
   validateZeCourse,
@@ -28,10 +24,14 @@ export async function importZeCourse(
   validateZeCourse(content);
   const client = await pool.connect();
   const summary = { tracks: 0, lessons: 0, videos: 0, pending: 0 };
+  let discard = false;
   try {
     await client.query('BEGIN');
     await client.query("SET LOCAL lock_timeout = '30s'");
     await client.query('SELECT pg_advisory_xact_lock(748310072::bigint)');
+    await client.query(
+      "select pg_advisory_xact_lock(hashtextextended('learning-collection:track:root', 0))",
+    );
     const db = drizzle(client);
     const [created] = await db
       .insert(learningTracks)
@@ -62,46 +62,45 @@ export async function importZeCourse(
             .where(eq(learningStages.trackId, track.id))
         ).map((stage) => stage.slug),
       );
+      // Monta tudo antes e grava por nível: menos idas ao banco com as travas do catálogo.
+      const rows: CatalogRows = { stages: [], modules: [], lessons: [], videos: [] };
       for (const [stagePosition, stage] of content.stages.entries()) {
         if (existing.has(stage.slug)) continue;
-        const [createdStage] = await db
-          .insert(learningStages)
-          .values({
-            trackId: track.id,
-            slug: stage.slug,
-            title: stage.title,
-            position: stagePosition,
-            status: 'published',
-          })
-          .returning({ id: learningStages.id });
+        const stageId = randomUUID();
+        rows.stages.push({
+          id: stageId,
+          trackId: track.id,
+          slug: stage.slug,
+          title: stage.title,
+          position: stagePosition,
+          status: 'published',
+        });
         for (const [modulePosition, module] of stage.modules.entries()) {
-          const [createdModule] = await db
-            .insert(learningModules)
-            .values({
-              stageId: createdStage!.id,
-              slug: module.slug,
-              title: module.title,
-              position: modulePosition,
-              status: 'published',
-            })
-            .returning({ id: learningModules.id });
+          const moduleId = randomUUID();
+          rows.modules.push({
+            id: moduleId,
+            stageId,
+            slug: module.slug,
+            title: module.title,
+            position: modulePosition,
+            status: 'published',
+          });
           for (const [position, lesson] of module.lessons.entries()) {
-            const [createdLesson] = await db
-              .insert(learningLessons)
-              .values({
-                moduleId: createdModule!.id,
-                slug: lesson.slug,
-                title: lesson.title,
-                description: lesson.videoId ? null : ZE_PENDING_DESCRIPTION,
-                position,
-                countsTowardProgress: true,
-                status: 'published',
-              })
-              .returning({ id: learningLessons.id });
+            const lessonId = randomUUID();
+            rows.lessons.push({
+              id: lessonId,
+              moduleId,
+              slug: lesson.slug,
+              title: lesson.title,
+              description: lesson.videoId ? null : ZE_PENDING_DESCRIPTION,
+              position,
+              countsTowardProgress: true,
+              status: 'published',
+            });
             summary.lessons++;
             if (lesson.videoId) {
-              await db.insert(learningContentBlocks).values({
-                lessonId: createdLesson!.id,
+              rows.videos.push({
+                lessonId,
                 kind: 'video',
                 position: 0,
                 data: { provider: 'pandavideo', videoId: lesson.videoId },
@@ -109,8 +108,8 @@ export async function importZeCourse(
               summary.videos++;
             } else summary.pending++;
             for (const [index, link] of zeLessonLinks(lesson).entries()) {
-              await db.insert(learningContentBlocks).values({
-                lessonId: createdLesson!.id,
+              rows.videos.push({
+                lessonId,
                 kind: 'link',
                 position: index + 1,
                 data: { url: link.url, label: link.label },
@@ -119,13 +118,20 @@ export async function importZeCourse(
           }
         }
       }
+
+      await insertCatalogRows(db, rows);
     }
     await client.query(checkOnly ? 'ROLLBACK' : 'COMMIT');
     return summary;
   } catch (error) {
-    await client.query('ROLLBACK');
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      discard = true;
+    }
+
     throw error;
   } finally {
-    client.release();
+    client.release(discard);
   }
 }

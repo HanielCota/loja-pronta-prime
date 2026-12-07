@@ -35,7 +35,11 @@ export class ActionErrorBoundary extends Component<Props, State> {
   }
 
   override componentDidCatch(error: unknown) {
-    console.error(`[${this.props.scope}] falha ao enviar o formulário`, error);
+    // Só o tipo do erro: a mensagem pode trazer o que a aluna digitou ou um token do link.
+    console.error(
+      `[${this.props.scope}] falha ao enviar o formulário`,
+      error instanceof Error ? error.name : typeof error,
+    );
     if (this.state.attempt < MAX_RECOVERIES) {
       this.setState((current) => ({ error: undefined, attempt: current.attempt + 1 }));
     }

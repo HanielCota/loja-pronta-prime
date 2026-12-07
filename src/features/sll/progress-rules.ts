@@ -76,8 +76,11 @@ export function isProgressId(value: unknown): value is string {
 
 /** Valida identificadores recebidos do navegador antes de consultar ou gravar progresso. */
 export function parseProgressLocation(trackId: unknown, lessonId: unknown) {
-  if (!isProgressId(trackId) || !isProgressId(lessonId)) return null;
-  return { trackId, lessonId };
+  if (!isProgressId(trackId) || !isProgressId(lessonId)) {
+    return null;
+  }
+
+  return { trackId: trackId.toLowerCase(), lessonId: lessonId.toLowerCase() };
 }
 
 /** Posições inválidas não podem virar saltos negativos nem valores fora do vídeo. */

@@ -27,15 +27,36 @@ const READ_PATHS = [
   '/api/v2/shop/get_profile',
 ] as const;
 export type ShopeeReadPath = (typeof READ_PATHS)[number];
+const WRITE_PATHS = [
+  '/api/v2/product/init_tier_variation',
+  '/api/v2/product/update_item',
+  '/api/v2/shop/update_profile',
+] as const;
+type ShopeeWritePath = (typeof WRITE_PATHS)[number];
+const ADD_ITEM_PATH = '/api/v2/product/add_item';
+const resourceEnvelope = z.object({ error: z.string(), response: z.unknown().optional() });
+const addedItem = z.object({ item_id: z.number().int().positive().safe() });
+const mediaEnvelope = z.object({
+  error: z.string(),
+  response: z
+    .object({
+      image_info: z.object({
+        image_id: z.string().min(1).max(200),
+        image_url_list: z.array(z.object({ image_url: z.url() })).optional(),
+      }),
+    })
+    .optional(),
+});
 
 /**
- * Origem fixa, assinatura por loja e erros sem o URL que contém os tokens. Se a Shopee disser que
- * o token não vale mais, a conexão passa a pedir reconexão em vez de seguir "conectada".
+ * Origem fixa, assinatura por loja, só caminhos aprovados e erros sem o URL que contém os tokens.
+ * Se a Shopee disser que o token não vale mais, a conexão passa a pedir reconexão em vez de seguir
+ * "conectada".
  */
-export async function requestShopeeResource<T>(
+async function requestShopeeResource<T>(
   config: ShopeeConfiguration,
   shop: { shopId: number; accessToken: string },
-  path: string,
+  path: ShopeeReadPath | ShopeeWritePath | typeof ADD_ITEM_PATH,
   schema: z.ZodType<T>,
   query: Record<string, string>,
   body: unknown | undefined,
@@ -76,6 +97,7 @@ async function sendShopeeRequest<T>(
     ),
   }).toString();
   let response: Response;
+  const signal = AbortSignal.timeout(15_000);
   try {
     response = await fetcher(url, {
       method: body === undefined ? 'GET' : 'POST',
@@ -84,21 +106,22 @@ async function sendShopeeRequest<T>(
         : { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } }),
       cache: 'no-store',
       redirect: 'error',
-      signal: AbortSignal.timeout(15000),
+      signal,
     });
   } catch (error) {
     throw shopeeNetworkError(error);
   }
-  if (!response.ok) throw await shopeeFailedResponse(response);
+  if (!response.ok) throw await shopeeFailedResponse(response, signal);
   // Uma página de 100 anúncios fica bem abaixo de 2 MB.
-  const decoded = await readShopeeJson(response, 2_000_000);
-  const envelope = z
-    .object({ error: z.string(), response: z.unknown().optional() })
-    .safeParse(decoded);
+  const decoded = await readShopeeJson(response, 2_000_000, signal);
+  const envelope = resourceEnvelope.safeParse(decoded);
   if (!envelope.success) throw new ShopeeApiError('response');
   if (envelope.data.error) throw shopeeBodyError(envelope.data.error);
   const parsed = schema.safeParse(envelope.data.response ?? decoded);
-  if (!parsed.success) throw new ShopeeApiError('response');
+  if (!parsed.success) {
+    throw new ShopeeApiError('response');
+  }
+
   return parsed.data;
 }
 
@@ -133,31 +156,21 @@ export async function addShopeeItem(
   body: unknown,
   fetcher: typeof fetch = fetch,
 ) {
-  return requestShopeeResource(
-    config,
-    shop,
-    '/api/v2/product/add_item',
-    z.object({ item_id: z.number().int().positive().safe() }),
-    {},
-    body,
-    fetcher,
-  );
+  return requestShopeeResource(config, shop, ADD_ITEM_PATH, addedItem, {}, body, fetcher);
 }
 
-const WRITE_PATHS = [
-  '/api/v2/product/init_tier_variation',
-  '/api/v2/product/update_item',
-  '/api/v2/shop/update_profile',
-] as const;
 export async function writeShopeeResource<T>(
   config: ShopeeConfiguration,
   shop: { shopId: number; accessToken: string },
-  path: (typeof WRITE_PATHS)[number],
+  path: ShopeeWritePath,
   body: unknown,
   schema: z.ZodType<T>,
   fetcher: typeof fetch = fetch,
 ) {
-  if (!WRITE_PATHS.includes(path)) throw new ShopeeApiError('rejected');
+  if (!WRITE_PATHS.includes(path)) {
+    throw new ShopeeApiError('rejected');
+  }
+
   return requestShopeeResource(config, shop, path, schema, {}, body, fetcher);
 }
 
@@ -167,7 +180,10 @@ export async function uploadShopeeMedia(
   bytes: Uint8Array,
   fetcher: typeof fetch = fetch,
 ) {
-  if (!bytes.length || bytes.length > 2_000_000) throw new ShopeeApiError('rejected');
+  if (!bytes.length || bytes.length > 2_000_000) {
+    throw new ShopeeApiError('rejected');
+  }
+
   const path = '/api/v2/media_space/upload_image';
   const timestamp = Math.floor(Date.now() / 1000);
   const url = new URL(path, shopeeApiOrigin(config));
@@ -177,35 +193,30 @@ export async function uploadShopeeMedia(
     sign: signShopeeRequest(config.SHOPEE_PARTNER_ID, path, timestamp, config.SHOPEE_PARTNER_KEY),
   }).toString();
   const form = new FormData();
-  form.set('image', new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' }), 'product.jpg');
-  let response;
+  const image =
+    bytes.buffer instanceof ArrayBuffer
+      ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+      : new Uint8Array(bytes);
+  form.set('image', new Blob([image], { type: 'image/jpeg' }), 'product.jpg');
+  let response: Response;
+  const signal = AbortSignal.timeout(20_000);
   try {
     response = await fetcher(url, {
       method: 'POST',
       body: form,
       redirect: 'error',
-      signal: AbortSignal.timeout(20_000),
+      signal,
       cache: 'no-store',
     });
   } catch (error) {
     throw shopeeNetworkError(error);
   }
-  if (!response.ok) throw await shopeeFailedResponse(response);
-  const decoded = z
-    .object({
-      error: z.string(),
-      response: z
-        .object({
-          image_info: z.object({
-            image_id: z.string().min(1).max(200),
-            image_url_list: z.array(z.object({ image_url: z.url() })).optional(),
-          }),
-        })
-        .optional(),
-    })
-    .safeParse(await readShopeeJson(response, 64_000));
-  if (!decoded.success || decoded.data.error || !decoded.data.response)
+  if (!response.ok) throw await shopeeFailedResponse(response, signal);
+  const decoded = mediaEnvelope.safeParse(await readShopeeJson(response, 64_000, signal));
+  if (!decoded.success || decoded.data.error || !decoded.data.response) {
     throw new ShopeeApiError('response');
+  }
+
   const info = decoded.data.response.image_info;
   return {
     id: info.image_id,

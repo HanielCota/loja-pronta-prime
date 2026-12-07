@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@/config/auth';
 import { PRODUCT_IDS, type ProductId } from '@/config/products';
 
-/** Como a pessoa entra pela primeira vez. */
+/** The account's first sign-in method. */
 export type NewAccountAccess = 'email' | 'password';
 
 export type NewAccount = {
@@ -13,7 +13,7 @@ export type NewAccount = {
   products: ProductId[];
   access: NewAccountAccess;
   expirations: Partial<Record<ProductId, Date>>;
-  /** Só com `access: 'password'`: a senha temporária, que ela troca no primeiro acesso. */
+  /** A temporary password that must be changed on first sign-in, when applicable. */
   password: string | null;
 };
 
@@ -29,15 +29,15 @@ const schema = z.object({
 });
 
 /**
- * Lê o formulário de conta nova. Devolve a conta ou, campo a campo, o que precisa de correção
- * (pra mostrar cada erro ao lado do campo dele).
+ * Parse a new account and return any validation errors alongside their form fields.
  */
 export function parseNewAccount(
   data: FormData,
 ): { ok: true; account: NewAccount } | { ok: false; errors: NewAccountErrors } {
+  const email = data.get('email');
   const raw = {
     name: data.get('name'),
-    email: typeof data.get('email') === 'string' ? String(data.get('email')).trim() : undefined,
+    email: typeof email === 'string' ? email.trim() : undefined,
     role: data.get('role'),
     access: data.get('access'),
   };
@@ -67,9 +67,12 @@ export function parseNewAccount(
     }
   }
 
-  if (!parsed.success || Object.keys(errors).length) return { ok: false, errors };
+  if (!parsed.success || Object.keys(errors).length > 0) {
+    return { ok: false, errors };
+  }
 
-  const products = PRODUCT_IDS.filter((id) => data.getAll('products').includes(id));
+  const selected = data.getAll('products');
+  const products = PRODUCT_IDS.filter((id) => selected.includes(id));
   const expirations: Partial<Record<ProductId, Date>> = {};
   for (const product of products) {
     const term = parseManualAccessTerm(data, `-${product}`);

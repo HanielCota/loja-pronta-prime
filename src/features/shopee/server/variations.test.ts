@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { shopeeConfigurationSchema } from '../authorization';
-import { publishProductVariations } from './variations';
+import { modelsMatchPublication, publishProductVariations } from './variations';
 
 const config = shopeeConfigurationSchema.parse({
   SHOPEE_PARTNER_ID: 123,
@@ -27,6 +27,30 @@ const transport = (handler: (url: URL, init: RequestInit) => Response | Promise<
   ((input: string | URL | Request, init?: RequestInit) =>
     Promise.resolve(handler(new URL(String(input)), init ?? {}))) as typeof fetch;
 const envelope = (response: unknown) => Response.json({ error: '', response });
+
+test('leaves the listing inactive when a remote price only matches after rounding', async () => {
+  let writes = 0;
+  await expect(
+    publishProductVariations(
+      config,
+      access,
+      42,
+      expected,
+      transport((_url, init) => {
+        if (init.method === 'POST') {
+          writes++;
+        }
+
+        return envelope({
+          ...actual,
+          model: [{ ...actual.model[0], price_info: [{ original_price: 20.001 }] }],
+        });
+      }),
+    ),
+  ).rejects.toThrow('conferência');
+  expect(writes).toBe(0);
+});
+
 test('inicializa uma vez, confere os modelos e só depois coloca o anúncio no ar', async () => {
   const writes: string[] = [];
   let initialized = false;
@@ -127,3 +151,44 @@ for (const stock of [undefined, 0, 3]) {
     expect(writes).toBe(0);
   });
 }
+
+test('requires one returned model for each distinct expected combination', () => {
+  const tiers = [{ name: 'Color', option_list: [{ option: 'Blue' }, { option: 'Pink' }] }];
+  const blue = actual.model[0]!;
+  const pink = { ...blue, tier_index: [1], model_sku: 'pink' };
+  const blueExpected = expected.model[0]!;
+  const pinkExpected = { ...blueExpected, tier_index: [1], model_sku: 'pink' };
+  const publication = { tier_variation: tiers, model: [blueExpected, pinkExpected] };
+  expect(modelsMatchPublication({ tier_variation: tiers, model: [pink, blue] }, publication)).toBe(
+    true,
+  );
+  expect(
+    modelsMatchPublication(
+      { tier_variation: tiers, model: [blue, pink] },
+      { ...publication, model: [blueExpected, blueExpected] },
+    ),
+  ).toBe(false);
+  expect(modelsMatchPublication({ tier_variation: tiers, model: [blue, blue] }, publication)).toBe(
+    false,
+  );
+});
+
+test('preserves existing models even when the provider omits their tiers', async () => {
+  let writes = 0;
+  await expect(
+    publishProductVariations(
+      config,
+      access,
+      42,
+      expected,
+      transport((_url, init) => {
+        if (init.method === 'POST') {
+          writes++;
+        }
+
+        return envelope({ model: actual.model });
+      }),
+    ),
+  ).rejects.toThrow('conferência');
+  expect(writes).toBe(0);
+});

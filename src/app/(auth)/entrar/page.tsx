@@ -29,7 +29,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   try {
     session = await getActiveSession();
   } catch (error) {
-    reportAuthError('leitura da sessão no login', error);
+    reportAuthError('sign-in session lookup', error);
   }
   if (session) {
     redirect(resolvePostLoginPath(next, { mustChangePassword: needsFirstPassword(session.user) }));

@@ -197,3 +197,32 @@ test.each([false, true])(
     ).toBe(originalId);
   },
 );
+
+test('an expired or removed manual grant cannot unlock its expert through the saved preference', async () => {
+  const id = randomUUID();
+  accountIds.push(id);
+  await db.insert(user).values({
+    id,
+    name: 'Expert expiry test',
+    email: `${id}@example.invalid`,
+    mustChangePassword: false,
+  });
+  await processHotmartEvent(purchase(priCode, randomUUID(), id));
+  await db.insert(studentExperiences).values({ userId: id, expert: 'ze', manualExpert: 'ze' });
+  expect(await getStudentExperience(id)).toEqual({ expert: 'pri', allowed: ['pri'] });
+
+  await db.insert(manualProductGrants).values({
+    userId: id,
+    product: 'sll',
+    expiresAt: new Date(Date.now() + 86_400_000),
+  });
+  expect(await getStudentExperience(id)).toEqual({ expert: 'ze', allowed: ['pri', 'ze'] });
+
+  await db
+    .update(manualProductGrants)
+    .set({ expiresAt: new Date(0) })
+    .where(eq(manualProductGrants.userId, id));
+  expect(await getStudentExperience(id)).toEqual({ expert: 'pri', allowed: ['pri'] });
+  await db.delete(manualProductGrants).where(eq(manualProductGrants.userId, id));
+  expect(await getStudentExperience(id)).toEqual({ expert: 'pri', allowed: ['pri'] });
+});

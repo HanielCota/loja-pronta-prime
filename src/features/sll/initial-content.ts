@@ -68,7 +68,7 @@ function lesson(
   return { slug, title, description, durationMinutes, countsTowardProgress };
 }
 
-/** O inventário conferido entra no deploy sem copiar IDs, contas ou arquivos do banco local. */
+/** Build the catalog shipped with the release from its checked-in inventory. */
 export function initialSllContent(): InitialSllContent {
   const tracks: InitialSllTrack[] = [
     {
@@ -207,43 +207,97 @@ export function initialSllContent(): InitialSllContent {
   return content;
 }
 
-/** Valida tudo antes da primeira escrita para não publicar uma trilha incompleta. */
+/** Validate inventory fields and references before opening a write transaction. */
 export function validateInitialSllContent(content: InitialSllContent): void {
   let lessons = 0;
   let videos = 0;
-  const paths = new Set<string>();
+  const trackSlugs = new Set<string>();
   for (const track of content.tracks) {
-    const targets = new Set(
-      track.stages.flatMap((stage) =>
-        stage.modules.flatMap((module) => module.lessons.map((item) => item.slug)),
-      ),
-    );
-    for (const stage of track.stages)
-      for (const group of stage.modules)
+    if (trackSlugs.has(track.slug)) {
+      throw new Error(`Duplicate track slug: ${track.slug}.`);
+    }
+
+    trackSlugs.add(track.slug);
+    const countsBySlug = new Map<string, number>();
+    const references: Array<{ path: string; sourceSlug: string; targetSlug: string }> = [];
+    const stageSlugs = new Set<string>();
+    for (const stage of track.stages) {
+      const stagePath = `${track.slug}/${stage.slug}`;
+      if (stageSlugs.has(stage.slug)) {
+        throw new Error(`Duplicate stage: ${stagePath}.`);
+      }
+
+      stageSlugs.add(stage.slug);
+      const moduleSlugs = new Set<string>();
+      for (const group of stage.modules) {
+        const modulePath = `${stagePath}/${group.slug}`;
+        if (moduleSlugs.has(group.slug)) {
+          throw new Error(`Duplicate module: ${modulePath}.`);
+        }
+
+        moduleSlugs.add(group.slug);
+        const lessonSlugs = new Set<string>();
         for (const item of group.lessons) {
-          const key = `${track.slug}/${stage.slug}/${group.slug}/${item.slug}`;
-          if (paths.has(key)) throw new Error(`Aula duplicada no inventário: ${key}.`);
-          paths.add(key);
+          const path = `${modulePath}/${item.slug}`;
+          if (lessonSlugs.has(item.slug)) {
+            throw new Error(`Duplicate lesson: ${path}.`);
+          }
+
+          lessonSlugs.add(item.slug);
+          countsBySlug.set(item.slug, (countsBySlug.get(item.slug) ?? 0) + 1);
+          if (item.relatedLessonSlug) {
+            references.push({ path, sourceSlug: item.slug, targetSlug: item.relatedLessonSlug });
+          }
+
+          const duration = item.durationMinutes;
+          if (
+            duration !== null &&
+            (!Number.isInteger(duration) || duration < 1 || duration > 32_767)
+          ) {
+            throw new Error(`Invalid lesson duration: ${path}.`);
+          }
+
+          if (item.videoId && pandaVideoId(item.videoId) !== item.videoId) {
+            throw new Error(`Invalid video ID: ${path}.`);
+          }
+
           const blocks = item.videoId
             ? [{ kind: 'video' as const, data: { provider: 'pandavideo', videoId: item.videoId } }]
             : [];
-          const issue = lessonPublicationIssue(item.title, item.description, blocks);
-          if (issue) throw new Error(`${key}: ${issue}`);
-          if (item.videoId && pandaVideoId(item.videoId) !== item.videoId)
-            throw new Error(`Vídeo inválido: ${key}.`);
-          if (item.relatedLessonSlug && !targets.has(item.relatedLessonSlug))
-            throw new Error(`Aula de referência ausente: ${key}.`);
+          if (lessonPublicationIssue(item.title, item.description, blocks)) {
+            throw new Error(`Invalid lesson content: ${path}.`);
+          }
+
           lessons++;
-          if (item.videoId) videos++;
+          if (item.videoId) {
+            videos++;
+          }
         }
-  }
-  if (content.tracks.length !== 5 || lessons !== 83 || videos !== 70) {
-    throw new Error('The initial inventory requires 5 tracks, 83 lessons, and 70 videos.');
+      }
+    }
+
+    for (const { path, sourceSlug, targetSlug } of references) {
+      const candidates = (countsBySlug.get(targetSlug) ?? 0) - Number(sourceSlug === targetSlug);
+      if (candidates !== 1) {
+        throw new Error(`Invalid or ambiguous lesson reference: ${path}.`);
+      }
+    }
   }
 
-  if (content.resources.length !== 8)
-    throw new Error('O inventário inicial precisa de 8 recursos.');
-  for (const resource of content.resources)
-    if (resource.destination && !isSafeContentDestination(resource.destination))
-      throw new Error(`Destino inválido no recurso ${resource.slug}.`);
+  if (content.tracks.length !== 5 || lessons !== 83 || videos !== 70) {
+    throw new Error('The initial catalog must contain 5 tracks, 83 lessons and 70 videos.');
+  }
+
+  if (
+    content.resources.length !== 8 ||
+    new Set(content.resources.map(({ slug }) => slug)).size !== 8
+  ) {
+    throw new Error('The initial catalog must contain 8 distinct resources.');
+  }
+
+  for (const resource of content.resources) {
+    if (resource.destination && !isSafeContentDestination(resource.destination)) {
+      throw new Error(`Invalid resource destination: ${resource.slug}.`);
+    }
+  }
 }

@@ -64,18 +64,34 @@ mock.module('next/cache', () => ({
   unstable_cache: (read: (...args: unknown[]) => unknown) => read,
 }));
 
+process.env.OPENAI_API_KEY ??= 'unused-in-integration-tests';
+const transcribeSpeech = mock(
+  async (_audio: File, _signal: AbortSignal) => 'Uma gravação de teste',
+);
+mock.module('@/features/brand/logo-studio/server/transcribe', () => ({ transcribeSpeech }));
+
 const { auth } = await import('@/server/auth/auth');
 const { db } = await import('@/server/db');
-const { account, session, supportImpersonationLog, user, userPresence } =
-  await import('@/server/db/schema');
+const {
+  account,
+  manualProductGrants,
+  session,
+  studentExperiences,
+  studentProducts,
+  storeOnboarding,
+  supportImpersonationLog,
+  user,
+  userPresence,
+} = await import('@/server/db/schema');
 const { getActiveSession, getSessionState, getVisit } =
   await import('@/features/auth/server/session');
 const { runAsStudent } = await import('@/features/staff/server/impersonation');
 const { leaveVisit, startVisit } = await import('@/features/staff/server/visit-actions');
-const { updateName } = await import('@/features/auth/server/profile');
+const { signOutOtherDevices, updateName } = await import('@/features/auth/server/profile');
 const { markMyTicketRead } = await import('@/features/support/server/actions');
 const { POST: presence } = await import('@/app/api/presence/route');
 const { POST: lessonView } = await import('@/app/api/sll/progress/view/route');
+const { POST: speech } = await import('@/app/(member)/loja-pronta/marca/transcrever/route');
 
 const password = 'senha da equipe de teste';
 const users: string[] = [];
@@ -224,6 +240,95 @@ test('a visita não marca presença nem leitura da aluna', async () => {
   await leaveVisit();
 });
 
+function speechRequest(body: BodyInit, contentType?: string) {
+  const headers = new Headers({ origin });
+  if (contentType) {
+    headers.set('content-type', contentType);
+  }
+
+  return new Request(`${origin}/loja-pronta/marca/transcrever`, {
+    method: 'POST',
+    headers,
+    body,
+  });
+}
+
+async function speechStudent() {
+  const userId = await createAccount('user');
+  await db.insert(studentProducts).values({ userId, product: 'loja-pronta' });
+  await db.insert(manualProductGrants).values({ userId, product: 'loja-pronta' });
+  await db
+    .insert(storeOnboarding)
+    .values({ userId, completedAt: new Date(), whatsapp: '11987654321' });
+  return userId;
+}
+
+function speechForm() {
+  const form = new FormData();
+  form.set('audio', new File(['sample'], 'private-name.ogg', { type: 'audio/ogg' }));
+  return form;
+}
+
+test('staff visits cannot spend a student transcription allowance', async () => {
+  const accountId = await speechStudent();
+  transcribeSpeech.mockClear();
+  await startVisit(visitForm(accountId));
+  try {
+    const response = await speech(speechRequest(speechForm()));
+    expect(response.status).toBe(403);
+    expect(transcribeSpeech).not.toHaveBeenCalled();
+    expect((await logOf(accountId)).at(-1)).toMatchObject({
+      kind: 'refused',
+      action: 'transcribeBrandSpeech',
+    });
+  } finally {
+    await leaveVisit();
+  }
+});
+
+test('speech sends a fixed filename and withholds results after access expires', async () => {
+  const accountId = await speechStudent();
+  await signInAs(accountId);
+  transcribeSpeech.mockClear();
+
+  const valid = await speech(speechRequest(speechForm()));
+  expect(valid.status).toBe(200);
+  expect(valid.headers.get('cache-control')).toBe('no-store');
+  expect(await valid.json()).toEqual({ text: 'Uma gravação de teste' });
+  expect(transcribeSpeech.mock.calls[0]?.[0].name).toBe('recording.ogg');
+
+  transcribeSpeech.mockImplementationOnce(async () => {
+    await db.delete(manualProductGrants).where(eq(manualProductGrants.userId, accountId));
+    return 'A withheld transcription';
+  });
+  const revoked = await speech(speechRequest(speechForm()));
+  expect(revoked.status).toBe(403);
+  expect(await revoked.json()).not.toHaveProperty('text');
+});
+
+test('a session removed during the upload prevents provider I/O', async () => {
+  const accountId = await speechStudent();
+  await signInAs(accountId);
+  transcribeSpeech.mockClear();
+  const original = speechRequest(speechForm());
+  const bytes = new Uint8Array(await original.arrayBuffer());
+  const body = new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        await db.delete(session).where(eq(session.userId, accountId));
+        controller.enqueue(bytes);
+        controller.close();
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  const response = await speech(
+    speechRequest(body, original.headers.get('content-type') ?? undefined),
+  );
+  expect(response.status).toBe(403);
+  expect(transcribeSpeech).not.toHaveBeenCalled();
+});
+
 test('depois de 1 hora tudo é recusado, mas ainda dá pra voltar ao painel', async () => {
   await startVisit(visitForm(studentId));
   const visit = await getVisit();
@@ -283,6 +388,84 @@ test('quem não é admin não entra como aluna', async () => {
   expect(started).toEqual([]);
 });
 
+test.each(['staff session', 'student account'])(
+  'starting a visit rechecks the %s after waiting for the account lock',
+  async (changed) => {
+    const student = await createAccount('user');
+    const staff = await getActiveSession();
+    expect(staff?.user.id).toBe(adminId);
+    const originalCookies = [...jar];
+    const blocker = await db.$client.connect();
+    let pending: ReturnType<typeof startVisit> | undefined;
+    try {
+      await blocker.query('begin');
+      await blocker.query('select id from "user" where id = $1 for update', [student]);
+      pending = startVisit(visitForm(student));
+      void pending.catch(() => {});
+      const deadline = Date.now() + 5_000;
+      let waiting = false;
+      while (Date.now() < deadline) {
+        const result = await db.$client.query(
+          "select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query like '%for no key update%'",
+        );
+        if (result.rowCount) {
+          waiting = true;
+          break;
+        }
+
+        await Bun.sleep(20);
+      }
+
+      expect(waiting).toBe(true);
+      if (changed === 'staff session') {
+        await blocker.query('delete from session where id = $1', [staff?.session.id]);
+      } else {
+        await blocker.query('update "user" set banned = true where id = $1', [student]);
+      }
+
+      await blocker.query('commit');
+      expect(await pending).toEqual({
+        ok: false,
+        message:
+          changed === 'staff session' ? 'Você não tem acesso a isso.' : 'A conta está bloqueada.',
+      });
+      expect([...jar]).toEqual(originalCookies);
+      expect(await db.query.session.findMany({ where: eq(session.userId, student) })).toEqual([]);
+      expect(await logOf(student)).toEqual([]);
+    } finally {
+      await blocker.query('rollback');
+      blocker.release();
+      await pending?.catch(() => {});
+    }
+  },
+  15_000,
+);
+
+test('failed visit auditing rolls back session creation and leaves the staff cookies intact', async () => {
+  const student = await createAccount('user');
+  const originalCookies = [...jar];
+  // The constraint applies only to this fixture and fails after Better Auth creates the session.
+  await db.$client.query(
+    `alter table support_impersonation_log add constraint fixture_visit_audit_failure
+      check (student_id <> '${student}')`,
+  );
+  const report = spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    expect(await startVisit(visitForm(student))).toEqual({
+      ok: false,
+      message: 'Não foi possível entrar na conta agora. Tente de novo.',
+    });
+    expect([...jar]).toEqual(originalCookies);
+    expect(await db.query.session.findMany({ where: eq(session.userId, student) })).toEqual([]);
+    expect(await logOf(student)).toEqual([]);
+  } finally {
+    report.mockRestore();
+    await db.$client.query(
+      'alter table support_impersonation_log drop constraint fixture_visit_audit_failure',
+    );
+  }
+});
+
 test('a rota HTTP do plugin admin está desligada', async () => {
   const response = await auth.handler(
     new Request(`${origin}/api/auth/admin/impersonate-user`, {
@@ -294,18 +477,130 @@ test('a rota HTTP do plugin admin está desligada', async () => {
   expect(response.status).toBe(404);
 });
 
-test('se a sessão da equipe não volta, a visita é apagada e a pessoa entra de novo', async () => {
+test('signing out other devices from the staff account closes and audits its visits', async () => {
+  const staff = await createAccount('admin');
+  await signInAs(staff);
+  const originalCookies = [...jar];
+  expect((await startVisit(visitForm(studentId))).ok).toBe(true);
+  const visit = await getVisit();
+  jar.clear();
+  for (const [name, value] of originalCookies) {
+    jar.set(name, value);
+  }
+
+  await signOutOtherDevices();
+  expect((await getActiveSession())?.user.id).toBe(staff);
+  expect(
+    await db.query.session.findFirst({ where: eq(session.id, visit!.sessionId) }),
+  ).toBeUndefined();
+  const exit = (await logOf(studentId)).find(
+    (row) => row.sessionId === visit!.sessionId && row.kind === 'ended',
+  );
+  expect(exit?.action).toBe('sessões desconectadas');
+});
+
+test('a missing return cookie closes the visit and logs no session identifiers', async () => {
   await startVisit(visitForm(studentId));
   const visit = await getVisit();
-  // Cookie da volta perdido (outro aparelho, cookie apagado): o plugin não devolve a sessão.
   const context = await auth.$context;
   jar.delete(context.createAuthCookie('admin_session').name);
-  expect(await leaveVisit()).toEqual({ end: 'signed_out' });
+  const report = spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    expect(await leaveVisit()).toEqual({ end: 'signed_out' });
+    expect(report.mock.calls).toContainEqual([
+      '[support] não foi possível devolver a sessão da equipe.',
+      { kind: 'APIError', status: 500 },
+    ]);
+    expect(JSON.stringify(report.mock.calls)).not.toContain(visit!.sessionId);
+  } finally {
+    report.mockRestore();
+  }
+
   expect(await getVisit()).toBeNull();
   expect(await db.select().from(session).where(eq(session.id, visit!.sessionId))).toEqual([]);
   const log = await logOf(studentId);
   expect(log.at(-1)?.action).toBe('saída sem devolver a sessão');
 });
+
+test('an expired, revoked or non-administrative session is never restored after a visit', async () => {
+  const context = await auth.$context;
+  const cookie = context.authCookies.sessionToken.name;
+  const returnCookie = context.createAuthCookie('admin_session').name;
+  for (const change of ['expired', 'revoked', 'role', 'blocked', 'temporary'] as const) {
+    const actor = await createAccount('admin');
+    await signInAs(actor);
+    const originalSession = await getActiveSession();
+    expect(originalSession?.user.id).toBe(actor);
+    expect((await startVisit(visitForm(studentId))).ok).toBe(true);
+    const visit = await getVisit();
+    if (change === 'expired') {
+      await db
+        .update(session)
+        .set({ expiresAt: new Date(0) })
+        .where(eq(session.id, originalSession!.session.id));
+    } else if (change === 'revoked') {
+      await db.delete(session).where(eq(session.id, originalSession!.session.id));
+    } else {
+      const update = {
+        role: { role: 'user' },
+        blocked: { banned: true },
+        temporary: { mustChangePassword: true },
+      }[change];
+      await db.update(user).set(update).where(eq(user.id, actor));
+    }
+
+    expect(await leaveVisit()).toEqual({ end: 'signed_out' });
+    expect(jar.has(cookie)).toBe(false);
+    expect(jar.has(returnCookie)).toBe(false);
+    expect(await getActiveSession()).toBeNull();
+    expect(
+      await db.query.session.findFirst({ where: eq(session.id, visit!.sessionId) }),
+    ).toBeUndefined();
+    const exit = (await logOf(studentId)).find(
+      (row) => row.sessionId === visit!.sessionId && row.kind === 'ended',
+    );
+    expect(exit?.action).toBe('saída sem devolver a sessão');
+  }
+});
+
+test('returning from a visit waits for an in-flight administrator role change', async () => {
+  const actor = await createAccount('admin');
+  await signInAs(actor);
+  expect((await startVisit(visitForm(studentId))).ok).toBe(true);
+  const visitCookies = [...jar];
+  const blocker = await db.$client.connect();
+  let pending: ReturnType<typeof leaveVisit> | undefined;
+  try {
+    await blocker.query('begin');
+    await blocker.query('update "user" set role = $2 where id = $1', [actor, 'user']);
+    pending = leaveVisit();
+    void pending.catch(() => {});
+
+    const deadline = Date.now() + 5_000;
+    let waiting = false;
+    while (Date.now() < deadline) {
+      const result = await db.$client.query(
+        "select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query like '%from \"user\"%for share%'",
+      );
+      if (result.rowCount) {
+        waiting = true;
+        break;
+      }
+
+      await Bun.sleep(20);
+    }
+
+    expect(waiting).toBe(true);
+    expect([...jar]).toEqual(visitCookies);
+    await blocker.query('commit');
+    expect(await pending).toEqual({ end: 'signed_out' });
+    expect(await getActiveSession()).toBeNull();
+  } finally {
+    await blocker.query('rollback');
+    blocker.release();
+    await pending?.catch(() => {});
+  }
+}, 15_000);
 
 test('visita abandonada que venceu sozinha ganha a saída "expirou" na próxima entrada', async () => {
   await startVisit(visitForm(studentId));
@@ -337,6 +632,112 @@ test('a aula do SLL aberta na visita responde JSON neutro, sem erro na tela', as
   expect(await response.json()).toEqual({ saved: false, message: '' });
   await leaveVisit();
 });
+
+test('the Pri view route rejects a student whose SLL access only includes Zé', async () => {
+  const zeStudent = await createAccount('user');
+  await db.insert(studentProducts).values({ userId: zeStudent, product: 'sll' });
+  await db.insert(manualProductGrants).values({ userId: zeStudent, product: 'sll' });
+  await db
+    .insert(studentExperiences)
+    .values({ userId: zeStudent, expert: 'ze', manualExpert: 'ze' });
+  await signInAs(zeStudent);
+  const response = await lessonView(
+    new Request(`${origin}/api/sll/progress/view`, {
+      method: 'POST',
+      headers: { origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ trackId: randomUUID(), lessonId: randomUUID() }),
+    }),
+  );
+  expect(response.status).toBe(403);
+  expect(await response.json()).toEqual({
+    saved: false,
+    message: 'Este curso não está disponível para esta conta.',
+  });
+});
+
+function heartbeat() {
+  return presence(
+    new Request(`${origin}/api/presence`, {
+      method: 'POST',
+      headers: { origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ path: '/perfil' }),
+    }),
+  );
+}
+
+test('presence rejects temporary credentials and caps heartbeats per authenticated account', async () => {
+  await signInAs(await createAccount('user', true));
+  expect((await heartbeat()).status).toBe(401);
+
+  const accountId = await createAccount('user');
+  await signInAs(accountId);
+  sameRequest = await nextHeaders().headers();
+  try {
+    const results = await Promise.all(Array.from({ length: 61 }, heartbeat));
+    expect(results.filter((response) => response.status === 204)).toHaveLength(60);
+    expect(results.filter((response) => response.status === 429)).toHaveLength(1);
+    expect(
+      (await db.query.userPresence.findFirst({ where: eq(userPresence.userId, accountId) }))?.path,
+    ).toBe('/perfil');
+  } finally {
+    sameRequest = null;
+  }
+});
+
+test('presence rejects a session removed while the heartbeat body is being read', async () => {
+  const accountId = await createAccount('user');
+  await signInAs(accountId);
+  sameRequest = await nextHeaders().headers();
+  const bodyRead = Promise.withResolvers<void>();
+  const bodyReady = Promise.withResolvers<void>();
+  const body = new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        bodyRead.resolve();
+        await bodyReady.promise;
+        controller.enqueue(new TextEncoder().encode(JSON.stringify({ path: '/perfil' })));
+        controller.close();
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  const pending = presence(
+    new Request(`${origin}/api/presence`, { method: 'POST', headers: { origin }, body }),
+  );
+  try {
+    const reading = await Promise.race([
+      bodyRead.promise.then(() => true),
+      pending.then(() => false),
+    ]);
+    expect(reading).toBe(true);
+    await db.delete(session).where(eq(session.userId, accountId));
+    bodyReady.resolve();
+
+    expect((await pending).status).toBe(401);
+    expect(
+      await db.query.userPresence.findFirst({ where: eq(userPresence.userId, accountId) }),
+    ).toBeUndefined();
+  } finally {
+    bodyReady.resolve();
+    sameRequest = null;
+  }
+});
+
+test('presence times out and cancels a body that stops delivering data', async () => {
+  const accountId = await createAccount('user');
+  await signInAs(accountId);
+  const cancel = mock(() => {});
+  const body = new ReadableStream<Uint8Array>({ cancel }, { highWaterMark: 0 });
+  const response = await presence(
+    new Request(`${origin}/api/presence`, { method: 'POST', headers: { origin }, body }),
+  );
+
+  expect(response.status).toBe(408);
+  expect(cancel).toHaveBeenCalledTimes(1);
+  expect(
+    await db.query.userPresence.findFirst({ where: eq(userPresence.userId, accountId) }),
+  ).toBeUndefined();
+}, 10_000);
 
 test('numa requisição, o wrapper e as guardas leem a sessão uma vez só', async () => {
   const cookie = [...jar].map(([name, value]) => `${name}=${value}`).join('; ');

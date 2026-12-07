@@ -1,12 +1,12 @@
 import type { AuthErrorCode } from './error-codes';
 
-/** Motivos que outras partes do sistema podem mandar pro login via `?motivo=`. */
+/** Reasons that other parts of the application can pass to sign-in in `?motivo=`. */
 const LOGIN_REASONS: Record<string, AuthErrorCode> = {
   'sessao-expirada': 'session_expired',
   'conta-desativada': 'account_disabled',
 };
 
-/** Erros que o link de confirmação de email devolve no `?error=` (Better Auth). */
+/** Error codes accepted from current and earlier email confirmation links. */
 const VERIFICATION_ERRORS = new Set([
   'TOKEN_EXPIRED',
   'INVALID_TOKEN',
@@ -14,14 +14,21 @@ const VERIFICATION_ERRORS = new Set([
   'INVALID_USER',
 ]);
 
-/** Motivo de aviso que o login mostra antes do primeiro envio (`?motivo=` ou `?error=`). */
+/** Resolve the notice displayed before the first sign-in attempt. */
 export function parseLoginReason(
   reason: string | undefined,
   linkError?: string,
 ): AuthErrorCode | undefined {
-  if (linkError && VERIFICATION_ERRORS.has(linkError)) return 'verification_link_invalid';
-  return reason ? LOGIN_REASONS[reason] : undefined;
+  if (linkError && VERIFICATION_ERRORS.has(linkError)) {
+    return 'verification_link_invalid';
+  }
+
+  if (reason && Object.hasOwn(LOGIN_REASONS, reason)) {
+    return LOGIN_REASONS[reason];
+  }
+
+  return undefined;
 }
 
-/** O link de confirmação de email deu certo (`?motivo=email-confirmado`). */
+/** Successful email confirmation (`?motivo=email-confirmado`). */
 export const EMAIL_CONFIRMED_REASON = 'email-confirmado';

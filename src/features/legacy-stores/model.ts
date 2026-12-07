@@ -61,50 +61,70 @@ export function normalizeLegacyEmail(email: string): string {
 
 export function validateLegacySnapshot(input: unknown): LegacySnapshot {
   const snapshot = legacySnapshotSchema.parse(input);
-  const customers = new Map(snapshot.customers.map((row) => [row.id, row]));
-  const stores = new Map(snapshot.stores.map((row) => [row.id, row]));
+  const customers = new Set(snapshot.customers.map(({ id }) => id.toLowerCase()));
+  const stores = new Map(
+    snapshot.stores.map(({ id, cliente_id }) => [id.toLowerCase(), cliente_id.toLowerCase()]),
+  );
   const emails = new Set<string>();
-  for (const [rows, key] of [
-    [snapshot.customers, 'id'],
-    [snapshot.stores, 'id'],
-    [snapshot.products, 'id'],
-    [snapshot.purchases, 'transacao_id'],
-  ] as const) {
-    const ids = rows.map((row) => row[key as keyof typeof row]);
-    if (new Set(ids).size !== ids.length) throw new Error('Duplicate legacy record identifier.');
+  if (
+    customers.size !== snapshot.customers.length ||
+    stores.size !== snapshot.stores.length ||
+    new Set(snapshot.products.map(({ id }) => id.toLowerCase())).size !==
+      snapshot.products.length ||
+    new Set(snapshot.purchases.map(({ transacao_id }) => transacao_id)).size !==
+      snapshot.purchases.length
+  ) {
+    throw new Error('Duplicate legacy record identifier.');
   }
+
   for (const row of snapshot.customers) {
     const email = normalizeLegacyEmail(row.email);
-    if (!z.email().safeParse(email).success || emails.has(email))
+    if (!z.email().safeParse(email).success || emails.has(email)) {
       throw new Error('Invalid or duplicate legacy email.');
+    }
+
     emails.add(email);
-    if (
-      !snapshot.stores.some((s) => s.cliente_id === row.id) &&
-      !snapshot.purchases.some((p) => p.cliente_id === row.id)
-    )
-      throw new Error('Legacy customer has no store or purchase reference.');
   }
+
+  const referenced = new Set(stores.values());
   for (const row of snapshot.stores) {
-    if (!customers.has(row.cliente_id)) throw new Error('Legacy store owner is missing.');
-    if (
-      row.loja_shopee_vinculada_id &&
-      stores.get(row.loja_shopee_vinculada_id)?.cliente_id !== row.cliente_id
-    )
+    const owner = row.cliente_id.toLowerCase();
+    if (!customers.has(owner)) {
+      throw new Error('Legacy store owner is missing.');
+    }
+
+    const linkedStore = row.loja_shopee_vinculada_id?.toLowerCase();
+    if (linkedStore && stores.get(linkedStore) !== owner) {
       throw new Error('Linked legacy store has a different or missing owner.');
+    }
   }
+
   for (const row of snapshot.products) {
-    if (!stores.has(row.loja_id)) throw new Error('Legacy product store is missing.');
+    if (!stores.has(row.loja_id.toLowerCase())) {
+      throw new Error('Legacy product store is missing.');
+    }
   }
+
   for (const row of snapshot.purchases) {
-    if (row.cliente_id && !customers.has(row.cliente_id))
+    const owner = row.cliente_id?.toLowerCase();
+    if (owner && !customers.has(owner)) {
       throw new Error('Legacy purchase customer is missing.');
-    if (
-      row.loja_id &&
-      (!stores.has(row.loja_id) ||
-        (row.cliente_id && stores.get(row.loja_id)?.cliente_id !== row.cliente_id))
-    )
+    }
+
+    if (owner) {
+      referenced.add(owner);
+    }
+
+    const storeOwner = row.loja_id ? stores.get(row.loja_id.toLowerCase()) : undefined;
+    if (row.loja_id && (!storeOwner || (owner && storeOwner !== owner))) {
       throw new Error('Legacy purchase store owner does not match.');
+    }
   }
+
+  if (referenced.size !== customers.size) {
+    throw new Error('Legacy customer has no store or purchase reference.');
+  }
+
   return snapshot;
 }
 

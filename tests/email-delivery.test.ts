@@ -79,7 +79,7 @@ describe('entrega dos emails de acesso pela Resend', () => {
     );
     await expect(sendPasswordResetEmail(email)).rejects.toMatchObject({
       name: 'EmailDeliveryError:http_403',
-      message: 'Não foi possível enviar o email de acesso.',
+      message: 'Could not deliver the account email.',
     });
     expect(request).toHaveBeenCalledTimes(1);
     expect(log).not.toHaveBeenCalled();

@@ -6,9 +6,9 @@ import { FloatingLabelInput } from '@/components/ui/floating-label-input';
 import { AdminPage } from '@/features/admin/components/admin-shell';
 import { hasAdminRole } from '@/features/admin/access';
 import { shopeeDeliveryShopUrl } from '@/features/loja-pronta/assisted-delivery';
+import { DeliveryAccessForm } from '@/features/loja-pronta/components/delivery-access-form';
 import { DELIVERY_QUEUE_PATH } from '@/features/loja-pronta/delivery-paths';
 import {
-  deliveryMemberAccess,
   deliveryReadiness,
   deliveryReconciliationFingerprint,
   eligibleDelivery,
@@ -17,6 +17,7 @@ import {
   saveAssistedDeliveryItems,
   startAssistedDelivery,
   recoverAssistedDelivery,
+  showAssistedDeliveryAccess,
 } from '@/features/loja-pronta/server/assisted-delivery-actions';
 import { panelCard } from '@/features/member/components/area-shell';
 import { requireStaff } from '@/features/staff/server/staff-guard';
@@ -46,12 +47,8 @@ export default async function DeliveryDetailPage({
     !delivery.completedAt &&
     !delivery.offerReviewId;
   const result = getParam((await searchParams).resultado);
-  const download = `${DELIVERY_QUEUE_PATH}/${id}/arquivo`;
-  // Só quem pode publicar esta entrega vê o acesso: aberta e sem outro atendente cuidando.
-  const access =
-    !delivery.completedAt && (!delivery.operatorId || owner)
-      ? deliveryMemberAccess(delivery)
-      : null;
+  const path = `${DELIVERY_QUEUE_PATH}/${id}`;
+  const download = `${path}/arquivo`;
 
   return (
     <AdminPage
@@ -88,7 +85,7 @@ export default async function DeliveryDetailPage({
           </Button>
         ) : null}
       </section>
-      {access ? (
+      {owner && !delivery.completedAt && !delivery.offerReviewId ? (
         <section className={panelCard} aria-labelledby="delivery-access">
           <h2 id="delivery-access" className="text-title font-semibold">
             Acesso à loja na Shopee
@@ -96,21 +93,13 @@ export default async function DeliveryDetailPage({
           <p className="text-body text-muted-foreground">
             Na Central do Vendedor, use Entrar com Conta Principal/Subconta.
           </p>
-          <p className="text-body wrap-anywhere">
-            ID de login: <strong>{access.login}</strong>
-          </p>
-          {access.password ? (
-            <details className="text-body">
-              <summary className="min-h-11 cursor-pointer py-2 font-semibold text-link">
-                Mostrar senha
-              </summary>
-              <p className="font-mono wrap-anywhere">{access.password}</p>
-            </details>
-          ) : (
-            <p className="text-body text-muted-foreground">
-              A senha não pôde ser lida. Combine um novo acesso com a cliente pelo suporte.
-            </p>
-          )}
+          <DeliveryAccessForm
+            key={reconciliation}
+            id={id}
+            reconciliation={reconciliation}
+            path={path}
+            showAccess={showAssistedDeliveryAccess}
+          />
         </section>
       ) : null}
       <section className={panelCard} aria-labelledby="delivery-batch">
@@ -139,7 +128,7 @@ export default async function DeliveryDetailPage({
             <input type="hidden" name="id" value={id} />
             <label className="flex min-h-11 items-center gap-3 text-body">
               <input type="checkbox" name="access" value="confirmed" required />
-              Conferi a loja e tenho permissão para editar o perfil e publicar produtos.
+              Vou conferir a loja e as permissões antes de editar o perfil ou publicar produtos.
             </label>
             <Button>Assumir entrega</Button>
           </form>

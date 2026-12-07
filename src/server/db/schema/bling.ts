@@ -1,8 +1,8 @@
 import { sql } from 'drizzle-orm';
-import { check, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { check, index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth';
 
-/** Piloto da própria empresa; não compartilha credenciais com as alunas. */
+/** Shared company pilot, separate from student marketplace credentials. */
 export const blingConnections = pgTable(
   'bling_connections',
   {
@@ -18,6 +18,7 @@ export const blingConnections = pgTable(
     refreshTokenEncrypted: text('refresh_token_encrypted').notNull(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    refreshAttempt: uuid('refresh_attempt'),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .defaultNow()
       .notNull()
@@ -44,5 +45,6 @@ export const blingAuthorizationStates = pgTable(
   },
   (table) => [
     check('bling_authorization_states_hash_check', sql`${table.stateHash} ~ '^[a-f0-9]{64}$'`),
+    index('bling_authorization_states_expiry_idx').on(table.expiresAt, table.stateHash),
   ],
 );

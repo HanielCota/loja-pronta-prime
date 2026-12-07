@@ -1,9 +1,18 @@
 import { z } from 'zod';
 import { parseWhatsapp } from '@/features/loja-pronta/whatsapp';
-import { parsePageNumber } from '@/lib/search-params';
+import {
+  getParam,
+  normalizeSearchTerm,
+  parsePageNumber,
+  type SearchParams,
+} from '@/lib/search-params';
 
 export const LEAD_STAGES = ['new', 'contacted', 'qualified', 'proposal', 'won', 'lost'] as const;
 export const LEAD_PRODUCTS = ['undecided', 'loja-pronta', 'sll', 'both'] as const;
+type LeadStage = (typeof LEAD_STAGES)[number];
+type LeadProduct = (typeof LEAD_PRODUCTS)[number];
+export const CLOSED_LEAD_STAGES: readonly LeadStage[] = ['won', 'lost'];
+
 export const stageLabels: Record<(typeof LEAD_STAGES)[number], string> = {
   new: 'Novo',
   contacted: 'Em contato',
@@ -65,18 +74,21 @@ export const leadSchema = z
     lostReason: z.string().trim().max(500),
   })
   .superRefine((value, ctx) => {
-    if (!value.email && !value.phone)
+    if (!value.email && !value.phone) {
       ctx.addIssue({
         code: 'custom',
         path: ['email'],
         message: 'Informe um email ou WhatsApp para poder retomar o contato.',
       });
-    if (value.stage === 'lost' && !value.lostReason)
+    }
+
+    if (value.stage === 'lost' && !value.lostReason) {
       ctx.addIssue({
         code: 'custom',
         path: ['lostReason'],
         message: 'Conte por que o contato não seguiu.',
       });
+    }
   });
 
 export type LeadInput = z.infer<typeof leadSchema>;
@@ -95,14 +107,16 @@ export const EMPTY_LEAD: LeadValues = {
 };
 export const LEAD_FIELDS = Object.keys(EMPTY_LEAD) as (keyof LeadInput)[];
 
-/** A data do retorno segue o dia da operação no Brasil, inclusive perto da meia-noite UTC. */
+const brazilianDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Sao_Paulo',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/** Follow the Brazilian business day even when UTC has already advanced to tomorrow. */
 export function todayInBrazil(now = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Sao_Paulo',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now);
+  return brazilianDate.format(now);
 }
 
 export function leadTags(value: string): string[] {
@@ -116,6 +130,10 @@ export function leadTags(value: string): string[] {
   ];
 }
 
+export function isLeadClosed(stage: LeadStage): boolean {
+  return CLOSED_LEAD_STAGES.includes(stage);
+}
+
 /** Encerrar uma conversa também encerra seu lembrete, sem manter um retorno já resolvido. */
 export function leadRecord(input: LeadInput) {
   return {
@@ -123,7 +141,7 @@ export function leadRecord(input: LeadInput) {
     email: input.email || null,
     phone: input.phone || null,
     ownerId: input.ownerId || null,
-    nextContact: ['won', 'lost'].includes(input.stage) ? null : input.nextContact || null,
+    nextContact: isLeadClosed(input.stage) ? null : input.nextContact || null,
     tags: leadTags(input.tags),
     lostReason: input.stage === 'lost' ? input.lostReason : null,
   };
@@ -131,23 +149,50 @@ export function leadRecord(input: LeadInput) {
 
 export type LeadFilters = {
   q: string;
-  stage: string;
-  product: string;
+  stage: LeadStage | '';
+  product: LeadProduct | '';
   source: string;
   owner: string;
   due: boolean;
   archived: boolean;
   page: number;
 };
-export function parseLeadFilters(params: URLSearchParams): LeadFilters {
+export function parseLeadFilters(params: URLSearchParams | SearchParams): LeadFilters {
+  const get = (name: string) =>
+    params instanceof URLSearchParams ? (params.get(name) ?? undefined) : getParam(params[name]);
+  const exactMatch = (name: string) =>
+    (get(name) ?? '').replaceAll('\0', '').slice(0, 100).toWellFormed();
+  const stage = get('etapa');
+  const product = get('produto');
   return {
-    q: (params.get('q') ?? '').trim().slice(0, 120),
-    stage: LEAD_STAGES.find((stage) => stage === params.get('etapa')) ?? '',
-    product: LEAD_PRODUCTS.find((product) => product === params.get('produto')) ?? '',
-    source: (params.get('origem') ?? '').slice(0, 100),
-    owner: (params.get('responsavel') ?? '').slice(0, 100),
-    due: params.get('retornos') === 'hoje',
-    archived: params.get('arquivados') === 'sim',
-    page: parsePageNumber(params.get('pagina') ?? undefined),
+    q: normalizeSearchTerm(get('q'), 120),
+    stage: LEAD_STAGES.find((value) => value === stage) ?? '',
+    product: LEAD_PRODUCTS.find((value) => value === product) ?? '',
+    source: exactMatch('origem'),
+    owner: exactMatch('responsavel'),
+    due: get('retornos') === 'hoje',
+    archived: get('arquivados') === 'sim',
+    page: parsePageNumber(get('pagina')),
   };
+}
+
+/** Só os filtros conhecidos e já normalizados seguem nos links de página e de exportação. */
+export function leadFilterParams(filters: LeadFilters): URLSearchParams {
+  const params = new URLSearchParams();
+  const entries = {
+    q: filters.q,
+    etapa: filters.stage,
+    produto: filters.product,
+    origem: filters.source,
+    responsavel: filters.owner,
+    retornos: filters.due ? 'hoje' : '',
+    arquivados: filters.archived ? 'sim' : '',
+  };
+  for (const [key, value] of Object.entries(entries)) {
+    if (value) {
+      params.set(key, value);
+    }
+  }
+
+  return params;
 }

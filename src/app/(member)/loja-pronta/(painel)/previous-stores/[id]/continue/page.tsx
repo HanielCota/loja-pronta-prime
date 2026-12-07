@@ -5,8 +5,8 @@ import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { AreaPage, panelCard } from '@/features/member/components/area-shell';
 import { requireProduct } from '@/features/products/server/access';
-import { getLegacyStoreForUser } from '@/features/legacy-stores/server/queries';
-import { recoveredStores } from '@/features/legacy-stores/server/catalog-data';
+import { getLegacyStoreSummaryForUser } from '@/features/legacy-stores/server/queries';
+import { recoveredStore } from '@/features/legacy-stores/server/catalog-data';
 import { recoveredPublicationEnabled } from '@/features/legacy-stores/server/publication-runtime';
 import { canUseShopee } from '@/features/shopee/authorization';
 import { getShopeeConfiguration } from '@/features/shopee/server/client';
@@ -19,12 +19,13 @@ export default async function ContinueStorePage({ params }: { params: Promise<{ 
   const { id } = await params;
   const path = `/loja-pronta/previous-stores/${encodeURIComponent(id)}`;
   const { session, products } = await requireProduct('loja-pronta', `${path}/continue`);
-  const saved = await getLegacyStoreForUser(session.user.id, id);
-  if (!saved) notFound();
-  const sourceId = saved.linked?.id ?? saved.id;
-  const recovery = (await recoveredStores(db.$client, session.user.id)).find(
-    (row) => row.id === sourceId,
-  );
+  const saved = await getLegacyStoreSummaryForUser(session.user.id, id);
+  if (!saved) {
+    notFound();
+  }
+
+  const sourceId = saved.productStoreId;
+  const recovery = await recoveredStore(db.$client, session.user.id, sourceId);
   const config = getShopeeConfiguration();
   const enabled =
     config?.SHOPEE_ENVIRONMENT === 'live' &&

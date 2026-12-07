@@ -6,10 +6,14 @@ import {
   importedProduct,
   importedProducts,
   recoveredProduct,
+  recoveredStore,
   recoveredStores,
   reviewImportedProduct,
+  saveImportedProductReview,
 } from '../../src/features/legacy-stores/server/catalog-data';
 import { LEGACY_CATALOG_RUN } from '../../src/config/legacy-catalog';
+import { catalogReviewSchema } from '../../src/features/legacy-stores/catalog-import';
+import { readRecoveredLegacyCatalog } from '../../src/features/legacy-stores/server/recovery';
 import { seedRecoveredCatalog } from '../support/recovered-catalog';
 import { rejection } from '../support/rejection';
 
@@ -39,7 +43,28 @@ test('imports only audited own products, preserves edits on retries, and isolate
       [id, `${id}@example.invalid`],
     );
   fixture = await seedRecoveredCatalog(pool, owner);
+  const linkedStore = randomUUID();
+  await pool.query(
+    `INSERT INTO legacy_stores (id,customer_id,record)
+     SELECT $1,customer_id,record || jsonb_build_object('loja_shopee_vinculada_id',$2::text)
+     FROM legacy_stores WHERE id=$3`,
+    [linkedStore, fixture.storeId.toUpperCase(), fixture.storeId],
+  );
+  try {
+    expect(await readRecoveredLegacyCatalog(pool, owner, linkedStore)).toHaveLength(2);
+    expect(await readRecoveredLegacyCatalog(pool, other, linkedStore)).toEqual([]);
+  } finally {
+    await pool.query('DELETE FROM legacy_stores WHERE id=$1', [linkedStore]);
+  }
+
   expect(await recoveredStores(pool, other)).toHaveLength(0);
+  expect(await recoveredStore(pool, other, fixture.storeId)).toBeUndefined();
+  expect(await recoveredStore(pool, owner, 'invalid-store')).toBeUndefined();
+  expect(await recoveredStore(pool, owner, fixture.storeId.toUpperCase())).toMatchObject({
+    id: fixture.storeId,
+    available: 2,
+    imported: 0,
+  });
   expect(await recoveredProduct(pool, other, fixture.ids[0]!)).toBeNull();
   await rejection(
     importRecoveredProducts(pool, other, { storeId: fixture.storeId, productIds: fixture.ids }),
@@ -52,6 +77,13 @@ test('imports only audited own products, preserves edits on retries, and isolate
   ).toBe(2);
   const selectedStore = await importedProducts(pool, owner, 1, fixture.storeId);
   expect(selectedStore).toHaveLength(2);
+  for (const invalidPage of [NaN, Infinity, -1, 1.5]) {
+    expect(await importedProducts(pool, owner, invalidPage, fixture.storeId)).toEqual(
+      selectedStore,
+    );
+  }
+
+  expect(await importedProducts(pool, owner, 1_000_000_000, fixture.storeId)).toHaveLength(0);
   expect(
     selectedStore.every(
       (row) => row.store_id === fixture!.storeId && row.publication_status === null,
@@ -73,7 +105,45 @@ test('imports only audited own products, preserves edits on retries, and isolate
     price: '59,90',
   };
   expect(await reviewImportedProduct(pool, other, edit)).toBe(false);
-  expect(await reviewImportedProduct(pool, owner, edit)).toBe(true);
+  await pool.query("insert into student_products (user_id,product) values ($1,'loja-pronta')", [
+    owner,
+  ]);
+  await pool.query(
+    "insert into manual_product_grants (user_id,product) values ($1,'loja-pronta')",
+    [owner],
+  );
+  const sessionId = randomUUID();
+  await pool.query(
+    `insert into session (id,user_id,token,expires_at,updated_at)
+    values ($1,$2,$1,now() + interval '1 hour',now())`,
+    [sessionId, owner],
+  );
+  const parsed = catalogReviewSchema.parse(edit);
+  const blocked = await pool.connect();
+  try {
+    await blocked.query('begin');
+    await blocked.query('select pg_advisory_xact_lock(hashtext($1))', [owner]);
+    await blocked.query('delete from session where id=$1', [sessionId]);
+    const pendingReview = saveImportedProductReview(pool, owner, parsed, sessionId);
+    const pendingImport = importRecoveredProducts(
+      pool,
+      owner,
+      { storeId: fixture.storeId, productIds: fixture.ids },
+      sessionId,
+    );
+    await blocked.query('commit');
+    expect(await Promise.all([pendingReview, pendingImport])).toEqual([null, null]);
+    expect((await importedProduct(pool, owner, fixture.ids[0]!))?.revision).toBe(1);
+  } finally {
+    blocked.release();
+  }
+
+  const results = await Promise.all([
+    reviewImportedProduct(pool, owner, edit),
+    reviewImportedProduct(pool, owner, edit),
+  ]);
+  expect(results.filter(Boolean)).toHaveLength(1);
+  expect((await importedProduct(pool, owner, fixture.ids[0]!))?.revision).toBe(2);
   expect(await reviewImportedProduct(pool, owner, { ...edit, title: 'Stale tab' })).toBe(false);
   expect(
     await importRecoveredProducts(pool, owner, {

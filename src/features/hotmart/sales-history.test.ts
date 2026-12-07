@@ -82,6 +82,17 @@ describe('historical sales preparation', () => {
     expect(result.review).toHaveLength(0);
   });
 
+  test('counts all report labels literally, including names inherited by ordinary objects', () => {
+    const result = prepareSalesHistory(
+      [{ ...row, productId: 'constructor', status: 'toString' }],
+      asOf,
+      '-03:00',
+    );
+    expect(result.summary.products).toEqual({ constructor: 1 });
+    expect(result.summary.statuses).toEqual({ toString: 1 });
+    expect(result.review[0]?.reasons).toEqual(['unrecognized-product', 'unconfirmed-status']);
+  });
+
   test('does not guess emails, accept other products, or grant unpaid/refunded purchases', () => {
     for (const change of [
       { email: 'invalid' },

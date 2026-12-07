@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { hashPassword } from 'better-auth/crypto';
 import { DEFAULT_STUDENT_PASSWORD } from '@/server/auth/student-password';
+import {
+  hasCurrentAdminSession,
+  type AdminSessionActor,
+} from '@/features/admin/server/current-session';
 import { and, eq, inArray, isNotNull, isNull, ne, notExists, or, sql } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { purchaseExpiresAt } from '@/features/products/access-term';
@@ -10,14 +14,17 @@ import {
   hotmartEvents,
   hotmartFirstAccessEmails,
   hotmartPurchases,
+  hotmartSettings,
   user,
 } from '@/server/db/schema';
-import { reconcileProductAccess } from './product-access';
+import { reconcileProductAccess } from '@/features/products/server/reconcile-access';
 import { productIdentityConflict, resolveProductIdentity } from './product-identity';
 import {
   HOTMART_RETRYABLE_RESULTS,
-  isRetryableHotmartResult,
+  HOTMART_REVOCATION_EVENTS,
+  canRetryStoredHotmartEvent,
   pendingRefundResult,
+  staleHotmartEventResult,
 } from '../recovery';
 export { isRetryableHotmartResult } from '../recovery';
 import {
@@ -27,7 +34,11 @@ import {
   type HotmartPurchaseEvent,
 } from '../event';
 
+const HOTMART_EVENT_LOCK_NAMESPACE = 842013;
 const missingDateResult = 'Compra sem data original; acesso não liberado.';
+
+export class HotmartWebhookCredentialChangedError extends Error {}
+export class HotmartReplayAccessChangedError extends Error {}
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type ProductIdentity = Awaited<ReturnType<typeof resolveProductIdentity>>;
@@ -82,6 +93,8 @@ async function queueFirstAccessEmail(tx: Transaction, userId: string, purchaseEm
           userId: user.id,
           email: user.email,
           attempts: sql<number>`0`.as('attempts'),
+          // O insert...select precisa de todas as colunas, na ordem da tabela: o link nasce sem nonce.
+          linkNonce: sql<string | null>`null`.as('link_nonce'),
           nextAttemptAt: sql<Date>`now()`.as('next_attempt_at'),
         })
         .from(user)
@@ -125,10 +138,14 @@ async function historicalEventResult(
   tx: Transaction,
   historical: typeof historicalSllPurchases.$inferSelect,
   conflict: ProductIdentity['conflict'],
-  { event, effect, transaction }: EventContext,
+  { effect, transaction }: EventContext,
+  productId: number | undefined,
 ): Promise<string> {
-  if (conflict) return productIdentityConflict;
-  if (event.data.product.id && String(event.data.product.id) !== historical.sourceProductId)
+  if (conflict) {
+    return productIdentityConflict;
+  }
+
+  if (productId !== undefined && String(productId) !== historical.sourceProductId)
     return 'Transação histórica com outro produto; acesso mantido.';
   if (historical.userId) {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${historical.userId}))`);
@@ -156,6 +173,7 @@ async function purchaseEventResult(
   tx: Transaction,
   { mapping, conflict, mentorship }: ProductIdentity,
   context: EventContext,
+  productId: number | undefined,
 ): Promise<string> {
   if (conflict) {
     return productIdentityConflict;
@@ -173,16 +191,18 @@ async function purchaseEventResult(
     return 'Aviso sem mudança de acesso.';
   }
 
-  const productId = context.event.data.product.id ?? previous?.productId;
+  // Erro aqui faria a Hotmart reenviar para sempre e o reembolso nunca seria aplicado;
+  // por isso a diferença fica registrada no histórico em vez de virar falha.
   const mismatch = transactionMismatch(previous, {
     buyerEmail: context.email,
     productUcode: context.productUcode,
-    productId: context.event.data.product.id,
+    productId,
   });
   if (mismatch === 'product') {
     return 'Transação já registrada com outro produto; acesso mantido.';
   }
 
+  const knownProductId = productId ?? previous?.productId ?? undefined;
   // A retained refund must block approvals even across recovery batches or live redeliveries.
   if (context.effect === 'grant') {
     const refund = await tx.query.hotmartEvents.findFirst({
@@ -190,12 +210,12 @@ async function purchaseEventResult(
       where: and(
         eq(hotmartEvents.transaction, context.transaction),
         eq(hotmartEvents.productUcode, context.productUcode),
-        productId == null
+        knownProductId === undefined
           ? undefined
-          : or(isNull(hotmartEvents.productId), eq(hotmartEvents.productId, productId)),
+          : or(isNull(hotmartEvents.productId), eq(hotmartEvents.productId, knownProductId)),
         ne(hotmartEvents.id, context.event.id),
-        inArray(hotmartEvents.event, ['PURCHASE_REFUNDED', 'PURCHASE_CHARGEBACK']),
-        inArray(hotmartEvents.result, [...HOTMART_RETRYABLE_RESULTS]),
+        inArray(hotmartEvents.event, HOTMART_REVOCATION_EVENTS),
+        inArray(hotmartEvents.result, [...HOTMART_RETRYABLE_RESULTS, staleHotmartEventResult]),
       ),
     });
     if (refund) {
@@ -203,7 +223,7 @@ async function purchaseEventResult(
     }
   }
 
-  const result = await applyPurchaseEvent(tx, mapping, previous, mismatch, context);
+  const result = await applyPurchaseEvent(tx, mapping, previous, mismatch, context, knownProductId);
   if (mismatch === 'email')
     return result + ' O email mudou na Hotmart; a compra segue na mesma conta.';
   return result;
@@ -216,6 +236,7 @@ async function applyPurchaseEvent(
   initialPrevious: PreviousPurchase,
   mismatch: ReturnType<typeof transactionMismatch>,
   { event, effect, email, productUcode, transaction, createdAt, orderDate }: EventContext,
+  productId: number | undefined,
 ): Promise<string> {
   let previous = initialPrevious;
   const active = effect === 'grant';
@@ -245,7 +266,16 @@ async function applyPurchaseEvent(
       !previous.purchasedAt &&
       orderDate &&
       createdAt >= previous.lastEventAt);
-  if (!applies) return 'Aviso antigo; acesso mantido.';
+  if (!applies) {
+    if (!active && previous && !previous.active) {
+      return 'Reembolso já aplicado; acesso mantido.';
+    }
+
+    return staleHotmartEventResult;
+  }
+
+  const lastEventAt =
+    previous && previous.lastEventAt > createdAt ? previous.lastEventAt : createdAt;
   // Later completion/replay events can shorten a corrected term but never renew it.
   const purchasedAt =
     previous?.purchasedAt && (!orderDate || previous.purchasedAt <= orderDate)
@@ -253,7 +283,7 @@ async function applyPurchaseEvent(
       : orderDate;
   const expiresAt = purchasedAt ? purchaseExpiresAt(purchasedAt) : null;
   const now = new Date();
-  const productId = event.data.product.id ?? previous?.productId ?? null;
+  const purchaseProductId = productId ?? previous?.productId ?? null;
   const accessGranted = Boolean(
     active && purchasedAt && expiresAt && purchasedAt <= now && expiresAt > now,
   );
@@ -272,23 +302,23 @@ async function applyPurchaseEvent(
       transaction,
       buyerEmail: email,
       productUcode,
-      productId,
+      productId: purchaseProductId,
       expert: mapping.find((item) => item.access === 'sll')?.expert ?? mapping[0]?.expert ?? 'pri',
       userId: linkedUserId,
       active,
       purchasedAt,
       expiresAt,
-      lastEventAt: createdAt,
+      lastEventAt,
     })
     .onConflictDoUpdate({
       target: hotmartPurchases.transaction,
       set: {
-        productId,
+        productId: purchaseProductId,
         userId: linkedUserId,
         active,
         purchasedAt,
         expiresAt,
-        lastEventAt: createdAt,
+        lastEventAt,
         updatedAt: new Date(),
       },
     });
@@ -320,44 +350,119 @@ async function applyPurchaseEvent(
     : 'Compra aprovada; acesso à mentoria liberado.';
 }
 
-/** Processa uma transação por vez; reprocessamento do mesmo ID não concede acesso novamente. */
-export async function processHotmartEvent(event: HotmartPurchaseEvent): Promise<string> {
+/** Serializa as entregas pelo ID do aviso antes de resolver a transação ou mudar o acesso. */
+export async function processHotmartEvent(
+  event: HotmartPurchaseEvent,
+  webhookCredentialVersion?: string,
+  replayActor?: AdminSessionActor,
+): Promise<string> {
   const effect = purchaseEffect(event.event);
   const email = event.data.buyer.email.trim().toLowerCase();
   const productUcode = event.data.product.ucode;
   const transaction = event.data.purchase.transaction;
   const createdAt = new Date(event.creation_date);
-  const orderDate = event.data.purchase.order_date
-    ? new Date(event.data.purchase.order_date)
-    : null;
-  if (Number.isNaN(createdAt.getTime())) throw new Error('Data inválida no aviso da Hotmart.');
+  const rawOrderDate = event.data.purchase.order_date;
+  const incomingOrderDate = rawOrderDate == null ? null : new Date(rawOrderDate);
+  if (
+    !Number.isFinite(createdAt.getTime()) ||
+    (incomingOrderDate && !Number.isFinite(incomingOrderDate.getTime()))
+  ) {
+    throw new Error('Invalid Hotmart event timestamp.');
+  }
+
   const received = await db.query.hotmartEvents.findFirst({
-    columns: { result: true },
+    columns: { result: true, event: true },
     where: eq(hotmartEvents.id, event.id),
   });
-  if (received && !isRetryableHotmartResult(received.result)) return 'Aviso já recebido.';
-  const context: EventContext = {
-    event,
-    effect,
-    email,
-    productUcode,
-    transaction,
-    createdAt,
-    orderDate,
-  };
-  return db.transaction(async (tx) => {
+  if (received && !canRetryStoredHotmartEvent(received.result, received.event)) {
+    return 'Aviso já recebido.';
+  }
+
+  const processed = await db.transaction(async (tx) => {
+    // Travas sempre na mesma ordem: aviso, códigos, produto, transação e conta.
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(${HOTMART_EVENT_LOCK_NAMESPACE}::integer, hashtext(${event.id}))`,
+    );
+    const duplicate = await tx.query.hotmartEvents.findFirst({
+      columns: {
+        result: true,
+        event: true,
+        transaction: true,
+        productUcode: true,
+        productId: true,
+        buyerEmail: true,
+        eventCreatedAt: true,
+        orderedAt: true,
+      },
+      where: eq(hotmartEvents.id, event.id),
+    });
+    // A recuperação só reprocessa avisos que já estão guardados.
+    if (replayActor && !duplicate) {
+      return 'Aviso já recebido.';
+    }
+
+    if (duplicate) {
+      if (!canRetryStoredHotmartEvent(duplicate.result, duplicate.event)) {
+        return 'Aviso já recebido.';
+      }
+
+      if (
+        duplicate.event !== event.event ||
+        duplicate.transaction !== transaction ||
+        duplicate.productUcode !== productUcode ||
+        duplicate.buyerEmail !== email ||
+        (duplicate.productId !== null &&
+          event.data.product.id !== undefined &&
+          duplicate.productId !== event.data.product.id) ||
+        (duplicate.eventCreatedAt && duplicate.eventCreatedAt.getTime() !== createdAt.getTime())
+      ) {
+        return 'Aviso repetido com dados diferentes; acesso mantido.';
+      }
+    }
+
     // Uma mudança de códigos espera os avisos em andamento antes de decidir se já há compras.
     await tx.execute(
       sql`select pg_advisory_xact_lock_shared(hashtext('hotmart-product-mappings'))`,
     );
-    const identity = await resolveProductIdentity(tx, event.data.product);
-    // Serializa eventos da mesma transação e, depois, a recomputação dos acessos da aluna.
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${transaction}))`);
-    const duplicate = await tx.query.hotmartEvents.findFirst({
-      columns: { id: true, result: true },
-      where: eq(hotmartEvents.id, event.id),
+    if (webhookCredentialVersion !== undefined) {
+      const current = await tx.query.hotmartSettings.findFirst({
+        columns: { id: true },
+        where: and(
+          eq(hotmartSettings.id, 'main'),
+          or(
+            eq(hotmartSettings.encryptedHottok, webhookCredentialVersion),
+            eq(hotmartSettings.encryptedSecondaryHottok, webhookCredentialVersion),
+          ),
+        ),
+      });
+      if (!current) {
+        throw new HotmartWebhookCredentialChangedError();
+      }
+    }
+
+    const productId = event.data.product.id ?? duplicate?.productId ?? undefined;
+    const identity = await resolveProductIdentity(tx, {
+      ucode: productUcode,
+      id: productId,
     });
-    if (duplicate && !isRetryableHotmartResult(duplicate.result)) return 'Aviso já recebido.';
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${transaction}))`);
+
+    const orderDate = incomingOrderDate ?? duplicate?.orderedAt ?? null;
+    const context: EventContext = {
+      event,
+      effect,
+      email,
+      productUcode,
+      transaction,
+      createdAt,
+      orderDate,
+    };
+    const historical = await tx.query.historicalSllPurchases.findFirst({
+      where: eq(historicalSllPurchases.transaction, transaction),
+    });
+    const result = historical
+      ? await historicalEventResult(tx, historical, identity.conflict, context, productId)
+      : await purchaseEventResult(tx, identity, context, productId);
     const replayFields = {
       productName: event.data.product.name ?? null,
       buyerName: event.data.buyer.name ?? null,
@@ -365,35 +470,6 @@ export async function processHotmartEvent(event: HotmartPurchaseEvent): Promise<
       eventCreatedAt: createdAt,
       orderedAt: orderDate,
     };
-    const historical = await tx.query.historicalSllPurchases.findFirst({
-      where: eq(historicalSllPurchases.transaction, transaction),
-    });
-    if (historical) {
-      const result = await historicalEventResult(tx, historical, identity.conflict, context);
-      await tx
-        .insert(hotmartEvents)
-        .values({
-          id: event.id,
-          event: event.event,
-          transaction,
-          buyerEmail: email,
-          productUcode,
-          productId: event.data.product.id,
-          result,
-          ...replayFields,
-        })
-        .onConflictDoUpdate({
-          target: hotmartEvents.id,
-          set: {
-            result,
-            productId: event.data.product.id,
-            receivedAt: new Date(),
-            ...replayFields,
-          },
-        });
-      return result;
-    }
-    const result = await purchaseEventResult(tx, identity, context);
     await tx
       .insert(hotmartEvents)
       .values({
@@ -402,14 +478,21 @@ export async function processHotmartEvent(event: HotmartPurchaseEvent): Promise<
         transaction,
         buyerEmail: email,
         productUcode,
-        productId: event.data.product.id,
+        productId,
         result,
         ...replayFields,
       })
       .onConflictDoUpdate({
         target: hotmartEvents.id,
-        set: { result, productId: event.data.product.id, receivedAt: new Date(), ...replayFields },
+        set: { result, productId, receivedAt: new Date(), ...replayFields },
       });
+    // Desfaz o aviso e seus efeitos se quem iniciou perdeu o acesso de administrador no meio.
+    if (replayActor && !(await hasCurrentAdminSession(tx, replayActor))) {
+      throw new HotmartReplayAccessChangedError();
+    }
+
     return result;
   });
+  // O painel é atualizado pela rota do webhook, para os scripts de reenvio rodarem fora do Next.
+  return processed;
 }

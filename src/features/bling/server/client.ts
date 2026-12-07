@@ -3,17 +3,22 @@ import { readLimitedBody } from '@/lib/request-body';
 import { BLING_API_URL, blingConfigurationSchema, type BlingConfiguration } from '../model';
 
 let reportedIncompleteConfiguration = false;
+const REQUEST_TIMEOUT_MS = 10_000;
+const MAX_RESPONSE_BYTES = 1_000_000;
 
 export function getBlingConfiguration() {
   const result = blingConfigurationSchema.safeParse(process.env);
-  if (result.success) return result.data;
-  // Desligado é normal; ligado e incompleto é erro de configuração que precisa aparecer no log,
-  // e não só virar "em breve" na tela. Só os nomes: os valores são segredos.
+  if (result.success) {
+    return result.data;
+  }
+
+  // Only name invalid settings because their values may contain credentials.
   if (process.env.BLING_ENABLED === 'true' && !reportedIncompleteConfiguration) {
     reportedIncompleteConfiguration = true;
     const invalid = result.error.issues.map((issue) => issue.path.join('.')).join(', ');
-    console.error(`[bling] BLING_ENABLED=true, mas a configuração está incompleta: ${invalid}`);
+    console.error(`[bling] Enabled with incomplete configuration: ${invalid}`);
   }
+
   return null;
 }
 
@@ -34,50 +39,58 @@ export class BlingError extends Error {
   }
 }
 
-/** Só etapa e motivo conhecido: mensagens externas podem conter códigos e credenciais. */
+/** Log the stage and classified failure without provider messages or credentials. */
 export function reportBlingFailure(
-  stage: 'tokens' | 'company' | 'save' | 'callback',
+  stage: 'tokens' | 'company' | 'save' | 'callback' | 'refresh' | 'preview',
   error: unknown,
 ) {
   console.error(
-    `[bling] autorização falhou: ${stage}:${error instanceof BlingError ? error.reason : 'unexpected'}`,
+    `[bling] Authorization failed: ${stage}:${error instanceof BlingError ? error.reason : 'unexpected'}`,
   );
 }
 
 async function requestJson(url: URL, init: RequestInit, fetcher: typeof fetch) {
   let response: Response;
+  const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   try {
     response = await fetcher(url, {
       ...init,
       cache: 'no-store',
       redirect: 'error',
-      signal: AbortSignal.timeout(10000),
+      signal,
     });
   } catch {
     throw new BlingError('unavailable');
   }
+
   if (!response.ok) {
+    void response.body?.cancel().catch(() => {});
     if (
       response.status === 401 ||
       (response.status === 400 && url.pathname.endsWith('/oauth/token'))
-    )
+    ) {
       throw new BlingError('authorization');
-    if (response.status === 403) throw new BlingError('permission');
+    }
+
+    if (response.status === 403) {
+      throw new BlingError('permission');
+    }
+
     throw new BlingError('unavailable');
   }
+
   try {
-    return JSON.parse(
-      new TextDecoder().decode(await readLimitedBody(response, 1000000)),
-    ) as unknown;
+    const bytes = await readLimitedBody(response, MAX_RESPONSE_BYTES, signal);
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown;
   } catch {
-    throw new BlingError('response');
+    throw new BlingError(signal.aborted ? 'unavailable' : 'response');
   }
 }
 
 const tokensSchema = z.object({
   access_token: z.string().min(1).max(16000),
   refresh_token: z.string().min(1).max(16000),
-  // OAuth define token_type sem distinção entre maiúsculas e minúsculas (RFC 6749, 5.1).
+  // OAuth token_type is case-insensitive (RFC 6749, section 5.1).
   token_type: z.string().regex(/^Bearer$/i),
   expires_in: z
     .number()
@@ -86,7 +99,7 @@ const tokensSchema = z.object({
     .max(366 * 24 * 60 * 60),
 });
 
-/** Código e refresh token não são repetidos automaticamente, mesmo se a conexão cair. */
+/** Authorization codes and refresh tokens are single-attempt operations. */
 export async function requestBlingTokens(
   config: BlingConfiguration,
   input: { code: string } | { refreshToken: string },
@@ -111,7 +124,10 @@ export async function requestBlingTokens(
     fetcher,
   );
   const parsed = tokensSchema.safeParse(result);
-  if (!parsed.success) throw new BlingError('response');
+  if (!parsed.success) {
+    throw new BlingError('response');
+  }
+
   return {
     accessToken: parsed.data.access_token,
     refreshToken: parsed.data.refresh_token,
@@ -119,7 +135,7 @@ export async function requestBlingTokens(
   };
 }
 
-/** Lista fechada: uma URL enviada pelo navegador não pode receber o token da empresa. */
+/** Select from fixed provider endpoints before attaching the company token. */
 export async function readBlingResource(
   accessToken: string,
   resource: 'company' | 'channels' | 'products',
@@ -131,20 +147,24 @@ export async function readBlingResource(
     products: '/produtos',
   };
   const url = new URL(`${BLING_API_URL}${paths[resource]}`);
-  if (resource === 'channels')
+  if (resource === 'channels') {
     url.search = new URLSearchParams({
       'tipos[]': 'Shopee',
       situacao: '1',
       pagina: '1',
       limite: '100',
     }).toString();
-  if (resource === 'products')
+  }
+
+  if (resource === 'products') {
     url.search = new URLSearchParams({
       criterio: '2',
       tipo: 'P',
       pagina: '1',
       limite: '20',
     }).toString();
+  }
+
   return requestJson(
     url,
     {

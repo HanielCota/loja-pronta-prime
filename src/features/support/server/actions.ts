@@ -1,8 +1,9 @@
 'use server';
 
 import { runAsStudent } from '@/features/staff/server/impersonation';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, updateTag } from 'next/cache';
 import { requireAdmin } from '@/features/admin/server/access';
+import { sql } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { supportContacts } from '@/server/db/schema';
 import {
@@ -11,6 +12,7 @@ import {
   type SupportContactId,
   type SupportPhones,
 } from '../contacts';
+import { SUPPORT_CONTACTS_TAG } from './contacts';
 
 export type SupportSettingsResult = {
   saved: boolean;
@@ -36,17 +38,14 @@ export async function saveSupportContacts(
     return { saved: false, message: parsed.message, field: parsed.field, draft };
   }
 
-  await db.transaction(async (tx) => {
-    for (const [topic, phone] of Object.entries(parsed.phones)) {
-      await tx
-        .insert(supportContacts)
-        .values({ topic, phone })
-        .onConflictDoUpdate({
-          target: supportContacts.topic,
-          set: { phone, updatedAt: new Date() },
-        });
-    }
-  });
+  await db
+    .insert(supportContacts)
+    .values(SUPPORT_CONTACTS.map(({ id }) => ({ topic: id, phone: parsed.phones[id] })))
+    .onConflictDoUpdate({
+      target: supportContacts.topic,
+      set: { phone: sql`excluded.phone`, updatedAt: new Date() },
+    });
+  updateTag(SUPPORT_CONTACTS_TAG);
   revalidatePath('/admin/suporte');
   revalidatePath('/admin/suporte/configuracoes');
   revalidatePath('/perfil');

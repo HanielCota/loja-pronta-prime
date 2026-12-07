@@ -8,7 +8,7 @@ import {
 import { env } from '@/config/env';
 
 function key(): Buffer {
-  // O segredo de autenticação já é obrigatório; uma chave derivada distinta protege a Hotmart.
+  // Derive a separate encryption key from the required application secret.
   return Buffer.from(
     hkdfSync('sha256', env.BETTER_AUTH_SECRET, 'loja-pronta-prime', 'hotmart-hottok-v1', 32),
   );
@@ -23,7 +23,10 @@ export function encryptHottok(value: string): string {
 
 export function decryptHottok(value: string): string {
   const [iv, tag, encrypted] = value.split('.');
-  if (!iv || !tag || !encrypted) throw new Error('Token da Hotmart inválido.');
+  if (!iv || !tag || !encrypted) {
+    throw new Error('Invalid stored Hotmart token.');
+  }
+
   const decipher = createDecipheriv('aes-256-gcm', key(), Buffer.from(iv, 'base64url'));
   decipher.setAuthTag(Buffer.from(tag, 'base64url'));
   return Buffer.concat([
@@ -33,7 +36,10 @@ export function decryptHottok(value: string): string {
 }
 
 export function verifyHottok(received: string | null, expected: string): boolean {
-  if (!received) return false;
+  if (!received) {
+    return false;
+  }
+
   const one = Buffer.from(received);
   const two = Buffer.from(expected);
   return one.length === two.length && timingSafeEqual(one, two);

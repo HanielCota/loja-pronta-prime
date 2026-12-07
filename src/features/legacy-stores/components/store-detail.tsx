@@ -21,6 +21,7 @@ export function LegacyStoreDetail({
   total,
   purchases,
   page,
+  pages,
   basePath,
 }: {
   store: LegacyStore;
@@ -29,10 +30,11 @@ export function LegacyStoreDetail({
   total: number;
   purchases: { transaction: string }[];
   page: number;
+  pages: number;
   basePath: string;
 }) {
   const shopUrl = legacyShopUrl(store.shopee_shop_id);
-  const productShopId = linked?.record.shopee_shop_id ?? store.shopee_shop_id;
+  const productShopId = linked ? linked.record.shopee_shop_id : store.shopee_shop_id;
   return (
     <>
       <p className="rounded-2xl bg-primary-soft p-5 text-body text-foreground">
@@ -143,7 +145,7 @@ export function LegacyStoreDetail({
             })}
           </ul>
         )}
-        {total > 30 ? (
+        {pages > 1 ? (
           <nav
             aria-label="Páginas dos produtos salvos"
             className="flex flex-wrap items-center gap-4"
@@ -153,10 +155,10 @@ export function LegacyStoreDetail({
                 <Link href={`${basePath}?page=${page - 1}`}>Anterior</Link>
               </Button>
             ) : null}
-            <p className="text-body text-muted-foreground">
-              Página {page} de {Math.ceil(total / 30)}
+            <p aria-current="page" className="text-body text-muted-foreground">
+              Página {page} de {pages}
             </p>
-            {page * 30 < total ? (
+            {page < pages ? (
               <Button asChild variant="soft" size="inline" className="w-fit px-5">
                 <Link href={`${basePath}?page=${page + 1}`}>Próxima</Link>
               </Button>

@@ -1,9 +1,12 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from '@/server/db';
 import {
   user,
+  session,
+  assistantJobs,
+  studentExperiences,
   stores,
   studentProducts,
   manualProductGrants,
@@ -15,6 +18,8 @@ import {
   shopeeConfigurationSchema,
 } from '@/features/shopee/authorization';
 import {
+  advanceToShopeeConnection,
+  advanceWithShopeeConnection,
   beginShopeeAuthorization,
   finishShopeeAuthorization,
   getShopeeAuthorizationOrigin,
@@ -27,6 +32,9 @@ import {
 } from '@/features/shopee/server/connection';
 import { readShopeeResource } from '@/features/shopee/server/resources';
 import { z } from 'zod';
+import { visitRuleFor } from '@/features/staff/visit-rules';
+import { pruneExpiredAuthRows } from '@/features/auth/server/maintenance';
+import { shopeeLockKey } from '@/lib/shopee-protocol';
 import { rejection } from '../support/rejection';
 
 const userId = randomUUID();
@@ -39,14 +47,17 @@ const config = shopeeConfigurationSchema.parse({
 });
 beforeAll(async () => {
   for (const id of [userId, otherUser]) {
-    await db.insert(user).values({ id, name: 'Teste Shopee', email: `${id}@example.invalid` });
+    await addAccount(id);
     await db.insert(stores).values({ userId: id, phase: 4 });
     await db.insert(studentProducts).values({ userId: id, product: 'loja-pronta' });
     await db.insert(manualProductGrants).values({ userId: id, product: 'loja-pronta' });
   }
 });
 afterAll(async () => {
-  for (const id of [userId, otherUser]) await db.delete(user).where(eq(user.id, id));
+  for (const id of [userId, otherUser]) {
+    await db.delete(user).where(eq(user.id, id));
+  }
+
   await db.$client.end();
 });
 const transport = (handler: (init: RequestInit) => Response | Promise<Response>) =>
@@ -60,28 +71,354 @@ const tokens = (value = 'test-access') =>
     expire_in: 3600,
   });
 const accepted = transport(() => tokens());
+const sessionId = (id: string) => `session-${id}`;
+async function addAccount(id: string) {
+  await db.insert(user).values({
+    id,
+    name: 'Shopee fixture',
+    email: `${id}@example.invalid`,
+    mustChangePassword: false,
+  });
+  await addSession(id, sessionId(id));
+}
+
+async function addSession(id: string, sid: string) {
+  await db.insert(session).values({
+    id: sid,
+    userId: id,
+    token: randomUUID(),
+    expiresAt: new Date(Date.now() + 3_600_000),
+  });
+}
+
+function authorizationUrl(value: string | null) {
+  if (!value) {
+    throw new Error('The fixture could not start Shopee authorization.');
+  }
+
+  return new URL(value);
+}
+
 const state = async (id = userId, settings = config) =>
-  new URL(
-    await beginShopeeAuthorization(id, 'session', settings, 'https://example.invalid'),
+  authorizationUrl(
+    await beginShopeeAuthorization(id, sessionId(id), settings, 'https://example.invalid'),
   ).searchParams.get('state')!;
 const callback = (value: string, id = userId) => ({
   userId: id,
-  sessionId: 'session',
+  sessionId: sessionId(id),
   state: value,
   kind: 'authorize' as const,
   code: 'test-code',
   shopId: 987123456,
 });
 
+test('starting authorization after sign-out preserves the previous intent', async () => {
+  const id = randomUUID();
+  await addAccount(id);
+  try {
+    await db.insert(stores).values({ userId: id, phase: 4 });
+    await db.insert(studentProducts).values({ userId: id, product: 'loja-pronta' });
+    await db.insert(manualProductGrants).values({ userId: id, product: 'loja-pronta' });
+    const previous = await state(id);
+    const secondSession = `second-${id}`;
+    await addSession(id, secondSession);
+    await db.delete(session).where(eq(session.id, secondSession));
+    expect(
+      await beginShopeeAuthorization(id, secondSession, config, 'https://example.invalid'),
+    ).toBeNull();
+    const intents = await db
+      .select()
+      .from(shopeeAuthorizationStates)
+      .where(eq(shopeeAuthorizationStates.userId, id));
+    expect(intents).toHaveLength(1);
+    expect(intents[0]?.consumedAt).toBeNull();
+    expect(await getShopeeAuthorizationOrigin(id, sessionId(id), previous)).toBe('loja-pronta');
+  } finally {
+    await db.delete(user).where(eq(user.id, id));
+  }
+});
+
+test('a Zé-only SLL account can start and finish the store connection', async () => {
+  const id = randomUUID();
+  await addAccount(id);
+  try {
+    await db.insert(studentProducts).values({ userId: id, product: 'sll' });
+    await db.insert(manualProductGrants).values({ userId: id, product: 'sll' });
+    await db.insert(studentExperiences).values({ userId: id, expert: 'ze', manualExpert: 'ze' });
+    const pending = authorizationUrl(
+      await beginShopeeAuthorization(id, sessionId(id), config, 'https://example.invalid', 'sll'),
+    ).searchParams.get('state')!;
+    expect(
+      await finishShopeeAuthorization(
+        { ...callback(pending, id), shopId: 987123480 },
+        config,
+        accepted,
+      ),
+    ).toBe('connected');
+    expect(await hasShopeeConnection(id, config)).toBe(true);
+  } finally {
+    await db.delete(user).where(eq(user.id, id));
+  }
+});
+
+test('authorization maintenance removes expired states and preserves current return origins', async () => {
+  const id = randomUUID();
+  await addAccount(id);
+  try {
+    await db.insert(stores).values({ userId: id, phase: 4 });
+    await db.insert(studentProducts).values({ userId: id, product: 'loja-pronta' });
+    await db.insert(manualProductGrants).values({ userId: id, product: 'loja-pronta' });
+    const old = await state(id);
+    await db
+      .update(shopeeAuthorizationStates)
+      .set({ expiresAt: new Date(0) })
+      .where(eq(shopeeAuthorizationStates.userId, id));
+    const current = await state(id);
+    expect(await getShopeeAuthorizationOrigin(id, sessionId(id), old)).toBe('loja-pronta');
+    await pruneExpiredAuthRows();
+    expect(await getShopeeAuthorizationOrigin(id, sessionId(id), old)).toBeNull();
+    expect(await getShopeeAuthorizationOrigin(id, sessionId(id), current)).toBe('loja-pronta');
+  } finally {
+    await db.delete(user).where(eq(user.id, id));
+  }
+});
+
+test('an unknown callback state is refused without waiting for the account or shop locks', async () => {
+  const blocker = await db.$client.connect();
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await blocker.query('begin');
+    await blocker.query('select pg_advisory_xact_lock($1::bigint)', [
+      shopeeLockKey(`shopee:shop:${callback('').shopId}`),
+    ]);
+    await blocker.query('select pg_advisory_xact_lock(hashtext($1))', [`shopee:user:${userId}`]);
+    let calls = 0;
+    const result = finishShopeeAuthorization(
+      callback('ef'.repeat(32)),
+      config,
+      transport(() => {
+        calls++;
+        return tokens();
+      }),
+    );
+    try {
+      const deadline = new Promise<never>((_resolve, reject) => {
+        timeout = setTimeout(
+          () => reject(new Error('The callback waited for an authorization lock.')),
+          2000,
+        );
+      });
+      expect(await Promise.race([result, deadline])).toBe('expired');
+      expect(calls).toBe(0);
+    } finally {
+      clearTimeout(timeout);
+      await blocker.query('rollback');
+      await result;
+    }
+  } finally {
+    blocker.release();
+  }
+});
+
+test.each(['expired', 'removed'] as const)(
+  'a callback whose claimed state is %s during the provider call cannot save the connection',
+  async (change) => {
+    const id = randomUUID();
+    await addAccount(id);
+    let pending: ReturnType<typeof finishShopeeAuthorization> | undefined;
+    const release = Promise.withResolvers<Response>();
+    try {
+      await db.insert(stores).values({ userId: id, phase: 4 });
+      await db.insert(studentProducts).values({ userId: id, product: 'loja-pronta' });
+      await db.insert(manualProductGrants).values({ userId: id, product: 'loja-pronta' });
+      const input = { ...callback(await state(id), id), shopId: 987123499 };
+      const started = Promise.withResolvers<void>();
+      pending = finishShopeeAuthorization(
+        input,
+        config,
+        transport(() => {
+          started.resolve();
+          return release.promise;
+        }),
+      );
+      void pending.catch(() => {});
+      expect(await Promise.race([started.promise.then(() => 'started'), pending])).toBe('started');
+      const scope = eq(shopeeAuthorizationStates.userId, id);
+      if (change === 'expired') {
+        await db
+          .update(shopeeAuthorizationStates)
+          .set({ expiresAt: new Date(0) })
+          .where(scope);
+      } else {
+        await db.delete(shopeeAuthorizationStates).where(scope);
+      }
+
+      release.resolve(tokens());
+      expect(await pending).toBe('expired');
+      expect(
+        await db.select().from(shopeeConnections).where(eq(shopeeConnections.userId, id)),
+      ).toEqual([]);
+      expect(await db.select().from(assistantJobs).where(eq(assistantJobs.userId, id))).toEqual([]);
+      expect((await db.select().from(stores).where(eq(stores.userId, id)))[0]?.phase).toBe(4);
+    } finally {
+      release.resolve(tokens());
+      await pending?.catch(() => {});
+      await db.delete(user).where(eq(user.id, id));
+    }
+  },
+  15_000,
+);
+
+test('store setup advances only for the current member and only from the expected phase', async () => {
+  const id = randomUUID();
+  const actor = { userId: id, sessionId: sessionId(id) };
+  await addAccount(id);
+  try {
+    await db.insert(stores).values({ userId: id, phase: 3 });
+    await db.insert(studentProducts).values({ userId: id, product: 'loja-pronta' });
+    await db.insert(manualProductGrants).values({ userId: id, product: 'loja-pronta' });
+    expect(visitRuleFor('continueWithConnectedShopee').kind).toBe('blocked');
+    expect(await advanceToShopeeConnection({ ...actor, sessionId: 'missing' })).toBe(false);
+    expect(await advanceToShopeeConnection(actor)).toBe(true);
+    expect(await advanceToShopeeConnection(actor)).toBe(false);
+
+    const pending = { ...callback(await state(id), id), shopId: 987123462 };
+    expect(await finishShopeeAuthorization(pending, config, accepted)).toBe('connected');
+    await db.update(stores).set({ phase: 4 }).where(eq(stores.userId, id));
+    const never = transport(() => {
+      throw new Error('An active local connection should not need a token refresh.');
+    });
+    expect(await advanceWithShopeeConnection(actor, config, never)).toBe(true);
+    expect(await advanceWithShopeeConnection(actor, config, never)).toBe(true);
+    expect(
+      await advanceWithShopeeConnection(actor, { ...config, SHOPEE_ENVIRONMENT: 'sandbox' }, never),
+    ).toBe(false);
+    expect((await db.select().from(stores).where(eq(stores.userId, id)))[0]?.phase).toBe(5);
+  } finally {
+    await db.delete(user).where(eq(user.id, id));
+  }
+});
+
+test('a disconnect waiting for the connection lock rechecks the initiating session', async () => {
+  const id = randomUUID();
+  await addAccount(id);
+  const blocker = await db.$client.connect();
+  try {
+    await db.insert(stores).values({ userId: id, phase: 4 });
+    await db.insert(studentProducts).values({ userId: id, product: 'loja-pronta' });
+    await db.insert(manualProductGrants).values({ userId: id, product: 'loja-pronta' });
+    const pending = { ...callback(await state(id), id), shopId: 987123462 };
+    expect(await finishShopeeAuthorization(pending, config, accepted)).toBe('connected');
+    const next = await state(id);
+    await blocker.query('begin');
+    await blocker.query('select pg_advisory_xact_lock($1::bigint)', [
+      shopeeLockKey(`shopee:user:${id}`),
+    ]);
+    const removal = removeShopeeConnection(id, config, {
+      initiatingSession: { sessionId: sessionId(id), product: 'loja-pronta' },
+    });
+    try {
+      await db.delete(session).where(eq(session.id, sessionId(id)));
+    } finally {
+      await blocker.query('rollback');
+      await removal;
+    }
+
+    expect(await removal).toBe(false);
+    expect(await hasShopeeConnection(id, config)).toBe(true);
+    expect(await getShopeeAuthorizationOrigin(id, sessionId(id), next)).toBe('loja-pronta');
+    const states = await db
+      .select()
+      .from(shopeeAuthorizationStates)
+      .where(eq(shopeeAuthorizationStates.userId, id));
+    expect(states.filter(({ consumedAt }) => consumedAt === null)).toHaveLength(1);
+  } finally {
+    blocker.release();
+    await db.delete(user).where(eq(user.id, id));
+  }
+});
+
+test.each(['revoked session', 'disconnected shop', 'replaced authorization'] as const)(
+  'continuing to products refuses a %s after refreshing the token',
+  async (scenario) => {
+    const id = randomUUID();
+    const actor = { userId: id, sessionId: sessionId(id) };
+    await addAccount(id);
+    const blocker = await db.$client.connect();
+    try {
+      await db.insert(stores).values({ userId: id, phase: 4 });
+      await db.insert(studentProducts).values({ userId: id, product: 'loja-pronta' });
+      await db.insert(manualProductGrants).values({ userId: id, product: 'loja-pronta' });
+      expect(
+        await finishShopeeAuthorization(
+          { ...callback(await state(id), id), shopId: 987123462 },
+          config,
+          accepted,
+        ),
+      ).toBe('connected');
+      await db.update(stores).set({ phase: 4 }).where(eq(stores.userId, id));
+      await db
+        .update(shopeeConnections)
+        .set({ accessTokenExpiresAt: new Date(0) })
+        .where(eq(shopeeConnections.userId, id));
+      const reserved = Promise.withResolvers<void>();
+      const advance = advanceWithShopeeConnection(
+        actor,
+        config,
+        transport(async () => {
+          try {
+            // Hold the final access check while the refresh commits and the connection changes.
+            await blocker.query('begin');
+            await blocker.query('select pg_advisory_xact_lock(hashtext($1))', [id]);
+            reserved.resolve();
+            return tokens('rotated');
+          } catch (error) {
+            reserved.reject(error);
+            throw error;
+          }
+        }),
+      );
+      try {
+        await Promise.race([
+          reserved.promise,
+          advance.then(() => {
+            throw new Error('The token refresh was not reached.');
+          }),
+        ]);
+        if (scenario === 'revoked session') {
+          await db.delete(session).where(eq(session.id, actor.sessionId));
+        } else if (scenario === 'disconnected shop') {
+          await removeShopeeConnection(id, config);
+        } else {
+          await readShopeeAccess(id, config, accepted);
+          await db
+            .update(shopeeConnections)
+            .set({ authorizationId: randomUUID() })
+            .where(eq(shopeeConnections.userId, id));
+        }
+      } finally {
+        await blocker.query('rollback');
+        await advance;
+      }
+
+      expect(await advance).toBe(false);
+      expect((await db.select().from(stores).where(eq(stores.userId, id)))[0]?.phase).toBe(4);
+    } finally {
+      blocker.release();
+      await db.delete(user).where(eq(user.id, id));
+    }
+  },
+);
+
 test('SLL conecta sem Loja Pronta e não avança uma montagem existente', async () => {
   const id = randomUUID();
-  await db.insert(user).values({ id, name: 'Somente SLL', email: `${id}@example.invalid` });
+  await addAccount(id);
   try {
     await db.insert(studentProducts).values({ userId: id, product: 'sll' });
     await db.insert(manualProductGrants).values({ userId: id, product: 'sll' });
     const authorize = async () => {
-      const url = new URL(
-        await beginShopeeAuthorization(id, 'session', config, 'https://example.invalid', 'sll'),
+      const url = authorizationUrl(
+        await beginShopeeAuthorization(id, sessionId(id), config, 'https://example.invalid', 'sll'),
       );
       return { ...callback(url.searchParams.get('state')!, id), shopId: 987123459 };
     };
@@ -157,11 +494,19 @@ test('consome só a última intenção, cifra tokens e avança apenas após cone
 });
 
 test('a superseded SLL attempt retains its return origin and cannot exchange its code', async () => {
-  const old = new URL(
-    await beginShopeeAuthorization(otherUser, 'session', config, 'https://example.invalid', 'sll'),
+  await db.insert(studentProducts).values({ userId: otherUser, product: 'sll' });
+  await db.insert(manualProductGrants).values({ userId: otherUser, product: 'sll' });
+  const old = authorizationUrl(
+    await beginShopeeAuthorization(
+      otherUser,
+      sessionId(otherUser),
+      config,
+      'https://example.invalid',
+      'sll',
+    ),
   ).searchParams.get('state')!;
   await state(otherUser);
-  expect(await getShopeeAuthorizationOrigin(otherUser, 'session', old)).toBe('sll');
+  expect(await getShopeeAuthorizationOrigin(otherUser, sessionId(otherUser), old)).toBe('sll');
   expect(await getShopeeAuthorizationOrigin(otherUser, 'wrong-session', old)).toBeNull();
   const fetcher = transport(() => {
     throw new Error('A superseded attempt cannot exchange its code.');
@@ -191,7 +536,7 @@ test('negação e conta principal consomem estado sem chamar API', async () => {
     const value = await state(otherUser);
     expect(
       await finishShopeeAuthorization(
-        { userId: otherUser, sessionId: 'session', state: value, kind },
+        { userId: otherUser, sessionId: sessionId(otherUser), state: value, kind },
         config,
         accepted,
       ),
@@ -322,7 +667,11 @@ test('a refresh the Shopee refuses asks for a new authorization and is not tried
 });
 
 test('sandbox não avança loja real e tokens não podem cruzar ambientes', async () => {
-  const sandbox = { ...config, SHOPEE_ENVIRONMENT: 'sandbox' as const };
+  const sandbox = {
+    ...config,
+    SHOPEE_ENVIRONMENT: 'sandbox' as const,
+    SHOPEE_PILOT_USER_IDS: otherUser,
+  };
   const input = { ...callback(await state(otherUser, sandbox), otherUser), shopId: 987123457 };
   expect(await finishShopeeAuthorization(input, sandbox, accepted)).toBe('sandbox');
   expect((await db.select().from(stores).where(eq(stores.userId, otherUser)))[0]?.phase).toBe(4);
@@ -330,7 +679,11 @@ test('sandbox não avança loja real e tokens não podem cruzar ambientes', asyn
 });
 
 test('sandbox authorization and disconnect preserve the production link and pending state', async () => {
-  const sandbox = { ...config, SHOPEE_ENVIRONMENT: 'sandbox' as const };
+  const sandbox = {
+    ...config,
+    SHOPEE_ENVIRONMENT: 'sandbox' as const,
+    SHOPEE_PILOT_USER_IDS: otherUser,
+  };
   const liveState = await state(otherUser);
   const live = { ...callback(liveState, otherUser), shopId: 987123457 };
   expect(await finishShopeeAuthorization(live, config, accepted)).toBe('connected');
@@ -390,7 +743,9 @@ test('an in-flight write finishes before disconnect and stale authorization cann
 test('disconnect invalidates the current app authorization and keeps the return origin', async () => {
   const pending = await state();
   await removeShopeeConnection(userId, config);
-  expect(await getShopeeAuthorizationOrigin(userId, 'session', pending)).toBe('loja-pronta');
+  expect(await getShopeeAuthorizationOrigin(userId, sessionId(userId), pending)).toBe(
+    'loja-pronta',
+  );
   expect(await finishShopeeAuthorization(callback(pending), config, accepted)).toBe('expired');
   expect(
     await db.select().from(shopeeConnections).where(eq(shopeeConnections.userId, userId)),
@@ -401,12 +756,13 @@ test('disconnect invalidates the current app authorization and keeps the return 
 });
 
 test('retorno colado mantém sessão e uso único antes de persistir a conexão', async () => {
+  await addSession(userId, 'manual-session');
   const manual = {
     ...config,
     SHOPEE_CALLBACK_MODE: 'manual' as const,
     SHOPEE_REDIRECT_URI: 'https://legacy.example.invalid/favicon.ico',
   };
-  const link = new URL(
+  const link = authorizationUrl(
     await beginShopeeAuthorization(userId, 'manual-session', manual, 'https://new.example.invalid'),
   );
   const returned = new URL(link.searchParams.get('redirect_uri')!);
@@ -449,15 +805,19 @@ test('retorno colado mantém sessão e uso único antes de persistir a conexão'
 
 test('recovered products can connect before setup without advancing the setup phase', async () => {
   const id = randomUUID();
-  await db
-    .insert(user)
-    .values({ id, name: 'Recovered catalog test', email: `${id}@example.invalid` });
+  await addAccount(id);
   try {
     await db.insert(stores).values({ userId: id, phase: 1 });
     await db.insert(studentProducts).values({ userId: id, product: 'loja-pronta' });
     await db.insert(manualProductGrants).values({ userId: id, product: 'loja-pronta' });
-    const url = new URL(
-      await beginShopeeAuthorization(id, 'session', config, 'https://example.invalid', 'recovered'),
+    const url = authorizationUrl(
+      await beginShopeeAuthorization(
+        id,
+        sessionId(id),
+        config,
+        'https://example.invalid',
+        'recovered',
+      ),
     );
     expect(
       await finishShopeeAuthorization(
@@ -467,8 +827,14 @@ test('recovered products can connect before setup without advancing the setup ph
       ),
     ).toBe('connected');
     expect((await db.select().from(stores).where(eq(stores.userId, id)))[0]?.phase).toBe(1);
-    const next = new URL(
-      await beginShopeeAuthorization(id, 'session', config, 'https://example.invalid', 'recovered'),
+    const next = authorizationUrl(
+      await beginShopeeAuthorization(
+        id,
+        sessionId(id),
+        config,
+        'https://example.invalid',
+        'recovered',
+      ),
     );
     await db.delete(studentProducts).where(eq(studentProducts.userId, id));
     let calls = 0;
@@ -491,7 +857,8 @@ test('recovered products can connect before setup without advancing the setup ph
 /** Uma aluna própria por teste, já conectada, para não depender da ordem dos outros testes. */
 async function connectedStudent(shopId: number) {
   const id = randomUUID();
-  await db.insert(user).values({ id, name: 'Teste Shopee', email: `${id}@example.invalid` });
+  // Conta com sessão: a autorização confere de novo a conta e a sessão antes de gravar.
+  await addAccount(id);
   await db.insert(stores).values({ userId: id, phase: 4 });
   await db.insert(studentProducts).values({ userId: id, product: 'loja-pronta' });
   await db.insert(manualProductGrants).values({ userId: id, product: 'loja-pronta' });
@@ -633,5 +1000,103 @@ test('the scheduled renewal refreshes only active connections close to the 30-da
     expect((await read(fresh)).refreshTokenExpiresAt.getTime()).toBeLessThan(Date.now() + 21 * day);
   } finally {
     for (const id of [due, fresh, revoked]) await db.delete(user).where(eq(user.id, id));
+  }
+});
+
+test.each([
+  'deleted session',
+  'expired session',
+  'staff visit',
+  'temporary password',
+  'banned account',
+  'revoked access',
+  'removed pilot role',
+  'reset store phase',
+])('Shopee authorization checks %s before exchanging and before saving', async (scenario) => {
+  for (const timing of ['before exchange', 'during exchange']) {
+    const id = randomUUID();
+    const sid = sessionId(id);
+    await addAccount(id);
+    try {
+      await db.insert(stores).values({ userId: id, phase: 4 });
+      await db.insert(studentProducts).values({ userId: id, product: 'loja-pronta' });
+      await db.insert(manualProductGrants).values({ userId: id, product: 'loja-pronta' });
+      const pilot =
+        scenario === 'removed pilot role'
+          ? { ...config, SHOPEE_PILOT_USER_IDS: otherUser }
+          : config;
+      if (scenario === 'removed pilot role') {
+        await db.update(user).set({ role: 'admin' }).where(eq(user.id, id));
+      }
+
+      const pending = { ...callback(await state(id, pilot), id), shopId: 987123461 };
+      const change = async () => {
+        switch (scenario) {
+          case 'deleted session':
+            await db.delete(session).where(eq(session.id, sid));
+            break;
+          case 'expired session':
+            await db
+              .update(session)
+              .set({ expiresAt: new Date(0) })
+              .where(eq(session.id, sid));
+            break;
+          case 'staff visit':
+            await db.update(session).set({ impersonatedBy: otherUser }).where(eq(session.id, sid));
+            break;
+          case 'temporary password':
+            await db.update(user).set({ mustChangePassword: null }).where(eq(user.id, id));
+            break;
+          case 'banned account':
+            await db.update(user).set({ banned: true }).where(eq(user.id, id));
+            break;
+          case 'revoked access':
+            await db.delete(manualProductGrants).where(eq(manualProductGrants.userId, id));
+            break;
+          case 'removed pilot role':
+            await db.update(user).set({ role: 'user' }).where(eq(user.id, id));
+            break;
+          case 'reset store phase':
+            await db.update(stores).set({ phase: 3 }).where(eq(stores.userId, id));
+            break;
+        }
+      };
+      if (timing === 'before exchange') {
+        await change();
+      }
+
+      let calls = 0;
+      const api = transport(async () => {
+        calls++;
+        await change();
+        return tokens();
+      });
+      expect(await finishShopeeAuthorization(pending, pilot, api)).toBe('expired');
+      expect(calls).toBe(timing === 'before exchange' ? 0 : 1);
+      const [intent] = await db
+        .select({ consumedAt: shopeeAuthorizationStates.consumedAt })
+        .from(shopeeAuthorizationStates)
+        .where(
+          and(
+            eq(shopeeAuthorizationStates.userId, id),
+            eq(shopeeAuthorizationStates.sessionId, sid),
+          ),
+        );
+      if (timing === 'before exchange') {
+        expect(intent?.consumedAt).toBeNull();
+      } else {
+        expect(intent?.consumedAt).toBeInstanceOf(Date);
+      }
+
+      expect(
+        await db.select().from(shopeeConnections).where(eq(shopeeConnections.userId, id)),
+      ).toEqual([]);
+      expect(await db.select().from(assistantJobs).where(eq(assistantJobs.userId, id))).toEqual([]);
+      expect((await db.select().from(stores).where(eq(stores.userId, id)))[0]?.phase).toBe(
+        scenario === 'reset store phase' ? 3 : 4,
+      );
+    } finally {
+      await db.delete(user).where(eq(user.id, id));
+    }
   }
 });

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { shopeePriceInputSchema } from '@/features/shopee/price';
 import type { RestoredProduct } from './recovery';
 
 export const recoveredSelectionSchema = z.object({
@@ -10,18 +11,24 @@ export const recoveredSelectionSchema = z.object({
     .transform((ids) => [...new Set(ids)]),
 });
 
+export const catalogRevisionSchema = z
+  .union([
+    z.number(),
+    z
+      .string()
+      .regex(/^[1-9]\d{0,9}$/)
+      .transform(Number),
+  ])
+  .pipe(z.number().int().positive().max(2_147_483_647));
+
 export const catalogReviewSchema = z.object({
   productId: z.guid(),
-  revision: z.coerce.number().int().positive(),
+  revision: catalogRevisionSchema,
   title: z.string().trim().min(1).max(120),
   description: z.string().trim().min(1).max(5000),
-  price: z
-    .string()
-    .trim()
-    .regex(/^\d{1,7}(?:[,.]\d{1,2})?$/)
-    .transform((value) => Math.round(Number(value.replace(',', '.')) * 100))
-    .pipe(z.number().int().positive().safe()),
+  price: shopeePriceInputSchema,
 });
+export type CatalogReview = z.infer<typeof catalogReviewSchema>;
 
 export function recoveredImageKey(asset: { key: string; sha256: string }) {
   return /^[a-f0-9]{64}$/.test(asset.sha256) &&

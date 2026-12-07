@@ -1,49 +1,114 @@
-import { getOwnBrandForImage } from '@/features/brand/server/brand';
+import { z } from 'zod';
+import { getActiveSession, needsFirstPassword } from '@/features/auth/server/session';
 import { brandFingerprint } from '@/features/brand/server/fingerprint';
-import { readBannerKit } from '@/features/brand/banner-kit/server/kit';
-import { readBannerImage } from '@/features/brand/banner-kit/server/images';
+import { readBannerExport } from '@/features/brand/banner-kit/server/kit';
+import { BannerQueueFullError, readBannerImage } from '@/features/brand/banner-kit/server/images';
 import {
+  bannerDraftSchema,
   bannerVariants,
   kitIsApproved,
-  type BannerVariant,
 } from '@/features/brand/banner-kit/model';
+import { PRIVATE_MEDIA_CACHE } from '@/lib/storage-version';
+
+function failure(message: string, status: number, retry = false) {
+  return new Response(message, {
+    status,
+    headers: { 'Cache-Control': PRIVATE_MEDIA_CACHE, ...(retry ? { 'Retry-After': '2' } : {}) },
+  });
+}
 
 export async function GET(request: Request, context: { params: Promise<{ variant: string }> }) {
   const { variant } = await context.params;
-  const kind = variant.replace(/\.png$/, '') as BannerVariant;
-  if (!bannerVariants.includes(kind) || variant !== `${kind}.png`)
-    return new Response('Não encontrado', { status: 404 });
-  const owner = await getOwnBrandForImage();
-  if (!owner?.brand.completedAt || !owner.brand.logoImage || !owner.brand.name)
-    return new Response('Não encontrado', { status: 404 });
-  const kit = await readBannerKit(owner.userId);
+  const kind = bannerVariants.find((name) => variant === name + '.png');
+  if (!kind) {
+    return failure('Não encontrado', 404);
+  }
+
+  const active = await getActiveSession();
+  if (!active || needsFirstPassword(active.user)) {
+    return failure('Não encontrado', 404);
+  }
+
   const params = new URL(request.url).searchParams;
-  const fingerprint = brandFingerprint(owner.brand);
-  if (!kit || kit.brandFingerprint !== fingerprint || params.get('v') !== kit.revision)
-    return new Response('O kit mudou. Abra a prévia novamente.', { status: 409 });
+  const revision = params.get('v');
+  if (!z.uuid().safeParse(revision).success) {
+    return failure('O kit mudou. Abra a prévia novamente.', 409);
+  }
+
+  const userId = active.user.id;
+  const sessionId = active.session.id;
+  const snapshot = await readBannerExport(userId, sessionId);
+  if (!snapshot) {
+    return failure('Não encontrado', 404);
+  }
+
+  const fingerprint = brandFingerprint(snapshot);
+  const kit = snapshot.kit;
+  if (!kit || kit.revision !== revision || kit.brandFingerprint !== fingerprint) {
+    return failure('O kit mudou. Abra a prévia novamente.', 409);
+  }
+
   const download = params.get('baixar') === '1';
-  if (download && !kitIsApproved(kit, fingerprint))
-    return new Response('Aprove esta versão antes de baixar.', { status: 403 });
+  if (download && !kitIsApproved(kit, fingerprint)) {
+    return failure('Aprove esta versão antes de baixar.', 403);
+  }
+
+  const draft = bannerDraftSchema.safeParse(kit);
+  if (!draft.success) {
+    return failure('O kit mudou. Abra a prévia novamente.', 409);
+  }
+
   try {
     const png = await readBannerImage({
-      userId: owner.userId,
+      userId,
       revision: kit.revision,
       fingerprint,
       variant: kind,
-      draft: kit,
-      name: owner.brand.name,
-      logoKey: owner.brand.logoImage,
+      draft: draft.data,
+      name: snapshot.name,
+      logoKey: snapshot.logoImage,
     });
-    if (!png) return new Response('Logo indisponível', { status: 404 });
+    const latest = await readBannerExport(userId, sessionId);
+    if (!latest) {
+      return failure('Não encontrado', 404);
+    }
+
+    if (
+      latest.kit?.revision !== revision ||
+      latest.kit.brandFingerprint !== fingerprint ||
+      brandFingerprint(latest) !== fingerprint
+    ) {
+      return failure('O kit mudou. Abra a prévia novamente.', 409);
+    }
+
+    if (download && !kitIsApproved(latest.kit, fingerprint)) {
+      return failure('Aprove esta versão antes de baixar.', 403);
+    }
+
+    if (!png) {
+      return failure('Logo indisponível', 404);
+    }
+
     return new Response(new Uint8Array(png), {
       headers: {
         'Content-Type': 'image/png',
-        'Cache-Control': 'private, no-store',
+        'Cache-Control': PRIVATE_MEDIA_CACHE,
+        'Cross-Origin-Resource-Policy': 'same-origin',
         'X-Content-Type-Options': 'nosniff',
-        ...(download ? { 'Content-Disposition': `attachment; filename="banner-${kind}.png"` } : {}),
+        ...(download
+          ? { 'Content-Disposition': 'attachment; filename="banner-' + kind + '.png"' }
+          : {}),
       },
     });
-  } catch {
-    return new Response('Não foi possível preparar o banner. Tente novamente.', { status: 503 });
+  } catch (error) {
+    if (error instanceof BannerQueueFullError) {
+      return failure('Não foi possível preparar o banner. Tente novamente.', 503, true);
+    }
+
+    console.error('[banner-kit] Export failed.', {
+      variant: kind,
+      errorKind: error instanceof Error ? error.name : typeof error,
+    });
+    return failure('Não foi possível preparar o banner. Tente novamente.', 503);
   }
 }

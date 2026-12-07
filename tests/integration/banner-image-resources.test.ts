@@ -101,3 +101,34 @@ test('render concurrency and pending queue stay bounded during bursts', async ()
   expect(peak).toBe(2);
   expect(active).toBe(0);
 });
+
+test('one account cannot occupy every pending slot and rejected jobs release its capacity', async () => {
+  const ready: (() => void)[] = [];
+  const read = createBannerImageCache({
+    maxPending: 4,
+    maxPendingPerUser: 1,
+    readLogo: async () => {
+      await new Promise<void>((resolve) => ready.push(resolve));
+      throw new Error('Storage failed');
+    },
+  });
+  const first = rejectionMessage(read(input));
+  expect(await rejectionMessage(read({ ...input, revision: 'new' }))).toContain('queue is full');
+  const other = rejectionMessage(read({ ...input, userId: 'other' }));
+  expect(ready).toHaveLength(2);
+  for (const resolve of ready.splice(0)) {
+    resolve();
+  }
+
+  expect(await first).toBe('Storage failed');
+  expect(await other).toBe('Storage failed');
+  const retry = rejectionMessage(read(input));
+  ready[0]!();
+  expect(await retry).toBe('Storage failed');
+});
+
+test('invalid queue settings fail before requests can get stuck', () => {
+  expect(() => createBannerImageCache({ concurrency: 0 })).toThrow(RangeError);
+  expect(() => createBannerImageCache({ maxPending: Infinity })).toThrow(RangeError);
+  expect(() => createBannerImageCache({ ttlMs: NaN })).toThrow(RangeError);
+});

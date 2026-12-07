@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   bigint,
   boolean,
@@ -66,6 +67,7 @@ export const hotmartFirstAccessEmails = pgTable(
       .references(() => user.id, { onDelete: 'cascade' }),
     email: text('email').notNull(),
     attempts: integer('attempts').notNull().default(0),
+    linkNonce: text('link_nonce'),
     nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index('hotmart_first_access_emails_next_attempt_idx').on(table.nextAttemptAt)],
@@ -132,7 +134,12 @@ export const manualProductGrants = pgTable(
     // Null is reserved for legacy grants awaiting an evidence-based review.
     expiresAt: timestamp('expires_at', { withTimezone: true }),
   },
-  (table) => [primaryKey({ columns: [table.userId, table.product] })],
+  (table) => [
+    primaryKey({ columns: [table.userId, table.product] }),
+    index('manual_grants_undated_idx')
+      .on(table.userId, table.product)
+      .where(sql`${table.expiresAt} is null`),
+  ],
 );
 
 /** Administrative exclusions apply to one area of a purchase, never to the payment itself. */

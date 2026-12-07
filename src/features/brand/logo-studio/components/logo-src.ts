@@ -1,6 +1,7 @@
 import { BRAND_PATH } from '../../steps';
+import { versionedSrc } from '@/lib/storage-version';
 
-/** O endereço de um logo da conversa (a imagem de um id nunca muda). */
+/** Build the private preview URL for a saved studio image. */
 export function logoSrc(imageId: string): string {
-  return `${BRAND_PATH}/imagens/${imageId}`;
+  return versionedSrc(`${BRAND_PATH}/imagens/${encodeURIComponent(imageId)}`, imageId);
 }

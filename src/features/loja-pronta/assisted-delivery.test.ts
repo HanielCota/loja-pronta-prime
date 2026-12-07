@@ -137,6 +137,39 @@ test('refuses a different template or a product cell with existing data', async 
   );
 });
 
+test('limits expanded bytes even in ZIP entries outside the selected worksheet', async () => {
+  const offer = prepareDeliveryOffer(product, now)!;
+  const zip = await JSZip.loadAsync(await template());
+  zip.file('xl/worksheets/sheet2.xml', ' '.repeat(8 * 1024 * 1024 + 1));
+  const compressed = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+  expect(compressed.length).toBeLessThan(64 * 1024);
+  await expect(fillDeliveryWorkbook(compressed, layout, [offer])).rejects.toThrow(
+    'exceeds its expanded size limit',
+  );
+});
+
+test('a shared string marker requires a numeric index', async () => {
+  const offer = prepareDeliveryOffer(product, now)!;
+  const zip = await JSZip.loadAsync(await template());
+  const source = await zip.file(layout.worksheet)!.async('string');
+  const sheet = source.replace('<v>0</v>', '<v/>');
+  zip.file(layout.worksheet, sheet);
+  await expect(
+    fillDeliveryWorkbook(await zip.generateAsync({ type: 'uint8array' }), layout, [offer]),
+  ).rejects.toThrow('Unexpected workbook template.');
+});
+
+test('refuses worksheet XML with excessive depth before traversing the cell tree', async () => {
+  const offer = prepareDeliveryOffer(product, now)!;
+  const zip = await JSZip.loadAsync(await template());
+  const source = await zip.file(layout.worksheet)!.async('string');
+  const nested = '<ext>'.repeat(70) + '</ext>'.repeat(70);
+  zip.file(layout.worksheet, source.replace('</worksheet>', `${nested}</worksheet>`));
+  await expect(
+    fillDeliveryWorkbook(await zip.generateAsync({ type: 'uint8array' }), layout, [offer]),
+  ).rejects.toThrow('exceeds its structure limit');
+});
+
 test('member access keeps the Shopee member ID and rejects incomplete values', () => {
   expect(parseMemberAccess(' minhaloja:entrega ', 'Senha@123')).toEqual({
     login: 'minhaloja:entrega',

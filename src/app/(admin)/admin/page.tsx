@@ -69,7 +69,7 @@ export default async function AdminHomePage({
   if (area !== 'welcome' && area !== 'method' && area !== 'courses') {
     const [overview, { now, rows: online, total: onlineTotal }] = await Promise.all([
       getAdminOverview(),
-      getOnlineStudents(),
+      getOnlineStudents('preview'),
     ]);
     return (
       <AdminPage

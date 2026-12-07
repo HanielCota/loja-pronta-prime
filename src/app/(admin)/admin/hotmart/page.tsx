@@ -49,13 +49,14 @@ export default async function HotmartAdminPage({
 }) {
   await requireAdmin('/admin/hotmart');
   const params = await searchParams;
-  const query = (getParam(params.q) ?? '').trim().slice(0, 120);
-  const historyQuery = (getParam(params.historico) ?? '').trim().slice(0, 200);
-  const page = parsePageNumber(params.pagina);
+  const requestedPage = parsePageNumber(params.pagina);
+  // As buscas voltam normalizadas, e a página das pendências vem da mesma leitura da contagem.
   const [state, pending] = await Promise.all([
-    getHotmartAdminState(historyQuery),
-    getHotmartPendingState(query, page),
+    getHotmartAdminState(params.historico),
+    getHotmartPendingState(params.q, params.pagina),
   ]);
+  const { query, page } = pending;
+  const historyQuery = state.query;
 
   const pages = Math.max(1, Math.ceil(pending.total / HOTMART_PENDING_PAGE_SIZE));
   const pendingParams = new URLSearchParams();
@@ -67,7 +68,7 @@ export default async function HotmartAdminPage({
     pendingParams.set('pagina', String(Math.min(page, pages)));
   }
 
-  if (page > pages) {
+  if (requestedPage > page) {
     if (historyQuery) {
       pendingParams.set('historico', historyQuery);
     }

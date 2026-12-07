@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { signIn } from './support/auth';
-import { latestResetToken, PASSWORD, studentEmail } from './support/students';
+import { PASSWORD, seedBrowserResetToken, studentEmail } from './support/students';
 
 const alert = (page: Page) => page.locator('[data-slot="alert"]');
 
@@ -20,27 +20,30 @@ test('the SellBridge email entry preserves its destination through sign-in and r
   await expect(page).toHaveURL(/\/recuperar-senha\?next=%2Floja-pronta%2Fsellbridge$/);
 });
 
-test('senhas erradas de um lugar não travam a conta pra quem entra de outro', async ({
+test('senhas erradas de uma rede IPv6 (/64) não travam a conta pra quem entra de outra', async ({
   browser,
 }) => {
   const email = studentEmail('travadaip');
 
   // Em dev não há proxy na frente: o X-Forwarded-For enviado faz o papel do IP de cada lado.
   const attacker = await browser.newContext({
-    extraHTTPHeaders: { 'x-forwarded-for': '203.0.113.7' },
+    extraHTTPHeaders: { 'x-forwarded-for': '2001:db8:203:7::1' },
   });
   const page = await attacker.newPage();
   await page.goto('/entrar');
   for (let attempt = 1; attempt <= 5; attempt++) {
+    await attacker.setExtraHTTPHeaders({ 'x-forwarded-for': `2001:db8:203:7::${attempt}` });
     await fillLogin(page, email, `errada-${attempt}-xx`);
     await expect(alert(page)).toContainText('Email ou senha incorretos');
   }
+
+  await attacker.setExtraHTTPHeaders({ 'x-forwarded-for': '2001:db8:203:7::6' });
   await fillLogin(page, email, PASSWORD);
   await expect(alert(page)).toContainText('Aguarde 1 minuto');
   await attacker.close();
 
   const owner = await browser.newContext({
-    extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.20' },
+    extraHTTPHeaders: { 'x-forwarded-for': '2001:db8:203:8::1' },
   });
   const ownerPage = await owner.newPage();
   await ownerPage.goto('/entrar');
@@ -94,9 +97,7 @@ test('redefinir a senha pelo link do email também confirma o email', async ({ p
   await page.goto('/recuperar-senha?next=%2Fsll');
   await page.getByLabel('Email da compra').fill(email);
   await page.getByRole('button', { name: 'Me enviar o link' }).click();
-  await expect.poll(() => latestResetToken(email)).toBeTruthy();
-
-  const token = await latestResetToken(email);
+  const token = await seedBrowserResetToken(email);
   await page.goto(
     `/api/auth/reset-password/${token}?callbackURL=${encodeURIComponent('/redefinir-senha?next=/sll')}`,
   );
@@ -119,6 +120,7 @@ test('falha de rede no login: a tela volta com o aviso e o email digitado', asyn
   );
   await fillLogin(page, studentEmail('falharede'), PASSWORD);
   await expect(page.getByText('Não deu pra falar com o servidor')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Recarregar página' })).toBeVisible();
   await expect(page.getByLabel('Email da compra')).toHaveValue(studentEmail('falharede'));
 
   // Voltou a internet: entra normalmente.

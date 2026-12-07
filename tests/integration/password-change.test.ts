@@ -2,8 +2,9 @@ import { afterAll, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { eq, inArray } from 'drizzle-orm';
 import { auth } from '@/server/auth/auth';
+import { completePasswordRecovery } from '@/server/auth/password-recovery';
 import { db } from '@/server/db';
-import { account, session, user } from '@/server/db/schema';
+import { account, session, supportImpersonationLog, user, verification } from '@/server/db/schema';
 import { changeOwnPassword } from '@/features/auth/server/password';
 import { rejection } from '../support/rejection';
 
@@ -11,7 +12,10 @@ const users: string[] = [];
 const currentPassword = 'senha atual da compradora';
 const newPassword = 'uma nova senha da compradora';
 afterAll(async () => {
-  if (users.length) await db.delete(user).where(inArray(user.id, users));
+  if (users.length) {
+    await db.delete(verification).where(inArray(verification.value, users));
+    await db.delete(user).where(inArray(user.id, users));
+  }
   await db.$client.end();
 });
 async function fixture() {
@@ -39,6 +43,13 @@ async function fixture() {
 }
 test('troca a senha e encerra os outros aparelhos preservando a sessão atual', async () => {
   const item = await fixture();
+  const token = randomUUID();
+  await db.insert(verification).values({
+    id: token,
+    identifier: `reset-password:${token}`,
+    value: item.id,
+    expiresAt: new Date(Date.now() + 3600000),
+  });
   expect(await changeOwnPassword(item.id, item.keepToken, currentPassword, newPassword)).toBeNull();
   const credential = await db.query.account.findFirst({ where: eq(account.id, item.id) });
   expect(
@@ -52,7 +63,46 @@ test('troca a senha e encerra os outros aparelhos preservando a sessão atual', 
       await db.select({ token: session.token }).from(session).where(eq(session.userId, item.id))
     ).map((row) => row.token),
   ).toEqual([item.keepToken]);
+  expect(await completePasswordRecovery(token, 'Unused-recovery-password!')).toBe(false);
 });
+test('changing a password closes and audits visits started by the account', async () => {
+  const staff = await fixture();
+  const student = await fixture();
+  const visitId = randomUUID();
+  await db.insert(session).values({
+    id: visitId,
+    token: randomUUID(),
+    userId: student.id,
+    impersonatedBy: staff.id,
+    expiresAt: new Date(Date.now() + 60_000),
+  });
+  await db.insert(supportImpersonationLog).values({
+    kind: 'started',
+    sessionId: visitId,
+    staffId: staff.id,
+    studentId: student.id,
+    action: 'entrar como aluna',
+  });
+  try {
+    expect(
+      await changeOwnPassword(staff.id, staff.keepToken, currentPassword, newPassword),
+    ).toBeNull();
+    expect(await db.query.session.findFirst({ where: eq(session.id, visitId) })).toBeUndefined();
+    const history = await db.query.supportImpersonationLog.findMany({
+      where: eq(supportImpersonationLog.sessionId, visitId),
+    });
+    expect(history.filter((event) => event.kind === 'ended')).toEqual([
+      expect.objectContaining({
+        action: 'credenciais alteradas',
+        staffId: staff.id,
+        studentId: student.id,
+      }),
+    ]);
+  } finally {
+    await db.delete(supportImpersonationLog).where(eq(supportImpersonationLog.sessionId, visitId));
+  }
+});
+
 test('se a revogação falhar, a senha e todas as sessões permanecem como antes', async () => {
   const item = await fixture();
   await db.$client.query(

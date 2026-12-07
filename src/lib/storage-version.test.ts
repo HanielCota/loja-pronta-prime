@@ -16,7 +16,7 @@ describe('versionedSrc', () => {
   test('junta a versão como parâmetro único da URL', () => {
     const url = new URL(versionedSrc('/api/sll/banner/id', 'a&b=1.webp'), 'https://exemplo.com');
     expect(url.pathname).toBe('/api/sll/banner/id');
-    expect(url.searchParams.get('v')).toBe('a&b=1.webp');
+    expect(url.searchParams.get('v')).toBe('access-a&b=1.webp');
     expect(url.searchParams.has('b')).toBe(false);
   });
 

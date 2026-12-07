@@ -1,9 +1,10 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import { env } from '@/config/env';
 
+let encryptionKey: Buffer | undefined;
+
 function key(): Buffer {
-  // Chave derivada só pra este uso: vazar a senha de um membro não ajuda a abrir outro segredo.
-  return Buffer.from(
+  encryptionKey ??= Buffer.from(
     hkdfSync(
       'sha256',
       env.BETTER_AUTH_SECRET,
@@ -12,9 +13,10 @@ function key(): Buffer {
       32,
     ),
   );
+  return encryptionKey;
 }
 
-/** A senha fica presa à aluna e à loja: copiada pra outra entrega, ela não abre. */
+/** Bind the ciphertext to the account and shop without changing existing ciphertexts. */
 function owner(userId: string, shopId: string) {
   return Buffer.from(`assisted-delivery:${userId}:${shopId}`);
 }
@@ -28,9 +30,22 @@ export function encryptMemberPassword(value: string, userId: string, shopId: str
 }
 
 export function decryptMemberPassword(value: string, userId: string, shopId: string): string {
-  const [iv, tag, encrypted] = value.split('.');
-  if (!iv || !tag || !encrypted) throw new Error('Senha do membro inválida.');
-  const decipher = createDecipheriv('aes-256-gcm', key(), Buffer.from(iv, 'base64url'));
+  const [iv, tag, encrypted, extra] = value.split('.', 4);
+  if (
+    !iv ||
+    !tag ||
+    !encrypted ||
+    extra !== undefined ||
+    !/^[A-Za-z0-9_-]{16}$/.test(iv) ||
+    !/^[A-Za-z0-9_-]{22}$/.test(tag) ||
+    !/^[A-Za-z0-9_-]{1,256}$/.test(encrypted)
+  ) {
+    throw new Error('Invalid encrypted member password');
+  }
+
+  const decipher = createDecipheriv('aes-256-gcm', key(), Buffer.from(iv, 'base64url'), {
+    authTagLength: 16,
+  });
   decipher.setAAD(owner(userId, shopId));
   decipher.setAuthTag(Buffer.from(tag, 'base64url'));
   return Buffer.concat([

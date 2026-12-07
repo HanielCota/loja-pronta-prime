@@ -9,10 +9,10 @@ export const publicationSelectionSchema = z.tuple([
 ]);
 export type PublicationSelection = z.infer<typeof publicationSelectionSchema>;
 
-/** A confirmação vale para a oferta exibida e para a mesma dona, loja e aplicativo. */
+/** Bind the displayed offer to its owner, destination and authorization when provided. */
 export function publicationOfferFingerprint(
   payload: PublicationPayload,
-  owner: { userId: string; shopId: number; applicationId: string },
+  owner: { userId: string; shopId: number; applicationId: string; authorizationId?: string },
 ) {
   return createHash('sha256')
     .update(
@@ -20,6 +20,7 @@ export function publicationOfferFingerprint(
         owner.userId,
         owner.shopId,
         owner.applicationId,
+        ...(owner.authorizationId ? [owner.authorizationId] : []),
         publicationPayloadSchema.parse(payload),
       ]),
     )

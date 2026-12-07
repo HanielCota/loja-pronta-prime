@@ -4,6 +4,7 @@ import { runAsStudent } from '@/features/staff/server/impersonation';
 import { redirect } from 'next/navigation';
 import { env } from '@/config/env';
 import { AiUnavailableError } from '@/server/ai/errors';
+import { errorMetadata } from '@/lib/error-metadata';
 import { requireBrandAction } from '../../server/brand';
 import { saveBrand } from '../../server/brand-store';
 import { brandStepPath } from '../../steps';
@@ -89,7 +90,10 @@ async function draw(
     const billed = error instanceof AiUnavailableError && error.mayHaveBilled;
     if (!billed) await releaseGeneration(userId);
     if (!(error instanceof AiUnavailableError)) throw error;
-    console.error('[logo]', error.message);
+    console.error('[logo] Could not generate an image.', {
+      ...errorMetadata(error.cause ?? error),
+      mayHaveBilled: billed,
+    });
     return {
       studio: view(await getLogoStudio(userId)),
       error: billed
@@ -103,7 +107,7 @@ async function draw(
     const key = await storeLogoImage(userId, png);
     return { studio: view(await addLogo(userId, { key, brief })) };
   } catch (error) {
-    console.error('[logo-save] falha ao guardar o logo criado', uploadErrorDetails(error));
+    console.error('[logo-save] Could not store the generated image.', errorMetadata(error));
     return {
       studio: view(await getLogoStudio(userId)),
       error:
@@ -193,11 +197,11 @@ export async function uploadLogo(form: FormData): Promise<StudioResult> {
         await releaseUpload(userId);
       } catch (releaseError) {
         console.error(
-          '[logo-upload] não consegui devolver a vaga reservada',
-          uploadErrorDetails(releaseError),
+          '[logo-upload] Could not release the reserved upload.',
+          errorMetadata(releaseError),
         );
       }
-      console.error('[logo-upload] falha ao guardar a imagem', uploadErrorDetails(error));
+      console.error('[logo-upload] Could not store the uploaded image.', errorMetadata(error));
       return {
         studio: view(await getLogoStudio(userId)),
         error: 'Não consegui salvar essa imagem agora. Tente de novo daqui a pouco.',
@@ -205,30 +209,6 @@ export async function uploadLogo(form: FormData): Promise<StudioResult> {
     }
     return { studio: view(await addLogo(userId, { key, uploaded: true })) };
   });
-}
-
-/** Código e status bastam pra investigar sem registrar chaves, caminhos ou dados do logo. */
-function uploadErrorDetails(error: unknown) {
-  if (!error || typeof error !== 'object') return { name: 'UnknownError' };
-  const details = error as {
-    name?: unknown;
-    Code?: unknown;
-    code?: unknown;
-    $metadata?: { httpStatusCode?: unknown };
-  };
-  return {
-    name: typeof details.name === 'string' ? details.name : 'UnknownError',
-    code:
-      typeof details.Code === 'string'
-        ? details.Code
-        : typeof details.code === 'string'
-          ? details.code
-          : undefined,
-    status:
-      typeof details.$metadata?.httpStatusCode === 'number'
-        ? details.$metadata.httpStatusCode
-        : undefined,
-  };
 }
 
 /** A chave de um logo dela pelo id (id inválido: `null`). */

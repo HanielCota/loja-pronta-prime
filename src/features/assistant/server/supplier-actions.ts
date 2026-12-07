@@ -3,6 +3,7 @@
 import { runAsStudent } from '@/features/staff/server/impersonation';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
+import { sql } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { supplierFeedSubscriptions } from '@/server/db/schema';
 import { requireProductAction } from '@/features/products/server/access';
@@ -40,7 +41,7 @@ export async function subscribeSupplierFeed(form: FormData): Promise<void> {
       .values({ userId, supplierId })
       .onConflictDoUpdate({
         target: [supplierFeedSubscriptions.userId, supplierFeedSubscriptions.supplierId],
-        set: { updatedAt: null, failure: null },
+        set: { refreshId: sql`gen_random_uuid()`, updatedAt: null, failure: null },
       });
     revalidatePath('/loja-pronta/produtos');
     redirect('/loja-pronta/produtos?resultado=queued');

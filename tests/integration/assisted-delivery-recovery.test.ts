@@ -5,6 +5,7 @@ import { db } from '@/server/db';
 import {
   assistedDeliveries,
   manualProductGrants,
+  session,
   studentProducts,
   supplierCatalog,
   user,
@@ -20,8 +21,12 @@ zip.file(
   'xl/worksheets/sheet1.xml',
   '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="2"><c r="A2" t="inlineStr"><is><t>SKU</t></is></c></row></sheetData></worksheet>',
 );
-const template = await zip.generateAsync({ type: 'uint8array' });
-mock.module('@/server/storage', () => ({ storage: () => ({ get: async () => template }) }));
+const template = new Uint8Array(await zip.generateAsync({ type: 'uint8array' }));
+mock.module('@/server/storage', () => ({
+  storage: () => ({
+    stream: async () => ({ body: new Response(template).body!, length: template.length }),
+  }),
+}));
 const {
   assistedDeliveryReview,
   claimAssistedDelivery,
@@ -38,7 +43,11 @@ const supplierId = 'recovery-test-supplier';
 const studentId = 'assisted-recovery-student';
 const operatorId = 'assisted-recovery-operator';
 const replacementId = 'assisted-recovery-replacement';
-const people = [studentId, operatorId, replacementId];
+const administratorId = 'assisted-recovery-admin';
+const people = [studentId, operatorId, replacementId, administratorId];
+const operator = { userId: operatorId, sessionId: `${operatorId}-session` };
+const replacement = { userId: replacementId, sessionId: `${replacementId}-session` };
+const administrator = { userId: administratorId, sessionId: `${administratorId}-session` };
 
 afterAll(async () => {
   await db.delete(supplierCatalog).where(eq(supplierCatalog.supplierId, supplierId));
@@ -67,9 +76,23 @@ test('a claimed delivery can recover changed offers and keep confirmed listings'
       images: ['K'],
     },
   });
-  await db
-    .insert(user)
-    .values(people.map((id) => ({ id, name: id, email: `${id}@example.invalid` })));
+  await db.insert(user).values(
+    people.map((id) => ({
+      id,
+      name: id,
+      email: `${id}@example.invalid`,
+      role: id === administratorId ? 'admin' : id === studentId ? 'user' : 'support_agent',
+      mustChangePassword: false,
+    })),
+  );
+  await db.insert(session).values(
+    [operator, replacement, administrator].map(({ userId, sessionId }) => ({
+      id: sessionId,
+      token: sessionId,
+      userId,
+      expiresAt: new Date(Date.now() + 600_000),
+    })),
+  );
   await db.insert(studentProducts).values({ userId: studentId, product: 'loja-pronta' });
   await db.insert(manualProductGrants).values({ userId: studentId, product: 'loja-pronta' });
   const now = new Date();
@@ -105,7 +128,7 @@ test('a claimed delivery can recover changed offers and keep confirmed listings'
       brand: {
         name: 'Review',
         description: 'Review description',
-        logoImage: 'logos/review/review.png',
+        logoImage: `logos/${studentId}/review.png`,
         fingerprint: 'review-brand',
       },
       selection,
@@ -125,24 +148,18 @@ test('a claimed delivery can recover changed offers and keep confirmed listings'
   expect(await deliveryWorkbook(delivery!)).toBeNull();
   const oldForm = deliveryReconciliationFingerprint(delivery!);
   expect(
-    await confirmAssistedItems(id, replacementId, oldForm, [null, null, null, null, '5678'], false),
+    await confirmAssistedItems(id, replacement, oldForm, [null, null, null, null, '5678'], false),
   ).toBe(false);
   expect(
-    await confirmAssistedItems(
-      id,
-      replacementId,
-      oldForm,
-      [null, null, null, null, '5678'],
-      false,
-      true,
-    ),
+    await confirmAssistedItems(id, administrator, oldForm, [null, null, null, null, '5678'], false),
   ).toBe(true);
-  expect(await releaseAssistedDelivery(id, oldForm, true)).toBe(false);
+  expect(await releaseAssistedDelivery(id, administrator, oldForm, true)).toBe(false);
   const snapshot = async () =>
     deliveryReconciliationFingerprint((await ownAssistedDelivery(studentId))!);
-  expect(await releaseAssistedDelivery(id, await snapshot(), true)).toBe(true);
-  expect(await claimAssistedDelivery(id, replacementId)).toBe(false);
-  expect(await confirmAssistedItems(id, operatorId, await snapshot(), ['4321'], false)).toBe(false);
+  expect(await releaseAssistedDelivery(id, operator, await snapshot(), true)).toBe(false);
+  expect(await releaseAssistedDelivery(id, administrator, await snapshot(), true)).toBe(true);
+  expect(await claimAssistedDelivery(id, replacement)).toBe(false);
+  expect(await confirmAssistedItems(id, operator, await snapshot(), ['4321'], false)).toBe(false);
 
   const pending = (await ownAssistedDelivery(studentId))!;
   const { brand, offers } = await assistedDeliveryReview(studentId, pending);
@@ -163,16 +180,21 @@ test('a claimed delivery can recover changed offers and keep confirmed listings'
   expect(updated.itemIds).toEqual([null, '1234', null, null, '5678']);
   expect(updated.selection[1]).toEqual(selection[1]);
   expect(updated.offerReviewId).toBeNull();
-  expect(await claimAssistedDelivery(id, replacementId)).toBe(true);
-  expect(await releaseAssistedDelivery(id, await snapshot(), false)).toBe(true);
-  expect(await claimAssistedDelivery(id, operatorId)).toBe(true);
+  expect(await claimAssistedDelivery(id, replacement)).toBe(true);
+  expect(await releaseAssistedDelivery(id, administrator, await snapshot(), false)).toBe(true);
+  expect(await claimAssistedDelivery(id, operator)).toBe(true);
+  const previousAssignment = await snapshot();
+  expect(await releaseAssistedDelivery(id, administrator, previousAssignment, false)).toBe(true);
+  expect(await claimAssistedDelivery(id, operator)).toBe(true);
+  expect(await releaseAssistedDelivery(id, administrator, previousAssignment, false)).toBe(false);
+  expect(await confirmAssistedItems(id, operator, previousAssignment, ['1111'], false)).toBe(false);
   expect(
-    await confirmAssistedItems(id, operatorId, oldForm, ['1111', null, '2222', '3333'], true),
+    await confirmAssistedItems(id, operator, oldForm, ['1111', null, '2222', '3333'], true),
   ).toBe(false);
   expect(
     await confirmAssistedItems(
       id,
-      operatorId,
+      operator,
       await snapshot(),
       ['1111', null, '2222', '3333'],
       true,

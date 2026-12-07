@@ -1,11 +1,14 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { eq } from 'drizzle-orm';
+import { parseSetCookieHeader, toCookieOptions } from 'better-auth/cookies';
+import { and, eq, sql } from 'drizzle-orm';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { auth } from '@/server/auth/auth';
+import { errorMetadata } from '@/lib/error-metadata';
 import { db } from '@/server/db';
 import { session } from '@/server/db/schema';
-import { getVisit, type Visit } from '@/features/auth/server/session';
+import { invalidateSessionRead, getVisit, type Visit } from '@/features/auth/server/session';
+import { hasCurrentAdminSession } from '@/features/admin/server/current-session';
 import { redirectTargetOf, VISIT_BLOCKED_PATH, visitRuleFor } from '../visit-rules';
 import { STAFF_HOME, VISIT_OVER_MESSAGE, VISIT_OVER_PATH } from '../visit-window';
 import { recordVisitStep } from './visit-log';
@@ -43,40 +46,79 @@ async function recordStep(
   });
 }
 
-/**
- * Quando o plugin não consegue devolver a sessão da equipe (cookie da volta perdido, sessão da
- * equipe encerrada em outro aparelho, conta apagada), a visita não pode ficar aberta: apaga a
- * sessão da visita e os cookies, e a pessoa entra de novo pelo login.
- */
-async function dropVisitSession(visit: Visit): Promise<void> {
-  await db.delete(session).where(eq(session.id, visit.sessionId));
-  const context = await auth.$context;
-  const store = await cookies();
-  store.delete(context.authCookies.sessionToken.name);
-  store.delete(context.createAuthCookie('admin_session').name);
-}
-
 export type VisitEnd = 'returned' | 'signed_out' | 'none';
 
 /**
- * Encerra a visita. `returned`: a sessão de quem entrou voltou (o `nextCookies` grava o cookie).
+ * Encerra a visita. `returned`: a sessão de quem entrou voltou, e só volta se a conta e a sessão
+ * ainda forem de administrador (os cookies são gravados aqui, depois da conferência).
  * `signed_out`: não deu pra devolver, então a visita foi apagada e a pessoa entra de novo.
- * `none`: não havia visita (já tinha terminado).
+ * `none`: não havia visita (já tinha terminado, talvez por outra aba).
  */
 export async function endVisit(): Promise<VisitEnd> {
   const visit = await getVisit();
-  if (!visit) return 'none';
-  let end: VisitEnd = 'returned';
-  try {
-    await auth.api.stopImpersonating({ headers: await headers() });
-  } catch (error) {
-    console.error('[support] não foi possível devolver a sessão da equipe.', {
-      sessionId: visit.sessionId,
-      error: error instanceof Error ? error.message : 'desconhecido',
-    });
-    await dropVisitSession(visit);
-    end = 'signed_out';
+  if (!visit) {
+    return 'none';
   }
+
+  const cookieStore = await cookies();
+  const requestHeaders = await headers();
+  let end: VisitEnd = 'signed_out';
+  let pluginClosedVisit = false;
+  try {
+    const restored = await auth.api.stopImpersonating({
+      headers: requestHeaders,
+      returnHeaders: true,
+    });
+    pluginClosedVisit = true;
+    const setCookie = restored.headers?.get('set-cookie');
+    const allowed =
+      setCookie &&
+      restored.response.user.id === visit.staffId &&
+      (await db.transaction(async (tx) => {
+        await tx.execute(sql`set local lock_timeout = '10s'`);
+        return hasCurrentAdminSession(tx, {
+          userId: visit.staffId,
+          sessionId: restored.response.session.id,
+        });
+      }));
+    if (allowed && setCookie) {
+      for (const [name, attributes] of parseSetCookieHeader(setCookie)) {
+        cookieStore.set(name, attributes.value, toCookieOptions(attributes));
+      }
+
+      end = 'returned';
+    } else {
+      console.warn('[support] The original staff session is unavailable for restoration.');
+    }
+  } catch (error) {
+    console.error('[support] não foi possível devolver a sessão da equipe.', errorMetadata(error));
+  }
+
+  if (end === 'signed_out') {
+    if (!pluginClosedVisit) {
+      const [removed] = await db
+        .delete(session)
+        .where(
+          and(
+            eq(session.id, visit.sessionId),
+            eq(session.userId, visit.studentId),
+            eq(session.impersonatedBy, visit.staffId),
+          ),
+        )
+        .returning({ id: session.id });
+      if (!removed) {
+        // Outra requisição já fechou a visita; a resposta dela pode ter devolvido o cookie.
+        await invalidateSessionRead();
+        return 'none';
+      }
+    }
+
+    const context = await auth.$context;
+    cookieStore.delete(context.authCookies.sessionToken.name);
+    cookieStore.delete(context.createAuthCookie('admin_session').name);
+  }
+
+  await invalidateSessionRead();
   await recordVisitStep({
     kind: 'ended',
     sessionId: visit.sessionId,
@@ -99,9 +141,14 @@ export async function runAsStudent<Result>(
   run: () => Promise<Result>,
   skipped?: Result,
 ): Promise<Result> {
-  if (insideStudentAction.getStore()) return run();
+  if (insideStudentAction.getStore()) {
+    return run();
+  }
+
   const visit = await getVisit();
-  if (!visit) return insideStudentAction.run(true, run);
+  if (!visit) {
+    return insideStudentAction.run(true, run);
+  }
 
   const rule = visitRuleFor(actionName);
   // "Sair" encerra a visita mesmo nos minutos depois de 1 hora.
@@ -109,9 +156,19 @@ export async function runAsStudent<Result>(
     const end = await endVisit();
     redirect(end === 'returned' ? STAFF_HOME : '/entrar');
   }
-  if (visit.over) redirect(VISIT_OVER_PATH);
-  if (rule.kind === 'quiet') return skipped as Result;
-  if (rule.kind === 'read') return insideStudentAction.run(true, run);
+
+  if (visit.over) {
+    redirect(VISIT_OVER_PATH);
+  }
+
+  if (rule.kind === 'quiet') {
+    return skipped as Result;
+  }
+
+  if (rule.kind === 'read') {
+    return insideStudentAction.run(true, run);
+  }
+
   if (rule.kind === 'blocked') {
     await recordStep(visit, 'refused', actionName, null);
     redirect(`${VISIT_BLOCKED_PATH}?acao=${encodeURIComponent(actionName)}`);
@@ -123,7 +180,10 @@ export async function runAsStudent<Result>(
     return result;
   } catch (error) {
     const target = redirectTargetOf(error);
-    if (target !== null) await recordStep(visit, 'action', actionName, pathOnly(target));
+    if (target !== null) {
+      await recordStep(visit, 'action', actionName, pathOnly(target));
+    }
+
     throw error;
   }
 }
@@ -141,15 +201,24 @@ export type RouteVisit =
  */
 export async function visitForRoute(actionName: string): Promise<RouteVisit> {
   const visit = await getVisit();
-  if (!visit) return { status: 'student' };
-  if (visit.over) return { status: 'over', message: VISIT_OVER_MESSAGE };
+  if (!visit) {
+    return { status: 'student' };
+  }
+
+  if (visit.over) {
+    return { status: 'over', message: VISIT_OVER_MESSAGE };
+  }
 
   const rule = visitRuleFor(actionName);
   if (rule.kind === 'blocked') {
     await recordStep(visit, 'refused', actionName, null);
     return { status: 'refused', message: rule.message };
   }
-  if (rule.kind === 'quiet') return { status: 'quiet' };
+
+  if (rule.kind === 'quiet') {
+    return { status: 'quiet' };
+  }
+
   return {
     status: 'allowed',
     record: (path = null) => recordStep(visit, 'action', actionName, path),

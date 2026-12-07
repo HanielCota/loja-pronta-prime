@@ -39,6 +39,10 @@ test.beforeAll(async () => {
     userId,
     'sll',
   ]);
+  await database().query('insert into manual_product_grants (user_id, product) values ($1, $2)', [
+    userId,
+    'sll',
+  ]);
   await database().query(
     "insert into manual_product_grants (user_id, product) values ($1, 'sll')",
     [userId],

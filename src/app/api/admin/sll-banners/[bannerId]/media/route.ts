@@ -3,8 +3,17 @@ import { NextResponse } from 'next/server';
 import sharp from 'sharp';
 import { z } from 'zod';
 import { env } from '@/config/env';
-import { getSessionState, needsFirstPassword } from '@/features/auth/server/session';
-import { hasAdminRole } from '@/features/admin/access';
+import {
+  AdminMediaAccessChangedError,
+  assertCurrentAdminMediaSession,
+  readAdminMediaSession,
+} from '@/features/admin/server/media-session';
+import { readMediaPermissions } from '@/features/sll/server/media-access';
+import {
+  confirmLearningMedia,
+  openLearningMedia,
+  streamLearningMedia,
+} from '@/features/sll/server/media-response';
 import { db } from '@/server/db';
 import { learningBanners } from '@/server/db/schema';
 import { storage } from '@/server/storage';
@@ -22,16 +31,6 @@ import { storageKeyVersion } from '@/lib/storage-version';
 
 const MAX_BYTES = 20 * 1024 * 1024;
 
-async function isAdmin() {
-  const state = await getSessionState();
-  return (
-    state.status === 'active' &&
-    !state.session.session?.impersonatedBy &&
-    !needsFirstPassword(state.session.user) &&
-    hasAdminRole(state.session.user.role)
-  );
-}
-
 function json(message: string, status: number, imageVersion?: string) {
   return NextResponse.json(
     { message, imageVersion },
@@ -39,11 +38,9 @@ function json(message: string, status: number, imageVersion?: string) {
   );
 }
 
-export async function GET(
-  _request: Request,
-  { params }: { params: Promise<{ bannerId: string }> },
-) {
-  if (!(await isAdmin())) {
+export async function GET(request: Request, { params }: { params: Promise<{ bannerId: string }> }) {
+  const actor = await readAdminMediaSession();
+  if (!actor) {
     return json('Entre com uma conta administradora.', 401);
   }
 
@@ -53,36 +50,52 @@ export async function GET(
     return json('Este banner não está disponível.', 404);
   }
 
-  const banner = await db.query.learningBanners.findFirst({
-    columns: { imageStorageKey: true },
-    where: and(eq(learningBanners.id, id.data), isNull(learningBanners.archivedAt)),
-  });
-  if (!banner) {
-    return json('Este banner não está disponível.', 404);
-  }
+  // Lê a permissão e a chave da imagem no mesmo instante: um admin rebaixado não vê o rascunho.
+  const readKey = () =>
+    db.transaction(
+      async (tx) => {
+        if (!(await readMediaPermissions(actor, tx, true))?.admin) {
+          return null;
+        }
 
-  const draft = await getNodeDraft('banner', id.data);
-  const draftKey = draft?.data.imageStorageKey;
-  const imageStorageKey = draftKey === undefined ? banner.imageStorageKey : draftKey;
-  if (!imageStorageKey) {
+        const banner = await tx.query.learningBanners.findFirst({
+          columns: { imageStorageKey: true },
+          where: and(eq(learningBanners.id, id.data), isNull(learningBanners.archivedAt)),
+        });
+        if (!banner) {
+          return null;
+        }
+
+        const draft = await getNodeDraft('banner', id.data, tx);
+        const draftKey = draft?.data.imageStorageKey;
+        return draftKey === undefined ? banner.imageStorageKey : draftKey;
+      },
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    );
+  const key = await readKey();
+  if (!key) {
     return json('Este banner ainda não tem imagem.', 404);
   }
 
-  const bytes = await storage().get(imageStorageKey);
-  if (!bytes) {
+  const result = await openLearningMedia(key, request.signal, 'draft-banner');
+  if ('response' in result) {
+    return result.response;
+  }
+
+  const { stored } = result;
+  if (!stored || !(await confirmLearningMedia(stored, async () => (await readKey()) === key))) {
     return json('A imagem não está disponível.', 404);
   }
 
-  return new Response(Buffer.from(bytes), {
-    headers: { 'Content-Type': 'image/webp', 'Cache-Control': 'private, no-store' },
-  });
+  return streamLearningMedia(stored, 'image/webp', request.signal);
 }
 
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ bannerId: string }> },
 ) {
-  if (!(await isAdmin())) {
+  const actor = await readAdminMediaSession();
+  if (!actor) {
     return json('Entre com uma conta administradora.', 401);
   }
 
@@ -175,10 +188,16 @@ export async function POST(
     }
 
     const saved = await withNodeDraftLock('banner', banner.id, async (tx) => {
-      const current = await tx.query.learningBanners.findFirst({
-        columns: { status: true, imageStorageKey: true },
-        where: and(eq(learningBanners.id, banner.id), isNull(learningBanners.archivedAt)),
-      });
+      // Confere de novo dentro da transação: o acesso pode ter sido tirado durante o envio.
+      await assertCurrentAdminMediaSession(tx, actor);
+      const [current] = await tx
+        .select({
+          status: learningBanners.status,
+          imageStorageKey: learningBanners.imageStorageKey,
+        })
+        .from(learningBanners)
+        .where(and(eq(learningBanners.id, banner.id), isNull(learningBanners.archivedAt)))
+        .for('update');
       if (!current) {
         throw new LearningContentChangedError();
       }
@@ -207,7 +226,11 @@ export async function POST(
       return respond('Escolha a imagem do banner.', 400);
     }
 
-    await removeStorageKeyIfUnused(saved.previousKey, 'sll-banners');
+    // Só apaga a imagem antiga se nenhuma versão publicada, rascunho ou histórico ainda usa ela.
+    if (saved.previousKey !== key) {
+      await removeStorageKeyIfUnused(saved.previousKey, 'sll-banners');
+    }
+
     return respond(
       file ? 'Imagem salva no rascunho.' : 'Descrição da imagem salva no rascunho.',
       200,
@@ -215,6 +238,10 @@ export async function POST(
     );
   } catch (cause) {
     await removeStorageKeyIfUnused(key, 'sll-banners');
+    if (cause instanceof AdminMediaAccessChangedError) {
+      return respond('Entre com uma conta administradora.', 401);
+    }
+
     if (cause instanceof LearningContentChangedError) {
       return respond('O banner mudou. Atualize a página e tente de novo.', 409);
     }

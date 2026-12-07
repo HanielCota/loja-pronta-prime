@@ -69,6 +69,20 @@ describe('legacy records', () => {
     duplicated.products.push({ ...duplicated.products[0]! });
     expect(() => validateLegacySnapshot(duplicated)).toThrow('Duplicate legacy record');
   });
+  test('uses case-insensitive UUID identity without changing preserved source values', () => {
+    const data = fixture();
+    const mixedId = 'a0000001-0000-0000-0000-000000000001';
+    data.customers[0]!.id = mixedId;
+    data.stores[0]!.cliente_id = mixedId.toUpperCase();
+    data.purchases[0]!.cliente_id = mixedId.toUpperCase();
+    expect(validateLegacySnapshot(data)).toEqual(data);
+    data.customers.push({
+      ...data.customers[0]!,
+      id: mixedId.toUpperCase(),
+      email: 'other@example.com',
+    });
+    expect(() => validateLegacySnapshot(data)).toThrow('Duplicate legacy record');
+  });
   test('refuses orphan products, stores and purchase references', () => {
     const data = fixture();
     data.products[0]!.loja_id = '00000009-0000-0000-0000-000000000001';

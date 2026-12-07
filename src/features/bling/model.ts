@@ -18,19 +18,36 @@ export const blingConfigurationSchema = z.object({
 export type BlingConfiguration = z.infer<typeof blingConfigurationSchema>;
 
 export function parseBlingCallback(params: URLSearchParams) {
-  for (const name of ['state', 'code', 'error']) if (params.getAll(name).length > 1) return null;
+  for (const name of ['state', 'code', 'error']) {
+    if (params.getAll(name).length > 1) {
+      return null;
+    }
+  }
+
   const state = params.get('state');
-  if (!state || !/^[a-f0-9]{64}$/.test(state)) return null;
-  if (params.has('error')) return { state, denied: true as const };
+  if (!state || !/^[a-f0-9]{64}$/.test(state)) {
+    return null;
+  }
+
+  if (params.has('error')) {
+    return { state, denied: true as const };
+  }
+
   const code = params.get('code');
-  if (!code || code.length > 2048 || /\s/.test(code) || hasControlCharacters(code)) return null;
+  if (!code || code.length > 2048 || /\s/.test(code) || hasControlCharacters(code)) {
+    return null;
+  }
+
   return { state, denied: false as const, code };
 }
 
 export function buildBlingAuthorizationUrl(clientId: string, state: string) {
-  if (!clientId || !/^[a-f0-9]{64}$/.test(state)) throw new Error('Autorização inválida.');
+  if (!clientId || !/^[a-f0-9]{64}$/.test(state)) {
+    throw new Error('Invalid Bling authorization parameters.');
+  }
+
   const url = new URL(BLING_AUTHORIZE_URL);
-  // O Bling usa o callback e os escopos registrados no aplicativo, sem aceitar substitutos na URL.
+  // Bling uses the callback and scopes registered for the application.
   url.search = new URLSearchParams({
     response_type: 'code',
     client_id: clientId,

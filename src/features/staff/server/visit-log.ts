@@ -1,4 +1,5 @@
 import { db } from '@/server/db';
+import { errorMetadata } from '@/lib/error-metadata';
 import { supportImpersonationLog } from '@/server/db/schema';
 
 export type VisitLogEntry = {
@@ -12,9 +13,8 @@ export type VisitLogEntry = {
 };
 
 /**
- * Grava um passo da visita da equipe na conta da aluna. O que ele registra já aconteceu (ou já foi
- * recusado), então uma falha aqui vai pro log e não desfaz nada. Sem conteúdo: só ids, o nome da
- * ação e o endereço.
+ * Record an action or refusal during a staff visit. If the write fails, report the failure
+ * without reversing the completed action or including customer content.
  */
 export async function recordVisitStep(entry: VisitLogEntry): Promise<void> {
   try {
@@ -29,14 +29,13 @@ export async function recordVisitStep(entry: VisitLogEntry): Promise<void> {
         path: entry.path ?? null,
         ticketId: entry.ticketId ?? null,
       })
-      // A saída repetida (clique duplo) bate no índice único e é ignorada.
+      // The unique index makes repeated exit events idempotent.
       .onConflictDoNothing();
   } catch (error) {
-    console.error('[support] registro da visita falhou.', {
-      kind: entry.kind,
-      sessionId: entry.sessionId,
+    console.error('[support] Could not record the staff visit event.', {
+      event: entry.kind,
       action: entry.action,
-      error: error instanceof Error ? error.message : 'desconhecido',
+      ...errorMetadata(error),
     });
   }
 }

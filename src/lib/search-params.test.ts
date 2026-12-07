@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { MAX_PAGE, parsePageNumber } from './search-params';
+import { MAX_PAGE, normalizeSearchTerm, parsePageNumber } from './search-params';
+
+test('normalizes the first search parameter and keeps valid Unicode within the input limit', () => {
+  expect(normalizeSearchTerm(['  fi\0rst  ', 'second'], 20)).toBe('first');
+  expect(normalizeSearchTerm('a😀', 2)).toBe('a\uFFFD');
+  expect(normalizeSearchTerm(undefined, 20)).toBe('');
+});
 
 describe('parsePageNumber', () => {
   test('keeps a valid page', () => {

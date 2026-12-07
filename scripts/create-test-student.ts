@@ -1,13 +1,11 @@
 /**
- * Cria uma aluna de TESTE no banco de desenvolvimento.
- * Em produção, as contas nascem da integração com a Hotmart (docs/INTEGRACAO-HOTMART.md).
+ * Create a test student in the development database.
  *
- *   bun run dev:aluna <email> <senha> [--nao-confirmada] [--desativada] [--primeiro-acesso]
- *                     [--so-sll | --so-loja-pronta | --sem-produto] [--fase=<1 a 7>] [--marca]
+ *   bun run dev:aluna <email> <password> [--nao-confirmada] [--desativada] [--primeiro-acesso]
+ *                     [--so-sll | --so-loja-pronta | --sem-produto] [--fase=<1-7>] [--marca]
  *
- * Produtos: sem opção, a aluna tem os dois (e vê a tela de escolha de área).
- * Fase: em que fase está a loja dela na Loja Pronta (sem opção, a primeira).
- * --marca: conversa inicial já enviada (com respostas de exemplo): ela cai na fase da marca.
+ * Defaults to both products and the first store phase. --marca preloads onboarding answers and
+ * starts at the brand phase.
  */
 import type { ProductId } from '@/config/products';
 import { STORE_PHASES } from '@/config/store-phases';
@@ -16,7 +14,7 @@ import { db } from '@/server/db';
 import { manualProductGrants, storeOnboarding, stores, studentProducts } from '@/server/db/schema';
 
 if (process.env.NODE_ENV === 'production') {
-  console.error('Esse script é só pra desenvolvimento.');
+  console.error('This command is for development only.');
   process.exit(1);
 }
 
@@ -26,14 +24,18 @@ const [email, password] = args.filter((arg) => !arg.startsWith('--'));
 
 const phaseFlag = args.find((arg) => arg.startsWith('--fase='));
 if (phaseFlag && flags.has('--marca')) {
-  console.error('Use --marca ou --fase, não os dois: --marca já põe a loja na fase da marca (2).');
+  console.error(
+    'Choose --marca or --fase. The --marca option already selects brand setup (phase 2).',
+  );
   process.exit(1);
 }
-const phase = phaseFlag ? Number(phaseFlag.slice('--fase='.length)) : 1;
+
+const phaseValue = phaseFlag?.slice('--fase='.length) ?? '1';
+const phase = /^\d+$/.test(phaseValue) ? Number(phaseValue) : NaN;
 
 if (!email || !password || !Number.isInteger(phase) || phase < 1 || phase > STORE_PHASES.length) {
   console.error(
-    'Uso: bun run dev:aluna <email> <senha> [--nao-confirmada] [--desativada] [--primeiro-acesso] [--so-sll | --so-loja-pronta | --sem-produto] [--fase=<1 a 7>] [--marca]',
+    'Usage: bun run dev:aluna <email> <password> [--nao-confirmada] [--desativada] [--primeiro-acesso] [--so-sll | --so-loja-pronta | --sem-produto] [--fase=<1-7>] [--marca]',
   );
   process.exit(1);
 }
@@ -47,7 +49,7 @@ const { user } = await auth.api.createUser({
     data: {
       emailVerified: !flags.has('--nao-confirmada'),
       banned: flags.has('--desativada'),
-      // Sem a flag, a senha informada já vale como definitiva (não pede pra trocar no login).
+      // Require a password change only when the first-access flag is provided.
       mustChangePassword: flags.has('--primeiro-acesso'),
     },
   },
@@ -74,9 +76,9 @@ if (products.length) {
 }
 
 if (products.includes('loja-pronta')) {
-  const marca = flags.has('--marca');
-  await db.insert(stores).values({ userId: user.id, phase: marca ? 2 : phase });
-  if (marca) {
+  const startsAtBrand = flags.has('--marca');
+  await db.insert(stores).values({ userId: user.id, phase: startsAtBrand ? 2 : phase });
+  if (startsAtBrand) {
     await db.insert(storeOnboarding).values({
       userId: user.id,
       answers: {
@@ -92,5 +94,5 @@ if (products.includes('loja-pronta')) {
   }
 }
 
-console.info(`Aluna de teste criada (${user.id}), produtos: ${products.join(', ') || 'nenhum'}.`);
+console.info(`Created test student ${user.id}. Products: ${products.join(', ') || 'none'}.`);
 process.exit(0);

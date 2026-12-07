@@ -13,14 +13,19 @@ const contentPolicy = "frame-ancestors 'none'; object-src 'none'; base-uri 'self
 const nextConfig: NextConfig = {
   // A imagem leva só os arquivos usados pelo servidor, sem as ferramentas de desenvolvimento.
   output: 'standalone',
+  // Sharp loads its platform libraries at runtime, beyond the traced JavaScript imports.
+  outputFileTracingIncludes: {
+    '/*': ['./node_modules/@img/sharp-*/lib/**/*', './node_modules/@img/sharp-libvips-*/**/*'],
+  },
   reactStrictMode: true,
   // Sem o cabeçalho "X-Powered-By: Next.js" (não conta pra ninguém com o que o site é feito).
   poweredByHeader: false,
   agentRules: false,
 
-  // Em dev o Next registra os argumentos das Server Actions no terminal;
-  // desligado pra nunca expor email ou senha digitados no login.
+  // Em dev o Next registra as URLs das requisições e os argumentos das Server Actions no terminal;
+  // desligado pra nunca expor tokens dos links, email ou senha digitados no login.
   logging: {
+    incomingRequests: false,
     serverFunctions: false,
   },
 
@@ -83,18 +88,35 @@ const nextConfig: NextConfig = {
           { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' },
         ],
       },
-      // A regra específica vem por último: o Next sobrescreve o cabeçalho definido pela rota.
-      // O código e o estado do retorno não podem aparecer no Referer da página seguinte.
-      ...['/api/shopee/callback', '/api/bling/callback'].map((source) => ({
+      // Place route-specific rules last because Next overrides headers from Route Handlers.
+      // Keep authorization codes and email tokens out of the destination's Referer header.
+      ...[
+        '/api/shopee/callback',
+        '/api/bling/callback',
+        '/api/auth/verify-email',
+        '/api/auth/reset-password/:token',
+      ].map((source) => ({
         source,
         headers: [
           { key: 'Referrer-Policy', value: 'no-referrer' },
           { key: 'Cache-Control', value: 'no-store' },
         ],
       })),
+      ...['/confirmar-email', '/redefinir-senha'].map((source) => ({
+        source,
+        headers: [
+          // Keep the token out of the Referer and retain Origin for native Server Action posts.
+          { key: 'Referrer-Policy', value: 'strict-origin' },
+          { key: 'Cache-Control', value: 'no-store' },
+        ],
+      })),
       {
         source: '/api/auth/:path*',
         headers: [{ key: 'Cache-Control', value: 'no-store' }],
+      },
+      {
+        source: '/admin/entregas/:id',
+        headers: [{ key: 'Cache-Control', value: 'private, no-store' }],
       },
       // Native form submissions follow the 303 to Shopee when JavaScript is unavailable.
       ...[

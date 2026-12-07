@@ -103,13 +103,20 @@ test('missing OpenAI configuration keeps the quota and choices intact', async ()
 });
 
 test('falha da IA devolve a criação e mantém as escolhas', async () => {
-  drawFailure = new AiUnavailableError('Service unavailable');
+  drawFailure = new AiUnavailableError('Service unavailable', {
+    cause: Object.assign(new Error('private-provider-prompt'), { status: 429, code: 'rate_limit' }),
+  });
   const log = spyOn(console, 'error').mockImplementation(() => {});
   try {
     const result = await createLogo(picks);
     expect(result.studio.generationsLeft).toBe(MAX_GENERATIONS);
     expect(result.studio.picks).toEqual(picks);
     expect(result.error).toContain('Não consegui criar o logo');
+    expect(log.mock.calls).toContainEqual([
+      '[logo] Could not generate an image.',
+      { kind: 'Error', code: 'rate_limit', status: 429, mayHaveBilled: false },
+    ]);
+    expect(JSON.stringify(log.mock.calls)).not.toContain('private-provider-prompt');
   } finally {
     log.mockRestore();
   }

@@ -1,20 +1,30 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page, type APIRequestContext } from '@playwright/test';
 import { auth } from '@/server/auth/auth';
+import { completePasswordRecovery, sendRecoveryLink } from '@/server/auth/password-recovery';
 import { RETIRED_STUDENT_PASSWORD } from '@/server/auth/student-password';
 import { db } from '@/server/db';
 import { encryptHottok } from '@/features/hotmart/server/secret';
+import {
+  HASHED_RESET_PASSWORD_PREFIX,
+  passwordResetIdentifier,
+} from '@/server/auth/password-reset-token';
 import { expectNoA11yViolations, signIn, studentIp } from './support/auth';
-import { closeDatabase, latestResetToken } from './support/students';
+import { closeDatabase, seedBrowserResetToken } from './support/students';
 
 const token = randomUUID();
 const emails: string[] = [];
 const codes: string[] = [];
 const password = 'RecoveryTestPassword123!';
 
+// The webhook uses a single settings row, so these tests must share one worker and token.
+test.describe.configure({ mode: 'default' });
+
 test.beforeAll(async () => {
-  if (!new URL(process.env.DATABASE_URL!).pathname.startsWith('/loja_pronta_test_'))
+  if (!new URL(process.env.DATABASE_URL!).pathname.startsWith('/loja_pronta_test_')) {
     throw new Error('An isolated test database is required.');
+  }
+
   await db.$client.query(
     'insert into hotmart_settings(id,encrypted_hottok) values ($1,$2) on conflict(id) do update set encrypted_hottok=excluded.encrypted_hottok',
     ['main', encryptHottok(token)],
@@ -116,8 +126,7 @@ test('password recovery opens the purchased Zé Mauro course despite a legacy gr
   await page.goto('/recuperar-senha');
   await page.getByLabel('Email da compra').fill(email);
   await page.getByRole('button', { name: 'Me enviar o link' }).click();
-  await expect.poll(() => latestResetToken(email)).toBeTruthy();
-  const resetToken = await latestResetToken(email);
+  const resetToken = await seedBrowserResetToken(email);
   const newPassword = 'Personal course recovery password!';
   await page.goto(`/api/auth/reset-password/${resetToken}?callbackURL=%2Fredefinir-senha`);
   await page.getByLabel('Senha nova').fill(newPassword);
@@ -253,13 +262,20 @@ for (const javaScriptEnabled of [true, false]) {
     });
     expect(response.status()).toBe(200);
     // Um link pedido antes não pode redefinir a senha depois do primeiro acesso.
-    await auth.api.requestPasswordReset({ body: { email } });
+    expect(await sendRecoveryLink(email, '/redefinir-senha')).toBe(true);
     const { rows: invitations } = await db.$client.query<{ identifier: string }>(
-      'select identifier from verification join "user" on "user".id=verification.value where email=$1 and identifier like \'reset-password:%\'',
-      [email],
+      'select identifier from verification join "user" on "user".id=verification.value where email=$1 and identifier like $2',
+      [email, `${HASHED_RESET_PASSWORD_PREFIX}%`],
     );
     expect(invitations).toHaveLength(1);
-    const invitationToken = invitations[0]!.identifier.slice('reset-password:'.length);
+    // O link guardado é só o hash: grava outro, conhecido, que a troca de senha também revoga.
+    const invitationToken = randomUUID().replaceAll('-', '');
+    await db.$client.query(
+      `insert into verification (id, identifier, value, expires_at)
+       select $1, $2, id, (clock_timestamp() at time zone 'UTC') + interval '1 hour'
+       from "user" where email = $3`,
+      [randomUUID(), passwordResetIdentifier(invitationToken), email],
+    );
     const context = await browser.newContext({ baseURL: baseURL!, javaScriptEnabled });
     try {
       const page = await context.newPage();
@@ -281,9 +297,7 @@ for (const javaScriptEnabled of [true, false]) {
           )
         ).rows,
       ).toEqual([{ must_change_password: false, uses_default_student_password: false }]);
-      await expect(
-        auth.api.resetPassword({ body: { token: invitationToken, newPassword: password } }),
-      ).rejects.toThrow();
+      expect(await completePasswordRecovery(invitationToken, password)).toBe(false);
       await context.clearCookies();
       await signIn(page, email, RETIRED_STUDENT_PASSWORD, '/sll');
       await expect(page.locator('[data-error-code="invalid_credentials"]')).toBeVisible();
@@ -294,6 +308,26 @@ for (const javaScriptEnabled of [true, false]) {
     }
   });
 }
+
+test('the webhook rejects absent and oversized tokens before parsing the request body', async ({
+  request,
+}) => {
+  for (const headers of [{}, { 'x-hotmart-hottok': 'x'.repeat(501) }]) {
+    const response = await request.post('/api/hotmart/webhook', { headers, data: 'invalid-json' });
+    expect(response.status()).toBe(401);
+  }
+
+  const malformed = await request.post('/api/hotmart/webhook', {
+    headers: { 'x-hotmart-hottok': token },
+    data: 'invalid-json',
+  });
+  expect(malformed.status()).toBe(400);
+  const oversized = await request.post('/api/hotmart/webhook', {
+    headers: { 'x-hotmart-hottok': token },
+    data: 'x'.repeat(64_001),
+  });
+  expect(oversized.status()).toBe(413);
+});
 
 test('Hotmart first access accepts the temporary password and admin promotion requires email recovery', async ({
   page,
@@ -322,27 +356,20 @@ test('Hotmart first access accepts the temporary password and admin promotion re
     },
   });
   expect(purchase.status()).toBe(200);
-  const {
-    rows: [student],
-  } = await db.$client.query<{ id: string }>('select id from "user" where email=$1', [email]);
+  const student = await db.query.user.findFirst({
+    where: (users, { eq }) => eq(users.email, email),
+  });
+  if (!student) {
+    throw new Error('The approved purchase did not create a student.');
+  }
+
   const studentContext = await browser.newContext({ baseURL: baseURL! });
   const studentPage = await studentContext.newPage();
   const recoveryLink = async () => {
     await studentPage.goto('/recuperar-senha');
     await studentPage.getByLabel('Email da compra').fill(email);
     await studentPage.getByRole('button', { name: /enviar/i }).click();
-    let identifier: string | undefined;
-    await expect
-      .poll(async () => {
-        const { rows } = await db.$client.query<{ identifier: string }>(
-          "select identifier from verification where value=$1 and identifier like 'reset-password:%' order by created_at desc limit 1",
-          [student!.id],
-        );
-        identifier = rows[0]?.identifier;
-        return identifier;
-      })
-      .toBeDefined();
-    return identifier!.slice('reset-password:'.length);
+    return seedBrowserResetToken(email);
   };
   const createPassword = async (newPassword: string) => {
     const resetToken = await recoveryLink();
@@ -359,16 +386,15 @@ test('Hotmart first access accepts the temporary password and admin promotion re
   expect((await studentPage.goto('/admin/contas'))?.status()).toBe(404);
   const oldToken = await recoveryLink();
 
-  await signIn(page, adminEmail, password, `/admin/contas/${student!.id}`);
+  await signIn(page, adminEmail, password, `/admin/contas/${student.id}`);
   await page.getByRole('combobox', { name: 'Função', exact: true }).click();
   await page.getByRole('option', { name: 'Admin (acessa este painel)', exact: true }).click();
   await page.getByRole('button', { name: 'Salvar alterações', exact: true }).click();
   await expect(page.getByText(/Função de admin salva/)).toBeVisible();
   await studentPage.goto('/admin/contas');
   await expect(studentPage).toHaveURL(/\/entrar\?/);
-  await expect(
-    auth.api.resetPassword({ body: { newPassword: password, token: oldToken } }),
-  ).rejects.toThrow();
+  await studentPage.goto(`/api/auth/reset-password/${oldToken}?callbackURL=%2Fredefinir-senha`);
+  await expect(studentPage).toHaveURL(/error=INVALID_TOKEN/);
   await signIn(studentPage, email, password, '/admin/contas');
   await expect(studentPage.locator('[data-error-code="invalid_credentials"]')).toBeVisible();
 
@@ -379,7 +405,7 @@ test('Hotmart first access accepts the temporary password and admin promotion re
   await studentContext.close();
 });
 
-for (const mobile of [false, true])
+for (const mobile of [false, true]) {
   for (const dark of [false, true]) {
     test(`pending purchase: ${mobile ? 'mobile' : 'desktop'}, ${dark ? 'dark' : 'light'}`, async ({
       page,
@@ -398,10 +424,29 @@ for (const mobile of [false, true])
       await page.getByRole('link', { name: 'Ver pendências de acesso' }).click();
       await page.getByRole('searchbox', { name: 'Buscar pendências' }).fill(fixture.email);
       await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+      await expect(page).toHaveURL((url) => url.searchParams.get('q') === fixture.email);
+
+      const filters = new URLSearchParams([
+        ['q', fixture.email],
+        ['q', 'ignored'],
+        ['pagina', '999999'],
+        ['historico', fixture.code],
+      ]);
+      await page.goto(`/admin/hotmart?${filters}`);
+      await expect(page.getByRole('searchbox', { name: 'Buscar pendências' })).toHaveValue(
+        fixture.email,
+      );
+      await expect(page.getByRole('searchbox', { name: 'Buscar no histórico' })).toHaveValue(
+        fixture.code,
+      );
+      await page.getByRole('button', { name: 'Buscar no histórico', exact: true }).click();
+      await expect(page).toHaveURL((url) => url.searchParams.get('q') === fixture.email);
+
       const pending = page.getByRole('region', { name: /Pendências de acesso/ });
-      await expect(pending.getByRole('heading', { name: 'Recovery product' })).toBeVisible();
+      const purchase = pending.getByRole('listitem').filter({ hasText: fixture.email });
+      await expect(purchase.getByRole('heading', { name: 'Recovery product' })).toBeVisible();
       await expect(page.getByLabel(/^Segundo token/)).toBeVisible();
-      await expect(page.getByText('ID Hotmart: 6102550')).toBeVisible();
+      await expect(purchase.getByText('ID Hotmart: 6102550')).toBeVisible();
       await expectNoA11yViolations(page);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
@@ -410,7 +455,7 @@ for (const mobile of [false, true])
         path: `.data/hotmart-pending-${mobile ? 'mobile' : 'desktop'}-${dark ? 'dark' : 'light'}.png`,
         fullPage: true,
       });
-      await page.getByRole('link', { name: 'Configurar produto', exact: true }).click();
+      await purchase.getByRole('link', { name: 'Configurar produto', exact: true }).click();
       await expect(page).toHaveURL(/\/admin\/experts\?codigo=.*#expert-offers$/);
       await expect(page.getByLabel('Código do produto na Hotmart')).toHaveValue(fixture.code);
       await select(page, 'Produto', 'SLL', 'sll', false);
@@ -419,6 +464,7 @@ for (const mobile of [false, true])
       await expect(page).toHaveURL(/\/admin\/hotmart\?resultado=configured/);
       await page.getByRole('searchbox', { name: 'Buscar pendências' }).fill(fixture.email);
       await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+      await expect(page).toHaveURL((url) => url.searchParams.get('q') === fixture.email);
       await expect(page.getByText('Nenhuma pendência encontrada para essa busca.')).toBeVisible();
       const access = await db.$client.query(
         'select product from student_products join public."user" on public."user".id=student_products.user_id where email=$1',
@@ -427,6 +473,7 @@ for (const mobile of [false, true])
       expect(access.rows).toEqual([{ product: 'sll' }]);
     });
   }
+}
 
 test('configuration and recovery work without JavaScript; legacy records request real redelivery', async ({
   browser,
@@ -444,6 +491,14 @@ test('configuration and recovery work without JavaScript; legacy records request
     await page.getByRole('searchbox', { name: 'Buscar pendências' }).fill(fixture.email);
     await page.getByRole('button', { name: 'Buscar', exact: true }).click();
     await expect(page.getByText(/Faltam dados originais/)).toBeVisible();
+    await page.getByRole('searchbox', { name: 'Buscar no histórico' }).fill(fixture.code);
+    await page.getByRole('button', { name: 'Buscar no histórico', exact: true }).click();
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get('q') === fixture.email &&
+        url.searchParams.get('historico') === fixture.code,
+    );
+    await expect(page.getByText(/Faltam dados originais/)).toBeVisible();
     await page.getByRole('link', { name: 'Configurar produto', exact: true }).click();
     await select(page, 'Produto', 'SLL', 'sll', true);
     await select(page, 'Especialista', 'Pri', 'pri', true);
@@ -457,4 +512,41 @@ test('configuration and recovery work without JavaScript; legacy records request
   } finally {
     await context.close();
   }
+});
+
+test('a recorded refund shows recovery guidance without requiring product configuration', async ({
+  page,
+  request,
+}) => {
+  const fixture = await seed(request);
+  await db.$client.query(
+    `insert into hotmart_purchases
+      (transaction, buyer_email, product_ucode, product_id, active, last_event_at)
+     select transaction, buyer_email, product_ucode, product_id, true, now()
+     from hotmart_events where product_ucode = $1`,
+    [fixture.code],
+  );
+  await db.$client.query(
+    "update hotmart_events set event = 'PURCHASE_REFUNDED' where product_ucode = $1",
+    [fixture.code],
+  );
+
+  await signIn(
+    page,
+    fixture.adminEmail,
+    password,
+    `/admin/hotmart?${new URLSearchParams({ q: fixture.email })}`,
+  );
+  const pending = page.getByRole('region', { name: /^Pendências de acesso/ });
+  const notice = pending.getByRole('listitem').filter({ hasText: fixture.email });
+  await expect(notice.getByText(/Compra já registrada/)).toBeVisible();
+  await expect(notice.getByRole('link', { name: 'Configurar produto' })).toHaveCount(0);
+  await pending.getByRole('button', { name: 'Tentar recuperar compras' }).click();
+  await expect(page).toHaveURL(/resultado=retried/);
+  await expect(pending.getByText(fixture.email)).toHaveCount(0);
+  const purchase = await db.$client.query(
+    'select active from hotmart_purchases where product_ucode = $1',
+    [fixture.code],
+  );
+  expect(purchase.rows).toEqual([{ active: false }]);
 });

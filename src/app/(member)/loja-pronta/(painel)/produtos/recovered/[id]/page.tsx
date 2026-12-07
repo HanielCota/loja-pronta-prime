@@ -50,7 +50,9 @@ export default async function ReviewRecoveredProductPage({
         <output className="rounded-2xl bg-primary-soft p-5 text-body">
           {result === 'saved'
             ? 'Revisão salva. Seu produto continua guardado na sua lista.'
-            : 'O produto mudou em outra aba. Recarregue a página e confira os dados antes de salvar novamente.'}
+            : result === 'unavailable'
+              ? 'Não foi possível salvar a revisão agora. Tente novamente.'
+              : 'O produto mudou em outra aba. Recarregue a página e confira os dados antes de salvar novamente.'}
         </output>
       ) : null}
       <section className={`${panelCard} gap-5`} aria-labelledby="review-product">

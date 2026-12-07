@@ -44,6 +44,9 @@ test('approval is owner-specific and invalidated by edits, brand changes and con
   const kit = (await readBannerKit(id))!;
   expect(await approveBannerKit(other, kit.revision)).toBe(false);
   expect(await approveBannerKit(id, kit.revision)).toBe(true);
+  const firstApproval = (await readBannerKit(id))!.approvedAt;
+  expect(await approveBannerKit(id, kit.revision)).toBe(true);
+  expect((await readBannerKit(id))!.approvedAt).toEqual(firstApproval);
   const [brand] = await db.select().from(storeBrand).where(eq(storeBrand.userId, id));
   expect(kitIsApproved((await readBannerKit(id))!, brandFingerprint(brand!))).toBe(true);
   expect(await saveBannerKit(id, kit.revision, { ...draft, title: 'Nova frase' })).toBe(true);
@@ -56,6 +59,16 @@ test('approval is owner-specific and invalidated by edits, brand changes and con
   const [changed] = await db.select().from(storeBrand).where(eq(storeBrand.userId, id));
   expect(kitIsApproved((await readBannerKit(id))!, brandFingerprint(changed!))).toBe(false);
   expect(await approveBannerKit(id, updated.revision)).toBe(false);
+});
+
+test('cannot save a kit for a logo stored under another account', async () => {
+  const id = await account();
+  const other = await account();
+  await db
+    .update(storeBrand)
+    .set({ logoImage: `logos/${other}/one.png` })
+    .where(eq(storeBrand.userId, id));
+  expect(await saveBannerKit(id, null, draft)).toBe(false);
 });
 
 test('exported banners are real PNGs with the expected dimensions for every palette', async () => {

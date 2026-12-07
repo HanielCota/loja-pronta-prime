@@ -103,4 +103,30 @@ describe('piloto da Shopee sem acesso administrativo', () => {
       false,
     );
   });
+
+  test('rejects malformed pilot lists instead of enabling access for every live account', () => {
+    for (const value of [
+      ' ',
+      ',',
+      ', ,',
+      'member,',
+      ',member',
+      'member,,other',
+      'two ids',
+      'a\u0000',
+    ]) {
+      const invalid = { ...config, SHOPEE_PILOT_USER_IDS: value };
+      expect(shopeeConfigurationSchema.safeParse(invalid).success).toBe(false);
+    }
+
+    const parsed = shopeeConfigurationSchema.parse({
+      ...config,
+      SHOPEE_PILOT_USER_IDS: ' member , other ',
+    });
+    expect(canUseShopee(parsed, 'member', 'user')).toBe(true);
+    expect(canUseShopee(parsed, 'someone-else', 'user')).toBe(false);
+    expect(canUseShopee({ ...config, SHOPEE_PILOT_USER_IDS: ', ,' }, 'someone-else', 'user')).toBe(
+      false,
+    );
+  });
 });

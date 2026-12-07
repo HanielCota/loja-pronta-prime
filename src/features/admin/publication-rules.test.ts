@@ -55,4 +55,14 @@ describe('publicação de aulas', () => {
   ] satisfies PublicationBlock[])('recusa dados incompletos no bloco $kind', (block) => {
     expect(lessonPublicationIssue('Aula', null, [block])).not.toBeNull();
   });
+
+  it.each([Infinity, NaN, 1.5, Number.MAX_SAFE_INTEGER + 1, 0])(
+    'rejects an invalid file size of %s',
+    (size) => {
+      const file = goodBlocks.find((block) => block.kind === 'file')!;
+      expect(
+        lessonPublicationIssue('Aula', null, [{ ...file, data: { ...file.data, size } }]),
+      ).not.toBeNull();
+    },
+  );
 });

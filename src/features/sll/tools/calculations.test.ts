@@ -151,6 +151,22 @@ describe('simulações SLL', () => {
     expect(advertisingLimits(1000, costs, 2000).breakEvenRoas).toBeNull();
     expect(advertisingLimits(5000, costs, 5000).targetRoas).toBeNull();
   });
+  test('finds the first viable price even when nominal rates reach or exceed 100%', () => {
+    const base: SaleCosts = {
+      ...costs,
+      productCents: 1,
+      packagingCents: 0,
+      taxBps: 3333,
+      extraFeeBps: 3333,
+      policy: { mode: 'custom', commissionBps: 3334, fixedCents: 0 },
+    };
+    expect(suggestPrice(base, 0)).toMatchObject({ priceCents: 1, profitCents: 0 });
+    expect(suggestPrice({ ...base, extraFeeBps: 3334 }, 0)).toMatchObject({
+      priceCents: 1,
+      profitCents: 0,
+    });
+    expect(() => suggestPrice({ ...base, productCents: 2 }, 0)).toThrow('não há preço');
+  });
   test('o ROAS arredonda pra cima no centésimo sem erro de ponto flutuante', () => {
     // 1100 / 1000 * 100 em ponto flutuante dá 110,00000000000001: mostrava 1,11×.
     expect(roasRoundedUp(1100, 1000)).toBe(1.1);
@@ -166,6 +182,9 @@ describe('simulações SLL', () => {
     expect(roasRoundedUp(1000, 0)).toBeNull();
     expect(roasRoundedUp(1000, -1)).toBeNull();
     expect(roasRoundedUp(1000, 0.5)).toBeNull();
+    expect(roasRoundedUp(Number.MAX_SAFE_INTEGER, 1)).toBeNull();
+    expect(roasRoundedUp(1, Number.MAX_SAFE_INTEGER)).toBeNull();
+    expect(roasRoundedUp(1, 100_000_000)).toBe(0.01);
     for (let price = 1; price <= 3000; price += 7)
       for (let budget = 1; budget <= price; budget += 13) {
         const roas = roasRoundedUp(price, budget)!;
@@ -236,6 +255,18 @@ describe('entrada e destinos das ferramentas', () => {
     expect(readCalculatorInput(form, 'price').errors.commission).toBeDefined();
     form.set('policy', 'javascript:');
     expect(readCalculatorInput(form, 'price').errors.policy).toBeDefined();
+  });
+  test('validates the full submitted value and refuses files in numeric fields', () => {
+    const form = new FormData();
+    form.set('policy', 'cnpj');
+    form.set('margin', '20');
+    form.set('product', `${' '.repeat(79)}12`);
+    form.set('packaging', new Blob(['file']), 'fixture.txt');
+    const result = readCalculatorInput(form, 'price');
+    expect(result.values.product).toHaveLength(80);
+    expect(result.errors.product).toBeDefined();
+    expect(result.errors.packaging).toBeDefined();
+    expect(result.costs.productCents).toBe(0);
   });
   test('diz o teto quando o valor passa do máximo', () => {
     const form = new FormData();

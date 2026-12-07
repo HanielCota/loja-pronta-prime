@@ -44,6 +44,11 @@ bancos e volumes existentes.
 | Health Check                                              | Ativado, `GET`, HTTP, porta `3000`, caminho `/api/health`, esperado `200` |
 | Health Check: interval / timeout / retries / start period | `10s` / `5s` / `6` / `10s`                                                |
 
+The readiness endpoint checks for a continuous assistant worker heartbeat within the last 90
+seconds, using PostgreSQL time. It returns 503 if the check fails or takes longer than four
+seconds. The separate `/api/health/storage` probe checks bucket access with a five-second
+deadline and caches its result for 30 seconds per process. Use the storage probe for monitoring.
+
 Em **Advanced**, mantenha **Use Docker build cache** ativado. Não preencha o Install Command:
 um comando personalizado faz o Railpack copiar todas as fontes antes da instalação, invalidando
 o cache quando só o código muda. O comando automático continua usando o lockfile congelado.
@@ -110,13 +115,13 @@ Para gerar o secret, rode em um terminal seguro e copie diretamente para o Cooli
 openssl rand -base64 32
 ```
 
-| Opcional              | Quando preencher                                                                                                                                   |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OPENAI_API_KEY`      | OpenAI project key with access to `gpt-image-2.6-flare` for logos and `gpt-transcribe` for voice. Confirm model access and billing before rollout. |
+| Opcional                 | Quando preencher                                                                                                                                                                                                                                                                         |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OPENAI_API_KEY`         | OpenAI project key with access to `gpt-image-2.6-flare` for logos and `gpt-transcribe` for voice. Confirm model access and billing before rollout.                                                                                                                                       |
 | `SELLBRIDGE_DEV_API_KEY` | Runtime secret for the SLL and Loja Pronta supplier catalogs and `/admin/sellbridge`. Browsing uses `suppliers:read`, product photos use `catalog:read`, and continuing with a saved selection uses `links:create`. Verify scopes and expiration with `bun scripts/check-sellbridge.ts`. |
-| `S3_ENDPOINT`         | Endpoint exato de um provedor compatível com S3; omita para AWS S3                                                                                 |
-| `S3_REGION`           | Região real do bucket; padrão do código: `us-east-1`                                                                                               |
-| `S3_FORCE_PATH_STYLE` | `true` se o provedor exigir acesso por caminho; padrão do código: `false`                                                                          |
+| `S3_ENDPOINT`            | Endpoint exato de um provedor compatível com S3; omita para AWS S3                                                                                                                                                                                                                       |
+| `S3_REGION`              | Região real do bucket; padrão do código: `us-east-1`                                                                                                                                                                                                                                     |
+| `S3_FORCE_PATH_STYLE`    | `true` se o provedor exigir acesso por caminho; padrão do código: `false`                                                                                                                                                                                                                |
 
 Região, endpoint e estilo de acesso são opcionais na validação, mas precisam corresponder ao
 provedor escolhido. Se não usar uma variável opcional, **omita**, em vez de deixar vazia.
@@ -268,6 +273,14 @@ Depois de preencher e confirmar os valores reais:
    permissão e a possibilidade de escrever manualmente. Sem `OPENAI_API_KEY`, o microfone aparece como **em breve**.
 
 ## Emails de acesso pela Resend
+
+Migration `0098_account-email-queue` creates the queue for public password recovery and
+sign-in verification. The web process records requests, and the supervised Bun worker
+issues and sends links. Apply the migration before starting the new web process and worker.
+In local development, run `bun run assistant:worker` alongside the web server to process
+these requests. Keep the sender, member origin and application secret stable while retries
+are pending. Log entries tagged `Queued email delivery failed` include the job ID and
+whether the worker exhausted retries or received a permanent rejection.
 
 Cadastre um subdomínio de envio na Resend e publique no DNS os registros retornados pelo
 provedor. Preserve os registros existentes do site e de outras caixas de email. Desative

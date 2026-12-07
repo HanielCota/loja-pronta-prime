@@ -8,7 +8,7 @@ import { db } from '@/server/db';
 import { user } from '@/server/db/schema';
 import { requireAdmin } from './access';
 import type { StoreJourneyImage } from '../store-journey';
-import { isStoreLogoKey } from '../store-images';
+import { isStoreLogoKey } from '@/features/brand/logo-key';
 
 /** Só lê o que a aluna já salvou: não registra visita nem mexe no progresso dela. */
 export async function getAccountStoreJourney(id: string) {

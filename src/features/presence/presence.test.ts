@@ -10,16 +10,29 @@ import {
 } from './presence';
 
 describe('normalizePresencePath', () => {
-  test('tira a busca e o fragmento', () => {
+  test('strips the query string and fragment', () => {
     expect(normalizePresencePath('/sll/metodo?aba=1#topo')).toBe('/sll/metodo');
   });
 
-  test('recusa o que não é caminho interno', () => {
+  test('rejects malformed and external paths', () => {
     expect(normalizePresencePath('https://site.com/x')).toBeNull();
     expect(normalizePresencePath('//site.com/x')).toBeNull();
     expect(normalizePresencePath('/<script>')).toBeNull();
+    expect(normalizePresencePath('/sll\n')).toBeNull();
     expect(normalizePresencePath(`/${'a'.repeat(250)}`)).toBeNull();
     expect(normalizePresencePath(42)).toBeNull();
+  });
+
+  test('keeps only known route shapes and canonical lesson IDs', () => {
+    expect(normalizePresencePath('/sll/cursos/private-slug/')).toBe('/sll/cursos/curso');
+    expect(normalizePresencePath('/loja-pronta/previous-stores/private-id/import')).toBe(
+      '/loja-pronta/previous-stores',
+    );
+    expect(normalizePresencePath('/perfil/private-segment')).toBe('/');
+    expect(normalizePresencePath('/sll/metodo-unrecognized')).toBe('/');
+    expect(normalizePresencePath('/sll/aula/3F2B7C1E-8A4D-4F6B-9C2E-1A2B3C4D5E6F/')).toBe(
+      '/sll/aula/3f2b7c1e-8a4d-4f6b-9c2e-1a2b3c4d5e6f',
+    );
   });
 });
 
@@ -33,7 +46,7 @@ describe('describePresence', () => {
       lessonId: id,
     });
   });
-  test('nomeia as páginas do SLL, da Loja Pronta e do perfil', () => {
+  test('labels SLL, store and profile pages', () => {
     expect(describePresence('/sll')).toEqual({ area: 'SLL', page: 'Painel' });
     expect(describePresence('/sll/metodo/etapa/abc')).toEqual({
       area: 'SLL',
@@ -51,7 +64,7 @@ describe('describePresence', () => {
     expect(describePresence('/perfil')).toEqual({ area: 'Perfil', page: 'Ajustes da conta' });
   });
 
-  test('guarda o id da aula pra mostrar o título', () => {
+  test('keeps the lesson ID for title lookup', () => {
     const id = '3f2b7c1e-8a4d-4f6b-9c2e-1a2b3c4d5e6f';
     expect(describePresence(`/sll/aula/${id}`)).toEqual({
       area: 'SLL',
@@ -60,49 +73,64 @@ describe('describePresence', () => {
     });
   });
 
-  test('mostra o caminho quando não conhece a página', () => {
-    expect(describePresence('/outra')).toEqual({ area: null, page: '/outra' });
+  test('does not display an unrecognized stored path', () => {
+    expect(describePresence('/unknown/private-value')).toEqual({
+      area: null,
+      page: 'Página não identificada',
+    });
+  });
+
+  test('only canonical UUID shapes reach the lesson title lookup', () => {
+    const malformed = `/sll/aula/${'-'.repeat(36)}`;
+    expect(describePresence(malformed)).toEqual({ area: null, page: 'Página não identificada' });
+    expect(describePresence('/sll/aula/3F2B7C1E-8A4D-4F6B-9C2E-1A2B3C4D5E6F').lessonId).toBe(
+      '3f2b7c1e-8a4d-4f6b-9c2e-1a2b3c4d5e6f',
+    );
   });
 });
 
-describe('formatLastSeen e isOnline', () => {
+describe('formatLastSeen and isOnline', () => {
   const now = new Date('2026-10-07T12:00:00Z');
   const ago = (ms: number) => new Date(now.getTime() - ms);
 
-  test('diz há quanto tempo', () => {
+  test('formats relative time', () => {
     expect(formatLastSeen(ago(20_000), now)).toBe('Agora');
     expect(formatLastSeen(ago(5 * 60_000), now)).toBe('Há 5 min');
     expect(formatLastSeen(ago(3 * 3_600_000), now)).toBe('Há 3 h');
   });
 
-  test('passa de minutos pra horas e de horas pra data nas bordas exatas', () => {
+  test('handles the minute, hour and day boundaries', () => {
     expect(formatLastSeen(ago(59_499), now)).toBe('Agora');
     expect(formatLastSeen(ago(60_000), now)).toBe('Há 1 min');
     expect(formatLastSeen(ago(3_599_000), now)).toBe('Há 59 min');
     expect(formatLastSeen(ago(3_600_000), now)).toBe('Há 1 h');
     expect(formatLastSeen(ago(24 * 3_600_000 - 1000), now)).toBe('Há 23 h');
-    // Um aviso do futuro (relógio adiantado) não vira tempo negativo.
     expect(formatLastSeen(new Date(now.getTime() + 60_000), now)).toBe('Agora');
   });
 
-  test('a data mostra a hora do Brasil, não a do servidor', () => {
-    // 01:30 UTC do dia 8 ainda é 22:30 do dia 7 em São Paulo.
+  test('uses São Paulo time for dates', () => {
     const late = new Date('2026-10-08T01:30:00Z');
     const text = formatLastSeen(late, new Date('2026-10-10T12:00:00Z'));
     expect(text).toContain('07/10/2026');
     expect(text).toContain('22:30');
   });
 
-  test('online só dentro da janela', () => {
+  test('requires a timestamp within the inclusive online window', () => {
+    expect(isOnline(ago(-1), now)).toBe(false);
+    expect(isOnline(now, now)).toBe(true);
     expect(isOnline(ago(ONLINE_WINDOW_MS), now)).toBe(true);
     expect(isOnline(ago(ONLINE_WINDOW_MS + 1), now)).toBe(false);
+    expect(isOnline(new Date(NaN), now)).toBe(false);
+  });
+
+  test('invalid timestamps produce a fallback instead of throwing', () => {
+    expect(formatLastSeen(new Date(NaN), now)).toBe('Horário indisponível');
+    expect(formatLastSeen(now, new Date(NaN))).toBe('Horário indisponível');
   });
 });
 
-test('pular gravações recentes não tira a aluna da lista de online', () => {
-  // Só um aviso em dois é pulado: o seguinte já passa do prazo de regravar.
+test('the online window allows one skipped refresh and two missed reports', () => {
   expect(PRESENCE_REFRESH_MS).toBeGreaterThan(HEARTBEAT_MS);
   expect(PRESENCE_REFRESH_MS).toBeLessThan(2 * HEARTBEAT_MS);
-  // Pior caso: gravou, pulou o próximo, perdeu os dois seguintes e o quarto chega na janela.
   expect(4 * HEARTBEAT_MS).toBeLessThanOrEqual(ONLINE_WINDOW_MS);
 });

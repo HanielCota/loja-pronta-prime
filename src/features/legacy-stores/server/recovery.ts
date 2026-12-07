@@ -52,7 +52,7 @@ export async function readRecoveredLegacyCatalog(
       JOIN legacy_customers c ON c.id=s.customer_id WHERE s.id=$2::uuid AND c.user_id=$1
     ), product_store AS (
       SELECT coalesce(linked.id,t.id) id FROM target t LEFT JOIN legacy_stores linked
-        ON linked.id::text=t.record->>'loja_shopee_vinculada_id' AND linked.customer_id=t.customer_id
+        ON linked.id::text=lower(t.record->>'loja_shopee_vinculada_id') AND linked.customer_id=t.customer_id
     ), latest AS (
       SELECT id FROM legacy_catalog_recovery_runs WHERE applied_at IS NOT NULL AND ($3::text IS NULL OR id=$3)
       ORDER BY applied_at DESC,id DESC LIMIT 1
@@ -64,7 +64,7 @@ export async function readRecoveredLegacyCatalog(
     JOIN legacy_product_recoveries r ON r.product_id=p.id AND r.store_id=p.store_id AND r.user_id=$1
     JOIN latest ON latest.id=r.run_id LEFT JOIN legacy_catalog_products b ON b.run_id=r.run_id AND b.id=r.base_product_id
     WHERE ($4::uuid[] IS NULL OR p.id=ANY($4::uuid[])) AND (NOT $5::boolean OR r.status='recovered')
-    ORDER BY p.id LIMIT $6 OFFSET $7 ${options.lock ? 'FOR SHARE OF p,s,c' : ''}`,
+    ORDER BY p.id LIMIT $6 OFFSET $7 ${options.lock ? 'FOR SHARE OF p,s,c,r' : ''}`,
     [
       userId,
       storeId,

@@ -1,7 +1,7 @@
-import { DOMParser, XMLSerializer, type Document, type Element } from '@xmldom/xmldom';
+import { DOMParser, XMLSerializer, type Document, type Element, type Node } from '@xmldom/xmldom';
 import JSZip from 'jszip';
 import { z } from 'zod';
-import type { DeliveryOffer } from './assisted-delivery';
+import { INITIAL_DELIVERY_SIZE, type DeliveryOffer } from './assisted-delivery';
 
 const column = z.string().regex(/^[A-Z]{1,2}$/);
 const layoutSchema = z
@@ -35,7 +35,8 @@ const layoutSchema = z
       ...Object.values(attributes),
     ];
     return new Set(used).size === used.length;
-  });
+  })
+  .refine(({ anchor, firstRow }) => Number(anchor.cell.match(/\d+$/)?.[0]) < firstRow);
 
 export type DeliveryWorkbookLayout = z.infer<typeof layoutSchema>;
 
@@ -56,20 +57,106 @@ export function fitsDeliveryWorkbook(offer: DeliveryOffer, layout: DeliveryWorkb
 
 const SHEET = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const XML_SPACE = 'http://www.w3.org/XML/1998/namespace';
-const MAX_TEMPLATE_BYTES = 8 * 1024 * 1024;
+export const MAX_TEMPLATE_BYTES = 8 * 1024 * 1024;
+const MAX_WORKBOOK_ENTRIES = 512;
+const MAX_EXPANDED_BYTES = 32 * 1024 * 1024;
+const MAX_XML_DEPTH = 64;
+const MAX_XML_NODES = 250_000;
 
-function parseXml(xml: string) {
-  if (xml.length > MAX_TEMPLATE_BYTES || /<!DOCTYPE/i.test(xml))
-    throw new Error('Invalid workbook XML.');
-  return new DOMParser({
-    onError: (_level, message) => {
-      throw new Error(message);
-    },
-  }).parseFromString(xml, 'application/xml');
+// JSZip documents this stream API, but its bundled typings omit it on ZipObject.
+type StreamableEntry = JSZip.JSZipObject & {
+  internalStream(type: 'uint8array'): JSZip.JSZipStreamHelper<Uint8Array>;
+};
+
+function readWorkbookEntry(entry: JSZip.JSZipObject, maxBytes: number, capture: boolean) {
+  return new Promise<{ size: number; xml: string }>((resolve, reject) => {
+    const input = (entry as StreamableEntry).internalStream('uint8array');
+    const decoder = capture ? new TextDecoder('utf-8', { fatal: true }) : undefined;
+    const text: string[] = [];
+    let size = 0;
+    input
+      .on('data', (chunk) => {
+        size += chunk.byteLength;
+        if (size > maxBytes) {
+          input.pause();
+          reject(new Error('Workbook entry exceeds its expanded size limit.'));
+          return;
+        }
+
+        if (decoder) {
+          try {
+            text.push(decoder.decode(chunk, { stream: true }));
+          } catch (error) {
+            input.pause();
+            reject(error);
+          }
+        }
+      })
+      .on('error', reject)
+      .on('end', () => {
+        try {
+          if (decoder) {
+            text.push(decoder.decode());
+          }
+
+          resolve({ size, xml: text.join('') });
+        } catch (error) {
+          reject(error);
+        }
+      })
+      .resume();
+  });
 }
 
-function columnNumber(value: string) {
-  return [...value].reduce((result, letter) => result * 26 + letter.charCodeAt(0) - 64, 0);
+function parseXml(xml: string) {
+  if (/<!DOCTYPE/i.test(xml)) {
+    throw new Error('Invalid workbook XML.');
+  }
+
+  const doc = new DOMParser({
+    onError: (_level, message) => {
+      throw new Error('Invalid workbook XML.', { cause: message });
+    },
+  }).parseFromString(xml, 'application/xml');
+  // Check iteratively before DOM queries and serialization recurse into the document.
+  let node: Node = doc;
+  let depth = 0;
+  let count = 0;
+  while (true) {
+    if (++count > MAX_XML_NODES || depth > MAX_XML_DEPTH) {
+      throw new Error('Workbook XML exceeds its structure limit.');
+    }
+
+    if (node.firstChild) {
+      node = node.firstChild;
+      depth++;
+      continue;
+    }
+
+    while (!node.nextSibling && node.parentNode) {
+      node = node.parentNode;
+      depth--;
+    }
+
+    if (!node.nextSibling) {
+      return doc;
+    }
+
+    node = node.nextSibling;
+  }
+}
+
+function columnNumber(reference: string) {
+  let value = 0;
+  for (const letter of reference) {
+    if (letter < 'A' || letter > 'Z') {
+      break;
+    }
+
+    value = value * 26 + letter.charCodeAt(0) - 64;
+  }
+
+  return value;
 }
 
 function writeCell(
@@ -78,22 +165,31 @@ function writeCell(
   name: string,
   number: number,
   value: string | number,
+  cells: Map<string, Element>,
 ) {
   const ref = `${name}${number}`;
-  const cells = Array.from(row.getElementsByTagNameNS(SHEET, 'c'));
-  const cell =
-    cells.find((item) => item.getAttribute('r') === ref) ?? doc.createElementNS(SHEET, 'c');
-  if (cell.parentNode && (cell.textContent || cell.getElementsByTagNameNS(SHEET, 'f').length))
+  const cell = cells.get(ref) ?? doc.createElementNS(SHEET, 'c');
+  if (cell.parentNode && (cell.textContent || cell.getElementsByTagNameNS(SHEET, 'f').length)) {
     throw new Error('The workbook template contains a value in a product cell.');
-  if (!cell.parentNode) {
-    const next = cells.find(
-      (item) =>
-        columnNumber((item.getAttribute('r') ?? '').replace(/\d/g, '')) > columnNumber(name),
-    );
-    cell.setAttribute('r', ref);
-    row.insertBefore(cell, next ?? null);
   }
-  while (cell.firstChild) cell.removeChild(cell.firstChild);
+
+  if (!cell.parentNode) {
+    const position = columnNumber(name);
+    let next: Element | null = null;
+    for (const [reference, item] of cells) {
+      if (columnNumber(reference) > position) {
+        next = item;
+        break;
+      }
+    }
+
+    cell.setAttribute('r', ref);
+    row.insertBefore(cell, next);
+  }
+
+  while (cell.firstChild) {
+    cell.removeChild(cell.firstChild);
+  }
   if (typeof value === 'number') {
     cell.setAttribute('t', 'n');
     const node = doc.createElementNS(SHEET, 'v');
@@ -118,29 +214,72 @@ export async function fillDeliveryWorkbook(
   layout: DeliveryWorkbookLayout,
   offers: readonly DeliveryOffer[],
 ) {
-  if (template.byteLength > MAX_TEMPLATE_BYTES || offers.length < 1 || offers.length > 5)
+  if (
+    !template.byteLength ||
+    template.byteLength > MAX_TEMPLATE_BYTES ||
+    offers.length < 1 ||
+    offers.length > INITIAL_DELIVERY_SIZE
+  ) {
     throw new Error('Invalid workbook template or delivery size.');
+  }
+
   const zip = await JSZip.loadAsync(template);
-  const sheet = zip.file(layout.worksheet);
-  if (!sheet || !zip.file('xl/workbook.xml')) throw new Error('Workbook sheet missing.');
-  const doc = parseXml(await sheet.async('string'));
+  const entries = Object.values(zip.files);
+  if (
+    entries.length > MAX_WORKBOOK_ENTRIES ||
+    !zip.file(layout.worksheet) ||
+    !zip.file('xl/workbook.xml')
+  ) {
+    throw new Error('Invalid workbook entries.');
+  }
+
+  // The generator may decompress untouched entries when it changes their compression method.
+  let remaining = MAX_EXPANDED_BYTES;
+  let sheetXml = '';
+  let sharedXml: string | undefined;
+  for (const entry of entries) {
+    if (entry.dir) {
+      continue;
+    }
+
+    const sheet = entry.name === layout.worksheet;
+    const shared = entry.name === 'xl/sharedStrings.xml';
+    const { size, xml } = await readWorkbookEntry(
+      entry,
+      Math.min(remaining, MAX_TEMPLATE_BYTES),
+      sheet || shared,
+    );
+    remaining -= size;
+    if (sheet) {
+      sheetXml = xml;
+    } else if (shared) {
+      sharedXml = xml;
+    }
+  }
+
+  const doc = parseXml(sheetXml);
   const data = doc.getElementsByTagNameNS(SHEET, 'sheetData')[0];
   const marker = Array.from(doc.getElementsByTagNameNS(SHEET, 'c')).find(
     (cell) => cell.getAttribute('r') === layout.anchor.cell,
   );
   const value = marker?.getElementsByTagNameNS(SHEET, 'v')[0]?.textContent;
-  const shared = marker?.getAttribute('t') === 's' && zip.file('xl/sharedStrings.xml');
-  const anchor = shared
-    ? parseXml(await shared.async('string')).getElementsByTagNameNS(SHEET, 'si')[Number(value)]
-        ?.textContent
-    : (value ?? marker?.textContent);
-  if (!data || anchor !== layout.anchor.text) throw new Error('Unexpected workbook template.');
+  const sharedIndex = value && /^\d+$/.test(value) ? Number(value) : undefined;
+  const anchor =
+    marker?.getAttribute('t') === 's'
+      ? sharedXml !== undefined && sharedIndex !== undefined && Number.isSafeInteger(sharedIndex)
+        ? parseXml(sharedXml).getElementsByTagNameNS(SHEET, 'si')[sharedIndex]?.textContent
+        : undefined
+      : (value ?? marker?.textContent);
+  if (!data || anchor !== layout.anchor.text) {
+    throw new Error('Unexpected workbook template.');
+  }
 
+  const rows = Array.from(data.getElementsByTagNameNS(SHEET, 'row'));
   for (const [index, offer] of offers.entries()) {
-    if (!fitsDeliveryWorkbook(offer, layout))
+    if (!fitsDeliveryWorkbook(offer, layout)) {
       throw new Error('Product requires additional fields.');
+    }
     const number = layout.firstRow + index;
-    const rows = Array.from(data.getElementsByTagNameNS(SHEET, 'row'));
     let row = rows.find((item) => Number(item.getAttribute('r')) === number);
     if (!row) {
       row = doc.createElementNS(SHEET, 'row');
@@ -161,17 +300,34 @@ export async function fillDeliveryWorkbook(
       [c.width, offer.dimensionsCm.width],
       [c.height, offer.dimensionsCm.height],
     ];
-    if (c.brand && offer.brandId) cells.push([c.brand, offer.brandId]);
+    if (c.brand && offer.brandId) {
+      cells.push([c.brand, offer.brandId]);
+    }
+
     for (const [photoIndex, photoColumn] of c.images.entries()) {
       const url = offer.images[photoIndex];
-      if (url) cells.push([photoColumn, url]);
+      if (url) {
+        cells.push([photoColumn, url]);
+      }
     }
+
     for (const attribute of offer.attributes) {
       const field = c.attributes[attribute.id];
-      if (field)
+      if (field) {
         cells.push([field, attribute.values.map((item) => item.name || item.id).join(', ')]);
+      }
     }
-    for (const [field, contents] of cells) writeCell(doc, row, field, number, contents);
+
+    const existingCells = new Map(
+      Array.from(row.getElementsByTagNameNS(SHEET, 'c'), (cell) => [
+        cell.getAttribute('r') ?? '',
+        cell,
+      ]),
+    );
+    cells.sort(([left], [right]) => columnNumber(left) - columnNumber(right));
+    for (const [field, contents] of cells) {
+      writeCell(doc, row, field, number, contents, existingCells);
+    }
   }
   // The optional cached range can be smaller than the newly filled cells.
   const dimension = doc.getElementsByTagNameNS(SHEET, 'dimension')[0];

@@ -1,8 +1,15 @@
-import { afterAll, afterEach, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, mock, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { eq, inArray } from 'drizzle-orm';
 import { hashPassword } from 'better-auth/crypto';
 import { auth } from '@/server/auth/auth';
+import * as emailDelivery from '@/server/auth/emails';
+import {
+  completePasswordRecovery,
+  hasPasswordRecoveryLink,
+  sendRecoveryLink,
+} from '@/server/auth/password-recovery';
+import { passwordResetIdentifier } from '@/server/auth/password-reset-token';
 import {
   issueStudentTemporaryPassword,
   resetStudentForEmailRecovery,
@@ -14,16 +21,41 @@ import { db } from '@/server/db';
 import { account, session, user, verification } from '@/server/db/schema';
 import { rejection } from '../support/rejection';
 
+const deliverReset = mock(async (_message: { to: string; url: string }) => {});
+mock.module('@/server/auth/emails', () => ({
+  ...emailDelivery,
+  sendPasswordResetEmail: deliverReset,
+}));
+beforeEach(() => deliverReset.mockClear());
+
 const users: string[] = [];
+const adminActor = { userId: randomUUID(), sessionId: randomUUID() };
+
+beforeAll(async () => {
+  await db.insert(user).values({
+    id: adminActor.userId,
+    name: 'Password reset administrator',
+    email: `${adminActor.userId}@example.invalid`,
+    role: 'admin',
+    mustChangePassword: false,
+  });
+  await db.insert(session).values({
+    id: adminActor.sessionId,
+    token: randomUUID(),
+    userId: adminActor.userId,
+    expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+  });
+});
 afterEach(async () => {
   if (users.length) {
-    // Os links de troca de senha não apontam para a conta por chave estrangeira.
+    // Recovery links have no foreign key to the account.
     await db.delete(verification).where(inArray(verification.value, users));
     await db.delete(user).where(inArray(user.id, users));
   }
   users.length = 0;
 });
 afterAll(async () => {
+  await db.delete(user).where(eq(user.id, adminActor.userId));
   await db.$client.end();
 });
 
@@ -117,9 +149,9 @@ test('individual recovery and promotion remove default-password eligibility', as
       });
     } else {
       const student = await db.query.user.findFirst({ where: eq(user.id, id) });
-      expect((await issueStudentTemporaryPassword(id, student!.credentialVersion)).status).toBe(
-        'reset',
-      );
+      expect(
+        (await issueStudentTemporaryPassword(id, student!.credentialVersion, adminActor)).status,
+      ).toBe('reset');
     }
     expect(
       (await db.query.user.findFirst({ where: eq(user.id, id) }))?.usesDefaultStudentPassword,
@@ -132,10 +164,15 @@ test('individual recovery and promotion remove default-password eligibility', as
   }
 });
 
+function deliveredToken() {
+  const [message] = deliverReset.mock.calls[0]!;
+  return new URL(message.url).pathname.split('/').at(-1)!;
+}
+
 test('student reset revokes the password, sessions and reset links and allows email recovery', async () => {
   const id = await fixture();
   const email = `${id}@example.invalid`;
-  expect(await resetStudentForEmailRecovery(id)).toBe('reset');
+  expect(await resetStudentForEmailRecovery(id, adminActor)).toBe('reset');
   expect((await credential(id))?.password).toBeNull();
   const saved = await db.query.user.findFirst({ where: eq(user.id, id) });
   expect(saved?.mustChangePassword).toBe(false);
@@ -143,18 +180,79 @@ test('student reset revokes the password, sessions and reset links and allows em
   expect(await db.select().from(session).where(eq(session.userId, id))).toHaveLength(0);
   expect(await db.select().from(verification).where(eq(verification.value, id))).toHaveLength(0);
   await rejection(auth.api.signInEmail({ body: { email, password: personalPassword } }));
-  await auth.api.requestPasswordReset({ body: { email } });
-  const token = (await db.query.verification.findFirst({
+  expect(await sendRecoveryLink(email, '/redefinir-senha')).toBe(true);
+  const token = deliveredToken();
+  const savedLink = await db.query.verification.findFirst({
     where: eq(verification.value, id),
-  }))!.identifier.slice('reset-password:'.length);
+  });
+  expect(savedLink?.identifier).toBe(passwordResetIdentifier(token));
+  const digest = savedLink!.identifier.split(':').at(-1)!;
+  expect(await hasPasswordRecoveryLink(digest)).toBe(false);
+  expect(await hasPasswordRecoveryLink(token)).toBe(true);
   const password = 'New-personal-password!';
-  await auth.api.resetPassword({ body: { token, newPassword: password } });
+  expect(await completePasswordRecovery(token, password)).toBe(true);
+  expect(await hasPasswordRecoveryLink(token)).toBe(false);
   expect((await auth.api.signInEmail({ body: { email, password } })).user.id).toBe(id);
+});
+
+test('only one concurrent recovery link can change the credential', async () => {
+  const id = await fixture();
+  const email = `${id}@example.invalid`;
+  expect(await sendRecoveryLink(email, '/redefinir-senha')).toBe(true);
+  const first = { token: deliveredToken(), password: 'Replacement-password-new!' };
+  const second = { token: id, password: 'Replacement-password-legacy!' };
+  const results = await Promise.all([
+    completePasswordRecovery(first.token, first.password),
+    completePasswordRecovery(first.token, 'Another-password-same-token!'),
+    completePasswordRecovery(second.token, second.password),
+  ]);
+
+  expect(results.filter(Boolean)).toHaveLength(1);
+  expect(await db.select().from(session).where(eq(session.userId, id))).toHaveLength(0);
+  expect(await db.select().from(verification).where(eq(verification.value, id))).toHaveLength(0);
+  const password = [first.password, 'Another-password-same-token!', second.password][
+    results.indexOf(true)
+  ]!;
+  expect((await auth.api.signInEmail({ body: { email, password } })).user.id).toBe(id);
+});
+
+test('a pending recovery cannot overwrite an administrator-issued temporary password', async () => {
+  const id = await fixture();
+  const email = `${id}@example.invalid`;
+  const { password: passwordService } = await auth.$context;
+  const hash = passwordService.hash;
+  const hashing = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  passwordService.hash = async (password) => {
+    hashing.resolve();
+    await resume.promise;
+    return hash(password);
+  };
+
+  const newPassword = 'Pending-recovery-password!';
+  const pending = completePasswordRecovery(id, newPassword);
+  try {
+    await Promise.race([hashing.promise, pending]);
+    const owner = await db.query.user.findFirst({ where: eq(user.id, id) });
+    const result = await issueStudentTemporaryPassword(id, owner!.credentialVersion, adminActor);
+    expect(result.status).toBe('reset');
+    resume.resolve();
+
+    expect(await pending).toBe(false);
+    const signedIn = await auth.api.signInEmail({ body: { email, password: result.password! } });
+    expect(signedIn.user.id).toBe(id);
+    expect(signedIn.user.mustChangePassword).toBe(true);
+    await rejection(auth.api.signInEmail({ body: { email, password: newPassword } }));
+  } finally {
+    resume.resolve();
+    passwordService.hash = hash;
+    await pending.catch(() => {});
+  }
 });
 
 test('a student without a credential stays eligible for email recovery', async () => {
   const id = await fixture({ withPassword: false });
-  expect(await resetStudentForEmailRecovery(id)).toBe('reset');
+  expect(await resetStudentForEmailRecovery(id, adminActor)).toBe('reset');
   expect(await credential(id)).toBeUndefined();
 });
 
@@ -163,11 +261,11 @@ test('temporary recovery replaces credentials and revokes sessions and links', a
     const id = await fixture({ withPassword });
     const email = `${id}@example.invalid`;
     const previous = await db.query.user.findFirst({ where: eq(user.id, id) });
-    const result = await issueStudentTemporaryPassword(id, previous!.credentialVersion);
+    const result = await issueStudentTemporaryPassword(id, previous!.credentialVersion, adminActor);
     expect(result.status).toBe('reset');
-    expect((await issueStudentTemporaryPassword(id, previous!.credentialVersion)).status).toBe(
-      'changed',
-    );
+    expect(
+      (await issueStudentTemporaryPassword(id, previous!.credentialVersion, adminActor)).status,
+    ).toBe('changed');
     const saved = await db.query.user.findFirst({ where: eq(user.id, id) });
     expect(saved?.credentialVersion).not.toBe(previous?.credentialVersion);
     expect(saved?.mustChangePassword).toBe(true);
@@ -187,7 +285,7 @@ test('temporary recovery replaces credentials and revokes sessions and links', a
       expiresAt: new Date(Date.now() + 3600000),
     });
     const newPassword = 'My personal password after recovery!';
-    await auth.api.resetPassword({ body: { token, newPassword } });
+    expect(await completePasswordRecovery(token, newPassword)).toBe(true);
     const recovered = await auth.api.signInEmail({ body: { email, password: newPassword } });
     expect(recovered.user.mustChangePassword).toBe(false);
   }
@@ -200,27 +298,31 @@ test('temporary recovery requires an active student with a verified email', asyn
   await db.update(user).set({ banned: true }).where(eq(user.id, blocked));
   await db.update(user).set({ emailVerified: false }).where(eq(user.id, unverified));
 
-  expect((await issueStudentTemporaryPassword(admin, null)).status).toBe('not_student');
-  expect((await issueStudentTemporaryPassword(blocked, null)).status).toBe('unavailable');
-  expect((await issueStudentTemporaryPassword(unverified, null)).status).toBe('unavailable');
+  expect((await issueStudentTemporaryPassword(admin, null, adminActor)).status).toBe('not_student');
+  expect((await issueStudentTemporaryPassword(blocked, null, adminActor)).status).toBe(
+    'unavailable',
+  );
+  expect((await issueStudentTemporaryPassword(unverified, null, adminActor)).status).toBe(
+    'unavailable',
+  );
 });
 
-test('conta de admin não muda', async () => {
+test('administrator accounts remain unchanged', async () => {
   const id = await fixture({ role: 'admin' });
   const original = await credential(id);
-  expect(await resetStudentForEmailRecovery(id)).toBe('not_student');
+  expect(await resetStudentForEmailRecovery(id, adminActor)).toBe('not_student');
   expect(await credential(id)).toEqual(original);
   expect(await db.select().from(session).where(eq(session.userId, id))).toHaveLength(1);
   expect(await db.select().from(verification).where(eq(verification.value, id))).toHaveLength(1);
 });
 
-test('conta com função personalizada não muda', async () => {
+test('accounts with custom roles remain unchanged', async () => {
   const id = await fixture({ role: 'suporte' });
-  expect(await resetStudentForEmailRecovery(id)).toBe('not_student');
+  expect(await resetStudentForEmailRecovery(id, adminActor)).toBe('not_student');
 });
 
-test('conta que não existe', async () => {
-  expect(await resetStudentForEmailRecovery(randomUUID())).toBe('missing');
+test('a missing account cannot be reset', async () => {
+  expect(await resetStudentForEmailRecovery(randomUUID(), adminActor)).toBe('missing');
 });
 
 test('rollout selectively revokes retired hashes, including previously promoted accounts', async () => {

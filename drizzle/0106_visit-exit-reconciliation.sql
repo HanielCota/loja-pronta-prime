@@ -1,0 +1,1 @@
+CREATE INDEX "support_impersonation_log_started_idx" ON "support_impersonation_log" USING btree ("created_at","id") WHERE "support_impersonation_log"."kind" = 'started' and "support_impersonation_log"."session_id" is not null;

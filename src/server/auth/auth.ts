@@ -1,16 +1,12 @@
-import { betterAuth } from 'better-auth';
-import { randomUUID } from 'node:crypto';
+import { betterAuth, getCurrentAdapter, type DBAdapter } from 'better-auth';
+import { runWithAdapter } from '@better-auth/core/context';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { nextCookies } from 'better-auth/next-js';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
-import { and, eq, isNull } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { admin } from 'better-auth/plugins';
-import {
-  PASSWORD_MAX_LENGTH,
-  PASSWORD_MIN_LENGTH,
-  RESET_LINK_TTL_HOURS,
-  VERIFICATION_LINK_TTL_HOURS,
-} from '@/config/auth';
+import { AUTH_COOKIE_PREFIX, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@/config/auth';
 import { env } from '@/config/env';
 import { LEADS_ORIGIN } from '@/config/leads';
 import { db } from '@/server/db';
@@ -21,91 +17,83 @@ import {
   authAccessControl,
   authRoles,
 } from '@/features/auth/auth-roles';
-import { recordVisitStep } from '@/features/staff/server/visit-log';
 import { VISIT_SESSION_SECONDS } from '@/features/staff/visit-window';
 import { getMentorshipReviewExpiry } from '@/features/sll/server/mentorship-review-access';
-import { sendPasswordResetEmail, sendVerificationEmail } from './emails';
-import { revokeFirstPasswordLink } from './first-password-link';
-import { reportAuthError } from './report-error';
+import { enqueueEmailVerification } from './account-email-queue';
+import { logAuthLibraryError, reportAuthApiError, reportAuthError } from './report-error';
 import { verifyAccountPassword } from './verify-password';
 
-const ONE_MINUTE = 60;
-
-/** Quem da equipe abriu a sessão com "Entrar como aluna", ou `null` na sessão da própria aluna. */
-function impersonatorOf(session: object): string | null {
-  if (!('impersonatedBy' in session)) return null;
-  const { impersonatedBy } = session;
-  if (typeof impersonatedBy !== 'string' || impersonatedBy.length === 0) return null;
-  return impersonatedBy;
-}
 const ONE_HOUR = 60 * 60;
 const ONE_DAY = 24 * ONE_HOUR;
+const IMPERSONATE_PATH = '/admin/impersonate-user';
+const STOP_IMPERSONATING_PATH = '/admin/stop-impersonating';
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+const visitAdapter = new AsyncLocalStorage<DBAdapter>();
+
+// As ações da visita gravam os cookies só depois das próprias conferências de banco e de acesso:
+// nessas duas rotas o `nextCookies` não grava nada sozinho.
+const cookiePlugin = nextCookies();
+const serverCookies = {
+  ...cookiePlugin,
+  hooks: {
+    ...cookiePlugin.hooks,
+    after: cookiePlugin.hooks.after.map((hook) => ({
+      ...hook,
+      matcher: (ctx: Parameters<typeof hook.matcher>[0]) =>
+        ctx.path !== IMPERSONATE_PATH && ctx.path !== STOP_IMPERSONATING_PATH && hook.matcher(ctx),
+    })),
+  },
+};
+
+/**
+ * Cria a sessão da visita e os cookies assinados pelo mesmo adaptador da transação de quem chama,
+ * pra que a sessão, a conferência de acesso e o registro sejam gravados (ou desfeitos) juntos.
+ */
+export function createStaffVisitSession(tx: Transaction, studentId: string, headers: Headers) {
+  const adapter = drizzleAdapter(tx, { provider: 'pg', schema })(auth.options);
+  return visitAdapter.run(adapter, () =>
+    runWithAdapter(adapter, () =>
+      auth.api.impersonateUser({ body: { userId: studentId }, headers, returnHeaders: true }),
+    ),
+  );
+}
 
 export const auth = betterAuth({
   appName: 'Escala Shop',
+  logger: { level: 'error', log: logAuthLibraryError },
+  onAPIError: { onError: reportAuthApiError },
   baseURL: env.BETTER_AUTH_URL,
-  // Somente os dois endereços da aplicação; o cookie continua restrito ao host do acesso.
+  // Trust only the two application origins and keep the session cookie host-only.
   trustedOrigins: [env.BETTER_AUTH_URL, LEADS_ORIGIN],
   secret: env.BETTER_AUTH_SECRET,
   database: drizzleAdapter(db, { provider: 'pg', schema }),
 
   emailAndPassword: {
     enabled: true,
-    // Não existe cadastro público: as contas são criadas pela integração com a Hotmart.
+    // Accounts are provisioned through Hotmart or the admin panel.
     disableSignUp: true,
     requireEmailVerification: true,
     password: { verify: verifyAccountPassword },
     minPasswordLength: PASSWORD_MIN_LENGTH,
     maxPasswordLength: PASSWORD_MAX_LENGTH,
-    resetPasswordTokenExpiresIn: RESET_LINK_TTL_HOURS * ONE_HOUR,
-    revokeSessionsOnPasswordReset: true,
-    // Quem redefine pelo link do email já escolheu a própria senha: não precisa trocar de novo.
-    // E abrir o link prova que a caixa de email é dela: o email fica confirmado (sem isso, o
-    // login seguinte pediria mais uma confirmação por email).
-    onPasswordReset: async ({ user }) => {
-      await db.transaction(async (tx) => {
-        const version = 'credentialVersion' in user ? user.credentialVersion : null;
-        // Preserve a required password change set by a newer administrative reset.
-        const [updated] = await tx
-          .update(schema.user)
-          .set({
-            mustChangePassword: false,
-            usesDefaultStudentPassword: false,
-            emailVerified: true,
-            credentialVersion: randomUUID(),
-          })
-          .where(
-            and(
-              eq(schema.user.id, user.id),
-              typeof version === 'string'
-                ? eq(schema.user.credentialVersion, version)
-                : isNull(schema.user.credentialVersion),
-            ),
-          )
-          .returning({ id: schema.user.id });
-
-        if (updated) {
-          await revokeFirstPasswordLink(tx, user.id);
-        }
-      });
-    },
-    sendResetPassword: async ({ user, url }) => {
-      // Sem await: o tempo de resposta não pode denunciar se o email existe.
-      void sendPasswordResetEmail({ to: user.email, url }).catch((error: unknown) =>
-        reportAuthError('envio do email de redefinição', error),
-      );
-    },
   },
 
   emailVerification: {
-    // Quem tenta entrar sem ter confirmado o email recebe um link novo na hora;
-    // sem isso a conta ficaria presa, porque a confirmação nunca chegaria.
+    // Reissue verification when the student signs in with an unverified address.
     sendOnSignIn: true,
-    expiresIn: VERIFICATION_LINK_TTL_HOURS * ONE_HOUR,
     sendVerificationEmail: async ({ user, url }) => {
-      void sendVerificationEmail({ to: user.email, url }).catch((error: unknown) =>
-        reportAuthError('envio do email de confirmação', error),
+      // Keep Better Auth's password check and replace its address-only confirmation link.
+      const callback = new URL(
+        new URL(url).searchParams.get('callbackURL') ?? '/',
+        env.BETTER_AUTH_URL,
       );
+      const version = 'credentialVersion' in user ? user.credentialVersion : null;
+      await enqueueEmailVerification(
+        user.id,
+        user.email,
+        typeof version === 'string' ? version : null,
+        callback.searchParams.get('next') ?? undefined,
+      ).catch((error: unknown) => reportAuthError('verification email enqueue', error));
     },
   },
 
@@ -117,8 +105,8 @@ export const auth = betterAuth({
        */
       mustChangePassword: { type: 'boolean', required: false, defaultValue: true, input: false },
       /**
-       * Como ela quer ser chamada (perfil), separado do nome completo da compra: a saudação usa
-       * este inteiro ("Ana Paula"), e o nome completo continua igual. Só o servidor grava.
+       * Store the full preferred name for greetings separately from the name on the purchase.
+       * Only the server can update it.
        */
       preferredName: { type: 'string', required: false, input: false },
       credentialVersion: { type: 'string', required: false, input: false, returned: false },
@@ -127,26 +115,24 @@ export const auth = betterAuth({
 
   session: {
     expiresIn: 30 * ONE_DAY,
-    // A sessão só é lida nas páginas (componentes de servidor), que não conseguem regravar o
-    // cookie: renovar só no banco deixaria banco e cookie com validades diferentes. Sem
-    // renovação, os dois concordam: 30 dias a partir do login.
+    // Server Components cannot rewrite the session cookie. A fixed lifetime keeps the
+    // database and cookie expiry aligned.
     disableSessionRefresh: true,
   },
 
-  // As telas usam Server Actions (com limite próprio por email, em rate-limit.ts). As mesmas
-  // ações via HTTP ficam desligadas pra não existir um caminho alternativo sem esse limite.
-  // Email links and session reads remain available over HTTP.
+  // Login e troca de credenciais só pelas Server Actions com limite de tentativas. A rota do App
+  // Router já só expõe a sessão e a saúde; desligar aqui também protege se ela mudar.
   disabledPaths: [
     '/sign-in/email',
     '/sign-up/email',
     '/request-password-reset',
     '/reset-password',
     '/send-verification-email',
+    '/verify-email',
     '/change-password',
     // Sign-out must use the Server Action so staff visits return and record their exit.
     '/sign-out',
-    // Nada na plataforma usa estas: fechadas até existir uma tela (e regras) pra elas. Sem isso,
-    // uma aluna logada trocaria o próprio nome (que aparece na saudação) pela API.
+    // Profile and session mutations must use the application workflows.
     '/update-user',
     '/change-email',
     '/delete-user',
@@ -155,36 +141,45 @@ export const auth = betterAuth({
     '/revoke-other-sessions',
     '/list-sessions',
     '/update-session',
-    // Confere a senha de quem está logada: aberta, seria um jeito de chutar a senha sem o limite
-    // de 5 por minuto da troca de senha (o "scope: server" dela não fecha o HTTP).
+    // Password verification must go through the rate-limited password change workflow.
     '/verify-password',
-    // O plugin admin só é usado pelo servidor (auth.api.*), nunca pelo navegador.
+    // Restrict the admin plugin to server-side callers.
     ...ADMIN_PLUGIN_PATHS,
   ],
-  rateLimit: {
-    enabled: true,
-    window: ONE_MINUTE,
-    max: 100,
-  },
+  // O limite fica na rota do App Router: contador no banco (vale entre réplicas) e IP pelos proxies
+  // confiáveis. O da biblioteca guardaria a contagem na memória de cada réplica.
+  rateLimit: { enabled: false },
 
   advanced: {
-    cookiePrefix: 'lojaprontaprime',
-    // Sessão e conta numa consulta só (com join): toda página, aviso de presença e pedaço de
-    // vídeo lê a sessão, e sem isso cada leitura custava duas idas ao banco.
+    cookiePrefix: AUTH_COOKIE_PREFIX,
+    // Read the session and account in one query for pages, presence and video requests.
     database: { joins: true },
   },
 
   hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path === IMPERSONATE_PATH) {
+        // Visita só pelo `createStaffVisitSession`: uma chamada direta à rota fica sem registro.
+        const adapter = visitAdapter.getStore();
+        if (!adapter || (await getCurrentAdapter(ctx.context.adapter)) !== adapter) {
+          throw APIError.fromStatus('FORBIDDEN');
+        }
+      }
+    }),
     after: createAuthMiddleware(async (ctx) => {
       const signedIn = ctx.path === '/sign-in/email' ? ctx.context.newSession : null;
       if (!signedIn) return;
-      const current = await db.query.user.findFirst({
-        columns: { credentialVersion: true },
-        where: eq(schema.user.id, signedIn.user.id),
-      });
+      const [current] = await db
+        .select({ credentialVersion: schema.user.credentialVersion, banned: schema.user.banned })
+        .from(schema.user)
+        .where(eq(schema.user.id, signedIn.user.id))
+        .for('share');
       const version = 'credentialVersion' in signedIn.user ? signedIn.user.credentialVersion : null;
-      // Uma promoção pode acontecer depois da leitura da senha, antes da criação da sessão.
-      if (current && current.credentialVersion === (version ?? null)) return;
+      // A credential or role change can finish between password verification and session creation.
+      if (current && !current.banned && current.credentialVersion === (version ?? null)) {
+        return;
+      }
+
       await db.delete(schema.session).where(eq(schema.session.id, signedIn.session.id));
       throw APIError.from('UNAUTHORIZED', {
         code: 'INVALID_EMAIL_OR_PASSWORD',
@@ -215,23 +210,11 @@ export const auth = betterAuth({
 
           return undefined;
         },
-        // "Entrar como aluna": a entrada vai pro registro da visita com o nome de quem entrou.
-        after: async (session) => {
-          const staffId = impersonatorOf(session);
-          if (!staffId) return;
-          await recordVisitStep({
-            kind: 'started',
-            sessionId: session.id,
-            staffId,
-            studentId: session.userId,
-            action: 'entrar como aluna',
-          });
-        },
       },
     },
   },
 
-  // nextCookies precisa ser o último: grava os cookies de sessão nas Server Actions.
+  // Keep nextCookies last so Server Actions can write the session cookies.
   plugins: [
     admin({
       ac: authAccessControl,
@@ -240,6 +223,6 @@ export const auth = betterAuth({
       impersonationSessionDuration: VISIT_SESSION_SECONDS,
       allowImpersonatingAdmins: false,
     }),
-    nextCookies(),
+    serverCookies,
   ],
 });

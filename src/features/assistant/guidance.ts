@@ -45,23 +45,41 @@ export const adviceSchema = z.object({
 });
 export type AdvicePriority = z.infer<typeof adviceSchema>['priorities'][number];
 
-/** Os dados definem as opções permitidas. A IA apenas prioriza essas opções. */
+/** Derive eligible priorities from measured activity. */
 export function guidanceCandidates(
   items: MetricObservation[],
   windows: MetricWindow[],
 ): AdvicePriority[] {
-  if (!windows.length) return [{ action: 'collect-period', itemId: null }];
+  if (!windows.length) {
+    return [{ action: 'collect-period', itemId: null }];
+  }
+
+  const byId = new Map(windows.map((window) => [window.itemId, window]));
   const candidates: AdvicePriority[] = [];
   for (const item of items) {
-    const window = windows.find((row) => row.itemId === item.itemId);
-    if (!window || window.views === null) continue;
-    if (window.views === 0) {
-      candidates.push({ action: 'review-exposure', itemId: item.itemId });
+    const window = byId.get(item.itemId);
+    if (
+      !window ||
+      window.views === null ||
+      !Number.isSafeInteger(window.views) ||
+      window.views < 0
+    ) {
       continue;
     }
-    if (window.sales === 0) candidates.push({ action: 'review-offer', itemId: item.itemId });
+
+    if (window.views === 0) {
+      candidates.push({ action: 'review-exposure', itemId: item.itemId });
+    } else if (window.sales === 0) {
+      candidates.push({ action: 'review-offer', itemId: item.itemId });
+    }
+
+    if (candidates.length === 24) {
+      break;
+    }
   }
-  return [...candidates.slice(0, 24), { action: 'keep-observing', itemId: null }];
+
+  candidates.push({ action: 'keep-observing', itemId: null });
+  return candidates;
 }
 
 export function validAdvice(priorities: AdvicePriority[], candidates: AdvicePriority[]) {

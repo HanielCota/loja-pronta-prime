@@ -4,13 +4,12 @@ import { runAsStudent } from '@/features/staff/server/impersonation';
 import { refresh } from 'next/cache';
 import { unstable_rethrow } from 'next/navigation';
 import { requireProductAction } from '@/features/products/server/access';
-import { db } from '@/server/db';
-import { sllPlanIntake } from '@/server/db/schema';
+import { recordAssistantIntake } from '@/features/assistant/server/plans';
 import { isSllPlanStoreAge } from '../plan-intake';
 
 export type SllPlanIntakeActionResult = { saved: boolean; message: string };
 
-/** Salva a entrada do plano com acesso conferido no servidor, inclusive em envio adulterado. */
+/** Save the first intake answer after rechecking access inside the write transaction. */
 export async function saveSllPlanIntake(
   _previous: SllPlanIntakeActionResult,
   formData: FormData,
@@ -23,12 +22,11 @@ export async function saveSllPlanIntake(
 
     try {
       const { userId } = await requireProductAction('sll');
-      const now = new Date();
-      await db
-        .insert(sllPlanIntake)
-        .values({ userId, storeAge, answeredAt: now, updatedAt: now })
-        .onConflictDoNothing();
-      // Só a tela de quem respondeu: revalidatePath expiraria o conteúdo de todas as alunas.
+      if (!(await recordAssistantIntake(userId, storeAge, true))) {
+        return { saved: false, message: 'Não foi possível salvar sua resposta. Tente novamente.' };
+      }
+
+      // Refresh only the requesting student's screen.
       refresh();
       return { saved: true, message: 'Resposta salva. Seu plano está pronto para começar.' };
     } catch (error) {

@@ -1,41 +1,80 @@
 import { NextResponse } from 'next/server';
-import { getActiveSession } from '@/features/auth/server/session';
+import { getActiveSession, needsFirstPassword } from '@/features/auth/server/session';
 import { recordPresence } from '@/features/presence/server/record';
 import { visitForRoute } from '@/features/staff/server/impersonation';
 import { readLimitedBody, RequestBodyTooLargeError } from '@/lib/request-body';
 import { hasTrustedOrigin } from '@/server/request/origin';
+import { countMemoryAttempt, type MemoryAttempt } from '@/lib/rate-limit-memory';
+import { databaseErrorMetadata } from '@/server/db/error';
+import { errorMetadata } from '@/lib/error-metadata';
 
-/** O aviso cabe com folga em 4 KB (o caminho e uns 15 campos curtos do aparelho). */
 const MAX_BYTES = 4 * 1024;
+const BODY_TIMEOUT_MS = 5_000;
+const WINDOW_SECONDS = 60;
+const MAX_REPORTS_PER_WINDOW = 60;
+const MAX_ACCOUNTS = 10_000;
+const reportsByAccount = new Map<string, MemoryAttempt>();
 
 const noStore = { 'Cache-Control': 'no-store' };
+const statusByResult = { accepted: 204, invalid: 400, unauthorized: 401 } as const;
 
 /**
- * O aviso de presença das áreas (a página aberta e o aparelho). Rota própria, e não Server Action:
- * a Server Action faria POST no endereço da página, misturando a telemetria com os envios de
- * formulário dela (a conversa conta os salvamentos pelos POSTs).
+ * Accept heartbeats on a separate route so they are distinguishable from page form submissions.
  */
 export async function POST(request: Request) {
-  if (!hasTrustedOrigin(request)) return new NextResponse(null, { status: 403, headers: noStore });
-  const session = await getActiveSession();
-  if (!session) return new NextResponse(null, { status: 401, headers: noStore });
-  // A equipe dentro da conta da aluna não faz a aluna aparecer online nem muda o "visto por último".
-  if ((await visitForRoute('recordPresence')).status !== 'student')
-    return new NextResponse(null, { status: 204, headers: noStore });
-
-  let body: unknown;
-  try {
-    body = JSON.parse(new TextDecoder().decode(await readLimitedBody(request, MAX_BYTES)));
-  } catch (error) {
-    const status = error instanceof RequestBodyTooLargeError ? 413 : 400;
-    return new NextResponse(null, { status, headers: noStore });
+  if (!hasTrustedOrigin(request)) {
+    return new NextResponse(null, { status: 403, headers: noStore });
   }
-  const { path, device } = (body ?? {}) as { path?: unknown; device?: unknown };
-  const saved = await recordPresence({
-    userId: session.user.id,
-    path,
-    device,
-    userAgent: request.headers.get('user-agent'),
-  });
-  return new NextResponse(null, { status: saved ? 204 : 400, headers: noStore });
+
+  try {
+    const session = await getActiveSession();
+    if (!session || needsFirstPassword(session.user)) {
+      return new NextResponse(null, { status: 401, headers: noStore });
+    }
+
+    if ((await visitForRoute('recordPresence')).status !== 'student') {
+      return new NextResponse(null, { status: 204, headers: noStore });
+    }
+
+    const attempts = countMemoryAttempt(
+      reportsByAccount,
+      session.user.id,
+      WINDOW_SECONDS,
+      MAX_ACCOUNTS,
+      Date.now(),
+    );
+    if (attempts > MAX_REPORTS_PER_WINDOW) {
+      return new NextResponse(null, { status: 429, headers: noStore });
+    }
+
+    let body: { path?: unknown; device?: unknown } | null;
+    const timeout = AbortSignal.timeout(BODY_TIMEOUT_MS);
+    const signal = AbortSignal.any([request.signal, timeout]);
+    try {
+      const bytes = await readLimitedBody(request, MAX_BYTES, signal);
+      body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    } catch (error) {
+      if (timeout.aborted && error === timeout.reason) {
+        return new NextResponse(null, { status: 408, headers: noStore });
+      }
+
+      const status = error instanceof RequestBodyTooLargeError ? 413 : 400;
+      return new NextResponse(null, { status, headers: noStore });
+    }
+
+    const result = await recordPresence({
+      userId: session.user.id,
+      sessionId: session.session.id,
+      path: body?.path,
+      device: body?.device,
+      userAgent: request.headers.get('user-agent'),
+    });
+    return new NextResponse(null, { status: statusByResult[result], headers: noStore });
+  } catch (error) {
+    console.error('[presence] Could not record heartbeat.', {
+      errorKind: errorMetadata(error).kind,
+      ...databaseErrorMetadata(error),
+    });
+    return new NextResponse(null, { status: 503, headers: noStore });
+  }
 }

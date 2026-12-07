@@ -5,6 +5,23 @@ recorded separately from code integration.
 
 ## 2026-12-07
 
+- Integrate the unmerged `fix/codebase-audit` branch (2026-11-13 audit) onto main as 49
+  commits, keeping main's behaviour wherever both changed the same area. Highlights: Hotmart
+  webhook event locks, credential-version and body/token limits, recorded-refund recovery;
+  hashed password-recovery and first-access links with an account email queue
+  (`account_email_jobs`) and an explicit `/confirmar-email` step; atomic and audited staff
+  visits with worker reconciliation of missing exits; admin rechecks on every write and
+  one-snapshot listings; Shopee/Bling callback expiry and refresh claims; storage reads and
+  streams with deadlines and `private, no-store` for private media (community photos
+  included); per-account SLL progress locks; shared, IPv6-/64-grouped rate limits; bounded
+  presence, health and cleanup queries.
+- Migrations: the branch's unpublished migrations are regenerated after main's 0098:
+  `0099_codebase-audit-checkpoint` (the branch's 11 checkpoint migrations in one file, plus
+  the hand-written store-job status fix), then `0100_rate-limit-expiry-index` through
+  `0108_bling-refresh-attempt`. All are additive (new tables, columns and indexes) except the
+  one `UPDATE` on blocked clone jobs that already have a recorded result.
+- A manual course choice (`student_experiences.manual_expert`) now counts only while an active
+  manual SLL grant exists.
 - SellBridge benefit bridge: `/api/sellbridge/authorize` now uses its own rate-limit scope
   (`sellBridgeAuthorizePerUser`, 6/min) instead of sharing `sellBridgeEntryPerUser` with the
   supplier-selection hand-off. When the limit is hit, the member is sent to
@@ -333,6 +350,87 @@ recorded separately from code integration.
   failures or a live session removed by another administrator.
 
 ## 2026-11-12
+
+### Audit fixes
+
+- Bind Shopee brand and listing jobs to their original authorization and recheck access before
+  dispatch. Reject old pending jobs without an authorization, preserve read-only reconciliation
+  of uncertain writes and allow a fresh preparation for the currently approved brand.
+- Recheck banner kit exports against the live session, grant, brand and approval after rendering.
+  Bound logo reads, cap queued renders per account and preserve the original approval timestamp.
+- Keep Shopee member credentials out of delivery pages and queue reads. Reveal them through
+  an audited POST for the current assignee and recheck staff authorization before writes and downloads.
+- Bound assisted-delivery template downloads, ZIP expansion and XML traversal. Validate the
+  workbook outside the publication lock and recheck selected offers and eligibility before saving.
+  Bind operator confirmation and recovery forms to the current assignment.
+- Serve profile photos and store logo previews with fresh private URLs and bounded reads.
+  Validate stored logo ownership and gallery references. Recheck photo writers' sessions before
+  committing and retain new images when the database commit outcome is uncertain. Refresh the
+  request's session after changes to a profile photo or display name.
+- Include Sharp's installed platform libraries in the standalone server trace.
+- Require current Loja Pronta access for video and caption requests, issue fresh private media
+  URLs, normalize single byte ranges, and bound caption reads. Publish video and caption changes
+  together and serialize slot replacement and selection of displaced files.
+- Serialize bundled SLL file publication across startup processes sharing a database. Verify
+  the uploaded bytes and bound the time and memory spent reading stored files. Check live
+  publication before serving downloads and return a controlled response on storage failure.
+- Pin Shopee-related HTTPS downloads to a validated address and its IP family on a fresh socket.
+  Close rejected responses immediately instead of continuing to read their bodies.
+- Enforce the recovered listing attribute budget across siblings and descendants. Skip empty
+  child lists without allocating a new dependency path.
+- End staff impersonation when the clock or calculated expiry is invalid.
+- Stop rewriting saturated rate-limit counters and bound expired-counter cleanup per process.
+- Batch supplier catalog upserts, preserve newer offers and reuse the owned import already loaded
+  inside recovered listing transactions.
+- Check live entitlements before claiming Hotmart invitations and scope queue cleanup to the
+  current send attempt.
+- Share one storage health check among concurrent requests and handle missing provider error metadata.
+- Retry interrupted historical support retention within the same day and serialize workers across
+  replicas. Clear names and keys of deleted attachments, redact expired ticket comments and
+  requester links, and revisit records processed by the previous worker. Keep retention from
+  blocking the main marketplace and assistant worker loop.
+- Apply Brasília midnight exactly to manual purchase dates, reject invalid reference times and
+  normalize pagination at the recovered catalog query boundary.
+- Count arbitrary historical report labels without looking up inherited object properties.
+- Treat partial S3 bulk deletion as a failure and validate prefix boundaries and pagination.
+- Validate trusted proxy addresses and normalize IPv6 for authentication rate limiting.
+- Report assistant lease renewal failures with the job and attempt identifiers.
+- Commit admin-created accounts, credentials and manual grants together before requesting an invitation.
+- Lock the account when issuing recovery links. Consume the link, update the credential and revoke
+  sessions and other recovery links in one transaction. Invalidate earlier links on password
+  changes or administrative email updates.
+- Bind email confirmation to the issuing account, store only a token digest and invalidate earlier
+  links when the account email changes. Old address-only confirmation links prompt a fresh sign-in.
+- Bound support WhatsApp click recording per process and trusted IP, skip speculative requests,
+  and record eligible navigations after the redirect. Cache and atomically update contact settings.
+- Apply administrative access revocations to the underlying grants even when membership is missing.
+  Recheck the account email under lock and reconcile existing Hotmart buyers in one set-based
+  statement using the same entitlement predicate as member access.
+- Apply manual expert preferences only while a manual SLL grant is active.
+- Require fresh authorization for SLL images and downloads, rotate generated image URLs away from
+  earlier browser cache entries, and stream covers and banners without buffering the entire object.
+- Keep keyboard focus visible in scrollable sidebars, reserve space for outlines and suppress
+  the fade in forced-colors mode. Reveal focused links immediately when a sidebar group opens.
+- Validate stored presence lesson IDs before querying UUID columns, skip invalid device text, and
+  cap heartbeats per account and process. Keep older database timestamps from replacing newer rows.
+- Serialize SLL progress per student and track, read stage availability inside the write transaction,
+  and preserve JSON authorization errors for students without access to the requested expert.
+- Read previous versions of lessons, containers, banners and resources under their publication
+  lock before swapping them. Load only history identifiers for the editor and sibling drafts
+  for lesson previews. Require a positive safe integer for stored material sizes.
+- Serialize learning collection membership and ordering changes, derive the track kind for move
+  buttons and apply the new order with one parameterized update. Serialize course highlight toggles.
+- Serialize banner and resource ordering with archive and restore, including resource group
+  publication. Save newly created resources with their draft lesson links in one transaction.
+- Serialize production schema migrations and coordinate catalog imports with administrative writes.
+  Batch new tool links, limit starter lesson references to the Pri catalog, and reject ambiguous
+  inventory references and out-of-range lesson durations before opening the write transaction.
+- Batch lead imports with their activity records and query only the columns used by CSV exports.
+- Create accounts for historical sales in a single set-based statement, with deterministic ties.
+- Serialize Hotmart deliveries by event ID and preserve purchase identity on retry. Apply delayed
+  refunds and chargebacks, and let administrators retry previously ignored terminal events.
+- Reject missing or oversized Hotmart tokens before opening a database connection. Keep a
+  committed event successful when administrative cache invalidation fails.
 
 ### Recovered Shopee connection and publication
 

@@ -28,10 +28,11 @@ bun --env-file=.env.local scripts/reconcile-manual-access.ts --apply
 ```
 
 Production builds ship `build/runtime/reconcile-manual-access.mjs` for execution with Node and
-the target environment's DATABASE_URL. The command emits aggregate counts only. Preview writes
-nothing. Apply runs atomically under the shared entitlement mapping lock (exclusively acquired),
+the target environment's DATABASE_URL. The command emits aggregate counts. Preview reads one
+database snapshot. Apply runs atomically under the entitlement mapping lock (exclusively acquired),
 sets only previously undated grants to the latest proven deadline for that account and product,
-and inserts audit events. It preserves exact purchase timestamps, expired deadlines, refunds,
+and inserts audit events. Its before and after counts use the same evidence and clock. It preserves
+exact purchase timestamps, expired deadlines, refunds,
 administrative exclusions, separate products and already dated manual grants. It does not create
 accounts, credentials, email or new grants. Repeating it cannot extend a dated term.
 

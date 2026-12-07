@@ -73,9 +73,9 @@ describe('página de início da visita', () => {
   });
 
   test('o formulário exige o id da aluna', () => {
-    expect(startVisitSchema.safeParse({ aluna: 'id' }).success).toBe(true);
-    expect(startVisitSchema.safeParse({ aluna: '' }).success).toBe(false);
-    expect(startVisitSchema.safeParse({ aluna: 'x'.repeat(65) }).success).toBe(false);
+    expect(startVisitSchema.safeParse({ studentId: 'id' }).success).toBe(true);
+    expect(startVisitSchema.safeParse({ studentId: '' }).success).toBe(false);
+    expect(startVisitSchema.safeParse({ studentId: 'x'.repeat(65) }).success).toBe(false);
   });
 
   test('número do chamado: só dígitos que cabem no integer do Postgres', () => {

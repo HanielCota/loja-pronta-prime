@@ -3,8 +3,8 @@ import { SUPPORT_TOPICS, type SupportPhones, type SupportTopicId } from './conta
 import type { SupportTicketTopic } from './catalog';
 
 /**
- * Os assuntos do WhatsApp (`contacts.ts`) e os temas do chamado são coisas diferentes: este mapa
- * liga um ao outro sem renomear nada. Pagamento e "Outra coisa" não têm WhatsApp.
+ * Map historical ticket topics to the current WhatsApp topics.
+ * Payment and general requests have no WhatsApp mapping.
  */
 export const WHATSAPP_TOPIC_BY_TICKET_TOPIC: Readonly<
   Record<SupportTicketTopic, SupportTopicId | null>
@@ -22,7 +22,7 @@ export type WhatsappContact = {
   topic: SupportTopicId;
   title: string;
   name: string;
-  /** Vazio: "Em breve", sem link. */
+  /** An empty number shows the coming-soon state. */
   phone: string;
 };
 
@@ -39,12 +39,19 @@ export function whatsappContactFor(
   phones: SupportPhones,
   ticketTopic: string,
 ): WhatsappContact | null {
+  if (!Object.hasOwn(WHATSAPP_TOPIC_BY_TICKET_TOPIC, ticketTopic)) {
+    return null;
+  }
+
   const topic = WHATSAPP_TOPIC_BY_TICKET_TOPIC[ticketTopic as SupportTicketTopic];
-  if (!topic) return null;
+  if (!topic) {
+    return null;
+  }
+
   return whatsappContacts(phones).find((contact) => contact.topic === topic) ?? null;
 }
 
-/** A mesma mensagem pré-preenchida do Perfil: nada da aluna além do assunto. */
+/** Prefill the selected topic without adding any account details. */
 export function whatsappMessage(contact: Pick<WhatsappContact, 'name' | 'title'>): string {
   return `Oi, ${contact.name}! Sou aluna do Escala Shop e preciso de ajuda com: ${contact.title}.`;
 }
@@ -54,11 +61,7 @@ export function whatsappHref(contact: WhatsappContact): string | null {
   return whatsappLink(contact.phone, whatsappMessage(contact));
 }
 
-export function isWhatsappTopic(value: string): value is SupportTopicId {
-  return SUPPORT_TOPICS.some((topic) => topic.id === value);
-}
-
-/** O link que conta o clique e redireciona (só nas telas novas). */
+/** Build the redirect URL and preserve its source for click analytics. */
 export function trackedWhatsappPath(topic: SupportTopicId, source: 'platform' | 'login'): string {
   return `/suporte/whatsapp/${topic}${source === 'login' ? '?origem=login' : ''}`;
 }

@@ -15,11 +15,13 @@ const rowSchema = z.object({
   email: z.string(),
 });
 
-const sourceProducts: Record<string, string> = {
-  '3454404': 'MSL 2.0',
-  '5398231': '| MSL 2.0',
-  '5398081': 'MSL 2.0 + Bônus: Blindada de Mim Mesma',
-};
+const sourceProducts = new Map([
+  ['3454404', 'MSL 2.0'],
+  ['5398231', '| MSL 2.0'],
+  ['5398081', 'MSL 2.0 + Bônus: Blindada de Mim Mesma'],
+]);
+const confirmedStatuses = new Set(['Completo', 'Aprovado']);
+const salesEmail = z.email().max(254);
 
 /** The report has no time zone. The operator must explicitly supply its UTC offset. */
 export function parseSalesDate(value: string, utcOffset: string): Date | null {
@@ -46,20 +48,29 @@ export function prepareSalesHistory(input: unknown, asOf: Date, utcOffset: strin
   }
   const purchases = [];
   const review: { sourceRow: number; reasons: string[] }[] = [];
-  const statuses: Record<string, number> = {};
-  const products: Record<string, number> = {};
+  const statuses = new Map<string, number>();
+  const products = new Map<string, number>();
   for (const row of rows) {
-    statuses[row.status] = (statuses[row.status] ?? 0) + 1;
-    products[row.productId] = (products[row.productId] ?? 0) + 1;
+    statuses.set(row.status, (statuses.get(row.status) ?? 0) + 1);
+    products.set(row.productId, (products.get(row.productId) ?? 0) + 1);
     const reasons: string[] = [];
     const email = row.email.trim().toLowerCase();
     const transaction = row.transaction.trim();
     const name = cleanBuyerName(row.name);
     const purchasedAt = parseSalesDate(row.soldAt, utcOffset);
     const confirmedAt = parseSalesDate(row.confirmedAt, utcOffset);
-    if (sourceProducts[row.productId] !== row.productName) reasons.push('unrecognized-product');
-    if (!['Completo', 'Aprovado'].includes(row.status)) reasons.push('unconfirmed-status');
-    if (!z.email().max(254).safeParse(email).success) reasons.push('invalid-email');
+    if (sourceProducts.get(row.productId) !== row.productName) {
+      reasons.push('unrecognized-product');
+    }
+
+    if (!confirmedStatuses.has(row.status)) {
+      reasons.push('unconfirmed-status');
+    }
+
+    if (!salesEmail.safeParse(email).success) {
+      reasons.push('invalid-email');
+    }
+
     // Installment transactions retain suffixes such as C1; never strip or merge them.
     if (!/^HP[A-Za-z0-9]{1,198}$/.test(transaction)) reasons.push('invalid-transaction');
     if ((occurrences.get(transaction) ?? 0) > 1) reasons.push('duplicate-transaction');
@@ -101,8 +112,8 @@ export function prepareSalesHistory(input: unknown, asOf: Date, utcOffset: strin
       eligibleEmails: new Set(eligible.map((purchase) => purchase.email)).size,
       expiredPurchases: purchases.length - eligible.length,
       storeGrants: 0,
-      statuses,
-      products,
+      statuses: Object.fromEntries(statuses),
+      products: Object.fromEntries(products),
     },
     purchases,
     review,

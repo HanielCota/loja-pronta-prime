@@ -1,11 +1,30 @@
 import { z } from 'zod';
-import type { ShopeeConfiguration } from '@/features/shopee/authorization';
+import { shopeeApplicationId, type ShopeeConfiguration } from '@/features/shopee/authorization';
+import { reportedShopeePriceCents, shopeeReportedPriceSchema } from '@/features/shopee/price';
+import { ShopeeApiError } from '@/features/shopee/server/client';
+import { readShopeeAccess } from '@/features/shopee/server/connection';
 import { readShopeeResource } from '@/features/shopee/server/resources';
 import { readProductModels } from '@/features/shopee/server/variations';
 import { publicationPayloadSchema, shopeeIdSchema } from '../model';
 import { publicationOfferFingerprint } from '../publication-selection';
 import { assertAssistantAccess } from './metrics';
-import { readShopeeAccess } from '@/features/shopee/server/connection';
+
+const cloneSourceResponse = z.object({
+  item_list: z
+    .array(
+      z.looseObject({
+        item_id: shopeeIdSchema,
+        condition: z.literal('NEW'),
+        item_status: z.literal('NORMAL'),
+        has_model: z.boolean().optional(),
+        price_info: z.array(shopeeReportedPriceSchema).min(1),
+        stock_info_v2: z.object({
+          summary_info: z.object({ total_available_stock: z.number().int().nonnegative() }),
+        }),
+      }),
+    )
+    .length(1),
+});
 
 export async function readCloneOffer(
   config: ShopeeConfiguration,
@@ -18,60 +37,66 @@ export async function readCloneOffer(
     config,
     access,
     '/api/v2/product/get_item_base_info',
-    z.object({ item_list: z.array(z.looseObject({ item_id: shopeeIdSchema })) }),
+    cloneSourceResponse,
     { item_id_list: String(itemId) },
     fetcher,
   );
-  const source = result.item_list.find((row) => row.item_id === itemId);
-  if (!source) throw new Error('Anúncio indisponível.');
-  const prices = z
-    .array(z.object({ original_price: z.number(), currency: z.string().optional() }))
-    .min(1)
-    .parse(source.price_info);
-  const price =
-    prices.find((row) => row.currency === 'BRL') ?? (prices.length === 1 ? prices[0] : undefined);
-  const stock = z
-    .object({ summary_info: z.object({ total_available_stock: z.number().int().nonnegative() }) })
-    .parse(source.stock_info_v2);
+  const [source] = result.item_list;
+  if (!source || source.item_id !== itemId) {
+    throw new ShopeeApiError('response');
+  }
+
+  const priceCents = reportedShopeePriceCents(source.price_info);
+  if (priceCents === null) {
+    throw new ShopeeApiError('response');
+  }
+
   const models = await readProductModels(config, access, itemId, fetcher);
-  const variations = models.tier_variation.length
+  const hasVariations = models.tier_variation.length > 0;
+  if (
+    hasVariations !== models.model.length > 0 ||
+    (source.has_model !== undefined && source.has_model !== hasVariations)
+  ) {
+    throw new ShopeeApiError('response');
+  }
+
+  const variations = hasVariations
     ? {
         tier_variation: models.tier_variation,
-        model: models.model.map((model) => ({
-          model_sku: model.model_sku,
-          tier_index: model.tier_index,
-          original_price: z.number().positive().parse(model.price_info?.[0]?.original_price),
-          normal_stock: z
-            .number()
-            .int()
-            .nonnegative()
-            .parse(model.stock_info_v2?.summary_info.total_available_stock),
-        })),
+        model: models.model.map((model) => {
+          const modelPriceCents = reportedShopeePriceCents(model.price_info);
+          const stock = model.stock_info_v2?.summary_info.total_available_stock;
+          if (modelPriceCents === null || stock === undefined) {
+            throw new ShopeeApiError('response');
+          }
+
+          return {
+            model_sku: model.model_sku,
+            tier_index: model.tier_index,
+            original_price: modelPriceCents / 100,
+            normal_stock: stock,
+          };
+        }),
       }
     : undefined;
   const payload = publicationPayloadSchema.parse({
     ...source,
     item_sku:
       typeof source.item_sku === 'string' && source.item_sku ? source.item_sku : `item-${itemId}`,
-    original_price: price?.original_price,
-    normal_stock: stock.summary_info.total_available_stock,
-    condition: 'NEW',
-    item_status: 'NORMAL',
+    original_price: priceCents / 100,
+    normal_stock: source.stock_info_v2.summary_info.total_available_stock,
     logistic_info: z
       .array(z.looseObject({ enabled: z.boolean() }))
       .parse(source.logistic_info)
       .filter((row) => row.enabled),
     variations,
   });
-  // Produtos usados ou em estado diferente precisam de outro contrato; não converte silenciosamente.
-  if (source.condition !== 'NEW' || source.item_status !== 'NORMAL')
-    throw new Error('Anúncio não elegível.');
   const fingerprint = publicationOfferFingerprint(payload, {
     userId,
     shopId: access.shopId,
-    applicationId: `${config.SHOPEE_ENVIRONMENT}:${config.SHOPEE_PARTNER_ID}`,
+    applicationId: shopeeApplicationId(config),
   });
-  return { itemId, payload, fingerprint };
+  return { itemId, payload, fingerprint, source };
 }
 
 export function newCloneTemplate(
@@ -97,7 +122,10 @@ export function newCloneTemplate(
 }
 
 export async function userCloneOffers(userId: string, itemIds: number[]) {
-  if (process.env.SHOPEE_DUPLICATION_ENABLED !== 'true') return [];
+  if (process.env.SHOPEE_DUPLICATION_ENABLED !== 'true') {
+    return [];
+  }
+
   const config = await assertAssistantAccess(userId, 'sll');
   const access = await readShopeeAccess(userId, config);
   const output: Awaited<ReturnType<typeof readCloneOffer>>[] = [];
@@ -107,7 +135,11 @@ export async function userCloneOffers(userId: string, itemIds: number[]) {
         .slice(start, start + 4)
         .map((itemId) => readCloneOffer(config, access, userId, itemId)),
     );
-    for (const result of results) if (result.status === 'fulfilled') output.push(result.value);
+    for (const result of results) {
+      if (result.status === 'fulfilled') {
+        output.push(result.value);
+      }
+    }
   }
   return output;
 }

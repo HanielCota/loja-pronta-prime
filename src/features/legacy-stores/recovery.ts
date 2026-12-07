@@ -48,6 +48,14 @@ export const recoveredItemSchema = z
   .passthrough();
 export type RecoveredItem = z.infer<typeof recoveredItemSchema>;
 
+export const RECOVERED_IMAGE_TYPES: readonly string[] = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'image/avif',
+];
+
 export type ArchivedImage = {
   key: string;
   sha256: string;
@@ -266,9 +274,7 @@ function archivedImage(url: string, manifest: ImageManifest): ArchivedImage | nu
     asset.key !== `recovery/shopee/images/sha256/${asset.sha256}` ||
     !Number.isSafeInteger(asset.bytes) ||
     asset.bytes <= 0 ||
-    !['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'].includes(
-      asset.contentType,
-    )
+    !RECOVERED_IMAGE_TYPES.includes(asset.contentType)
   )
     return null;
   return {

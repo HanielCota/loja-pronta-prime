@@ -84,6 +84,21 @@ describe('dados observados e comparação', () => {
       leftCtr: null,
     });
   });
+  test('rejects invalid period endpoints and unsafe counters', () => {
+    expect(
+      compareCategories({ ...left, end: 'invalid' }, { ...right, end: 'invalid' }).status,
+    ).toBe('incomparable');
+    for (const invalid of [NaN, Infinity, -Infinity, 100.5, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(compareCategories({ ...left, views: invalid }, right).status).toBe('insufficient');
+      expect(clickThroughRate({ ...left, clicks: invalid, impressions: 200 })).toBeNull();
+      expect(clickThroughRate({ ...left, clicks: 10, impressions: invalid })).toBeNull();
+    }
+  });
+
+  test('rejects an observation deadline outside the supported date range', () => {
+    const lastDate = new Date(8_640_000_000_000_000);
+    expect(batchObservationState(lastDate, lastDate)).toEqual({ status: 'invalid', readyAt: null });
+  });
   test('mudança de categoria durante a janela invalida a comparação', () => {
     const item = {
       itemId: 1,

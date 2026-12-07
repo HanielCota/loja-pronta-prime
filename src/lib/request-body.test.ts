@@ -74,6 +74,24 @@ describe('limite do corpo recebido', () => {
     expect(request.body?.locked).toBe(false);
   });
 
+  test('cancels an upstream body stalled after response headers', async () => {
+    const controller = new AbortController();
+    let cancelled = false;
+    const upstream = new Response(
+      new ReadableStream({
+        cancel: () => {
+          cancelled = true;
+        },
+      }),
+    );
+    const read = readLimitedBody(upstream, 12, controller.signal);
+    controller.abort(new Error('Read deadline exceeded'));
+
+    await expect(read).rejects.toThrow('Read deadline exceeded');
+    expect(cancelled).toBe(true);
+    expect(upstream.body?.locked).toBe(false);
+  });
+
   test('formulário mantém campos e arquivo após limitar o corpo', async () => {
     const form = new FormData();
     form.set('alt', 'Minha imagem');
@@ -84,6 +102,24 @@ describe('limite do corpo recebido', () => {
     );
     expect(parsed.get('alt')).toBe('Minha imagem');
     expect(await (parsed.get('file') as File).text()).toBe('conteúdo');
+  });
+
+  test('an aborted multipart read cancels the source stream', async () => {
+    const abort = new AbortController();
+    let cancelled = false;
+    const request = new Request('http://localhost/upload', {
+      method: 'POST',
+      headers: { 'content-type': 'multipart/form-data; boundary=test' },
+      body: new ReadableStream({
+        cancel: () => {
+          cancelled = true;
+        },
+      }),
+    });
+    const read = readLimitedFormData(request, 4096, abort.signal);
+    abort.abort(new Error('Upload cancelled'));
+    await expect(read).rejects.toThrow('Upload cancelled');
+    expect(cancelled).toBe(true);
   });
 
   test('limita também campos multipart e recusa formato incorreto', async () => {

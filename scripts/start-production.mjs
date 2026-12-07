@@ -1,21 +1,31 @@
 import { spawn } from 'node:child_process';
 
-// Um container possui os dois processos. Se um cair, a hospedagem reinicia o conjunto.
+// The web server and worker share a lifecycle so the host can restart them together.
 const children = new Set();
 let stopping = false;
 let exitCode = 0;
 let killTimer;
 function stop(code = 0) {
-  if (stopping) return;
+  if (stopping) {
+    return;
+  }
+
   stopping = true;
   exitCode = code;
-  for (const child of children) child.kill('SIGTERM');
+  for (const child of children) {
+    child.kill('SIGTERM');
+  }
+
   killTimer = setTimeout(() => {
-    for (const child of children) child.kill('SIGKILL');
+    for (const child of children) {
+      child.kill('SIGKILL');
+    }
   }, 30_000);
   killTimer.unref();
 }
-for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => stop());
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => stop());
+}
 function start(file) {
   const child = spawn(process.execPath, [file], {
     stdio: 'inherit',
@@ -23,7 +33,8 @@ function start(file) {
   });
   children.add(child);
   return new Promise((resolve) => {
-    child.once('error', () => {
+    child.once('error', (error) => {
+      console.error(`[runtime] Could not start ${file}.`, { code: error.code });
       stop(1);
     });
     child.once('close', (code) => {
@@ -36,18 +47,17 @@ function start(file) {
     });
   });
 }
-// Função própria pra sair cedo quando a migração falha, sem subir o servidor nem o worker.
 async function run() {
   const migrated = await start('migrate.cjs');
   if (migrated !== 0 || stopping) {
-    process.exitCode = migrated || exitCode;
+    process.exitCode = stopping ? exitCode : migrated;
     return;
   }
   await Promise.all(
     ['server.js', 'assistant-worker.cjs'].map(async (file) => {
       const code = await start(file);
       if (!stopping) {
-        console.error(`[runtime] ${file} encerrou; reiniciando a aplicação.`);
+        console.error(`[runtime] ${file} exited. Stopping the application.`, { code });
         stop(code || 1);
       }
     }),

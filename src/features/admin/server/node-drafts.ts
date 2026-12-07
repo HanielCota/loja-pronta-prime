@@ -9,6 +9,7 @@ import {
   learningBanners,
   learningResources,
   learningNodeDrafts,
+  learningNodeHistory,
   type LearningDraftBlock,
   type LearningNodeDraftData,
 } from '@/server/db/schema';
@@ -41,6 +42,15 @@ export async function getNodeDraftForUpdate(tx: DbTransaction, kind: DraftKind, 
   return draft;
 }
 
+/** Read history under the same node lock that protects the version swap. */
+export async function readPreviousNodeVersion(tx: DbTransaction, kind: DraftKind, nodeId: string) {
+  const previous = await tx.query.learningNodeHistory.findFirst({
+    columns: { data: true },
+    where: and(eq(learningNodeHistory.kind, kind), eq(learningNodeHistory.nodeId, nodeId)),
+  });
+  return previous?.data;
+}
+
 /**
  * Abre uma transação com o rascunho do item travado até o fim. Quem lê o rascunho, demora (um
  * envio ao bucket, uma conferência) e depois grava precisa reler aqui dentro: sem a trava, duas
@@ -51,10 +61,15 @@ export async function withNodeDraftLock<T>(
   kind: DraftKind,
   nodeId: string,
   run: (tx: DbTransaction) => Promise<T>,
+  beforeNodeLock?: (tx: DbTransaction) => Promise<void>,
 ): Promise<T> {
   return db.transaction(async (tx) => {
+    if (beforeNodeLock) {
+      await beforeNodeLock(tx);
+    }
+
     await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtext(${`node-draft:${kind}:${nodeId}`}))`,
+      sql`select pg_advisory_xact_lock(hashtext(${`node-draft:${kind}:${nodeId.toLowerCase()}`}))`,
     );
     const table = {
       lesson: learningLessons,

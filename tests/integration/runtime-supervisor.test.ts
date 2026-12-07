@@ -2,6 +2,8 @@ import { expect, test } from 'bun:test';
 import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { once } from 'node:events';
+import { spawn } from 'node:child_process';
 
 const script = path.resolve('scripts/start-production.mjs');
 async function fixture(migration: string, server: string, worker: string) {
@@ -47,3 +49,30 @@ test('a queda do worker encerra a web para a hospedagem reiniciar o conjunto', a
     await rm(folder, { recursive: true, force: true });
   }
 });
+
+test.skipIf(process.platform === 'win32')(
+  'a shutdown during migration stops startup cleanly',
+  async () => {
+    const folder = await fixture(
+      "process.on('SIGTERM', () => process.exit(9)); console.log('migration-started'); setInterval(() => {}, 1000)",
+      "require('fs').writeFileSync('web-started', 'yes')",
+      "require('fs').writeFileSync('worker-started', 'yes')",
+    );
+    const child = spawn('node', [script], { cwd: folder, stdio: ['ignore', 'pipe', 'ignore'] });
+    const closed = once(child, 'close');
+    try {
+      await once(child.stdout, 'data');
+      child.kill('SIGTERM');
+      expect(await closed).toEqual([0, null]);
+      expect(await Bun.file(path.join(folder, 'web-started')).exists()).toBe(false);
+      expect(await Bun.file(path.join(folder, 'worker-started')).exists()).toBe(false);
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill('SIGTERM');
+      }
+
+      await closed;
+      await rm(folder, { recursive: true, force: true });
+    }
+  },
+);

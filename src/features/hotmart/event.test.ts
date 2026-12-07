@@ -170,6 +170,14 @@ describe('avisos da Hotmart', () => {
     ).toBe(false);
   });
 
+  test('accepts a delayed terminal event and rejects an invalid event timestamp', () => {
+    const active = { lastEventAt: new Date('2026-10-06T12:00:00Z'), active: true };
+    const earlier = new Date('2026-10-05T12:00:00Z');
+    expect(shouldApplyEvent(active, { createdAt: earlier, active: false })).toBe(true);
+    expect(shouldApplyEvent(active, { createdAt: earlier, active: true })).toBe(false);
+    expect(shouldApplyEvent(undefined, { createdAt: new Date(NaN), active: false })).toBe(false);
+  });
+
   test('aponta quando a mesma transação chega com outro email ou produto', () => {
     const purchase = { buyerEmail: 'ana@exemplo.com', productUcode: 'curso' };
     expect(transactionMismatch(undefined, purchase)).toBeNull();

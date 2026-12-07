@@ -10,13 +10,33 @@ process.env.SUPPLIER_FEEDS = JSON.stringify([
   },
 ]);
 let failUnlock = false;
+let failAcquire = false;
 let acquired = false;
 const releases: boolean[] = [];
+let unlocks = 0;
 const client = {
-  query: async (sql: string) => {
-    if (sql.includes('pg_try_advisory_lock')) return { rows: [{ locked: acquired }] };
-    if (failUnlock) throw new Error('Connection interrupted during unlock');
-    return { rows: [{ pg_advisory_unlock: false }] };
+  query: async (query: string | { text: string }) => {
+    const sql = typeof query === 'string' ? query : query.text;
+    if (sql.includes('pg_try_advisory_lock')) {
+      if (failAcquire) {
+        throw new Error('Connection interrupted during acquisition');
+      }
+
+      return { rows: [{ locked: acquired }] };
+    }
+
+    if (sql.includes('pg_advisory_unlock')) {
+      unlocks++;
+      if (failUnlock) {
+        throw new Error('Connection interrupted during unlock');
+      }
+
+      return { rows: [{ unlocked: true }] };
+    }
+
+    return {
+      rows: [['test', 'lock-test', 'cd5abc19-f2b7-4fa1-a45c-3d9710e870e9', null, null, null]],
+    };
   },
   release: (discard: boolean) => {
     releases.push(discard);
@@ -25,7 +45,9 @@ const client = {
 mock.module('@/server/db', () => ({
   db: {
     select: () => ({
-      from: () => ({ where: () => ({ limit: async () => [{ userId: 'test' }] }) }),
+      from: () => ({
+        where: () => ({ orderBy: () => ({ limit: async () => [{ userId: 'test' }] }) }),
+      }),
     }),
     update: () => ({ set: () => ({ where: async () => {} }) }),
     $client: { connect: async () => client },
@@ -38,11 +60,17 @@ afterAll(() => {
 });
 
 test('supplier lock contention releases the checked out connection', async () => {
+  releases.length = 0;
+  unlocks = 0;
+  acquired = false;
   await syncSupplierFeeds();
   expect(releases).toEqual([false]);
+  expect(unlocks).toBe(0);
 });
 
 test('failed supplier unlock discards the connection even when cleanup throws', async () => {
+  releases.length = 0;
+  unlocks = 0;
   failUnlock = true;
   acquired = true;
   await syncSupplierFeeds({
@@ -50,5 +78,15 @@ test('failed supplier unlock discards the connection even when cleanup throws', 
       throw new Error('Feed unavailable');
     },
   });
-  expect(releases).toEqual([false, true]);
+  expect(releases).toEqual([true]);
+  expect(unlocks).toBe(1);
+});
+
+test('a lost acquisition response discards the connection without writing a feed result', async () => {
+  releases.length = 0;
+  unlocks = 0;
+  failAcquire = true;
+  await syncSupplierFeeds();
+  expect(releases).toEqual([true]);
+  expect(unlocks).toBe(0);
 });

@@ -4,10 +4,16 @@ import type { SaleCosts } from './calculations';
 
 export type CalculatorKind = 'price' | 'discount' | 'ads';
 
-/** Passou do teto: diz qual é, em vez de chamar de inválido um número bem escrito. */
+/** Show the applicable limit when a well-formed value exceeds it. */
 function aboveLimitMessage(max: number) {
-  if (max === MAX_PRICE_CENTS) return 'Use no máximo R$ 1.000.000,00.';
-  if (max < 10_000) return 'Use um percentual menor que 100%.';
+  if (max === MAX_PRICE_CENTS) {
+    return 'Use no máximo R$ 1.000.000,00.';
+  }
+
+  if (max < 10_000) {
+    return 'Use um percentual menor que 100%.';
+  }
+
   return 'Use no máximo 100%.';
 }
 
@@ -17,11 +23,16 @@ export function readCalculatorInput(form: FormData, kind: CalculatorKind) {
   function field(name: string) {
     const value = form.get(name);
     values[name] = typeof value === 'string' ? value.slice(0, 80) : '';
-    return values[name]!;
+    return value === null ? '' : value;
   }
   function number(name: string, max = MAX_PRICE_CENTS, optional = false, positive = false) {
     const raw = field(name);
-    const parsed = optional && !raw.trim() ? 0 : parseDecimalInput(raw);
+    const parsed =
+      typeof raw !== 'string' || raw.length > 80
+        ? null
+        : optional && !raw.trim()
+          ? 0
+          : parseDecimalInput(raw);
     if (parsed !== null && parsed > max) {
       errors[name] = aboveLimitMessage(max);
       return 0;
@@ -34,20 +45,23 @@ export function readCalculatorInput(form: FormData, kind: CalculatorKind) {
     }
     return parsed;
   }
-  // Sem tipo de conta válido, fica a regra padrão da Shopee e o erro avisa a aluna.
-  function feePolicy(selected: string): FeePolicy {
-    if (selected === 'custom')
+  function feePolicy(selected: FormDataEntryValue): FeePolicy {
+    if (selected === 'custom') {
       return {
         mode: 'custom',
         commissionBps: number('commission', 10_000),
         fixedCents: number('fixed'),
       };
-    if (['cnpj', 'cpf', 'cpf-volume'].includes(selected))
+    }
+
+    if (selected === 'cnpj' || selected === 'cpf' || selected === 'cpf-volume') {
       return {
         mode: 'shopee',
         seller: selected === 'cnpj' ? 'cnpj' : 'cpf',
         moreThan450Orders: selected === 'cpf-volume',
       };
+    }
+
     errors.policy = 'Escolha o tipo da sua conta.';
     return { mode: 'shopee', seller: 'cnpj', moreThan450Orders: false };
   }

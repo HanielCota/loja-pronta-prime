@@ -2,10 +2,58 @@ import { randomUUID } from 'node:crypto';
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { auth } from '@/server/auth/auth';
+import { brasiliaDate } from '@/features/support/support-hours';
 import { expectNoA11yViolations, signIn } from './support/auth';
 import { closeDatabase, database, PASSWORD, studentEmail } from './support/students';
 
 test.afterAll(closeDatabase);
+
+for (const mobile of [false, true]) {
+  for (const dark of [false, true]) {
+    const title = `staff visit on ${mobile ? 'mobile' : 'desktop'} in ${dark ? 'dark' : 'light'} mode`;
+    test(title, async ({ browser }) => {
+      test.setTimeout(90_000);
+      const suffix = randomUUID();
+      const admin = await createAccount(`staff-visit-admin-${suffix}`, true);
+      const target = await createAccount(`staff-visit-student-${suffix}`);
+      const context = await browser.newContext({
+        javaScriptEnabled: !mobile || dark,
+        colorScheme: dark ? 'dark' : 'light',
+        viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 1000 },
+      });
+      try {
+        const page = await context.newPage();
+        await signIn(page, admin.email, PASSWORD, `/admin/contas/${target.id}`);
+        await page.locator('summary').filter({ hasText: 'Entrar como aluna' }).click();
+        const enter = page.getByRole('button', { name: 'Entrar', exact: true });
+        if (mobile && !dark) {
+          await enter.press('Enter');
+        } else {
+          await enter.click();
+        }
+
+        const banner = page.getByRole('complementary', { name: 'Acesso à conta da aluna' });
+        await expect(banner).toContainText(`Ana staff-visit-student-${suffix}`);
+        const { rows } = await database().query(
+          'select kind from support_impersonation_log where staff_id = $1 and student_id = $2',
+          [admin.id, target.id],
+        );
+        expect(rows).toEqual([{ kind: 'started' }]);
+        await banner.getByRole('button', { name: 'Voltar ao painel' }).click();
+        await expect(page).toHaveURL(/\/admin\/suporte\/configuracoes/);
+        await page.goto(`/admin/contas/${target.id}`);
+        await expect(page.getByRole('heading', { name: 'Resumo', exact: true })).toBeVisible();
+        const ended = await database().query(
+          "select kind from support_impersonation_log where staff_id = $1 and student_id = $2 and kind = 'ended'",
+          [admin.id, target.id],
+        );
+        expect(ended.rows).toEqual([{ kind: 'ended' }]);
+      } finally {
+        await context.close();
+      }
+    });
+  }
+}
 
 async function createAccount(kind: string, admin = false) {
   const email = studentEmail(kind);
@@ -20,6 +68,101 @@ async function createAccount(kind: string, admin = false) {
   });
   return { id: user.id, email };
 }
+
+test('the online overview shows six accounts and the full view shows all seven', async ({
+  page,
+}) => {
+  const suffix = randomUUID();
+  const admin = await createAccount(`online-overview-admin-${suffix}`, true);
+  const ids: string[] = [];
+  const offer = `overview-${suffix}`;
+  try {
+    for (let index = 0; index < 7; index += 1) {
+      const id = randomUUID();
+      ids.push(id);
+      await database().query('insert into "user" (id, name, email) values ($1, $2, $3)', [
+        id,
+        `Online fixture ${index}`,
+        `${id}@example.invalid`,
+      ]);
+      await database().query(
+        `insert into user_presence (user_id, path, last_seen_at)
+         values ($1, '/perfil', (statement_timestamp() at time zone 'UTC') - $2::int * interval '1 second')`,
+        [id, index + 1],
+      );
+    }
+
+    await database().query(
+      "insert into hotmart_product_mappings (product_ucode, access) values ($1, 'sll'), ($1, 'loja-pronta')",
+      [offer],
+    );
+    await database().query(
+      "insert into student_products (user_id, product) values ($1, 'sll'), ($1, 'loja-pronta')",
+      [ids[0]],
+    );
+    await database().query(
+      `insert into hotmart_purchases
+       (transaction, buyer_email, product_ucode, user_id, active, purchased_at, expires_at, last_event_at)
+       values ($1, $3, $4, $5, true, now() - interval '1 day', now() + interval '1 day', now()),
+              ($2, $3, $4, $5, true, now() - interval '2 days', now() - interval '1 day', now())`,
+      [`current-${suffix}`, `expired-${suffix}`, `${ids[0]}@example.invalid`, offer, ids[0]],
+    );
+
+    await signIn(page, admin.email, PASSWORD, '/admin');
+    for (const mobile of [false, true]) {
+      await page.setViewportSize(
+        mobile ? { width: 390, height: 844 } : { width: 1440, height: 1000 },
+      );
+      for (const theme of ['light', 'dark']) {
+        await page.goto('/admin');
+        await page.evaluate((value) => localStorage.setItem('theme', value), theme);
+        await page.reload();
+        const preview = page.getByRole('region', { name: 'Online agora (7)' });
+        await expect(preview.getByRole('link', { name: /Online fixture/ })).toHaveCount(6);
+        await expect(preview.getByText('Online fixture 6')).toHaveCount(0);
+        await expect(
+          page.getByRole('link', { name: '1 Compras ativas', exact: true }),
+        ).toBeVisible();
+      }
+    }
+
+    await page.getByRole('link', { name: 'Ver quem está online', exact: true }).click();
+    await expect(page.getByRole('heading', { name: '7 pessoas online' })).toBeVisible();
+    await expect(
+      page.getByText('Online fixture 6', { exact: true }).filter({ visible: true }),
+    ).toBeVisible();
+  } finally {
+    await database().query('delete from hotmart_purchases where product_ucode = $1', [offer]);
+    await database().query('delete from hotmart_product_mappings where product_ucode = $1', [
+      offer,
+    ]);
+    await database().query('delete from "user" where id = any($1::text[])', [[admin.id, ...ids]]);
+  }
+});
+
+test('returning from a visit after administrator access changes signs out the browser', async ({
+  page,
+}) => {
+  const suffix = randomUUID();
+  const admin = await createAccount(`revoked-visit-admin-${suffix}`, true);
+  const target = await createAccount(`revoked-visit-student-${suffix}`);
+  await signIn(page, admin.email, PASSWORD, `/admin/contas/${target.id}`);
+  await page.locator('summary').filter({ hasText: 'Entrar como aluna' }).click();
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  const banner = page.getByRole('complementary', { name: 'Acesso à conta da aluna' });
+  await expect(banner).toBeVisible();
+  await database().query('update "user" set role = $2 where id = $1', [admin.id, 'user']);
+
+  await banner.getByRole('button', { name: 'Voltar ao painel' }).click();
+  await expect(page).toHaveURL(/\/entrar$/);
+  const response = await page.request.get('/api/auth/get-session');
+  expect(await response.json()).toBeNull();
+  const ended = await database().query(
+    "select action from support_impersonation_log where staff_id = $1 and student_id = $2 and kind = 'ended'",
+    [admin.id, target.id],
+  );
+  expect(ended.rows).toEqual([{ action: 'saída sem devolver a sessão' }]);
+});
 
 for (const mobile of [false, true]) {
   for (const dark of [false, true]) {
@@ -47,6 +190,11 @@ for (const mobile of [false, true]) {
       await expect(results.getByText('Sem produtos').filter({ visible: true })).toBeVisible();
       await expect(results.locator('time:visible')).toHaveAttribute('datetime', /T/);
       await expect(results.getByRole('table')).toHaveCount(mobile ? 0 : 1);
+      await page.goto(
+        `/admin/contas?q=${encodeURIComponent(account.email)}&q=ignored&pagina=999999`,
+      );
+      await expect(page.getByRole('heading', { name: '1 encontrada' })).toBeVisible();
+      await expect(page.getByLabel('Buscar por nome ou email')).toHaveValue(account.email);
       await expectNoA11yViolations(page);
       await page.getByRole('link', { name: new RegExp(`Ana ${kind}`) }).click();
       await expect(page).toHaveURL(new RegExp(`/admin/contas/${account.id}$`));
@@ -169,9 +317,7 @@ test('editar, liberar produto, desconectar e bloquear uma conta tem efeito real'
     await expect(page.getByRole('heading', { name: 'Maria Conta', exact: true })).toBeVisible();
     await expect(page.getByLabel('Email da aluna')).toHaveValue(email);
     await page.getByLabel('Motivo da alteração').fill('Teste da liberação manual');
-    await page
-      .getByLabel('Data da compra ou do vencimento')
-      .fill(new Date().toISOString().slice(0, 10));
+    await page.getByLabel('Data da compra ou do vencimento').fill(brasiliaDate(new Date()));
     await page.getByRole('button', { name: 'Salvar alteração', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Resumo', exact: true })).toContainText('SLL');
     await page.getByRole('button', { name: 'Sair de todos os aparelhos' }).click();
@@ -382,7 +528,7 @@ test('criar conta pelo painel: senha temporária, produto e email repetido', asy
   await page.getByLabel('Nome completo').fill('Conta Repetida');
   await page.getByRole('textbox', { name: 'Email' }).fill(admin.email);
   await page.getByRole('checkbox', { name: 'SLL' }).check();
-  await page.locator('[name="termDate-sll"]').fill(new Date().toISOString().slice(0, 10));
+  await page.locator('[name="termDate-sll"]').fill(brasiliaDate(new Date()));
   await page.getByRole('button', { name: 'Criar conta' }).click();
   await expect(page.getByText('Já existe uma conta com esse email.')).toBeVisible();
   await expect(page.getByLabel('Nome completo')).toHaveValue('Conta Repetida');
