@@ -7,8 +7,11 @@ import { applyProductionMigrations } from '../../scripts/apply-production-migrat
 
 test('fresh production migrations and concurrent catalog imports are repeatable', async () => {
   const configured = new URL(process.env.DATABASE_URL ?? '');
+  // Mesma regra do runner isolado: Postgres local ou o serviço descartável do GitHub Actions.
+  const githubPostgresService =
+    process.env.GITHUB_ACTIONS === 'true' && configured.hostname === 'postgres';
   if (
-    !['localhost', '127.0.0.1', '[::1]'].includes(configured.hostname) ||
+    !(['localhost', '127.0.0.1', '[::1]'].includes(configured.hostname) || githubPostgresService) ||
     !configured.pathname.startsWith('/loja_pronta_test_')
   ) {
     throw new Error('Use the isolated PostgreSQL integration runner.');
