@@ -1,5 +1,5 @@
 import { cache } from 'react';
-import { and, asc, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { db } from '@/server/db';
 import {
   hotmartProductMappings,
@@ -8,6 +8,7 @@ import {
   studentExperiences,
   learningVideoVariants,
   historicalSllPurchases,
+  manualProductGrants,
 } from '@/server/db/schema';
 import { isExpertId, type ExpertId } from '@/config/experts';
 import { expertContentData } from '../experience';
@@ -24,7 +25,7 @@ export async function readStudentExperience(
   executor: Pick<typeof db, 'select'> = db,
 ) {
   const now = sql`statement_timestamp()`;
-  const [settingsQuery, purchasesQuery, historicalQuery] = [
+  const [settingsQuery, purchasesQuery, historicalQuery, manualQuery] = [
     executor
       .select()
       .from(studentExperiences)
@@ -68,23 +69,36 @@ export async function readStudentExperience(
         ),
       )
       .limit(1),
+    executor
+      .select({ product: manualProductGrants.product })
+      .from(manualProductGrants)
+      .where(
+        and(
+          eq(manualProductGrants.userId, userId),
+          eq(manualProductGrants.product, 'sll'),
+          or(isNull(manualProductGrants.expiresAt), gt(manualProductGrants.expiresAt, now)),
+        ),
+      )
+      .limit(1),
   ] as const;
   // Uma transação usa uma conexão só do PostgreSQL, que roda uma consulta por vez.
-  const [settings, purchases, historical] =
+  const [settings, purchases, historical, manual] =
     executor === db
-      ? await Promise.all([settingsQuery, purchasesQuery, historicalQuery])
-      : [await settingsQuery, await purchasesQuery, await historicalQuery];
+      ? await Promise.all([settingsQuery, purchasesQuery, historicalQuery, manualQuery])
+      : [await settingsQuery, await purchasesQuery, await historicalQuery, await manualQuery];
   const allowed: ExpertId[] = [...new Set(purchases.map((row) => row.expert).filter(isExpertId))];
   const profile = settings[0];
   if (historical.length && !allowed.includes('pri')) {
     allowed.push('pri');
   }
 
-  if (profile?.manualExpert && !allowed.includes(profile.manualExpert)) {
+  // A escolha manual do curso só vale enquanto o acesso manual ao SLL está em vigor: depois que ele
+  // vence ou é removido, a preferência guardada não abre de novo aquele curso.
+  if (manual.length && profile?.manualExpert && !allowed.includes(profile.manualExpert)) {
     allowed.push(profile.manualExpert);
   }
 
-  // An unassigned manual grant defaults to Pri only when no course has been identified.
+  // Um acesso manual sem curso escolhido só cai na Pri quando nenhuma compra indicou o curso.
   if (!allowed.length) {
     allowed.push('pri');
   }
