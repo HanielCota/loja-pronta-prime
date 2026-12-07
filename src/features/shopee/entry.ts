@@ -1,5 +1,8 @@
 import { SHOPEE_CONNECT_PATH } from '@/config/shopee';
 
+/** A tela de conexão do SLL, usada pelos dois cursos (Pri e Zé). */
+export const SLL_STORE_CONNECT_PATH = '/sll/minhas-lojas/conectar';
+
 export type ShopeeEntry = 'sll' | 'loja-pronta' | 'recovered';
 
 /** Só destinos internos conhecidos; o retorno nunca vem de um URL enviado pelo navegador. */
@@ -11,7 +14,7 @@ export function shopeeConnectionPath(entry: ShopeeEntry) {
   return entry === 'recovered'
     ? '/loja-pronta/produtos/recovered/connect'
     : entry === 'sll'
-      ? '/sll/minhas-lojas/conectar'
+      ? SLL_STORE_CONNECT_PATH
       : SHOPEE_CONNECT_PATH;
 }
 

@@ -115,16 +115,17 @@ const recordProductVisit = cache((userId: string, product: ProductId) => {
  * `path` é a página atual (pra onde o login devolve), quando é uma página dentro da área.
  * Registra a visita depois de responder (não atrasa a página). `firstVisit` vale durante toda a
  * sessão em que ela abriu a área pela primeira vez: a página pode ser renderizada de novo logo em
- * seguida, e a saudação não pode trocar no meio da primeira visita.
+ * seguida, e a saudação não pode trocar no meio da primeira visita. `expert` nulo aceita qualquer
+ * curso do SLL (Pri ou Zé), pras páginas que os dois cursos usam, como a conexão com a Shopee.
  */
 export async function requireProduct(
   product: ProductId,
   path: string = PRODUCTS[product].path,
-  expert: ExpertId = 'pri',
+  expert: ExpertId | null = 'pri',
 ) {
   const student = await requireStudent(path);
   if (!student.products.includes(product)) redirect('/');
-  if (product === 'sll') {
+  if (product === 'sll' && expert) {
     const experience = await getStudentExperience(student.session.user.id);
     if (!experience.allowed.includes(expert))
       redirect(experience.allowed.includes('ze') ? '/ze-mauro' : '/sll');

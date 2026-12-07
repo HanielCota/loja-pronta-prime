@@ -10,6 +10,17 @@ export type PatchNoteDay = {
 /** Curated daily notes, newest first. Dates follow America/Sao_Paulo. */
 export const patchNotes: readonly PatchNoteDay[] = [
   {
+    date: '2026-12-07',
+    changes: [
+      {
+        kind: 'Correção',
+        title: 'Conexão da loja para quem comprou pelo Zé',
+        description:
+          'Após a atualização, quem comprou o curso pelo Zé Mauro verá Minha loja na Shopee no menu do curso e poderá conectar a própria loja. Antes, essas alunas eram levadas de volta ao curso e não tinham como vincular a loja. A conexão segue as mesmas regras de liberação da Shopee das outras alunas.',
+      },
+    ],
+  },
+  {
     date: '2026-12-04',
     changes: [
       {

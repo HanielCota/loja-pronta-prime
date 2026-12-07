@@ -36,7 +36,10 @@ The existing `sll` commercial entitlement is retained. Its immutable purchase ex
 current eligibility determine which course areas may be opened. `learning_tracks.expert`
 defaults existing tracks to `pri`; the imported course is owned by `ze`.
 
-- Zé-only accounts enter `/ze-mauro` and cannot open Pri's pages, actions or materials.
+- Zé-only accounts enter `/ze-mauro` and cannot open Pri's pages, actions or materials. The
+  exception is the Shopee store connection (`/sll/minhas-lojas/conectar` and its actions): it
+  accepts either SLL expert, is linked from the Zé course menu as "Minha loja na Shopee" and is
+  drawn inside the Zé course frame for Zé-only accounts (December 7, 2026).
 - Pri-only accounts cannot open Zé's course or complete its lessons.
 - Accounts entitled to both experts may open both areas, with separate progress.
 - Explicit manual course assignments remain available alongside active purchases. An unassigned
