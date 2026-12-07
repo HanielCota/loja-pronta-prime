@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 import { createHmac } from 'node:crypto';
-import { decryptShopeeToken, encryptShopeeToken, signShopeeRequest } from './shopee-protocol';
+import {
+  decryptShopeeToken,
+  encryptShopeeToken,
+  shopeeLockKey,
+  signShopeeRequest,
+} from './shopee-protocol';
 
 describe('protocolo Shopee', () => {
   it('assina endpoints públicos e de loja com as bases documentadas', () => {
@@ -33,5 +38,13 @@ describe('protocolo Shopee', () => {
       decryptShopeeToken(`${encrypted.slice(0, -2)}${changedByte}`, key, 'user-1'),
     ).toThrow();
     expect(() => encryptShopeeToken('secret', 'short', 'user-1')).toThrow();
+  });
+  it('gera chaves de trava de 64 bits estáveis e distintas', () => {
+    const user = shopeeLockKey('shopee:user:a');
+    expect(shopeeLockKey('shopee:user:a')).toBe(user);
+    expect(shopeeLockKey('shopee:user:b')).not.toBe(user);
+    const value = BigInt(user);
+    expect(value >= -(2n ** 63n) && value < 2n ** 63n).toBe(true);
+    expect(() => shopeeLockKey('')).toThrow();
   });
 });
