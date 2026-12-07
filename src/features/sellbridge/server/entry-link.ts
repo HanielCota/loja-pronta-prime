@@ -23,20 +23,36 @@ const entryLinkSchema = z.object({
   }),
 });
 
-let entryPermission: { until: number; allowed: Promise<boolean> } | undefined;
+type EntryPermission = { until: number; allowed: Promise<boolean> };
 
-export function canCreateSellBridgeEntryLink() {
-  if (!entryPermission || entryPermission.until <= Date.now()) {
-    entryPermission = {
-      until: Date.now() + 60_000,
-      allowed: getSellBridgeMe(sellBridgePageOptions).then(
-        ({ data }) => data.key.scopes.includes('links:create'),
-        () => false,
-      ),
-    };
+// Fica no processo, não no arquivo: cada rota do Next empacota o módulo de novo, e a consulta à
+// API seria repetida por rota.
+const runtime = globalThis as typeof globalThis & { sellBridgeEntryPermission?: EntryPermission };
+
+/** A resposta da chave vale 1 minuto; uma falha de rede ou de limite, só 5 segundos. */
+const ANSWER_CACHE_MS = 60_000;
+const FAILURE_CACHE_MS = 5_000;
+
+export function canCreateSellBridgeEntryLink(options: SellBridgeOptions = sellBridgePageOptions) {
+  const cached = runtime.sellBridgeEntryPermission;
+
+  if (cached && cached.until > Date.now()) {
+    return cached.allowed;
   }
 
-  return entryPermission.allowed;
+  const permission: EntryPermission = {
+    until: Date.now() + ANSWER_CACHE_MS,
+    allowed: getSellBridgeMe(options).then(
+      ({ data }) => data.key.scopes.includes('links:create'),
+      () => {
+        permission.until = Math.min(permission.until, Date.now() + FAILURE_CACHE_MS);
+        return false;
+      },
+    ),
+  };
+  runtime.sellBridgeEntryPermission = permission;
+
+  return permission.allowed;
 }
 
 export async function createSellBridgeEntryLink(

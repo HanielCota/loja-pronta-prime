@@ -5,6 +5,19 @@ recorded separately from code integration.
 
 ## 2026-12-07
 
+- SellBridge benefit bridge: `/api/sellbridge/authorize` now uses its own rate-limit scope
+  (`sellBridgeAuthorizePerUser`, 6/min) instead of sharing `sellBridgeEntryPerUser` with the
+  supplier-selection hand-off. When the limit is hit, the member is sent to
+  `/loja-pronta?sellbridge=aguarde` with a wait notice instead of returning to the SellBridge
+  callback without a code (which SellBridge read as "no benefit").
+- `SELLBRIDGE_BRIDGE_ORIGIN` accepts a trailing slash. A short secret or an origin with a path,
+  query or credentials still disables the bridge, but now logs one `[sellbridge]` error per
+  process instead of failing silently.
+- `/api/sellbridge/benefit` caps the request body at 4 KB.
+- The `links:create` scope check is cached per process (not per route bundle); failures are
+  cached for 5 s instead of 60 s.
+- Operational: the current developer key has read scopes only, so the selection hand-off keeps
+  showing the pending state until a key with `links:create` is issued. Key expires 2027-02-23.
 - Add `/admin/erros`, an administrator-only error log (migration `0097_app-errors`). Server
   errors are captured by `onRequestError` in `src/instrumentation.ts`; client render errors that
   reach `error.tsx` or `global-error.tsx` without a digest are sent through the

@@ -10,6 +10,7 @@ import {
   user,
   verification,
 } from '@/server/db/schema';
+import { parseSellBridgeBridgeConfig, SELLBRIDGE_BRIDGE_SECRET_MIN_LENGTH } from '../bridge-config';
 
 const CODE_PREFIX = 'sellbridge-loja-pronta:';
 const CODE_LIFETIME_MS = 2 * 60_000;
@@ -17,21 +18,29 @@ export const sellBridgeStartPath = '/loja-pronta/sellbridge';
 export const bridgeToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const bridgeSubject = z.string().min(1).max(128);
 
+const bridgeWarnings = {
+  short_secret: `SELLBRIDGE_BRIDGE_SECRET precisa de ${SELLBRIDGE_BRIDGE_SECRET_MIN_LENGTH} caracteres ou mais`,
+  invalid_origin: 'SELLBRIDGE_BRIDGE_ORIGIN precisa ser só a origem https (sem caminho)',
+};
+const runtime = globalThis as typeof globalThis & { sellBridgeBridgeWarned?: boolean };
+
 export function sellBridgeConnection() {
-  const secret = process.env.SELLBRIDGE_BRIDGE_SECRET;
-  const address = process.env.SELLBRIDGE_BRIDGE_ORIGIN ?? 'https://app.sellbridge.com.br';
-  const url = URL.canParse(address) ? new URL(address) : null;
-  const local = url?.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname);
+  const config = parseSellBridgeBridgeConfig(
+    process.env.SELLBRIDGE_BRIDGE_SECRET,
+    process.env.SELLBRIDGE_BRIDGE_ORIGIN,
+  );
 
-  if (!secret || secret.length < 32 || !url || (!local && url.protocol !== 'https:')) {
+  if (!config.ok) {
+    // Configuração errada desliga o benefício pra todas as alunas: avisa no log uma vez por
+    // processo, sem mostrar o segredo.
+    if (config.reason !== 'disabled' && !runtime.sellBridgeBridgeWarned) {
+      runtime.sellBridgeBridgeWarned = true;
+      console.error(`[sellbridge] ponte do benefício desligada: ${bridgeWarnings[config.reason]}`);
+    }
     return null;
   }
 
-  if (url.origin !== address) {
-    return null;
-  }
-
-  return { secret, origin: url.origin };
+  return { secret: config.secret, origin: config.origin };
 }
 
 function hash(value: string) {
