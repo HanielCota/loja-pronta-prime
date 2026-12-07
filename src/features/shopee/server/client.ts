@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { readLimitedBody } from '@/lib/request-body';
 import { signShopeeRequest } from '@/lib/shopee-protocol';
+import { isShopeeAuthorizationError, parseRetryAfter } from '../api-policy';
 import {
   shopeeApiOrigin,
   shopeeConfigurationSchema,
@@ -41,8 +42,23 @@ const tokenResponse = z.object({
     .max(366 * 24 * 60 * 60),
 });
 
+type ShopeeApiErrorDetails = {
+  /** A Shopee disse que o token da loja não vale mais: a aluna precisa autorizar de novo. */
+  authorization?: boolean;
+  /** Falha passageira (limite, erro da Shopee, rede) que uma leitura pode repetir. */
+  retryable?: boolean;
+  retryAfterMs?: number | null;
+};
+
 export class ShopeeApiError extends Error {
-  constructor(public readonly reason: 'configuration' | 'unavailable' | 'rejected' | 'response') {
+  readonly authorization: boolean;
+  readonly retryable: boolean;
+  readonly retryAfterMs: number | null;
+
+  constructor(
+    public readonly reason: 'configuration' | 'unavailable' | 'rejected' | 'response',
+    details: ShopeeApiErrorDetails = {},
+  ) {
     super(
       {
         configuration: 'A conexão com a Shopee ainda não está disponível.',
@@ -52,7 +68,71 @@ export class ShopeeApiError extends Error {
       }[reason],
     );
     this.name = 'ShopeeApiError';
+    this.authorization = details.authorization ?? false;
+    this.retryable = details.retryable ?? false;
+    this.retryAfterMs = details.retryAfterMs ?? null;
   }
+}
+
+/**
+ * Liga cada acesso entregue por `readShopeeAccess` a quem sabe encerrá-lo. Quando qualquer chamada
+ * da API recebe "token recusado", a conexão passa a pedir reconexão sem que cada tela ou worker
+ * precise lembrar disso. Um acesso montado à mão (testes, cópias) apenas não tem dono.
+ */
+const issuedAccess = new WeakMap<object, () => Promise<void>>();
+
+export function trackShopeeAccess<T extends object>(access: T, onLost: () => Promise<void>) {
+  issuedAccess.set(access, onLost);
+  return access;
+}
+
+/** Nunca troca o erro da chamada original: ele é o que importa para quem chamou. */
+export async function reportShopeeAuthorizationLost(access: object) {
+  const handler = issuedAccess.get(access);
+  if (!handler) return;
+  issuedAccess.delete(access);
+  try {
+    await handler();
+  } catch (error) {
+    const kind = error instanceof Error ? error.name : typeof error;
+    console.error(`[shopee] não foi possível marcar a conexão para reconectar (${kind})`);
+  }
+}
+
+/** Erro de rede: só o tempo limite estourado não se repete, pra não prender a tela por minutos. */
+export function shopeeNetworkError(error: unknown) {
+  if (error instanceof ShopeeApiError) return error;
+  const timedOut = error instanceof Error && error.name === 'TimeoutError';
+  return new ShopeeApiError('unavailable', { retryable: !timedOut });
+}
+
+/** Erro que veio no corpo de uma resposta da Shopee (o campo `error`). */
+export function shopeeBodyError(code: string) {
+  return new ShopeeApiError('rejected', { authorization: isShopeeAuthorizationError(code) });
+}
+
+/**
+ * Classifica uma resposta HTTP de erro. 429 e 5xx são passageiros; nos demais, lê o `error` do
+ * corpo (com teto de bytes) só para saber se foi o token, sem nunca guardar a mensagem.
+ */
+export async function shopeeFailedResponse(response: Response) {
+  if (response.status >= 500 || response.status === 429) {
+    await response.body?.cancel().catch(() => {});
+    return new ShopeeApiError('unavailable', {
+      retryable: true,
+      retryAfterMs: parseRetryAfter(response.headers.get('Retry-After')),
+    });
+  }
+  let code: unknown;
+  try {
+    const body = await readShopeeJson(response, 64_000);
+    if (typeof body === 'object' && body !== null && 'error' in body) code = body.error;
+  } catch {
+    // Corpo vazio ou quebrado: continua sendo uma recusa, só não dá pra saber o motivo.
+  }
+  return new ShopeeApiError('rejected', {
+    authorization: response.status === 401 || isShopeeAuthorizationError(code),
+  });
 }
 
 /**
@@ -110,13 +190,10 @@ export async function requestShopeeTokens(
       cache: 'no-store',
       redirect: 'error',
     });
-  } catch {
-    throw new ShopeeApiError('unavailable');
+  } catch (error) {
+    throw shopeeNetworkError(error);
   }
-  if (!response.ok)
-    throw new ShopeeApiError(
-      response.status >= 500 || response.status === 429 ? 'unavailable' : 'rejected',
-    );
+  if (!response.ok) throw await shopeeFailedResponse(response);
   // Tokens cabem em poucos KB.
   const body = await readShopeeJson(response, 64_000);
   if (
@@ -126,7 +203,7 @@ export async function requestShopeeTokens(
     typeof body.error !== 'string'
   )
     throw new ShopeeApiError('response');
-  if (body.error) throw new ShopeeApiError('rejected');
+  if (body.error) throw shopeeBodyError(body.error);
   const parsed = tokenResponse.safeParse(body);
   if (!parsed.success) throw new ShopeeApiError('response');
   return {

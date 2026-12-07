@@ -4,6 +4,15 @@ export function hashShopeeAuthorizationState(state: string) {
   return createHash('sha256').update(state).digest('hex');
 }
 
+/**
+ * Chave de 64 bits para `pg_try_advisory_lock(bigint)`. O `hashtext` do Postgres tem só 32 bits:
+ * com muitas alunas, duas chaves iguais faziam uma esperar a outra sem motivo.
+ */
+export function shopeeLockKey(name: string) {
+  if (!name) throw new Error('Trava sem nome.');
+  return createHash('sha256').update(name).digest().readBigInt64BE(0).toString();
+}
+
 /** Só aceita o caminho da API; a origem é escolhida pelo cliente de servidor. */
 export function signShopeeRequest(
   partnerId: number,

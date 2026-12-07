@@ -20,6 +20,39 @@ recorded separately from code integration.
   new "Minha loja na Shopee" menu item (hidden in the admin preview). Before this, those
   accounts were redirected to `/ze-mauro` and had no way to link a store. The Shopee pilot and
   enablement settings still apply. Mentorship-only buyers (no `sll` product) are unchanged.
+- Make the Shopee per-account lock (`locked()` in `src/features/shopee/server/connection.ts`) wait
+  with a 25 s deadline (above the 20 s image upload timeout) using `pg_try_advisory_lock` and release the pooled connection between
+  attempts. Before, every waiter held a pool connection inside an unbounded `pg_advisory_lock`, so
+  a few tabs of one student during a publication could exhaust the default 10-connection pool and
+  fail every request on the site. A timeout now surfaces as `ShopeeApiError('unavailable')`. Lock
+  keys move from 32-bit `hashtext` to 64-bit SHA-256 keys (`shopeeLockKey`); during a rolling
+  deploy, old and new processes do not exclude each other for the few seconds they overlap.
+- Classify Shopee failures: `ShopeeApiError` now carries `authorization` (`error_auth`,
+  `invalid_access_token` and the documented `invalid_acceess_token` spelling, or HTTP 401),
+  `retryable` and `retryAfterMs`. The `reason` values are unchanged, so callers that treat
+  `rejected` as "definitely not applied" keep working.
+- When any API call rejects the current access token, the connection is revoked (only if the
+  rejected token is still the stored one), so the student sees the connect button instead of a
+  stale "connected" state.
+- Retry `readShopeeResource` reads up to three times on 429, 5xx and network errors, following
+  `Retry-After` up to 10 s with jittered backoff otherwise. Timeouts, writes, uploads and token
+  requests are never retried.
+- Refresh the access token 10 minutes before it expires (was 60 s).
+- Stop revoking the Shopee connection before a token refresh. Only an explicit refusal from the
+  Shopee revokes it now; timeouts, 5xx, 429 and malformed responses keep the stored refresh token
+  for the next attempt (reusing an already spent refresh token only earns a refusal, which then
+  revokes). If the current access token is still valid, the operation continues with it. Saving
+  the new pair is retried three times. The advisory lock still serializes concurrent refreshes.
+- Block `continueWithConnectedShopee` during staff visits: it uses the student's connection and
+  moves her store from phase 4 to 5.
+- Renew Shopee refresh tokens before their 30-day limit (migration
+  `0098_shopee-refresh-token-expiry`). `shopee_connections.refresh_token_expires_at` is set on
+  authorization and every refresh; existing rows are backfilled from `updated_at + 30 days`. The
+  assistant worker runs `renewExpiringShopeeConnections` hourly when `SHOPEE_ENABLED=true`,
+  renewing up to 20 active connections that expire within 7 days, one at a time, with a 2 s lock
+  wait so a student's open screen never stalls the loop. The due check is repeated under the lock,
+  so a connection just renewed elsewhere is skipped. Failures follow the refresh rules: only an
+  explicit Shopee refusal revokes.
 
 ## 2026-12-04
 

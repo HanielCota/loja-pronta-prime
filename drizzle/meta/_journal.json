@@ -687,6 +687,13 @@
       "when": 1796669115524,
       "tag": "0097_app-errors",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1796671534908,
+      "tag": "0098_shopee-refresh-token-expiry",
+      "breakpoints": true
     }
   ]
 }

@@ -28,6 +28,13 @@ export const shopeeConnections = pgTable(
     accessTokenEncrypted: text('access_token_encrypted').notNull(),
     refreshTokenEncrypted: text('refresh_token_encrypted').notNull(),
     accessTokenExpiresAt: timestamp('access_token_expires_at', { withTimezone: true }).notNull(),
+    /**
+     * A Shopee aceita o refresh token por 30 dias e não informa a data: contamos a partir da
+     * autorização ou da última renovação. A rotina do worker renova antes de vencer.
+     */
+    refreshTokenExpiresAt: timestamp('refresh_token_expires_at', { withTimezone: true })
+      .default(sql`now() + interval '30 days'`)
+      .notNull(),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .defaultNow()

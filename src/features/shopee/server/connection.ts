@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { effectiveProductAccess } from '@/features/products/server/eligibility';
-import { and, eq, gt, isNull, lt, ne } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, lt, ne } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { db } from '@/server/db';
 import {
@@ -15,7 +16,13 @@ import {
   decryptShopeeToken,
   encryptShopeeToken,
   hashShopeeAuthorizationState,
+  shopeeLockKey,
 } from '@/lib/shopee-protocol';
+import {
+  shopeeAccessNeedsRefresh,
+  shopeeRefreshTokenExpiry,
+  shopeeRenewalCutoff,
+} from '../api-policy';
 import {
   buildShopeeAuthorizationUrl,
   shopeeApplicationId,
@@ -23,7 +30,12 @@ import {
   type ShopeeCallback,
   type ShopeeConfiguration,
 } from '../authorization';
-import { reportShopeeFailure, requestShopeeTokens, ShopeeApiError } from './client';
+import {
+  reportShopeeFailure,
+  requestShopeeTokens,
+  ShopeeApiError,
+  trackShopeeAccess,
+} from './client';
 
 export function shopeeConnectionFor(userId: string, applicationId: string) {
   return and(
@@ -33,35 +45,84 @@ export function shopeeConnectionFor(userId: string, applicationId: string) {
 }
 
 /**
+ * Uma escrita (15 s), um envio de imagem pela trava de escrita (20 s) ou uma renovação (10 s) em
+ * andamento cabem nesse prazo com folga. Com 20 s, quem esperava um envio de imagem desistia junto.
+ */
+const LOCK_WAIT_MS = 25_000;
+
+/**
  * Trava de sessão numa conexão reservada: sobrevive aos commits que precedem chamadas externas.
- * Assim, consumo de código e bloqueio de refresh ficam duráveis mesmo se o processo cair.
+ * Assim, consumo de código e renovação de refresh ficam em fila mesmo entre processos.
+ *
+ * Quem espera não segura conexão do pool: tenta a trava, devolve a conexão e tenta de novo até o
+ * prazo. Antes, cada espera ficava parada com uma conexão; poucas abas de uma aluna durante uma
+ * publicação esgotavam o pool e derrubavam o site inteiro.
  */
 async function locked<T>(
   userId: string,
   shopId: number | undefined,
   work: (connection: NodePgDatabase<Record<string, unknown>>) => Promise<T>,
+  waitMs = LOCK_WAIT_MS,
 ) {
-  const client = await db.$client.connect();
-  const acquired: string[] = [];
-  let discard = false;
-  try {
-    const keys = [`shopee:user:${userId}`, ...(shopId ? [`shopee:shop:${shopId}`] : [])];
-    for (const key of keys) {
-      await client.query('select pg_advisory_lock(hashtext($1))', [key]);
-      acquired.push(key);
-    }
-    return await work(drizzle(client));
-  } finally {
-    for (const key of acquired.toReversed()) {
-      try {
-        await client.query('select pg_advisory_unlock(hashtext($1))', [key]);
-      } catch {
-        // Uma conexão que pode ter ficado com trava nunca volta para o pool.
-        discard = true;
+  const keys = [`shopee:user:${userId}`, ...(shopId ? [`shopee:shop:${shopId}`] : [])].map(
+    shopeeLockKey,
+  );
+  const deadline = Date.now() + waitMs;
+  for (let attempt = 0; ; attempt++) {
+    const client = await db.$client.connect();
+    const acquired: string[] = [];
+    let discard = false;
+    let busy = false;
+    try {
+      // Sempre na mesma ordem (aluna, depois loja) e soltando tudo se uma falhar: sem impasse.
+      for (const key of keys) {
+        const { rows } = await client.query<{ locked: boolean }>(
+          'select pg_try_advisory_lock($1::bigint) as locked',
+          [key],
+        );
+        if (!rows[0]?.locked) {
+          busy = true;
+          break;
+        }
+        acquired.push(key);
       }
+      if (!busy) return await work(drizzle(client));
+    } finally {
+      for (const key of acquired.toReversed()) {
+        try {
+          await client.query('select pg_advisory_unlock($1::bigint)', [key]);
+        } catch {
+          // Uma conexão que pode ter ficado com trava nunca volta para o pool.
+          discard = true;
+        }
+      }
+      client.release(discard);
     }
-    client.release(discard);
+    // Ocupada além do prazo: falha passageira, a tela pede pra tentar de novo.
+    if (Date.now() >= deadline) throw new ShopeeApiError('unavailable');
+    await delay(Math.min(50 * 2 ** attempt, 500) + Math.floor(Math.random() * 50));
   }
+}
+
+/** Revoga só se o token recusado ainda é o atual: uma renovação no meio do caminho já o trocou. */
+async function revokeRejectedAccess(
+  userId: string,
+  config: ShopeeConfiguration,
+  authorizationId: string,
+  accessToken: string,
+) {
+  const scope = and(
+    shopeeConnectionFor(userId, shopeeApplicationId(config)),
+    eq(shopeeConnections.authorizationId, authorizationId),
+    isNull(shopeeConnections.revokedAt),
+  );
+  await locked(userId, undefined, async (connection) => {
+    const [stored] = await connection.select().from(shopeeConnections).where(scope);
+    if (!stored) return;
+    if (decryptStoredTokens(userId, config, stored).accessToken !== accessToken) return;
+    await connection.update(shopeeConnections).set({ revokedAt: new Date() }).where(scope);
+    console.error('[shopee] a Shopee recusou o token da loja; a conexão pede nova autorização');
+  });
 }
 
 export async function beginShopeeAuthorization(
@@ -202,6 +263,7 @@ export async function finishShopeeAuthorization(
             owner,
           ),
           accessTokenExpiresAt: tokens.expiresAt,
+          refreshTokenExpiresAt: shopeeRefreshTokenExpiry(),
           revokedAt: null,
           updatedAt: new Date(),
         };
@@ -278,53 +340,141 @@ function decryptStoredTokens(
   }
 }
 
+async function saveWithRetry(save: () => Promise<unknown>) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await save();
+      return;
+    } catch (error) {
+      if (attempt >= 3) throw error;
+      await delay(200 * attempt);
+    }
+  }
+}
+
 /** Só retorna tokens para código de servidor. A tela recebe apenas o estado e o ID da loja. */
 export async function readShopeeAccess(
   userId: string,
   config: ShopeeConfiguration,
   fetcher: typeof fetch = fetch,
+  options: {
+    lockWaitMs?: number;
+    /** Renova também quando o refresh token vence antes desta data (rotina do worker). */
+    renewRefreshBefore?: Date;
+  } = {},
 ) {
   const scope = shopeeConnectionFor(userId, shopeeApplicationId(config));
-  return locked(userId, undefined, async (connection) => {
-    const [stored] = await connection.select().from(shopeeConnections).where(scope);
-    if (!stored || stored.revokedAt) throw new ShopeeApiError('rejected');
-    const tokens = decryptStoredTokens(userId, config, stored);
-    let accessToken = tokens.accessToken;
-    if (stored.accessTokenExpiresAt.getTime() <= Date.now() + 60_000) {
-      // Confirma o bloqueio antes de usar o refresh de uso único. Queda ou timeout exigem reconexão.
-      await connection.update(shopeeConnections).set({ revokedAt: new Date() }).where(scope);
-      try {
-        const refreshed = await requestShopeeTokens(
-          { kind: 'refresh', refreshToken: tokens.refreshToken, shopId: stored.shopId },
-          fetcher,
-          config,
-        );
-        await connection
-          .update(shopeeConnections)
-          .set({
-            accessTokenEncrypted: encryptShopeeToken(
-              refreshed.accessToken,
-              config.SHOPEE_TOKEN_ENCRYPTION_KEY,
-              tokens.owner,
-            ),
-            refreshTokenEncrypted: encryptShopeeToken(
-              refreshed.refreshToken,
-              config.SHOPEE_TOKEN_ENCRYPTION_KEY,
-              tokens.owner,
-            ),
-            accessTokenExpiresAt: refreshed.expiresAt,
-            revokedAt: null,
-          })
-          .where(scope);
+  const access = await locked(
+    userId,
+    undefined,
+    async (connection) => {
+      const [stored] = await connection.select().from(shopeeConnections).where(scope);
+      if (!stored || stored.revokedAt) throw new ShopeeApiError('rejected');
+      const tokens = decryptStoredTokens(userId, config, stored);
+      let accessToken = tokens.accessToken;
+      // Conferido já com a trava: se outra rotina acabou de renovar, a data nova a tira da fila.
+      const refreshExpiring =
+        options.renewRefreshBefore !== undefined &&
+        stored.refreshTokenExpiresAt.getTime() < options.renewRefreshBefore.getTime();
+      // Margem de 10 min: uma tarefa longa não pode ver o token vencer no meio de uma escrita.
+      if (refreshExpiring || shopeeAccessNeedsRefresh(stored.accessTokenExpiresAt)) {
+        const current = and(scope, eq(shopeeConnections.authorizationId, stored.authorizationId));
+        let refreshed: Awaited<ReturnType<typeof requestShopeeTokens>>;
+        try {
+          refreshed = await requestShopeeTokens(
+            { kind: 'refresh', refreshToken: tokens.refreshToken, shopId: stored.shopId },
+            fetcher,
+            config,
+          );
+        } catch (error) {
+          reportShopeeFailure('refresh', error);
+          // Só a recusa da Shopee encerra o vínculo. Queda, limite ou resposta estranha mantêm o
+          // refresh para a próxima tentativa: repetir um refresh já gasto só faz a Shopee recusar,
+          // e aí sim a conexão pede nova autorização. A trava evita duas renovações ao mesmo tempo.
+          if (error instanceof ShopeeApiError && error.reason === 'rejected') {
+            await connection
+              .update(shopeeConnections)
+              .set({ revokedAt: new Date() })
+              .where(current);
+            throw new ShopeeApiError('rejected', { authorization: true });
+          }
+          // Renovação adiantada: enquanto o token atual vale, a operação segue com ele.
+          if (stored.accessTokenExpiresAt.getTime() > Date.now())
+            return { shopId: stored.shopId, accessToken, authorizationId: stored.authorizationId };
+          throw new ShopeeApiError('unavailable');
+        }
+        try {
+          // Três tentativas curtas: perder o par novo obriga a aluna a autorizar a loja de novo.
+          await saveWithRetry(() =>
+            connection
+              .update(shopeeConnections)
+              .set({
+                accessTokenEncrypted: encryptShopeeToken(
+                  refreshed.accessToken,
+                  config.SHOPEE_TOKEN_ENCRYPTION_KEY,
+                  tokens.owner,
+                ),
+                refreshTokenEncrypted: encryptShopeeToken(
+                  refreshed.refreshToken,
+                  config.SHOPEE_TOKEN_ENCRYPTION_KEY,
+                  tokens.owner,
+                ),
+                accessTokenExpiresAt: refreshed.expiresAt,
+                refreshTokenExpiresAt: shopeeRefreshTokenExpiry(),
+              })
+              .where(current),
+          );
+        } catch (error) {
+          reportShopeeFailure('refresh', error);
+          throw new ShopeeApiError('unavailable');
+        }
         accessToken = refreshed.accessToken;
-      } catch (error) {
-        // A conexão já ficou revogada; sem este registro, a loja apareceria só "desconectada".
-        reportShopeeFailure('refresh', error);
-        throw new ShopeeApiError('rejected');
       }
+      return { shopId: stored.shopId, accessToken, authorizationId: stored.authorizationId };
+    },
+    options.lockWaitMs,
+  );
+  // Se a Shopee recusar este token em qualquer chamada, a conexão passa a pedir reconexão.
+  return trackShopeeAccess(access, () =>
+    revokeRejectedAccess(userId, config, access.authorizationId, access.accessToken),
+  );
+}
+
+/**
+ * Renova as conexões cujo refresh token vence em até uma semana. Sem isso, uma aluna que passava
+ * 30 dias sem usar a loja aqui perdia a conexão e só descobria quando voltava. Poucas por rodada,
+ * uma de cada vez, para respeitar o limite de chamadas da Shopee.
+ */
+export async function renewExpiringShopeeConnections(
+  config: ShopeeConfiguration,
+  fetcher: typeof fetch = fetch,
+  limit = 20,
+) {
+  const cutoff = shopeeRenewalCutoff();
+  const due = await db
+    .select({ userId: shopeeConnections.userId })
+    .from(shopeeConnections)
+    .where(
+      and(
+        eq(shopeeConnections.applicationId, shopeeApplicationId(config)),
+        isNull(shopeeConnections.revokedAt),
+        lt(shopeeConnections.refreshTokenExpiresAt, cutoff),
+      ),
+    )
+    .orderBy(asc(shopeeConnections.refreshTokenExpiresAt))
+    .limit(limit);
+  for (const { userId } of due) {
+    try {
+      // Uma tela da aluna segurando a trava não pode prender a rotina: desiste rápido e tenta depois.
+      await readShopeeAccess(userId, config, fetcher, {
+        renewRefreshBefore: cutoff,
+        lockWaitMs: 2000,
+      });
+    } catch {
+      // A renovação já registrou o motivo; quem não foi revogado volta na próxima rodada.
     }
-    return { shopId: stored.shopId, accessToken, authorizationId: stored.authorizationId };
-  });
+  }
+  return due.length;
 }
 
 /** Consulta o vínculo local. Renovação só acontece em uma operação que usa o token. */

@@ -23,7 +23,10 @@ import {
   hasShopeeConnection,
   readShopeeAccess,
   removeShopeeConnection,
+  renewExpiringShopeeConnections,
 } from '@/features/shopee/server/connection';
+import { readShopeeResource } from '@/features/shopee/server/resources';
+import { z } from 'zod';
 import { rejection } from '../support/rejection';
 
 const userId = randomUUID();
@@ -251,7 +254,50 @@ test('leitura da conexão não renova o token e só vale para o mesmo aplicativo
   expect(await hasShopeeConnection(randomUUID(), config)).toBe(false);
 });
 
-test('falha no refresh deixa bloqueio durável e não tenta o token antigo de novo', async () => {
+test('a passing refresh failure keeps the connection and retries later', async () => {
+  const expire = (at: Date) =>
+    db
+      .update(shopeeConnections)
+      .set({ accessTokenExpiresAt: at })
+      .where(eq(shopeeConnections.userId, userId));
+  await expire(new Date(0));
+  const before = (
+    await db.select().from(shopeeConnections).where(eq(shopeeConnections.userId, userId))
+  )[0];
+  let calls = 0;
+  const offline = transport(() => {
+    calls++;
+    throw new Error('unknown outcome');
+  });
+  expect(await rejection(readShopeeAccess(userId, config, offline))).toMatchObject({
+    reason: 'unavailable',
+  });
+  expect(
+    await rejection(
+      readShopeeAccess(
+        userId,
+        config,
+        transport(() => {
+          calls++;
+          return new Response(null, { status: 503 });
+        }),
+      ),
+    ),
+  ).toMatchObject({ reason: 'unavailable' });
+  expect(calls).toBe(2);
+  const after = (
+    await db.select().from(shopeeConnections).where(eq(shopeeConnections.userId, userId))
+  )[0];
+  expect(after?.revokedAt).toBeNull();
+  expect(after?.refreshTokenEncrypted).toBe(before?.refreshTokenEncrypted);
+  expect(await hasShopeeConnection(userId, config)).toBe(true);
+
+  // Renovação adiantada que falha: o token atual ainda vale por 5 min e a operação segue.
+  await expire(new Date(Date.now() + 5 * 60_000));
+  expect((await readShopeeAccess(userId, config, offline)).accessToken).toBe('rotated');
+});
+
+test('a refresh the Shopee refuses asks for a new authorization and is not tried again', async () => {
   await db
     .update(shopeeConnections)
     .set({ accessTokenExpiresAt: new Date(0) })
@@ -259,9 +305,12 @@ test('falha no refresh deixa bloqueio durável e não tenta o token antigo de no
   let calls = 0;
   const api = transport(() => {
     calls++;
-    throw new Error('unknown outcome');
+    return Response.json({ error: 'error_param', message: 'invalid refresh_token' });
   });
-  await rejection(readShopeeAccess(userId, config, api));
+  expect(await rejection(readShopeeAccess(userId, config, api))).toMatchObject({
+    reason: 'rejected',
+    authorization: true,
+  });
   await rejection(readShopeeAccess(userId, config, api));
   expect(calls).toBe(1);
   expect(
@@ -436,5 +485,153 @@ test('recovered products can connect before setup without advancing the setup ph
     expect(calls).toBe(0);
   } finally {
     await db.delete(user).where(eq(user.id, id));
+  }
+});
+
+/** Uma aluna própria por teste, já conectada, para não depender da ordem dos outros testes. */
+async function connectedStudent(shopId: number) {
+  const id = randomUUID();
+  await db.insert(user).values({ id, name: 'Teste Shopee', email: `${id}@example.invalid` });
+  await db.insert(stores).values({ userId: id, phase: 4 });
+  await db.insert(studentProducts).values({ userId: id, product: 'loja-pronta' });
+  await db.insert(manualProductGrants).values({ userId: id, product: 'loja-pronta' });
+  expect(
+    await finishShopeeAuthorization({ ...callback(await state(id), id), shopId }, config, accepted),
+  ).toBe('connected');
+  return id;
+}
+
+const shopInfo = z.object({ shop_name: z.string() });
+
+test('waiting for a busy Shopee lock gives up on time and does not hold pool connections', async () => {
+  const id = await connectedStudent(987123470);
+  try {
+    const access = await readShopeeAccess(id, config, accepted);
+    const started = Promise.withResolvers<void>();
+    const response = Promise.withResolvers<Response>();
+    const write = guardShopeeWrites(
+      id,
+      config,
+      access,
+      transport(() => {
+        started.resolve();
+        return response.promise;
+      }),
+    )('https://partner.shopeemobile.com/api/v2/product/update_item', { method: 'POST' });
+    await started.promise;
+    try {
+      // Mais esperas que conexões no pool (10): antes, cada uma segurava uma conexão parada.
+      const waiting = Array.from({ length: 15 }, () =>
+        rejection(readShopeeAccess(id, config, accepted, { lockWaitMs: 1500 })),
+      );
+      const began = Date.now();
+      await db.select({ id: user.id }).from(user).where(eq(user.id, id));
+      expect(Date.now() - began).toBeLessThan(1000);
+      for (const error of await Promise.all(waiting))
+        expect(error).toMatchObject({ reason: 'unavailable' });
+    } finally {
+      response.resolve(Response.json({ error: '' }));
+      await write;
+    }
+    expect((await readShopeeAccess(id, config, accepted)).shopId).toBe(987123470);
+  } finally {
+    await db.delete(user).where(eq(user.id, id));
+  }
+});
+
+test('a token the Shopee rejects asks for a new authorization, but only while it is current', async () => {
+  const id = await connectedStudent(987123471);
+  try {
+    const rejected = transport(() => Response.json({ error: 'error_auth' }, { status: 403 }));
+    const stale = await readShopeeAccess(id, config, accepted);
+    await db
+      .update(shopeeConnections)
+      .set({ accessTokenExpiresAt: new Date(0) })
+      .where(eq(shopeeConnections.userId, id));
+    const current = await readShopeeAccess(
+      id,
+      config,
+      transport(() => tokens('renewed')),
+    );
+    expect(current.accessToken).toBe('renewed');
+
+    // O token antigo foi trocado por uma renovação: a recusa dele não derruba a conexão nova.
+    await rejection(
+      readShopeeResource(config, stale, '/api/v2/shop/get_shop_info', shopInfo, {}, rejected),
+    );
+    expect(await hasShopeeConnection(id, config)).toBe(true);
+
+    // Um erro de negócio também não derruba.
+    await rejection(
+      readShopeeResource(
+        config,
+        current,
+        '/api/v2/shop/get_shop_info',
+        shopInfo,
+        {},
+        transport(() => Response.json({ error: 'error_param' })),
+      ),
+    );
+    expect(await hasShopeeConnection(id, config)).toBe(true);
+
+    const error = await rejection(
+      readShopeeResource(config, current, '/api/v2/shop/get_shop_info', shopInfo, {}, rejected),
+    );
+    expect(error).toMatchObject({ reason: 'rejected', authorization: true });
+    expect(await hasShopeeConnection(id, config)).toBe(false);
+    expect(await getShopeeStatus(id, config)).toMatchObject({ connected: false, saved: true });
+  } finally {
+    await db.delete(user).where(eq(user.id, id));
+  }
+});
+
+test('the scheduled renewal refreshes only active connections close to the 30-day limit', async () => {
+  const due = await connectedStudent(987123472);
+  const fresh = await connectedStudent(987123473);
+  const revoked = await connectedStudent(987123474);
+  const day = 24 * 60 * 60_000;
+  const setExpiry = (id: string, at: Date, revokedAt: Date | null = null) =>
+    db
+      .update(shopeeConnections)
+      .set({ refreshTokenExpiresAt: at, revokedAt })
+      .where(eq(shopeeConnections.userId, id));
+  const read = async (id: string) =>
+    (await db.select().from(shopeeConnections).where(eq(shopeeConnections.userId, id)))[0]!;
+  try {
+    // A autorização já grava a validade de 30 dias.
+    expect((await read(fresh)).refreshTokenExpiresAt.getTime()).toBeGreaterThan(
+      Date.now() + 29 * day,
+    );
+    await setExpiry(due, new Date(Date.now() + 2 * day));
+    await setExpiry(fresh, new Date(Date.now() + 20 * day));
+    await setExpiry(revoked, new Date(Date.now() + day), new Date());
+
+    let calls = 0;
+    const offline = transport(() => {
+      calls++;
+      return new Response(null, { status: 503 });
+    });
+    // Shopee fora do ar: nada é revogado e a conexão segue na fila.
+    expect(await renewExpiringShopeeConnections(config, offline)).toBe(1);
+    expect(calls).toBe(1);
+    expect((await read(due)).revokedAt).toBeNull();
+    expect((await read(due)).refreshTokenExpiresAt.getTime()).toBeLessThan(Date.now() + 3 * day);
+
+    const api = transport(() => {
+      calls++;
+      return tokens('renewed');
+    });
+    expect(await renewExpiringShopeeConnections(config, api)).toBe(1);
+    expect(calls).toBe(2);
+    const renewed = await read(due);
+    expect(renewed.refreshTokenExpiresAt.getTime()).toBeGreaterThan(Date.now() + 29 * day);
+    expect((await readShopeeAccess(due, config, accepted)).accessToken).toBe('renewed');
+
+    // Na rodada seguinte ninguém está perto de vencer.
+    expect(await renewExpiringShopeeConnections(config, api)).toBe(0);
+    expect(calls).toBe(2);
+    expect((await read(fresh)).refreshTokenExpiresAt.getTime()).toBeLessThan(Date.now() + 21 * day);
+  } finally {
+    for (const id of [due, fresh, revoked]) await db.delete(user).where(eq(user.id, id));
   }
 });
