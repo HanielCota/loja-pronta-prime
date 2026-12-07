@@ -313,6 +313,29 @@ test('purchases from one expert cannot open the other expert course through dire
   }
 });
 
+test('a Zé-only student opens the Shopee connection from the course menu', async ({ page }) => {
+  await signIn(page, emails[0]!, PASSWORD);
+  await page.goto('/ze-mauro');
+  const menu = page.getByRole('navigation', { name: 'Seções do curso do Zé Mauro' }).first();
+  await menu.getByRole('link', { name: 'Minha loja na Shopee' }).click();
+  await expect(page).toHaveURL('/sll/minhas-lojas/conectar');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Conecte sua loja');
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Seções do curso do Zé Mauro' })
+      .first()
+      .getByRole('link', { name: 'Minha loja na Shopee' }),
+  ).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('link', { name: 'Voltar ao curso' })).toHaveAttribute(
+    'href',
+    '/ze-mauro',
+  );
+  await expectNoA11yViolations(page);
+  // As outras páginas da Pri continuam fechadas para ela.
+  await page.goto('/sll/minhas-lojas');
+  await expect(page).toHaveURL('/ze-mauro');
+});
+
 test('publishes a renamed module and a pending video from the Zé course lists', async ({
   page,
   browser,

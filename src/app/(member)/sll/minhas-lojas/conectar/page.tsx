@@ -14,15 +14,26 @@ import { getShopeeConfiguration } from '@/features/shopee/server/client';
 import { getShopeeStatus } from '@/features/shopee/server/connection';
 import { getParam, type SearchParams } from '@/lib/search-params';
 import { ConfirmAction } from '@/features/staff/components/confirm-action';
+import { getStudentExperience } from '@/features/sll/server/experience';
+import { ZeCourseShell } from '@/features/ze-mauro/components/course-shell';
+import { getZeCourse } from '@/features/ze-mauro/server/catalog';
+import { SLL_STORE_CONNECT_PATH } from '@/features/shopee/entry';
 
 export const metadata: Metadata = { title: 'Conexão com a Shopee · SLL' };
 
+/**
+ * A conexão com a Shopee vale pros dois cursos do SLL. Quem tem o curso da Pri vê a tela dentro do
+ * SLL; quem comprou só pelo Zé vê a mesma tela com o menu do curso dele, sem passar pelas páginas
+ * da Pri.
+ */
 export default async function SllConnectPage({
   searchParams,
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  const { session, products } = await requireProduct('sll', '/sll/minhas-lojas/conectar');
+  const { session, products } = await requireProduct('sll', SLL_STORE_CONNECT_PATH, null);
+  const { allowed } = await getStudentExperience(session.user.id);
+  const zeOnly = !allowed.includes('pri');
   const config = getShopeeConfiguration();
   const enabled = canUseShopee(config, session.user.id, session.user.role);
   const status = config
@@ -35,12 +46,9 @@ export default async function SllConnectPage({
   const message = getShopeeResultMessage(result, connected, environment);
   const replacing = result === 'disconnected' && !status.saved;
   const connectLabel = replacing ? 'Conectar outra loja' : undefined;
-  return (
-    <SllPage
-      hasChoice={products.length > 1}
-      title={status.saved ? 'Gerenciar conexão com a Shopee' : 'Conecte sua loja'}
-      backLink={{ href: '/sll/minhas-lojas', label: 'Voltar para minhas lojas' }}
-    >
+  const title = status.saved ? 'Gerenciar conexão com a Shopee' : 'Conecte sua loja';
+  const content = (
+    <>
       {!status.saved && !replacing ? (
         <section className={panelCard} aria-labelledby="seller-registration">
           <h2 id="seller-registration" className="text-title font-semibold">
@@ -48,7 +56,7 @@ export default async function SllConnectPage({
           </h2>
           <p className="text-body text-muted-foreground">
             Complete seu cadastro na Central do Vendedor da Shopee. Se você já tem loja, pode seguir
-            para a autorização abaixo. Esse passo faz parte do SLL e não exige comprar a Loja
+            para a autorização abaixo. Esse passo faz parte do seu curso e não exige comprar a Loja
             Pronta.
           </p>
           <Button asChild variant="soft">
@@ -121,9 +129,42 @@ export default async function SllConnectPage({
           </p>
         ) : null}
         <Button asChild variant="soft">
-          <Link href="/sll/plano">Ir para meu plano</Link>
+          {zeOnly ? (
+            <Link href="/ze-mauro">Voltar ao curso</Link>
+          ) : (
+            <Link href="/sll/plano">Ir para meu plano</Link>
+          )}
         </Button>
       </section>
+    </>
+  );
+
+  if (zeOnly) {
+    const { course, hasPri, preview } = await getZeCourse(SLL_STORE_CONNECT_PATH);
+    return (
+      <ZeCourseShell
+        account={session.user}
+        hasChoice={products.length > 1}
+        hasStore={products.includes('loja-pronta')}
+        hasPri={hasPri}
+        preview={preview}
+        inStore
+        stages={course?.stages.flatMap((stage) => stage.modules) ?? []}
+        product="Curso Zé Mauro"
+        title={title}
+      >
+        {content}
+      </ZeCourseShell>
+    );
+  }
+
+  return (
+    <SllPage
+      hasChoice={products.length > 1}
+      title={title}
+      backLink={{ href: '/sll/minhas-lojas', label: 'Voltar para minhas lojas' }}
+    >
+      {content}
     </SllPage>
   );
 }

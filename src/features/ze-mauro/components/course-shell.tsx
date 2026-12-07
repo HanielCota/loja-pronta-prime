@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react';
 import Link from 'next/link';
-import { BookOpen, GraduationCap, Headset, MessagesSquare, Store } from 'lucide-react';
+import { BookOpen, GraduationCap, Headset, Link2, MessagesSquare, Store } from 'lucide-react';
 import { COMMUNITY_TITLE, ZE_COMMUNITY_PATH } from '@/features/community/model';
 import { SllAreaFrame, SllPage } from '@/features/sll/sll-area-shell';
 import { panelCard } from '@/features/member/components/area-shell';
@@ -8,9 +8,12 @@ import { Button } from '@/components/ui/button';
 import type { NavbarAccount } from '@/features/member/components/member-navbar';
 import { CourseSectionDisclosure } from '@/features/member/components/course-section-disclosure';
 import { PRODUCTS } from '@/features/products/catalog';
+import { SLL_STORE_CONNECT_PATH } from '@/features/shopee/entry';
 import { cn } from '@/lib/utils';
 
 type Section = { id: string; anchor: string; title: string };
+
+const STORE_TITLE = 'Minha loja na Shopee';
 
 const courseLinkClass =
   'flex min-h-11 items-center gap-2 rounded-xl px-2.5 py-1.5 text-sm font-medium leading-snug wrap-anywhere outline-none hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring';
@@ -23,14 +26,19 @@ function CourseNavigation({
   hasPri,
   hasStore,
   inCommunity,
+  inStore,
+  preview,
 }: {
   stages: Section[];
   currentModule?: Section | undefined;
   hasPri: boolean;
   hasStore: boolean;
   inCommunity: boolean;
+  inStore: boolean;
+  /** Na prévia do admin não há loja dele pra conectar: o atalho some. */
+  preview: boolean;
 }) {
-  const onCourse = !currentModule && !inCommunity;
+  const onCourse = !currentModule && !inCommunity && !inStore;
   return (
     <nav aria-label="Seções do curso do Zé Mauro">
       <ul className="space-y-0.5">
@@ -77,6 +85,19 @@ function CourseNavigation({
             {COMMUNITY_TITLE}
           </Link>
         </li>
+        {/* A conexão com a Shopee é a mesma tela do SLL: o curso do Zé também vende na Shopee. */}
+        {preview ? null : (
+          <li>
+            <Link
+              href={SLL_STORE_CONNECT_PATH}
+              aria-current={inStore ? 'page' : undefined}
+              className={cn(courseLinkClass, inStore && currentCourseLinkClass)}
+            >
+              <Link2 aria-hidden="true" className="size-5 shrink-0 text-link" />
+              {STORE_TITLE}
+            </Link>
+          </li>
+        )}
       </ul>
       {/* As outras áreas da aluna ficam no menu, no lugar do antigo seletor acima do conteúdo. */}
       {hasPri || hasStore ? (
@@ -113,6 +134,7 @@ export function ZeCourseShell({
   account,
   preview,
   inCommunity = false,
+  inStore = false,
   hasStore,
   ...props
 }: ComponentProps<typeof SllPage> & {
@@ -121,6 +143,8 @@ export function ZeCourseShell({
   hasStore: boolean;
   /** A comunidade aberta dentro do curso: marca o atalho dela no menu. */
   inCommunity?: boolean;
+  /** A conexão com a Shopee aberta dentro do curso: marca o atalho dela no menu. */
+  inStore?: boolean;
   stages: Section[];
   currentModule?: Section | undefined;
   hasPri: boolean;
@@ -133,6 +157,8 @@ export function ZeCourseShell({
       hasPri={hasPri}
       hasStore={hasStore}
       inCommunity={inCommunity}
+      inStore={inStore}
+      preview={preview}
     />
   );
 
@@ -146,7 +172,10 @@ export function ZeCourseShell({
         disclosure: (
           <CourseSectionDisclosure
             label="Seções do curso"
-            current={currentModule?.title ?? (inCommunity ? COMMUNITY_TITLE : 'Meu curso')}
+            current={
+              currentModule?.title ??
+              (inCommunity ? COMMUNITY_TITLE : inStore ? STORE_TITLE : 'Meu curso')
+            }
           >
             {navigation}
           </CourseSectionDisclosure>

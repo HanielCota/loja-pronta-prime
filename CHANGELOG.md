@@ -3,6 +3,15 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-12-07
+
+- Let Zé-only SLL accounts connect their Shopee store. `/sll/minhas-lojas/conectar` and the
+  Shopee connection actions now accept either SLL expert (`requireProduct`/`requireProductAction`
+  with a null expert); Zé-only accounts see the page inside the Zé course frame, reached from a
+  new "Minha loja na Shopee" menu item (hidden in the admin preview). Before this, those
+  accounts were redirected to `/ze-mauro` and had no way to link a store. The Shopee pilot and
+  enablement settings still apply. Mentorship-only buyers (no `sll` product) are unchanged.
+
 ## 2026-12-04
 
 - Add the 2026-12-02 Zé Mauro mentorship live recording to `data/mentorship/content.json`.

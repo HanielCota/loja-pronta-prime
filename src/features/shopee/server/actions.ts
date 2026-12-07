@@ -21,6 +21,9 @@ import {
   readShopeeAccess,
 } from './connection';
 
+// As ações de conexão aceitam os dois cursos do SLL (expert nulo): quem comprou pelo Zé conecta a
+// loja pela mesma tela, aberta no menu do curso dele.
+
 /** A fase da conta na Shopee (ver src/config/store-phases.ts). */
 const ACCOUNT_PHASE = 3;
 
@@ -43,7 +46,7 @@ export async function confirmShopeeAccount(): Promise<void> {
 export async function connectShopee(formData: FormData): Promise<void> {
   return runAsStudent('connectShopee', async () => {
     const origin = shopeeEntry(formData.get('origin'));
-    const { userId, session } = await requireProductAction(shopeeEntryProduct(origin));
+    const { userId, session } = await requireProductAction(shopeeEntryProduct(origin), null);
     if (origin === 'loja-pronta' && (await getStorePhase(userId)) < 4) redirect('/loja-pronta');
     const config = getShopeeConfiguration();
     if (
@@ -74,7 +77,7 @@ export async function startManualShopeeAuthorization(
 ): Promise<ManualShopeeStartResult> {
   return runAsStudent('startManualShopeeAuthorization', async () => {
     const origin = shopeeEntry(formData.get('origin'));
-    const { userId, session } = await requireProductAction(shopeeEntryProduct(origin));
+    const { userId, session } = await requireProductAction(shopeeEntryProduct(origin), null);
     if (origin === 'loja-pronta' && (await getStorePhase(userId)) < 4) redirect('/loja-pronta');
     const config = getShopeeConfiguration();
     if (
@@ -107,7 +110,7 @@ export async function completeManualShopeeAuthorization(
 ): Promise<ManualShopeeResult> {
   return runAsStudent('completeManualShopeeAuthorization', async () => {
     const origin = shopeeEntry(formData.get('origin'));
-    const { userId, session } = await requireProductAction(shopeeEntryProduct(origin));
+    const { userId, session } = await requireProductAction(shopeeEntryProduct(origin), null);
     if (origin === 'loja-pronta' && (await getStorePhase(userId)) < 4) redirect('/loja-pronta');
     const config = getShopeeConfiguration();
     if (
@@ -137,7 +140,7 @@ export async function completeManualShopeeAuthorization(
 export async function disconnectShopee(formData: FormData): Promise<void> {
   return runAsStudent('disconnectShopee', async () => {
     const origin = shopeeEntry(formData.get('origin'));
-    const { userId } = await requireProductAction(shopeeEntryProduct(origin));
+    const { userId } = await requireProductAction(shopeeEntryProduct(origin), null);
     const config = getShopeeConfiguration();
     const path = shopeeConnectionPath(origin);
     if (!config) {
