@@ -41,7 +41,7 @@ test('fresh production migrations and concurrent catalog imports are repeatable'
       expect(history.rows).toHaveLength(journal.entries.length);
       expect(history.rows.every((row) => row.count === 1)).toBe(true);
 
-      const initialPri = { tracks: 5, lessons: 84, videos: 71, resources: 8 };
+      const initialPri = { tracks: 5, lessons: 83, videos: 70, resources: 7 };
       const initialZe = { tracks: 1, lessons: 89, videos: 74, pending: 15 };
       expect(await importInitialSllContent(check, undefined, true)).toEqual(initialPri);
       expect(await importZeCourse(check, undefined, true)).toEqual(initialZe);

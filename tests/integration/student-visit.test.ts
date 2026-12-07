@@ -508,7 +508,7 @@ test('a missing return cookie closes the visit and logs no session identifiers',
   try {
     expect(await leaveVisit()).toEqual({ end: 'signed_out' });
     expect(report.mock.calls).toContainEqual([
-      '[support] Could not restore the staff session.',
+      '[support] não foi possível devolver a sessão da equipe.',
       { kind: 'APIError', status: 500 },
     ]);
     expect(JSON.stringify(report.mock.calls)).not.toContain(visit!.sessionId);

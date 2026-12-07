@@ -47,6 +47,7 @@ mock.module('@/features/auth/server/session', () => ({
     status: 'active',
     session: { user: { id: userId }, session: { id: sessionId } },
   }),
+  getActiveSession: async () => ({ user: { id: userId }, session: { id: sessionId } }),
   needsFirstPassword: () => false,
 }));
 

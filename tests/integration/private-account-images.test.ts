@@ -48,7 +48,7 @@ mock.module('@/features/auth/server/session', () => ({
         }
       : null,
   needsFirstPassword,
-  forgetSessionForRequest: async () => {},
+  invalidateSessionRead: async () => {},
 }));
 mock.module('@/features/auth/server/profile-photo-image', () => ({
   normalizeProfilePhoto: async (bytes: Uint8Array) => bytes,

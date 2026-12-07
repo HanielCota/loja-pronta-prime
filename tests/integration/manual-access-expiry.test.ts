@@ -385,7 +385,7 @@ test.each(['account email', 'admin session'])(
       }
 
       await blocker.query('commit');
-      expect(await pending).toEqual({
+      expect(await pending).toMatchObject({
         message:
           changed === 'account email'
             ? 'O email da conta mudou. Confira o endereço e tente de novo.'

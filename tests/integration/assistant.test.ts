@@ -2223,6 +2223,7 @@ test('a collection database failure is recorded separately and keeps the next sc
 test('a failed collection cleanup preserves the original provider error', async () => {
   const userId = await account('sll');
   const secret = 'synthetic-provider-secret';
+  let cleanupBlocked = false;
   const log = spyOn(console, 'error').mockImplementation(() => {});
   try {
     const error = await rejection(
@@ -2230,6 +2231,9 @@ test('a failed collection cleanup preserves the original provider error', async 
         userId,
         config,
         transport(async () => {
+          // Leituras repetem 503: a trava que faz a limpeza falhar entra só na primeira chamada.
+          if (cleanupBlocked) return new Response(secret, { status: 503 });
+          cleanupBlocked = true;
           // Force the cleanup UPDATE to fail after the run has started.
           await db.execute(sql`
             alter table shopee_collection_runs
