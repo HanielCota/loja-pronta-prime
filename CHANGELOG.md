@@ -3,6 +3,16 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-12-08
+
+- Turn off Turbopack's development filesystem cache when `CI=true`
+  (`experimental.turbopackFileSystemCacheForDev` in `next.config.ts`). Each Playwright suite in
+  the integration job starts a new `next dev` on top of the previous suite's cache, and later
+  suites intermittently crashed with "task is missing in memory or persistent storage" or "failed
+  to initiate panic". Local development keeps the cache.
+- Move the CI workflow to `actions/checkout@v7`, `actions/setup-node@v6` and `actions/cache@v6`,
+  which run on Node 24, removing the Node 20 deprecation warning on every job.
+
 ## 2026-12-07
 
 - Integrate the unmerged `fix/codebase-audit` branch (2026-11-13 audit) onto main as 49
