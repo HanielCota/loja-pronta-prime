@@ -31,6 +31,11 @@ const nextConfig: NextConfig = {
 
   experimental: {
     agentUpgrade: 'security',
+    // No CI, cada suíte do Playwright sobe um `next dev` novo em cima do cache em disco da suíte
+    // anterior, e o Turbopack às vezes quebrava com "task is missing in memory or persistent
+    // storage" ou "failed to initiate panic". Sem o cache em disco, cada servidor começa limpo.
+    // Na máquina de quem desenvolve o cache continua ligado (o primeiro carregamento é mais rápido).
+    turbopackFileSystemCacheForDev: process.env.CI !== 'true',
     serverActions: {
       // O logo já aceita até 5 MB; reserva mais 1 MB pro formulário que leva a imagem.
       bodySizeLimit: '6mb',
