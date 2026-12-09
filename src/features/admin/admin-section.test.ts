@@ -15,6 +15,8 @@ describe('adminSectionFor', () => {
     expect(adminSectionFor('/admin/online', 'method')).toBe('online');
     expect(adminSectionFor('/admin/novidades', null)).toBe('updates');
     expect(adminSectionFor('/admin/emails', null)).toBe('emails');
+    expect(adminSectionFor('/admin/modelos-de-loja', null)).toBe('store-templates');
+    expect(adminSectionFor('/admin/modelos-de-loja/novo', null)).toBe('store-templates');
     expect(adminSectionFor('/admin/erros', null)).toBe('errors');
   });
 

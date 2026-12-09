@@ -13,6 +13,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-09',
     changes: [
       {
+        kind: 'Novo',
+        title: 'Modelos de loja no painel',
+        description:
+          'Em Operação > Modelos de loja, a equipe de entregas guarda lojas prontas por nicho: nome, texto da loja, estilo e cor do logo e até cinco produtos escolhidos direto na SellBridge, entre os mesmos fornecedores que as alunas veem. Cada modelo abre como um resumo com botões para copiar o nome e o texto da loja, e a escolha de produtos mostra quantos faltam e salva ao trocar de página. Os modelos servem de base na hora de montar uma entrega e não aparecem para as alunas.',
+      },
+      {
         kind: 'Correção',
         title: 'Lista de fornecedores voltou a abrir',
         description:

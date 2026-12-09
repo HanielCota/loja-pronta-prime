@@ -771,6 +771,13 @@
       "when": 1796823419412,
       "tag": "0109_sellbridge-setup-receipts",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1796848660810,
+      "tag": "0110_store-templates",
+      "breakpoints": true
     }
   ]
 }

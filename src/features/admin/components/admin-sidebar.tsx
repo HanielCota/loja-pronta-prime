@@ -19,6 +19,7 @@ import {
   Images,
   KeyRound,
   LayoutDashboard,
+  LayoutTemplate,
   LibraryBig,
   ListChecks,
   Mail,
@@ -241,6 +242,13 @@ const groups: readonly NavGroup[] = [
         label: 'Entregas de lojas',
         section: 'store-deliveries',
         Icon: Package,
+        requires: 'stores.deliver',
+      },
+      {
+        href: '/admin/modelos-de-loja',
+        label: 'Modelos de loja',
+        section: 'store-templates',
+        Icon: LayoutTemplate,
         requires: 'stores.deliver',
       },
       {
