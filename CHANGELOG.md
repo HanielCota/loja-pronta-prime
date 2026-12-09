@@ -5,6 +5,11 @@ recorded separately from code integration.
 
 ## 2026-12-09
 
+- Stop the SLL supplier directory from exhausting the shared SellBridge developer key quota
+  (60 requests/minute). A new supplier with 5,786 draft products (290 pages) made the raw
+  `/products` availability scan walk page after page until SellBridge answered 429, which put
+  the shared cooldown on every supplier page, Loja Pronta included. The scan now asks
+  `/choices` (approved products only) first and stops after five pages.
 - Prepare and track five-product Shopee setup plans through the SellBridge benefits bridge.
   Keep each approval receipt in the student's account, and enable editable copy suggestions
   when DeepSeek is configured. Production rollout depends on the companion SellBridge API.
