@@ -29,3 +29,4 @@ export * from './representative-chat';
 export * from './sellbridge';
 export * from './community';
 export * from './app-errors';
+export * from './store-templates';

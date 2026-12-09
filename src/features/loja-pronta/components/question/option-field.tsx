@@ -108,7 +108,7 @@ export function OptionField({
   );
 }
 
-function OptionRow({
+export function OptionRow({
   label,
   description,
   children,
@@ -180,7 +180,15 @@ export function Chip({
   );
 }
 
-function Swatch({ label, color, children }: { label: string; color: string; children: ReactNode }) {
+export function Swatch({
+  label,
+  color,
+  children,
+}: {
+  label: string;
+  color: string;
+  children: ReactNode;
+}) {
   return (
     <label
       className={cn(

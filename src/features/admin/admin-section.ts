@@ -21,6 +21,7 @@ export type AdminSection =
   | 'experts'
   | 'assistant'
   | 'store-deliveries'
+  | 'store-templates'
   | 'tickets'
   | 'support-performance'
   | 'support-team'
@@ -41,6 +42,7 @@ const SECTION_BY_SEGMENT: Readonly<Record<string, AdminSection>> = {
   mentoria: 'mentorship',
   assistente: 'assistant',
   entregas: 'store-deliveries',
+  'modelos-de-loja': 'store-templates',
   chamados: 'tickets',
   suporte: 'support-settings',
   textos: 'texts',

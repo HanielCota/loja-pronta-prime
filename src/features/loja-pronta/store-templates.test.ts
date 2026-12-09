@@ -1,0 +1,114 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  parseStoreTemplate,
+  parseTemplateProductIds,
+  STORE_TEMPLATE_COLORS,
+  STORE_TEMPLATE_FEELINGS,
+  STORE_TEMPLATE_STYLES,
+  storeTemplateProductsLabel,
+  storeTemplateValues,
+  type StoreTemplateValues,
+} from './store-templates';
+
+const valid: StoreTemplateValues = {
+  niche: '  Moda   praia ',
+  storeName: 'Sol de Verão',
+  description: 'Biquínis e saídas de praia com caimento confortável.',
+  logoStyle: STORE_TEMPLATE_STYLES[0]!,
+  logoColor: STORE_TEMPLATE_COLORS[0]!.label,
+  logoFeelings: [STORE_TEMPLATE_FEELINGS[0]!],
+};
+
+const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+
+function formWith(entries: [string, string][]) {
+  const form = new FormData();
+  for (const [name, value] of entries) form.append(name, value);
+  return form;
+}
+
+describe('modelos de loja', () => {
+  test('usa as opções da conversa da aluna, sem "Outra cor" nem "Escolho depois"', () => {
+    expect(STORE_TEMPLATE_STYLES).toContain('Delicado');
+    expect(STORE_TEMPLATE_FEELINGS).toContain('Confiança');
+    expect(STORE_TEMPLATE_COLORS.map((option) => option.label)).toEqual([
+      'Rosa',
+      'Lilás',
+      'Azul',
+      'Verde',
+      'Terracota',
+      'Preto',
+    ]);
+  });
+
+  test('aceita um modelo completo e limpa os espaços', () => {
+    expect(parseStoreTemplate(valid)).toEqual({
+      ok: true,
+      value: { ...valid, niche: 'Moda praia' },
+    });
+  });
+
+  test('aponta cada campo errado', () => {
+    const parsed = parseStoreTemplate({
+      niche: ' ',
+      storeName: '',
+      description: '',
+      logoStyle: 'Neon',
+      logoColor: 'Outra cor',
+      logoFeelings: ['Confiança', 'Energia', 'Diversão'],
+    });
+    expect(parsed.ok).toBe(false);
+    if (parsed.ok) return;
+    expect(Object.keys(parsed.errors).toSorted()).toEqual([
+      'description',
+      'logoColor',
+      'logoFeelings',
+      'logoStyle',
+      'niche',
+      'storeName',
+    ]);
+    expect(parsed.errors.description).toBe('Escreva o texto da loja.');
+  });
+
+  test('lê o formulário da loja e do logo', () => {
+    const form = formWith([
+      ['niche', 'Casa'],
+      ['logoFeelings', 'Confiança'],
+      ['logoFeelings', 'Energia'],
+    ]);
+    expect(storeTemplateValues(form)).toMatchObject({
+      niche: 'Casa',
+      logoFeelings: ['Confiança', 'Energia'],
+    });
+  });
+
+  test('junta os produtos desta página com os guardados de outras páginas', () => {
+    const form = formWith([
+      ['keep', id(1)],
+      ['product', id(2)],
+      ['product', id(1)],
+    ]);
+    expect(parseTemplateProductIds(form)).toEqual({ ok: true, ids: [id(1), id(2)] });
+    expect(parseTemplateProductIds(new FormData())).toEqual({ ok: true, ids: [] });
+  });
+
+  test('recusa mais de cinco produtos e IDs que não são da lista', () => {
+    const six = formWith([1, 2, 3, 4, 5, 6].map((n) => ['product', id(n)]));
+    expect(parseTemplateProductIds(six)).toEqual({
+      ok: false,
+      reason: 'limit',
+      error: 'Escolha até 5 produtos. Você marcou 6.',
+    });
+    expect(parseTemplateProductIds(formWith([['product', 'SKU-1']]))).toEqual({
+      ok: false,
+      reason: 'invalid',
+      error: 'Escolha produtos da lista.',
+    });
+  });
+
+  test('conta os produtos pra lista', () => {
+    expect(storeTemplateProductsLabel(0)).toBe('Sem produtos ainda');
+    expect(storeTemplateProductsLabel(3)).toBe('3 de 5 produtos');
+    expect(storeTemplateProductsLabel(5)).toBe('5 produtos');
+  });
+});

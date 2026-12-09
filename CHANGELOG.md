@@ -5,6 +5,14 @@ recorded separately from code integration.
 
 ## 2026-12-09
 
+- Store templates: `/admin/modelos-de-loja` (Operação > Modelos de loja) lets anyone with
+  `stores.deliver` create, edit and delete Loja Pronta templates (niche, store name, description,
+  logo style/colour/feelings, up to five products). Products are picked live from the SellBridge
+  API (`/suppliers` and `/suppliers/{id}/choices`, the same grouped catalog members see) and
+  re-confirmed on save; the template stores the supplier and product IDs with their titles at
+  pick time. Catalog reads use the `sellBridgePerUser` rate limit. New table `store_templates`,
+  migration `0110_store-templates`. Templates are staff-only and not linked to the assisted
+  delivery flow yet.
 - Stop the SLL supplier directory from exhausting the shared SellBridge developer key quota
   (60 requests/minute). A new supplier with 5,786 draft products (290 pages) made the raw
   `/products` availability scan walk page after page until SellBridge answered 429, which put
