@@ -29,6 +29,15 @@ const publicProduct = {
   reviewStatus: 'approved',
 };
 
+// As escolhas agrupadas só contam produtos aprovados: é o que diz se vale varrer a lista crua.
+function choicesPage(total: number) {
+  return Response.json({
+    data: [],
+    selected: [],
+    pagination: { page: 1, pageSize: 1, total, totalPages: 1 },
+  });
+}
+
 function catalogPhoto(id: string, supplierId: string, imageUrls: string[]) {
   return { id, supplier: { id: supplierId }, imageUrls };
 }
@@ -61,6 +70,10 @@ test('filters restricted suppliers and blocks direct lookup before fetching thei
       });
     }
 
+    if (new URL(url).pathname.endsWith('/choices')) {
+      return choicesPage(1);
+    }
+
     return Response.json({
       data: [
         publicProduct,
@@ -90,7 +103,7 @@ test('filters restricted suppliers and blocks direct lookup before fetching thei
       { fetcher },
     );
     expect(testCatalog).toEqual({ kind: 'missing' });
-    expect(fetcher).toHaveBeenCalledTimes(4);
+    expect(fetcher).toHaveBeenCalledTimes(5);
 
     const publicCatalog = await readMemberSupplierCatalog(
       { ...params, supplierId: openId },
@@ -130,6 +143,10 @@ test('hides suppliers without approved products and finds products on later page
             : [publicSupplier],
         pagination: { ...pagination, total: 21, totalPages: 2 },
       });
+    }
+
+    if (pathname.endsWith('/choices')) {
+      return choicesPage(pathname.includes(openId) ? 1 : 0);
     }
 
     if (pathname === `/api/dev/v1/suppliers/${emptyId}/products`) {
@@ -278,6 +295,53 @@ test('shows photos only for approved products of the current supplier across cat
 
     await readMemberSupplierCatalog(params, { fetcher });
     expect(fetcher).toHaveBeenCalledTimes(9);
+  } finally {
+    if (oldKey === undefined) {
+      delete process.env.SELLBRIDGE_DEV_API_KEY;
+    } else {
+      process.env.SELLBRIDGE_DEV_API_KEY = oldKey;
+    }
+  }
+});
+
+test('does not spend the shared quota scanning suppliers full of drafts', async () => {
+  const oldKey = process.env.SELLBRIDGE_DEV_API_KEY;
+  process.env.SELLBRIDGE_DEV_API_KEY = 'sb_dev_test';
+  const draftsOnlyId = privateId;
+  const draftsPagination = { pageSize: 20, total: 5786, totalPages: 290 };
+  const fetcher = mock(async (input: string) => {
+    const { pathname, searchParams } = new URL(input);
+    const page = Number(searchParams.get('page'));
+
+    if (pathname === '/api/dev/v1/suppliers') {
+      return Response.json({
+        data: [publicSupplier, { ...publicSupplier, id: draftsOnlyId }],
+        pagination: { page, pageSize: 20, total: 2, totalPages: 1 },
+      });
+    }
+
+    if (pathname.endsWith('/choices')) {
+      return choicesPage(pathname.includes(openId) ? 1 : 0);
+    }
+
+    // Aprovado só lá no fim da lista: a busca desiste no teto em vez de ler as 290 páginas.
+    return Response.json({
+      data: [{ ...publicProduct, active: false, reviewStatus: 'draft' }],
+      pagination: { ...draftsPagination, page },
+    });
+  });
+
+  try {
+    const directory = await readMemberSupplierCatalog(
+      { supplierPage: 1, productPage: 1, supplierId: undefined },
+      { fetcher },
+    );
+    expect(directory).toMatchObject({ kind: 'directory', suppliers: [] });
+
+    const productCalls = fetcher.mock.calls.filter(([url]) => url.includes('/products'));
+    expect(productCalls.every(([url]) => url.includes(openId))).toBe(true);
+    expect(productCalls).toHaveLength(5);
+    expect(fetcher).toHaveBeenCalledTimes(8);
   } finally {
     if (oldKey === undefined) {
       delete process.env.SELLBRIDGE_DEV_API_KEY;

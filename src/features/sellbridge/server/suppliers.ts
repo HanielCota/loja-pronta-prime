@@ -223,6 +223,26 @@ export async function readGroupedSupplierSelections(
   return result;
 }
 
+// A lista crua de produtos traz rascunhos: um fornecedor chegou com 290 páginas só de rascunho.
+// Varrer tudo gastava o limite de 60 consultas por minuto da chave, que é o mesmo pra todas as
+// alunas, e o catálogo passava a mostrar erro em todas as telas. As escolhas agrupadas só trazem
+// produtos aprovados, então uma consulta curta diz se vale procurar, e a busca tem um teto.
+const MAX_PRODUCT_SCAN_PAGES = 5;
+
+async function hasApprovedChoices(supplierId: string, options: SellBridgeOptions) {
+  try {
+    const { result } = await readGroupedProductPage(supplierId, 1, '1', [], options);
+    return result.pagination.total > 0;
+  } catch (error) {
+    // Sem as escolhas agrupadas, a busca limitada abaixo ainda decide.
+    if (error instanceof SellBridgeError && error.code === 'not_found') {
+      return true;
+    }
+
+    throw error;
+  }
+}
+
 async function firstAvailableProductPage(
   supplierId: string,
   options: SellBridgeOptions,
@@ -232,9 +252,14 @@ async function firstAvailableProductPage(
     result: NonNullable<Awaited<ReturnType<typeof readApprovedProductPage>>>;
   },
 ) {
-  let lastPage = Math.max(1, checked?.result.pagination.totalPages ?? 1);
+  if (!grouped && !(await hasApprovedChoices(supplierId, options))) {
+    return null;
+  }
 
-  for (let page = 1; page <= Math.min(lastPage, SELLBRIDGE_MAX_PAGE); page++) {
+  let lastPage = Math.max(1, checked?.result.pagination.totalPages ?? 1);
+  const scanLimit = grouped ? SELLBRIDGE_MAX_PAGE : MAX_PRODUCT_SCAN_PAGES;
+
+  for (let page = 1; page <= Math.min(lastPage, scanLimit); page++) {
     const result =
       checked?.page === page
         ? checked.result

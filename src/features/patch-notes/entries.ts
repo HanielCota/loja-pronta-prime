@@ -13,6 +13,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-09',
     changes: [
       {
+        kind: 'Correção',
+        title: 'Lista de fornecedores voltou a abrir',
+        description:
+          'Após a atualização, a lista de fornecedores da Loja Pronta e do SLL deixa de mostrar "Não foi possível consultar o SellBridge agora". Um fornecedor novo com milhares de produtos ainda em rascunho fazia a plataforma gastar todas as consultas permitidas ao SellBridge. Agora ela confere antes se o fornecedor tem produtos aprovados e para a busca mais cedo.',
+      },
+      {
         kind: 'Novo',
         title: 'Preparar cinco anúncios e a marca para a Shopee',
         description:
