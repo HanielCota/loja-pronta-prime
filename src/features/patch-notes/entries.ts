@@ -10,6 +10,17 @@ export type PatchNoteDay = {
 /** Curated daily notes, newest first. Dates follow America/Sao_Paulo. */
 export const patchNotes: readonly PatchNoteDay[] = [
   {
+    date: '2026-12-09',
+    changes: [
+      {
+        kind: 'Novo',
+        title: 'Preparar cinco anúncios e a marca para a Shopee',
+        description:
+          'Quando a integração com a SellBridge for ativada, a aluna poderá revisar os textos e preços de cinco produtos, escolher a loja conectada e acompanhar o envio após aprovar os anúncios e a marca.',
+      },
+    ],
+  },
+  {
     date: '2026-12-07',
     changes: [
       {

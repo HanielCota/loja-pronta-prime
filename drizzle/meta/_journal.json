@@ -764,6 +764,13 @@
       "when": 1796677585312,
       "tag": "0108_bling-refresh-attempt",
       "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1796823419412,
+      "tag": "0109_sellbridge-setup-receipts",
+      "breakpoints": true
     }
   ]
 }

@@ -51,6 +51,7 @@ export type SellBridgeOptions = {
   wait?: (milliseconds: number) => Promise<void>;
   maxRateLimitDelayMs?: number;
   cooldown?: { retryAt: number };
+  origin?: string;
 };
 
 const runtime = globalThis as typeof globalThis & { sellBridgeCooldown?: { retryAt: number } };
@@ -91,6 +92,22 @@ export async function postSellBridgeEntryLink<T>(
   return requestSellBridge('/entry-links', schema, undefined, options, JSON.stringify(selection));
 }
 
+export async function postSellBridgeStoreSetup<T>(
+  body: string,
+  key: string,
+  schema: z.ZodType<T>,
+  origin: string,
+) {
+  return requestSellBridge(
+    '/store-setups',
+    schema,
+    undefined,
+    { ...sellBridgePageOptions, origin },
+    body,
+    key,
+  );
+}
+
 async function requestSellBridge<T>(
   path: `/${string}`,
   schema: z.ZodType<T>,
@@ -100,8 +117,10 @@ async function requestSellBridge<T>(
     wait = delay,
     maxRateLimitDelayMs = MAX_TIMER_MS,
     cooldown,
+    origin,
   }: SellBridgeOptions = {},
   body?: string,
+  idempotencyKey?: string,
 ) {
   const key = process.env.SELLBRIDGE_DEV_API_KEY;
 
@@ -109,7 +128,8 @@ async function requestSellBridge<T>(
     throw new SellBridgeError('not_configured');
   }
 
-  const url = new URL(`${BASE_URL}${path}`);
+  const base = origin ? new URL('/api/dev/v1', origin).href : BASE_URL;
+  const url = new URL(`${base}${path}`);
   const writing = body !== undefined;
 
   if (query) {
@@ -128,6 +148,7 @@ async function requestSellBridge<T>(
         headers: {
           Authorization: `Bearer ${key}`,
           ...(writing ? { 'Content-Type': 'application/json' } : {}),
+          ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
         },
         ...(writing ? { body } : {}),
         cache: 'no-store',
