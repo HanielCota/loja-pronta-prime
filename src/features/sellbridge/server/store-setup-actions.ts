@@ -2,6 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { requireProductAction } from '@/features/products/server/access';
+import { runAsStudent } from '@/features/staff/server/impersonation';
 import { consumeAttempt } from '@/server/auth/rate-limit';
 import { readStoreSetupPrice, storeSetupText, type SetupState } from '../store-setup-fields';
 import { findLojaProntaPurchase } from './loja-pronta-bridge';
@@ -15,6 +16,14 @@ export async function editStoreSetup(
   state: SetupState,
   form: FormData,
 ): Promise<SetupState> {
+  return runAsStudent('editStoreSetup', () => updateStoreSetup(version, state, form));
+}
+
+async function updateStoreSetup(
+  version: SetupVersion,
+  state: SetupState,
+  form: FormData,
+): Promise<SetupState> {
   const { userId, session } = await requireProductAction('loja-pronta');
   const value = (field: string) => String(form.get(field) ?? '');
   const fields = Array.from({ length: 5 }, (_, index) => ({
@@ -24,10 +33,7 @@ export async function editStoreSetup(
   }));
   const revision = state.revision + 1;
   const error = (message: string) => ({ fields, revision, error: true, message });
-  if (
-    session.session.impersonatedBy ||
-    !(await findLojaProntaPurchase(userId, session.session.id))
-  ) {
+  if (!(await findLojaProntaPurchase(userId, session.session.id))) {
     return error('Entre com sua conta da Loja Pronta para enviar este plano.');
   }
   if (!(await consumeAttempt('sellBridgeEntryPerUser', userId))) {
