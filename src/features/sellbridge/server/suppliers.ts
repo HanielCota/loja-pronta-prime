@@ -58,6 +58,8 @@ const supplierChoiceSchema = z.object({
   id: z.uuid(),
   title: z.string(),
   hasVariations: z.boolean(),
+  description: z.string().optional(),
+  suggestedPriceCents: z.number().int().nullable().optional(),
 });
 const groupedProductPageSchema = z.object({
   data: z.array(
@@ -212,14 +214,12 @@ function readGroupedProductPage(
   );
 }
 
-export async function readGroupedSupplierSelections(supplierId: string, selectedIds: string[]) {
-  const { result } = await readGroupedProductPage(
-    supplierId,
-    1,
-    '1',
-    selectedIds,
-    sellBridgePageOptions,
-  );
+export async function readGroupedSupplierSelections(
+  supplierId: string,
+  selectedIds: string[],
+  options = sellBridgePageOptions,
+) {
+  const { result } = await readGroupedProductPage(supplierId, 1, '1', selectedIds, options);
   return result;
 }
 

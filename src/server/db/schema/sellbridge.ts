@@ -1,4 +1,13 @@
-import { integer, jsonb, pgTable, primaryKey, smallint, text, uuid } from 'drizzle-orm/pg-core';
+import {
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  smallint,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import { user } from './auth';
 
 export const sellBridgeSelections = pgTable(
@@ -15,3 +24,13 @@ export const sellBridgeSelections = pgTable(
   },
   (table) => [primaryKey({ columns: [table.userId, table.area] })],
 );
+
+export const sellBridgeSetupReceipts = pgTable('sellbridge_setup_receipts', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  setupId: uuid('setup_id').notNull(),
+  approvalToken: uuid('approval_token').notNull(),
+  selectionVersion: integer('selection_version').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+});

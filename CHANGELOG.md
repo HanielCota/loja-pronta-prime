@@ -3,6 +3,12 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-12-09
+
+- Prepare and track five-product Shopee setup plans through the SellBridge benefits bridge.
+  Keep each approval receipt in the student's account, and enable editable copy suggestions
+  when DeepSeek is configured. Production rollout depends on the companion SellBridge API.
+
 ## 2026-12-08
 
 - Turn off Turbopack's development filesystem cache when `CI=true`

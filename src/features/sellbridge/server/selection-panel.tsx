@@ -1,9 +1,11 @@
 import { Button } from '@/components/ui/button';
+import Link from 'next/link';
 import { panelCard } from '@/features/member/components/area-shell';
 import { supplierSelectionLimits } from '../catalog-links';
 import { SelectionSubmit } from '../components/selection-submit';
 import type { SavedSupplierProduct } from '../supplier-choices';
 import { canCreateSellBridgeEntryLink } from './entry-link';
+import { canCreateStoreSetup } from './store-setup';
 import {
   continueSupplierSelection,
   saveSupplierSelection,
@@ -46,7 +48,10 @@ export async function SupplierSelectionPanel({
   const count = selection.products.length;
   const hasVariations = selection.products.some((product) => product.hasVariations);
   const variationsPending = hasVariations && !groupedShopeePublicationEnabled;
-  const canContinue = count > 0 && !variationsPending && (await canCreateSellBridgeEntryLink());
+  const [canContinue, canPrepare] = await Promise.all([
+    count > 0 && !variationsPending && canCreateSellBridgeEntryLink(),
+    context.area === 'loja-pronta' && count === 5 && !variationsPending && canCreateStoreSetup(),
+  ]);
 
   return (
     <section className={panelCard} aria-labelledby="chosen-products-title">
@@ -87,6 +92,11 @@ export async function SupplierSelectionPanel({
           </ul>
         </form>
       ) : null}
+      {canPrepare && (
+        <Button asChild>
+          <Link href="/loja-pronta/publicar">Preparar anúncios e marca</Link>
+        </Button>
+      )}
       {canContinue ? (
         <form
           action={continueSupplierSelection.bind(null, context)}
@@ -99,7 +109,7 @@ export async function SupplierSelectionPanel({
           </p>
           <SelectionSubmit continuing>Continuar no SellBridge</SelectionSubmit>
         </form>
-      ) : count > 0 ? (
+      ) : count > 0 && !canPrepare ? (
         <p className="text-body text-muted-foreground">
           {variationsPending
             ? 'O envio de produtos com variações para a Shopee pelo SellBridge está em breve. Sua seleção continua salva.'
