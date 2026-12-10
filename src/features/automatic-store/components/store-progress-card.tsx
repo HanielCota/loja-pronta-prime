@@ -131,7 +131,11 @@ function Building({
             <ChevronDownIcon aria-hidden="true" className={open ? 'rotate-180' : undefined} />
           </Button>
           {open ? (
-            <ul className="flex max-h-60 flex-col gap-2 overflow-y-auto">
+            <ul
+              className={
+                inline ? 'flex flex-col gap-2' : 'flex max-h-60 flex-col gap-2 overflow-y-auto'
+              }
+            >
               {summary.lines.map((line) => (
                 <li key={line.productId} className="flex items-start gap-3 text-body">
                   {line.state === 'done' ? (
