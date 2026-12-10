@@ -86,39 +86,20 @@ export async function addLogo(userId: string, logo: StudioLogo): Promise<LogoStu
 }
 
 /**
- * Reserva uma unidade de `column` (logos criados ou mandados) antes de gastar, numa só instrução:
- * cliques ao mesmo tempo não passam do limite. Devolve se conseguiu.
+ * Reserva um logo criado pela IA antes de gastar, numa só instrução: duas tentativas ao mesmo
+ * tempo não passam do limite (que vale pra sempre). Devolve se conseguiu.
  */
-async function reserve(column: 'generations' | 'uploads', userId: string, max: number) {
-  const target = logoStudio[column];
+export async function reserveGeneration(userId: string, max: number): Promise<boolean> {
   const reserved = await db
     .insert(logoStudio)
-    .values({ userId, [column]: 1 })
+    .values({ userId, generations: 1 })
     .onConflictDoUpdate({
       target: logoStudio.userId,
-      set: { [column]: sql`${target} + 1` },
-      setWhere: sql`${target} < ${max}`,
+      set: { generations: sql`${logoStudio.generations} + 1` },
+      setWhere: sql`${logoStudio.generations} < ${max}`,
     })
     .returning({ userId: logoStudio.userId });
   return reserved.length > 0;
-}
-
-/** Um logo criado pela IA (o limite vale pra sempre). */
-export function reserveGeneration(userId: string, max: number): Promise<boolean> {
-  return reserve('generations', userId, max);
-}
-
-/** Um logo mandado por ela (o limite vale pra sempre). */
-export function reserveUpload(userId: string, max: number): Promise<boolean> {
-  return reserve('uploads', userId, max);
-}
-
-/** Devolve a vaga quando a imagem não chegou a ser guardada no bucket. */
-export async function releaseUpload(userId: string) {
-  await db
-    .update(logoStudio)
-    .set({ uploads: sql`greatest(${logoStudio.uploads} - 1, 0)` })
-    .where(eq(logoStudio.userId, userId));
 }
 
 /** Devolve o logo reservado quando a IA não desenhou nada (ela não pagou por nada). */

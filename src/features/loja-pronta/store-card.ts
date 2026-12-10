@@ -5,29 +5,18 @@ import type { ConversationStatus } from './store-phase';
 import { CONVERSATION_PATH } from './steps';
 import { stageNumber } from './stages';
 
-/** O que falta quando a marca foi confirmada antes do chat do logo (o logo antigo saiu). */
-export const MISSING_LOGO_DETAIL =
-  'Crie o logo da sua loja e confira como ele fica antes de salvar.';
-
 /**
  * The store card shows the current step, its position in the journey, and whether the student
  * can act now.
- *
- * `missingLogo`: marca confirmada sem logo. Em qualquer fase, o painel pede o logo; o cartão
- * também, senão a tela inicial diria "abre em breve" com algo esperando por ela.
  */
 export function storeChooserCard(
   phase: number,
   {
     conversation = 'nao-comecou',
-    brandStarted,
-    missingLogo = false,
     deliveryStatus,
     connectionOpen = false,
   }: {
     conversation?: ConversationStatus;
-    brandStarted?: boolean;
-    missingLogo?: boolean;
     deliveryStatus?: DeliveryStatus | undefined;
     connectionOpen?: boolean;
   } = {},
@@ -41,17 +30,15 @@ export function storeChooserCard(
   const action = storeNextAction({
     phase,
     conversation,
-    brandStarted,
-    missingLogo,
     deliveryStatus,
     connectionOpen,
   });
   let label = STORE_STAGES[stage - 1]?.title ?? '';
   let detail: string | undefined = current?.detail;
 
-  if (missingLogo) {
-    label = 'Falta o logo';
-    detail = MISSING_LOGO_DETAIL;
+  if (phase === 2) {
+    label = 'Sua marca está sendo criada';
+    detail = 'A plataforma cria o nome, o logo e o texto da sua loja sozinha.';
   } else if (deliveryStatus) {
     label = DELIVERY_NEXT_STEP[deliveryStatus].title;
     detail = DELIVERY_NEXT_STEP[deliveryStatus].text;
@@ -85,7 +72,6 @@ export function storeChooserCard(
         : {}),
     },
     waitsOnStudent:
-      missingLogo ||
       deliveryStatus === 'available' ||
       deliveryStatus === 'review' ||
       (phase === 4 && connectionOpen && !deliveryStatus) ||

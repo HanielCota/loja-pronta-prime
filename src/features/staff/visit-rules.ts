@@ -21,10 +21,6 @@ const SHOPEE_PUBLISH: BlockedAction = {
   what: 'publicar produtos na Shopee dela',
   why: 'Quem confirma a publicação é a aluna.',
 };
-const LOGO: BlockedAction = {
-  what: 'criar ou ajustar logo',
-  why: 'Isso gastaria uma das criações da aluna.',
-};
 const TICKET_DECISION: BlockedAction = { what: 'encerrar, reabrir ou avaliar o chamado por ela' };
 const TICKET_WRITE: BlockedAction = {
   what: 'abrir chamado ou escrever como ela',
@@ -50,8 +46,7 @@ export const BLOCKED_DURING_VISIT: Readonly<Record<string, BlockedAction>> = {
   toggleCommunityLike: { what: 'curtir publicações da comunidade como ela' },
   publishCommunityComment: { what: 'comentar na comunidade como ela' },
   removeCommunityComment: { what: 'remover comentários da comunidade por ela' },
-  // Gasta a cota de criações pagas dela.
-  createLogo: LOGO,
+  // Gasta a cota de pedidos pagos dela.
   requestAssistantAdvice: {
     what: 'pedir conselho ao assistente',
     why: 'Isso gastaria um dos pedidos da aluna.',
@@ -159,7 +154,7 @@ export function blockedMessage(actionName: string): string | null {
 
 /** O que fica bloqueado, em uma frase, pra faixa da visita. */
 export const BLOCKED_SUMMARY =
-  'Senha, nome, foto, Shopee, criação de logo e conselho do assistente ficam bloqueados.';
+  'Senha, nome, foto, Shopee e conselho do assistente ficam bloqueados.';
 
 /** Pra onde vai uma recusa: a página que explica, com o nome da ação (nunca texto livre). */
 export const VISIT_BLOCKED_PATH = '/visita-bloqueada';

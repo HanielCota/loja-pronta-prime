@@ -4,12 +4,9 @@ import { db } from '@/server/db';
 import { storeBrand } from '@/server/db/schema';
 import type { BrandDraft } from '../steps';
 
-/**
- * A marca no banco: ler e gravar. Só guarda e devolve; quem pode mudar o quê é decidido nas
- * guardas (brand.ts) e nas actions.
- */
+/** A marca no banco, pra ler. Quem grava é a marca automática (automatic-brand.ts). */
 
-/** `updatedAt`: muda a cada escolha salva, pra imagem do logo salvo não vir velha do cache. */
+/** `updatedAt`: muda quando o logo chega, pra imagem do logo salvo não vir velha do cache. */
 export type Brand = BrandDraft & {
   completedAt: Date | null;
   publicationFingerprint: string | null;
@@ -40,21 +37,3 @@ export const getBrand = cache(async (userId: string): Promise<Brand> => {
     .where(eq(storeBrand.userId, userId));
   return row ?? EMPTY;
 });
-
-export type BrandPatch = Partial<
-  Pick<typeof storeBrand.$inferInsert, 'name' | 'logoImage' | 'description'>
->;
-
-/**
- * Grava só o que mudou, criando a linha na primeira escolha. Quem chama já conferiu o acesso
- * (e, no logo, que a imagem é dela).
- */
-export async function saveBrand(userId: string, patch: BrandPatch) {
-  await db
-    .insert(storeBrand)
-    .values({ userId, ...patch, publicationFingerprint: null })
-    .onConflictDoUpdate({
-      target: storeBrand.userId,
-      set: { ...patch, publicationFingerprint: null },
-    });
-}

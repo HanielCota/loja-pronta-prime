@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { FloatingLabelInput } from '@/components/ui/floating-label-input';
-import { brandStepPath } from '@/features/brand/steps';
+import { BRAND_PATH } from '@/features/brand/steps';
 import {
   deliveryApprovalFingerprint,
   shopeeDeliveryShopUrl,
@@ -144,12 +144,13 @@ export default async function AssistedDeliveryPage({
       ) : null}
       {review && !review.brand ? (
         <section className={panelCard}>
-          <h2 className="text-title font-semibold">Confirme sua marca</h2>
+          <h2 className="text-title font-semibold">Sua marca está quase pronta</h2>
           <p className="text-body text-muted-foreground">
-            Revise o nome, o logo e a descrição que você personalizou.
+            A IA ainda está criando o logo da sua loja. Quando ele ficar pronto, a entrega segue
+            sozinha.
           </p>
-          <Button asChild>
-            <Link href={brandStepPath('revisao')}>Revisar minha marca</Link>
+          <Button asChild variant="soft">
+            <Link href={BRAND_PATH}>Ver minha marca</Link>
           </Button>
         </section>
       ) : null}

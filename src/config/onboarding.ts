@@ -5,12 +5,15 @@
  * - `single`: uma opção (botões de rádio); `multi`: até `max` opções (caixas de seleção), em
  *   lista ou em `chips` quando as opções são curtas.
  * - `color`: uma cor ou "Escolho depois"; `longtext`: texto livre e opcional.
+ * - `name`: o nome da loja que ela já tem (uma linha, obrigatório).
+ * - `onlyIf`: a pergunta só aparece com aquela resposta (o nome, só pra quem já vende na Shopee).
  * - `label`: nome curto da pergunta na revisão ("Motivação").
  *
  * As respostas guardam o texto da opção escolhida (as sugestões da marca leem daqui).
  * Só entra pergunta cuja resposta a plataforma usa: motivação, maior preocupação e tempo por
  * semana saíram por não servirem pra nada (respostas antigas delas são ignoradas, cleanAnswers).
- * O nome da loja também saiu: ela escolhe na marca, com sugestões (ver legacyStoreName).
+ * A marca sai pronta sozinha (nome, logo e texto, ver automaticBrand): só quem já tem loja na
+ * Shopee diz o nome, pra marca usar o mesmo nome da loja que já existe.
  * Categorias esperam o catálogo real do fornecedor, para não prometer produtos indisponíveis.
  */
 
@@ -30,6 +33,8 @@ type BaseQuestion = {
   /** Linha abaixo da pergunta, só quando ajuda a responder (ex.: o limite de opções). */
   help?: string;
   label: string;
+  /** Só pergunta quando a pergunta `id` tem essa resposta. */
+  onlyIf?: { id: string; answer: string };
 };
 
 /** Formato de uma pergunta na lista (o `id` é qualquer texto aqui; ver OnboardingQuestion). */
@@ -42,7 +47,8 @@ type QuestionDefinition =
       layout: 'list' | 'chips';
     })
   | (BaseQuestion & { kind: 'color'; options: readonly Option[] })
-  | (BaseQuestion & { kind: 'longtext' });
+  | (BaseQuestion & { kind: 'longtext' })
+  | (BaseQuestion & { kind: 'name' });
 
 /** Texto da opção "escolho depois" na pergunta da cor (ela escolhe no estúdio do logo). */
 const COLOR_LATER = 'Escolho depois';
@@ -71,6 +77,15 @@ export const ONBOARDING_QUESTIONS = [
       { label: 'Já vendi, mas parei', description: 'Já tive loja, hoje não vendo' },
       { label: 'Nunca vendi', description: 'É a primeira vez' },
     ],
+  },
+  {
+    id: 'nome',
+    block: 'voce',
+    kind: 'name',
+    ask: 'Qual é o nome da sua loja na Shopee?',
+    help: 'Escreva igual está na Shopee. A sua marca vai usar esse nome.',
+    label: 'Nome da loja',
+    onlyIf: { id: 'vendas', answer: SHOPEE_STORE },
   },
   {
     id: 'estilo',
@@ -151,6 +166,17 @@ export type OnboardingAnswers = Partial<Record<OnboardingQuestionId, AnswerValue
   /** Histórico apenas: não oferecer categorias sem o catálogo real do fornecedor. */
   categorias?: AnswerValue;
 };
+
+/** A pergunta vale pra ela (as com `onlyIf` dependem de outra resposta). */
+export function isAsked(question: OnboardingQuestion, answers: OnboardingAnswers): boolean {
+  if (!('onlyIf' in question) || !question.onlyIf) return true;
+  return answers[question.onlyIf.id as OnboardingQuestionId] === question.onlyIf.answer;
+}
+
+/** As perguntas que ela responde, na ordem. */
+export function askedQuestions(answers: OnboardingAnswers): OnboardingQuestion[] {
+  return ONBOARDING_QUESTIONS.filter((question) => isAsked(question, answers));
+}
 
 /** Tamanho máximo do toque pessoal. */
 export const PERSONAL_TOUCH_MAX = 300;

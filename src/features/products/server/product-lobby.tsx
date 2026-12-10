@@ -184,8 +184,6 @@ async function storeCard({ id: userId, role }: { id: string; role?: string | nul
     : undefined;
   return storeChooserCard(phase, {
     conversation,
-    brandStarted: Boolean(brand.name),
-    missingLogo: conversation === 'enviada' && Boolean(brand.completedAt) && !brand.logoImage,
     deliveryStatus,
     connectionOpen: phase === 4 && canUseShopee(getShopeeConfiguration(), userId, role),
   });

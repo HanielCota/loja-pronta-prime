@@ -21,6 +21,7 @@ import {
   writeAssistantHeartbeat,
 } from '../src/server/runtime-health';
 import { queueAutomaticBrands } from '../src/features/brand/server/publication';
+import { processAutomaticBrands } from '../src/features/brand/server/automatic-brand';
 import { syncSupplierFeeds } from '../src/features/assistant/server/supplier-sync';
 import { discardAbandonedCollections } from '../src/features/assistant/server/collection-maintenance';
 import { processRecoveredPublication } from '../src/features/legacy-stores/server/publication-runtime';
@@ -75,6 +76,7 @@ export async function runAssistantWorker(shutdown: AbortController, once: boolea
   let accountEmail: Promise<void> | null = null;
   let rateLimitCleanup: Promise<void> | null = null;
   let automaticStore: Promise<void> | null = null;
+  let automaticBrand: Promise<void> | null = null;
   let heartbeatExhausted = false;
   const pollFirstAccessEmails = () => {
     if (signal.aborted || firstAccessEmail) {
@@ -143,6 +145,7 @@ export async function runAssistantWorker(shutdown: AbortController, once: boolea
     let nextCollectionCleanup = 0;
     let nextRateLimitCleanup = 0;
     let nextAutomaticStoreRun = 0;
+    let nextAutomaticBrandRun = 0;
     let failures = 0;
     while (!signal.aborted) {
       if (!feedSync) {
@@ -165,6 +168,22 @@ export async function runAssistantWorker(shutdown: AbortController, once: boolea
           .finally(() => {
             supportRetention = null;
           });
+      }
+
+      // Automatic brand: confirm half-made brands and draw the missing logos (one AI call each).
+      if (!automaticBrand && Date.now() >= nextAutomaticBrandRun) {
+        nextAutomaticBrandRun = Date.now() + 15_000;
+        automaticBrand = processAutomaticBrands(() => !signal.aborted)
+          .then(() => {})
+          .catch((error: unknown) => {
+            console.error(`[brand] Automatic brand unavailable (${describeError(error)}).`);
+          })
+          .finally(() => {
+            automaticBrand = null;
+          });
+        if (once) {
+          await automaticBrand;
+        }
       }
 
       // Loja Pronta automatic store: retry SellBridge accounts and setups that hit a network error.
@@ -318,6 +337,7 @@ export async function runAssistantWorker(shutdown: AbortController, once: boolea
         accountEmail,
         supportRetention,
         brandScan,
+        automaticBrand,
         rateLimitCleanup,
       ]);
     } finally {

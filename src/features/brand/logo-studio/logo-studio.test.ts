@@ -1,15 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { draftOf, mixColor, nameLines } from './draft';
 import { logoImagePrompt } from './image-prompt';
-import {
-  EMPTY_STUDIO,
-  logoBriefSchema,
-  logoPicksSchema,
-  MAX_GENERATIONS,
-  type LogoBrief,
-  type LogoPicks,
-} from './model';
-import { LOGO_PALETTES, SYMBOL_CHOICES, symbolChoices } from './options';
+import { logoBriefSchema, logoPicksSchema, type LogoBrief, type LogoPicks } from './model';
+import { SYMBOL_CHOICES, symbolChoices } from './options';
 import {
   autoPicks,
   briefFromPicks,
@@ -23,7 +15,6 @@ import {
   withSuggestedLettering,
 } from './picks';
 import { isLastingTweak, LOGO_TWEAK_IDS } from './tweaks';
-import { toStudioView } from './view';
 
 const BRIEF: LogoBrief = {
   symbol: 'uma patinha',
@@ -157,7 +148,6 @@ describe('fonte sugerida ao abrir o estúdio', () => {
       kind: 'desenho',
       lettering: { id: 'elegante' },
     });
-    expect(draftOf(picks).font.id).toBe('elegante');
   });
 
   test('não troca uma fonte escolhida e salva no estúdio', () => {
@@ -293,88 +283,13 @@ describe('isLastingTweak', () => {
   });
 });
 
-const imageId = (key: string) => key.split('/').at(-1)!.replace('.png', '');
-
-describe('toStudioView', () => {
-  test('a tela recebe o id da imagem (não a chave), o número e o que dá pra ajustar', () => {
-    const view = toStudioView(
-      {
-        picks: ALL_PICKS,
-        logos: [
-          { key: 'logos/aluna/aaaa1111.png', brief: BRIEF },
-          { key: 'logos/aluna/bbbb2222.png', uploaded: true },
-          { key: 'logos/aluna/cccc3333.png', brief: { ...BRIEF, symbol: NAME_ONLY_SYMBOL } },
-          { key: 'logos/aluna/dddd4444.png' },
-        ],
-        generations: 3,
-      },
-      imageId,
-    );
-    expect(view.logos).toEqual([
-      { imageId: 'aaaa1111', number: 1, uploaded: false, tweakable: true, nameOnly: false },
-      { imageId: 'bbbb2222', number: 2, uploaded: true, tweakable: false, nameOnly: false },
-      { imageId: 'cccc3333', number: 3, uploaded: false, tweakable: true, nameOnly: true },
-      // Logo antigo (do chat), sem o resumo: dá pra usar, não pra ajustar.
-      { imageId: 'dddd4444', number: 4, uploaded: false, tweakable: false, nameOnly: false },
-    ]);
-    expect(view.generationsLeft).toBe(MAX_GENERATIONS - 3);
-  });
-
-  test('chave estranha some (e a numeração continua certinha)', () => {
-    const view = toStudioView(
-      { ...EMPTY_STUDIO, logos: [{ key: 'x' }, { key: 'logos/a/eeee5555.png' }] },
-      (key) => (key === 'x' ? null : imageId(key)),
-    );
-    expect(view.logos.map((logo) => [logo.imageId, logo.number])).toEqual([['eeee5555', 1]]);
-    expect(view.generationsLeft).toBe(MAX_GENERATIONS);
-  });
-});
-
-describe('rascunho', () => {
-  test('as cores da lista; no fundo forte, o nome em branco', () => {
-    const draft = draftOf({ ...ALL_PICKS, background: 'forte' });
-    expect(draft.background).toBe(LOGO_PALETTES.rosa.primary);
-    expect(draft.ink).toBe('#FFFFFF');
-    expect(draft.symbol).toEqual({ kind: 'icon', icon: 'patinha' });
-  });
-
-  test('as cores escritas viram as do rascunho (o branco não vira cor do nome)', () => {
-    const draft = draftOf({ colors: { text: 'branco e verde' } });
-    expect(draft.primary).toBe('#3BA55C');
-    expect(draft.background).toBe('#FFFFFF');
-  });
-
-  test('antes das escolhas: cinza, letra da página e sem desenho', () => {
-    const draft = draftOf({});
-    expect(draft.primary).toBe('#3A3A3C');
-    expect(draft.font.id).toBeNull();
-    expect(draft.symbol).toBeNull();
-    expect(draftOf({ kind: 'desenho' }).symbol).toEqual({ kind: 'pending' });
-    expect(draftOf({ kind: 'desenho', symbol: { text: 'um gato' } }).symbol).toEqual({
-      kind: 'own',
-    });
-  });
-
-  test('nome comprido quebra em duas linhas, no espaço mais perto do meio', () => {
-    expect(nameLines('Bella Flor')).toEqual(['Bella Flor']);
-    expect(nameLines('Cantinho da Aluna Feliz')).toEqual(['Cantinho da', 'Aluna Feliz']);
-    expect(nameLines('Supercalifragilistico')).toEqual(['Supercalifragilistico']);
-  });
-
-  test('mistura de cores', () => {
-    expect(mixColor('#000000', '#FFFFFF', 0.5)).toBe('#808080');
-    expect(mixColor('#D6336C', '#FFFFFF', 0)).toBe('#D6336C');
-  });
-});
-
 describe('cor escolhida por ela na conversa', () => {
-  test('vira a sugestão "A sua cor", com o rascunho e o resumo nessa cor', () => {
+  test('vira a sugestão "A sua cor", com o resumo nessa cor', () => {
     const suggestions = studioSuggestions({ cor: '#7a3cff' });
     expect(suggestions.colors).toBe('propria');
     expect(suggestions.customColor).toBe('#7a3cff');
     const picks = { ...ALL_PICKS, colors: { text: '#7a3cff' } };
     expect(pickLabel('colors', picks)).toBe('A sua cor');
-    expect(draftOf(picks).primary).toBe('#7A3CFF');
     expect(briefFromPicks(picks, {})?.colors).toBe('a cor #7a3cff');
   });
 

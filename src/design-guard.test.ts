@@ -46,7 +46,6 @@ const SCREENS = [...new Glob('src/**/*.tsx').scanSync('.')].map((path) => ({
  */
 const DRAWINGS: Record<string, string> = {
   'src/components/brand/mascot/mascot.tsx': 'o mascote (bochechas)',
-  'src/features/brand/logo-studio/components/draft-logo.tsx': 'o rascunho do logo da aluna',
   'src/features/loja-pronta/components/question/option-field.tsx':
     'as amostras da pergunta da cor (e o branco do check em cima delas)',
   'src/features/loja-pronta/components/whatsapp-form.tsx': 'a bandeira do Brasil no +55',

@@ -11,7 +11,7 @@ import type { ReactNode } from 'react';
 import { Mascot } from '@/components/brand/mascot';
 import { Button } from '@/components/ui/button';
 import { STORE_PHASES, STORE_STAGES } from '@/config/store-phases';
-import { brandStepPath } from '@/features/brand/steps';
+import { BRAND_PATH } from '@/features/brand/steps';
 import { AreaPage, panelCard } from '@/features/member/components/area-shell';
 import { greetingName } from '@/features/products/names';
 import { LojaProntaStoreTools } from '@/features/sellbridge/components/catalog-link';
@@ -40,7 +40,7 @@ type StorePanelProps = {
    * A marca, quando já tem: o nome vira o título e o logo aparece no destaque. `logoSrc`: a
    * imagem do logo salvo (brandLogoSrc), quando já tem.
    */
-  brand: { name: string | null; logoSrc: string | null; started: boolean; confirmed: boolean };
+  brand: { name: string | null; logoSrc: string | null; confirmed: boolean };
   previousStores?: ReactNode;
   sellBridgeLink?: ReactNode;
 };
@@ -108,7 +108,7 @@ export function StorePanel({
           canReviseDonePhases(phase)
             ? [
                 conversation === 'enviada' ? stepPath(REVIEW_STEP) : undefined,
-                brand.confirmed ? brandStepPath('revisao') : undefined,
+                brand.confirmed ? BRAND_PATH : undefined,
               ]
             : []
         }
@@ -134,17 +134,10 @@ function stageEyebrow(stage: number, rest?: string): string {
 }
 
 /** O que o destaque diz em cada momento da loja. */
-function heroFor(
-  phase: number,
-  conversation: ConversationStatus,
-  brand: StorePanelProps['brand'],
-  connectionOpen: boolean,
-): Hero {
+function heroFor(phase: number, conversation: ConversationStatus, connectionOpen: boolean): Hero {
   const action = storeNextAction({
     phase,
     conversation,
-    brandStarted: brand.started,
-    missingLogo: phase > 2 && brand.confirmed && !brand.logoSrc,
     connectionOpen: true,
   });
 
@@ -152,25 +145,15 @@ function heroFor(
     return {
       eyebrow: stageEyebrow(1),
       title: 'Conte sobre você e sua loja',
-      text: 'Responda a algumas perguntas sobre suas preferências e seus planos. Vamos usar suas respostas para sugerir ideias de nome, logo e descrição.',
+      text: 'Responda a algumas perguntas sobre suas preferências e seus planos. Com elas, a plataforma cria sozinha o nome, o logo e o texto da sua loja.',
       action,
     };
   }
   if (phase <= 2) {
     return {
       eyebrow: stageEyebrow(2),
-      title: 'Crie a marca da sua loja',
-      text: 'Escolha o nome, personalize o logo e defina a descrição da loja.',
-      action,
-    };
-  }
-  // Marca confirmada antes do chat do logo: o logo antigo saiu, e ela cria um novo (em qualquer
-  // fase, só ele reabre).
-  if (brand.confirmed && !brand.logoSrc) {
-    return {
-      eyebrow: 'Falta o logo',
-      title: 'Crie o logo da sua loja',
-      text: 'Personalize o logo no estúdio e veja o resultado antes de salvar.',
+      title: 'Sua marca está sendo criada',
+      text: 'A plataforma cria o nome, o logo e o texto da sua loja sozinha. Em instantes, a próxima etapa aparece aqui.',
       action,
     };
   }
@@ -229,7 +212,11 @@ function NextStep({
           text: DELIVERY_NEXT_STEP[deliveryStatus].text,
           action: storeNextAction({ phase, conversation, deliveryStatus }),
         }
-      : heroFor(phase, conversation, brand, connectionOpen);
+      : heroFor(phase, conversation, connectionOpen);
+  // A marca já seguiu sem o logo: a IA ainda está desenhando, sem nada pra ela fazer.
+  if (phase >= 3 && brand.confirmed && !brand.logoSrc && !hero.note) {
+    hero.note = 'A IA ainda está criando o seu logo. Ele aparece aqui sozinho.';
+  }
   const showLogo = phase >= 3 && brand.logoSrc && brand.name;
 
   return (
@@ -404,10 +391,12 @@ function Stage({
       {reviewHref ? (
         <Link
           href={reviewHref}
-          aria-label={`Ver e editar: ${stage.title}`}
+          aria-label={`${reviewLabel(reviewHref)}: ${stage.title}`}
           className="group -ml-2 inline-flex min-h-11 items-center gap-0.5 self-start rounded-full px-2 font-semibold text-link outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-solid"
         >
-          <span className="underline-offset-4 group-hover:underline">Ver e editar</span>
+          <span className="underline-offset-4 group-hover:underline">
+            {reviewLabel(reviewHref)}
+          </span>
           <ChevronRightIcon
             aria-hidden="true"
             className="size-4 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5"
@@ -416,4 +405,9 @@ function Stage({
       ) : null}
     </li>
   );
+}
+
+/** A marca sai pronta sozinha e não muda: o link dela só mostra. A conversa ainda dá pra editar. */
+function reviewLabel(href: string): string {
+  return href === BRAND_PATH ? 'Ver' : 'Ver e editar';
 }

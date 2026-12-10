@@ -14,9 +14,11 @@ const answers = Object.fromEntries(
     question.id,
     question.kind === 'longtext'
       ? ''
-      : question.kind === 'multi'
-        ? [question.options[0].label]
-        : question.options[0].label,
+      : question.kind === 'name'
+        ? 'Loja Teste'
+        : question.kind === 'multi'
+          ? [question.options[0].label]
+          : question.options[0].label,
   ]),
 );
 
@@ -298,33 +300,6 @@ test('the administrator can read only the selected saved logo through an uncache
   } finally {
     await storage().remove(key);
   }
-});
-
-test('the shared packaging composition remains available in the student studio', async ({
-  page,
-}) => {
-  const student = await createAccount();
-  await seedJourney(student.id);
-  await seedStoreImages(student.id);
-  await signIn(page, student.email, PASSWORD, '/loja-pronta/marca/logo');
-  const scene = page.locator('img[src="/brand/kit-envio-kraft.webp"]');
-  await expect(scene).toBeVisible();
-  await expect
-    .poll(() => scene.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0))
-    .toBe(true);
-  const composition = await scene.evaluate((node) => {
-    const frame = node.parentElement!;
-    const bounds = frame.getBoundingClientRect();
-    return {
-      layers: frame.querySelectorAll('img').length,
-      ratio: bounds.width / bounds.height,
-      fit: getComputedStyle(node).objectFit,
-    };
-  });
-  expect(composition.layers).toBe(4);
-  expect(composition.ratio).toBeCloseTo(1.5, 2);
-  expect(composition.fit).toBe('contain');
-  await expectNoA11yViolations(page);
 });
 
 test('invalid saved image references are skipped and invalid selected logos return 404', async ({

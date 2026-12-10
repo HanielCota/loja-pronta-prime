@@ -14,6 +14,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     changes: [
       {
         kind: 'Melhoria',
+        title: 'Marca da loja pronta sozinha',
+        description:
+          'Ao enviar a conversa inicial, a marca sai pronta: o nome e o texto da loja são criados na hora com as respostas, e a IA desenha o logo logo depois, sem a aluna esperar numa tela. A aluna não escolhe, não confirma e não muda nada: a página "Sua marca" só mostra o nome, o logo e o texto, e a loja já segue para a Shopee. Quem já tem loja na Shopee responde o nome dela na conversa, e a marca usa esse nome. Marcas que estavam pela metade são completadas sozinhas, mantendo o que já tinha sido escolhido. O logo depende do serviço de imagens da OpenAI configurado no servidor.',
+      },
+      {
+        kind: 'Melhoria',
         title: 'Logo da loja criado sozinho, sem perguntas',
         description:
           'Ao abrir o passo do logo, a IA já cria o logo com o que a aluna contou na conversa (cor, estilo, o que vende e o que quer passar). Saíram as seis perguntas (tipo, desenho, cores, letras, fundo e estilo), os ajustes de um toque e o microfone. A aluna vê como o logo fica na loja e toca em "Continuar". Se mudar o nome da loja, um logo novo com o nome novo é criado sozinho. Quem já tem logo ainda pode enviar a imagem dele.',

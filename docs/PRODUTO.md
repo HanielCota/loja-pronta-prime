@@ -79,12 +79,12 @@ data. It records confirmed active listing IDs and shows completion in the studen
 Activation depends on the official template, subaccount permissions and a controlled pilot.
 See [assisted delivery operations](SHOPEE-ASSISTED-DELIVERY.md).
 
-A própria aluna monta sua marca e prepara a conta. A interface tem uma decisão por tela, texto simples e respostas salvas para continuar depois. A jornada usa 7 fases no banco, agrupadas em 3 etapas na interface:
+A marca sai pronta sozinha; a aluna conta como imagina a loja e prepara a conta. A interface tem uma decisão por tela, texto simples e respostas salvas para continuar depois. A jornada usa 7 fases no banco, agrupadas em 3 etapas na interface:
 
 | Fase | O que a aluna faz                                            | Situação atual                                                                   |
 | ---- | ------------------------------------------------------------ | -------------------------------------------------------------------------------- |
 | 1    | Responde à conversa inicial                                  | Disponível                                                                       |
-| 2    | Escolhe nome, cria ou envia logo e define o texto da loja    | Disponível                                                                       |
+| 2    | Nada: a plataforma cria o nome, o logo e o texto sozinha     | Disponível (o logo é feito pelo worker, em segundo plano)                        |
 | 3    | Abre a conta de vendedora no site da Shopee com um guia      | Guia disponível; confirmação informada pela aluna                                |
 | 4    | Autoriza a conexão com a Shopee                              | Autorização implementada; ativação pendente                                      |
 | 5    | Escolhe os cinco primeiros produtos do fornecedor            | Fluxo implementado; depende de catálogo real, atualizado e preparado para a loja |
@@ -104,21 +104,23 @@ com "Continuar a conversa", para retomar o ponto em que parou.
 Uma pergunta por tela, com o mascote e salvamento de cada resposta:
 
 - Experiência com vendas, para saber se a conta de vendedora já foi criada.
-- Estilo, cor, sentimentos e toque pessoal opcional. O nome da loja é escolhido na marca, com sugestões.
+- Só para quem já tem loja na Shopee: o nome da loja, que vira o nome da marca.
+- Estilo, cor, sentimentos e toque pessoal opcional.
 - Revisão das respostas e salvamento do WhatsApp.
 
-Ao enviar, a loja passa para a fase da marca. O WhatsApp fica salvo como contato; **o envio automático de avisos ainda não existe**. O vídeo de orientação só aparece quando um arquivo real for enviado para esse espaço; sem arquivo, a jornada segue para as respostas enviadas.
+Ao enviar, a marca sai pronta e a loja segue para a fase da Shopee (3, ou 4 para quem já tem loja lá). O WhatsApp fica salvo como contato; **o envio automático de avisos ainda não existe**. O vídeo de orientação só aparece quando um arquivo real for enviado para esse espaço; sem arquivo, a jornada segue para as respostas enviadas.
 
 #### Sua marca
 
-1. **Nome:** ideias montadas a partir das respostas, ou um nome escrito pela aluna.
-2. **Logo:** 100% automático, sem perguntas. Ao abrir o passo, a OpenAI desenha o logo com o que ela contou na conversa (cor, estilo, o que vende, o que quer passar); ela vê como fica na loja e segue. Mudar o nome da loja cria outro logo sozinho. Ela ainda pode enviar um logo próprio. O limite atual é de 4 criações e 10 envios por conta.
-3. **Texto da loja:** sugestões a partir das respostas ou um texto próprio.
-4. **Revisão:** nome, logo e texto juntos, com edição, confirmação e download do logo em PNG.
+100% automática: a aluna não escolhe, não confirma e não muda nada.
 
-As prévias no perfil da loja e no kit de envio são identificadas como exemplos. Confirmar a marca leva à conta na Shopee (fase 3), ou à explicação da conexão (fase 4) para quem informou que já tem loja. Quem já avançou retorna ao painel atual, sem voltar a um passo bloqueado.
+1. **Nome:** o nome da loja na Shopee (quem já tem loja respondeu na conversa); senão, a primeira ideia montada com as respostas e o nome dela ("Loja da Ana").
+2. **Texto da loja:** o primeiro texto do jeito carinhoso, com o nome da loja e a sensação que ela escolheu.
+3. **Logo:** a OpenAI desenha com o que ela contou na conversa (cor, estilo, sensação, toque pessoal). Não acontece numa tela: o worker (`scripts/run-assistant-worker.ts`) faz os logos que faltam, um de cada vez, e tenta de novo depois de 5 minutos quando a IA falha. O limite é de 4 criações por conta; um logo criado antes e não escolhido entra sem gastar outra criação. Sem chave da OpenAI, o logo não sai e a marca segue com nome e texto.
 
-Os limites de nome (30) e descrição (500) estão em `src/config/brand.ts`. A conversa não oferece categorias de produtos enquanto não houver um catálogo confirmado do fornecedor. Respostas antigas ficam guardadas, mas essas categorias não alimentam novas sugestões de marca. Não há novas perguntas sobre redes sociais ou outros marketplaces enquanto não existir um recurso que use essas respostas. A conexão com a Shopee ainda não está disponível, então o nome de uma loja existente não pode ser importado: ele é escolhido uma vez na marca, com orientação para manter o nome usado na Shopee.
+O nome e o texto são criados e a marca já fica confirmada na mesma transação que envia a conversa; o logo entra quando fica pronto, e a publicação automática da Shopee só envia a marca com logo. A página `/loja-pronta/marca` só mostra a marca (e se atualiza sozinha enquanto o logo não chega); os endereços antigos dos passos levam para ela. Marcas da época em que ela escolhia tudo e ficaram pela metade são completadas e confirmadas pelo worker, mantendo o que já estava salvo.
+
+Os limites de nome (30) e descrição (500) estão em `src/config/brand.ts`. A conversa não oferece categorias de produtos enquanto não houver um catálogo confirmado do fornecedor. Respostas antigas ficam guardadas, mas essas categorias não alimentam novas sugestões de marca. Não há novas perguntas sobre redes sociais ou outros marketplaces enquanto não existir um recurso que use essas respostas. A conexão com a Shopee ainda não está disponível, então o nome de uma loja existente não pode ser importado: ela escreve esse nome na conversa.
 
 ## Como o acesso funciona hoje
 

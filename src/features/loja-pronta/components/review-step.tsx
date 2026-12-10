@@ -1,10 +1,6 @@
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import {
-  ONBOARDING_BLOCKS,
-  ONBOARDING_QUESTIONS,
-  type OnboardingAnswers,
-} from '@/config/onboarding';
+import { askedQuestions, ONBOARDING_BLOCKS, type OnboardingAnswers } from '@/config/onboarding';
 import { panelCard, sectionTitleClass } from '@/features/member/components/area-shell';
 import { cn } from '@/lib/utils';
 import { answerText } from '../answers';
@@ -33,7 +29,7 @@ export function ReviewStep({
   const groups = Object.entries(ONBOARDING_BLOCKS).map(([block, title]) => ({
     block,
     title,
-    questions: ONBOARDING_QUESTIONS.filter((question) => question.block === block),
+    questions: askedQuestions(answers).filter((question) => question.block === block),
   }));
   return (
     <>
@@ -42,7 +38,7 @@ export function ReviewStep({
         help={
           revising
             ? 'Toque em Editar pra mudar uma resposta. O que você muda já fica salvo.'
-            : 'Com elas, preparamos ideias de nome, logo e texto pra sua loja. Você pode mudar qualquer uma.'
+            : 'Com elas, a plataforma cria sozinha o nome, o logo e o texto da sua loja. Confira antes de enviar.'
         }
         titleId={TITLE_ID}
       />

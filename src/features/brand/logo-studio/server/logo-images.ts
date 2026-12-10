@@ -1,4 +1,3 @@
-import sharp from 'sharp';
 import { storageKeyVersion } from '@/lib/storage-version';
 import { openAiImage } from '@/server/ai/images';
 import { storage } from '@/server/storage';
@@ -42,28 +41,8 @@ export function drawLogo(
   return openAiImage(logoImagePrompt(brief, storeName, tweak));
 }
 
-const LOGO_SIDE = 1024;
 // A 1024px RGBA image has 4 MiB of raw pixels. Leave room for PNG encoding and legacy metadata.
 export const STORED_LOGO_MAX_BYTES = 8 * 1024 * 1024;
-
-/** Normalize a supported upload to a square PNG while preserving the full image. */
-export async function normalizeUploadedLogo(bytes: Uint8Array): Promise<Uint8Array | null> {
-  try {
-    const image = sharp(bytes, { limitInputPixels: 40_000_000 });
-    const { format } = await image.metadata();
-    if (format !== 'png' && format !== 'jpeg' && format !== 'webp') {
-      return null;
-    }
-
-    return await image
-      .rotate()
-      .resize(LOGO_SIDE, LOGO_SIDE, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-      .png()
-      .toBuffer();
-  } catch {
-    return null;
-  }
-}
 
 /** Store a new PNG under a unique key in the account's logo namespace. */
 export async function storeLogoImage(userId: string, png: Uint8Array): Promise<string> {

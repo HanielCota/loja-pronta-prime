@@ -35,7 +35,7 @@ test('conversa enviada: ela revê e muda uma resposta, sem voltar de fase', asyn
   await expect(page.getByText('Etapa 2 de 3', { exact: false }).first()).toBeVisible();
 });
 
-test('marca confirmada: ela muda o nome e volta pro painel na mesma fase', async ({ page }) => {
+test('marca confirmada: o painel mostra a marca, que não muda', async ({ page }) => {
   // This fixture predates entitlement-backed access; explicitly grant its existing test product.
   await database().query(
     `insert into manual_product_grants (user_id, product) select p.user_id, p.product from student_products p join "user" u on u.id = p.user_id where u.email = $1 on conflict do nothing`,
@@ -43,26 +43,16 @@ test('marca confirmada: ela muda o nome e volta pro painel na mesma fase', async
   );
   await signIn(page, studentEmail('revisamarca'), PASSWORD, '/loja-pronta');
   await expect(page.getByRole('heading', { level: 1, name: 'Patinhas da Ana' })).toBeVisible();
-  await expect(page.getByRole('link', { name: /^Ver e editar/ })).toHaveCount(2);
-  await page.getByRole('link', { name: 'Ver e editar: Crie a marca da sua loja' }).click();
+  await expect(page.getByRole('link', { name: /^Ver e editar/ })).toHaveCount(1);
+  await page.getByRole('link', { name: 'Ver: Sua marca pronta' }).click();
 
-  await expect(page).toHaveURL(/\/marca\/revisao$/);
-  await expect(page.getByRole('heading', { name: 'Sua marca' }).first()).toBeVisible();
+  await expect(page).toHaveURL(/\/loja-pronta\/marca$/);
+  await expect(page.getByText('Patinhas da Ana', { exact: true })).toBeVisible();
+  await expect(page.getByRole('textbox')).toHaveCount(0);
   await expectNoA11yViolations(page);
-  await page.getByRole('link', { name: 'Mudar o nome' }).click();
-  await page.getByRole('textbox', { name: 'Nome da loja', exact: true }).fill('Patinhas & Cia');
-  await page.getByRole('button', { name: 'Continuar com “Patinhas & Cia”' }).click();
-  // O logo traz o nome antigo: o estúdio avisa; ela pode seguir com ele, voltando pra revisão.
-  await expect(page).toHaveURL(/\/marca\/logo\?editar=1&antigo=Patinhas/);
-  await expect(page.getByText('Você mudou o nome pra Patinhas & Cia')).toBeVisible();
-  await page.getByRole('link', { name: 'Voltar' }).click();
-  await expect(page).toHaveURL(/\/marca\/revisao$/);
-  await expect(page.getByText('Patinhas & Cia', { exact: true })).toBeVisible();
-
-  await page.getByRole('button', { name: 'Confirmar alterações da marca' }).click();
-  await expect(page).toHaveURL(/\/loja-pronta$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Patinhas & Cia' })).toBeVisible();
-  await expect(page.getByText('Etapa 3 de 3', { exact: false }).first()).toBeVisible();
+  // Os endereços antigos de edição só levam pra página da marca.
+  await page.goto('/loja-pronta/marca/nome?editar=1');
+  await expect(page).toHaveURL(/\/loja-pronta\/marca$/);
 });
 
 test('loja publicada: as fases feitas não reabrem', async ({ page }) => {
@@ -72,8 +62,9 @@ test('loja publicada: as fases feitas não reabrem', async ({ page }) => {
 
   await page.goto('/loja-pronta/conversa/revisao');
   await expect(page).toHaveURL(/\/loja-pronta$/);
+  // A marca continua à vista (só mostra), em qualquer fase.
   await page.goto('/loja-pronta/marca/revisao');
-  await expect(page).toHaveURL(/\/loja-pronta$/);
+  await expect(page).toHaveURL(/\/loja-pronta\/marca$/);
 });
 
 test.afterAll(closeDatabase);

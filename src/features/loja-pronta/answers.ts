@@ -1,5 +1,6 @@
 import {
   COLOR_OTHER,
+  isAsked,
   isCustomColor,
   ONBOARDING_QUESTIONS,
   PERSONAL_TOUCH_MAX,
@@ -7,6 +8,7 @@ import {
   type OnboardingQuestion,
   type OnboardingQuestionId,
 } from '@/config/onboarding';
+import { parseBrandName } from '@/features/brand/fields';
 
 /** Respostas da conversa: validação do que chega do formulário, limpeza e texto da revisão. */
 
@@ -52,6 +54,10 @@ export function cleanAnswers(answers: OnboardingAnswers): OnboardingAnswers {
     if (typeof value === 'string' && labels.includes(value) && value !== COLOR_OTHER) {
       clean[id] = value;
     }
+  }
+  // Resposta de pergunta que não vale pra ela (o nome, de quem não vende na Shopee) não conta.
+  for (const question of ONBOARDING_QUESTIONS) {
+    if (!isAsked(question, clean)) delete clean[question.id];
   }
   return clean;
 }
@@ -105,6 +111,11 @@ export function parseAnswer(question: OnboardingQuestion, formData: FormData): P
       }
       // Na ordem das opções, não na ordem em que foram marcadas.
       return { ok: true, value: labels.filter((label) => unique.includes(label)) };
+    }
+    case 'name': {
+      // As mesmas regras do nome da marca: é ele que vira o nome da loja.
+      const parsed = parseBrandName(values[0]);
+      return parsed.ok ? { ok: true, value: parsed.value } : parsed;
     }
     case 'longtext': {
       // O navegador envia quebra de linha como CRLF (2 caracteres), mas o maxLength do campo
