@@ -59,6 +59,7 @@ import {
   endAccountSessions,
   generateStudentTemporaryPassword,
   resetStudentPassword,
+  resetStudentProgress,
   saveAccount,
   setAccountBlocked,
   type AccountActionState,
@@ -817,6 +818,10 @@ export async function endAccountSessionsForm(previous: AccountActionState, data:
 
 export async function resetStudentPasswordForm(previous: AccountActionState, data: FormData) {
   return resetStudentPassword(previous, data);
+}
+
+export async function resetStudentProgressForm(previous: AccountActionState, data: FormData) {
+  return resetStudentProgress(previous, data);
 }
 
 export async function generateStudentTemporaryPasswordForm(

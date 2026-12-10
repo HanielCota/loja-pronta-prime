@@ -12,6 +12,7 @@ import {
   AccountBlockForm,
   AccountDetailsForm,
   AccountPasswordResetForm,
+  AccountProgressResetForm,
   AccountSessionsForm,
   AccountTemporaryPasswordForm,
 } from '@/features/admin/components/account-forms';
@@ -224,6 +225,20 @@ export default async function AdminAccountPage({
               <AccountBlockForm blocked={account.banned ?? false} id={account.id} />
             </section>
           )}
+
+          {!isSelf && isStudentRole(account.role) ? (
+            <section aria-labelledby="account-progress" className={`${panelCard} gap-5`}>
+              <div>
+                <h2 className="text-title font-semibold text-foreground" id="account-progress">
+                  Progresso
+                </h2>
+                <p className="mt-2 text-body text-muted-foreground">
+                  Zerar faz a aluna começar a loja e as aulas do início.
+                </p>
+              </div>
+              <AccountProgressResetForm id={account.id} />
+            </section>
+          ) : null}
         </div>
       </div>
     </AdminPage>

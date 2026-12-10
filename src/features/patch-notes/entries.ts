@@ -13,6 +13,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-10',
     changes: [
       {
+        kind: 'Novo',
+        title: 'Botão para zerar o progresso de uma aluna',
+        description:
+          'Na página da conta de uma aluna, o novo cartão "Progresso" tem o botão "Zerar progresso". Ele apaga a montagem da loja (marca, logo, banners e configuração da SellBridge) e as aulas concluídas, e a aluna começa do início ao entrar. Antes de apagar, o painel pede confirmação. Não dá para desfazer. A conta, a senha, as compras, os acessos e o que já foi publicado na Shopee continuam.',
+      },
+      {
         kind: 'Correção',
         title: 'Contagem das perguntas fica igual do começo ao fim',
         description:

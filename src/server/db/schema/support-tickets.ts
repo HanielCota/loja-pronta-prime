@@ -379,7 +379,7 @@ export const staffAuditLog = pgTable(
   {
     id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
     actorId: text('actor_id').references(() => user.id, { onDelete: 'set null' }),
-    area: text('area', { enum: ['team', 'settings', 'delivery'] }).notNull(),
+    area: text('area', { enum: ['team', 'settings', 'delivery', 'account'] }).notNull(),
     action: text('action').notNull(),
     targetId: text('target_id'),
     detail: jsonb('detail').$type<Record<string, string | number | boolean | null>>(),

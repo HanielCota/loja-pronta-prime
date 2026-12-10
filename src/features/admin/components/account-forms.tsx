@@ -1,6 +1,6 @@
 'use client';
 
-import { KeyRound, LockKeyhole, LockKeyholeOpen, LogOut, Save } from 'lucide-react';
+import { KeyRound, LockKeyhole, LockKeyholeOpen, LogOut, RotateCcw, Save } from 'lucide-react';
 
 import { useActionState, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import {
   endAccountSessionsForm as endAccountSessions,
   generateStudentTemporaryPasswordForm as generateStudentTemporaryPassword,
   resetStudentPasswordForm as resetStudentPassword,
+  resetStudentProgressForm as resetStudentProgress,
   saveAccountForm as saveAccount,
   setAccountBlockedForm as setAccountBlocked,
   type AccountActionState,
@@ -201,6 +202,28 @@ export function AccountPasswordResetForm({ id }: { id: string }) {
         {/* Rótulos curtos: na coluna de 400px, os longos quebravam em duas linhas na pílula. */}
         Desativar senha atual
       </Button>
+      <Result state={state} />
+    </form>
+  );
+}
+
+export function AccountProgressResetForm({ id }: { id: string }) {
+  const [state, formAction, pending] = useActionState(resetStudentProgress, initialState);
+
+  return (
+    <form action={formAction} aria-label="Zerar progresso" className="flex flex-col gap-4">
+      <input name="id" type="hidden" value={id} />
+      <ConfirmAction
+        label="Zerar progresso"
+        title="Apagar a loja e as aulas desta aluna?"
+        description="Some a montagem da loja (marca, logo, banners e a configuração da SellBridge) e as aulas concluídas. Não dá para desfazer. A conta, a senha, as compras e o que já foi publicado na Shopee continuam."
+        variant="destructive"
+      >
+        <Button disabled={pending} loading={pending} type="submit" variant="destructive">
+          <RotateCcw aria-hidden="true" data-icon="inline-start" />
+          Confirmar e apagar
+        </Button>
+      </ConfirmAction>
       <Result state={state} />
     </form>
   );
