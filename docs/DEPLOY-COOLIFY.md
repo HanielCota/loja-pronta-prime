@@ -117,7 +117,7 @@ openssl rand -base64 32
 
 | Opcional                 | Quando preencher                                                                                                                                                                                                                                                                         |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OPENAI_API_KEY`         | OpenAI project key with access to `gpt-image-2.6-flare` for logos and `gpt-transcribe` for voice. Confirm model access and billing before rollout.                                                                                                                                       |
+| `OPENAI_API_KEY`         | OpenAI project key with access to `gpt-image-2.6-flare` for logos. Confirm model access and billing before rollout.                                                                                                                                                                      |
 | `SELLBRIDGE_DEV_API_KEY` | Runtime secret for the SLL and Loja Pronta supplier catalogs and `/admin/sellbridge`. Browsing uses `suppliers:read`, product photos use `catalog:read`, and continuing with a saved selection uses `links:create`. Verify scopes and expiration with `bun scripts/check-sellbridge.ts`. |
 | `S3_ENDPOINT`            | Endpoint exato de um provedor compatível com S3; omita para AWS S3                                                                                                                                                                                                                       |
 | `S3_REGION`              | Região real do bucket; padrão do código: `us-east-1`                                                                                                                                                                                                                                     |
@@ -265,12 +265,12 @@ Depois de preencher e confirmar os valores reais:
 3. Abra `/api/auth/ok` e `/entrar` no domínio HTTPS: ambos devem responder `200`.
 4. Entre com uma conta existente e liberada para confirmar banco, cookie e Server Actions.
    O script `dev:aluna` não funciona em produção e não deve ser usado para provisionar clientes.
-5. Com as credenciais reais, confira envio/download de logo e leitura de vídeo. Gere um logo
-   somente quando quiser testar a OpenAI de verdade, pois isso tem custo.
-6. Na rota `/loja-pronta/marca/logo`, no campo **Escreva do seu jeito**, toque no microfone,
-   permita o acesso, fale em português, pare a gravação e confira se o texto aparece no campo
-   para revisão. A transcrição usa a OpenAI e tem custo. Confira também a mensagem após negar a
-   permissão e a possibilidade de escrever manualmente. Sem `OPENAI_API_KEY`, o microfone aparece como **em breve**.
+5. Com as credenciais reais, confira envio/download de logo e leitura de vídeo.
+6. O logo é automático, sem perguntas. Para testar a OpenAI de verdade, entre com uma conta que
+   já passou do nome da loja e ainda não tem logo e abra `/loja-pronta/marca/logo`. A criação
+   começa sozinha e o logo aparece em até uns 2 minutos, com as prévias e **Continuar**. Cada
+   logo criado tem custo e conta no limite de 4 da conta. Sem `OPENAI_API_KEY`, a tela mostra a
+   criação como **em breve** e deixa enviar um logo próprio.
 
 ## Emails de acesso pela Resend
 
