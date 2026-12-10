@@ -214,6 +214,7 @@ export async function readJourney(userId: string) {
     .select({
       outcome: sellBridgeAccounts.outcome,
       nextAttemptAt: sellBridgeAccounts.nextAttemptAt,
+      ownerConfirmedAt: sellBridgeAccounts.ownerConfirmedAt,
     })
     .from(sellBridgeAccounts)
     .where(eq(sellBridgeAccounts.userId, userId));
@@ -223,6 +224,7 @@ export async function readJourney(userId: string) {
       .select({
         outcome: sellBridgeAccounts.outcome,
         nextAttemptAt: sellBridgeAccounts.nextAttemptAt,
+        ownerConfirmedAt: sellBridgeAccounts.ownerConfirmedAt,
       })
       .from(sellBridgeAccounts)
       .where(eq(sellBridgeAccounts.userId, userId));
@@ -234,6 +236,7 @@ export async function readJourney(userId: string) {
   const outcome: AccountOutcome | null = account?.outcome ?? null;
   const state = {
     account: outcome,
+    ownerConfirmed: (account?.ownerConfirmedAt ?? null) !== null,
     termsAcceptedAt: onboarding?.termsAcceptedAt ?? null,
     publishAuthorizedAt: onboarding?.publishAuthorizedAt ?? null,
     niche: onboarding?.niche ?? null,

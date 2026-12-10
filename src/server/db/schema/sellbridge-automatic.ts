@@ -21,6 +21,8 @@ export const sellBridgeAccounts = pgTable(
       .default('pending'),
     organizationId: text('organization_id'),
     supportTicketId: text('support_ticket_id'),
+    // Conta que já existia: a aluna entrou uma vez no SellBridge com a senha de lá (account.confirmed).
+    ownerConfirmedAt: timestamp('owner_confirmed_at', { withTimezone: true }),
     transaction: text('transaction').notNull(),
     productUcode: text('product_ucode').notNull(),
     purchasedAt: timestamp('purchased_at', { withTimezone: true }).notNull(),

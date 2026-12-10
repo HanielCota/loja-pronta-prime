@@ -1,0 +1,1 @@
+ALTER TABLE "sellbridge_accounts" ADD COLUMN "owner_confirmed_at" timestamp with time zone;

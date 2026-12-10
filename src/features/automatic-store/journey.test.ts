@@ -12,6 +12,7 @@ import {
 
 const ready: JourneyState = {
   account: 'created',
+  ownerConfirmed: false,
   termsAcceptedAt: new Date('2026-12-10T07:10:00Z'),
   publishAuthorizedAt: new Date('2026-12-10T07:10:00Z'),
   niche: 'Casa',
@@ -20,6 +21,25 @@ const ready: JourneyState = {
 };
 
 describe('journeyStep', () => {
+  test('conta que já existia no SellBridge pede para a aluna entrar uma vez antes de tudo', () => {
+    const fresh = { ...ready, termsAcceptedAt: null, publishAuthorizedAt: null, niche: null };
+
+    for (const account of ['linked_by_email', 'linked_by_cpf'] as const) {
+      expect(journeyStep({ ...fresh, account })).toBe('confirm_owner');
+      expect(journeyStep({ ...ready, account })).toBe('confirm_owner');
+    }
+  });
+
+  test('depois de confirmar, a conta ligada segue o caminho normal', () => {
+    expect(journeyStep({ ...ready, account: 'linked_by_email', ownerConfirmed: true })).toBe(
+      'shopee',
+    );
+  });
+
+  test('aluna nova não vê o passo de confirmar a conta', () => {
+    expect(journeyStep({ ...ready, account: 'created', ownerConfirmed: false })).toBe('shopee');
+  });
+
   test('blocks everything when the account went to support', () => {
     expect(journeyStep({ ...ready, account: 'needs_support' })).toBe('needs_support');
   });

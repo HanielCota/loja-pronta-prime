@@ -13,6 +13,8 @@ export type AccountOutcome =
 
 export type JourneyState = {
   account: AccountOutcome | null;
+  /** A conta que já existia no SellBridge foi confirmada pela aluna, entrando lá com a senha dela. */
+  ownerConfirmed: boolean;
   termsAcceptedAt: Date | null;
   publishAuthorizedAt: Date | null;
   niche: string | null;
@@ -21,11 +23,28 @@ export type JourneyState = {
 };
 
 export type JourneyStep =
-  'preparing' | 'needs_support' | 'terms' | 'niche' | 'shopee' | 'building' | 'live' | 'failed';
+  | 'preparing'
+  | 'needs_support'
+  | 'confirm_owner'
+  | 'terms'
+  | 'niche'
+  | 'shopee'
+  | 'building'
+  | 'live'
+  | 'failed';
+
+/** Conta ligada por e-mail ou CPF: nada acontece até a aluna entrar uma vez no SellBridge. */
+export function accountNeedsOwnerConfirmation(
+  state: Pick<JourneyState, 'account' | 'ownerConfirmed'>,
+) {
+  const linked = state.account === 'linked_by_email' || state.account === 'linked_by_cpf';
+  return linked && state.ownerConfirmed === false;
+}
 
 export function journeyStep(state: JourneyState): JourneyStep {
   if (state.account === 'needs_support') return 'needs_support';
   if (state.account === null || state.account === 'pending') return 'preparing';
+  if (accountNeedsOwnerConfirmation(state)) return 'confirm_owner';
   if (state.termsAcceptedAt === null || state.publishAuthorizedAt === null) return 'terms';
   if (state.niche === null) return 'niche';
   if (state.setupStatus === 'completed') return 'live';

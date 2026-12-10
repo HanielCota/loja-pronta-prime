@@ -4,6 +4,7 @@ import {
   ExternalLinkIcon,
   LifeBuoyIcon,
   LinkIcon,
+  LogInIcon,
   ShoppingBagIcon,
 } from 'lucide-react';
 import type { Metadata } from 'next';
@@ -80,6 +81,7 @@ export default async function AutomaticStorePage({
         {error === null ? null : <Alert variant="destructive">{error}</Alert>}
         {progress.step === 'preparing' ? <Preparing /> : null}
         {progress.step === 'needs_support' ? <NeedsSupport /> : null}
+        {progress.step === 'confirm_owner' ? <ConfirmOwner /> : null}
         {progress.step === 'terms' ? <Terms /> : null}
         {progress.step === 'niche' ? <Niche /> : null}
         {progress.step === 'shopee' ? (
@@ -133,6 +135,31 @@ function NeedsSupport() {
         description={NEEDS_SUPPORT_MESSAGE}
       />
       <SupportButton />
+    </>
+  );
+}
+
+// Conta que já existia no SellBridge: só a dona dela libera a loja, entrando lá com a senha dela.
+function ConfirmOwner() {
+  return (
+    <>
+      <CardHeading
+        className="mb-0"
+        title="Você já tem conta no SellBridge"
+        description="Entre uma vez com a sua senha de lá para confirmar que é você. Depois você volta para cá e seguimos com a sua loja."
+      />
+      <div className="flex flex-col gap-2">
+        <Button asChild>
+          <Link href="/loja-pronta/sellbridge" prefetch={false}>
+            <LogInIcon aria-hidden="true" />
+            Entrar no SellBridge
+          </Link>
+        </Button>
+        <SupportButton />
+      </div>
+      <p className="text-center text-body text-muted-foreground">
+        Não lembra a senha de lá? Na tela de entrada do SellBridge, toque em "Esqueceu a senha?".
+      </p>
     </>
   );
 }
