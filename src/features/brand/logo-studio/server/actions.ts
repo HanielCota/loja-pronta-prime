@@ -13,12 +13,10 @@ import {
   MAX_GENERATIONS,
   MAX_UPLOAD_BYTES,
   MAX_UPLOADS,
-  logoPicksSchema,
   type LogoBrief,
   type LogoStudio,
 } from '../model';
-import { briefFromPicks, missingStudioSteps, STUDIO_STEPS } from '../picks';
-import { isLastingTweak, isLogoTweak, type LogoTweak } from '../tweaks';
+import { autoPicks, briefFromPicks, studioSuggestions } from '../picks';
 import type { StudioView } from '../view';
 import { drawLogo, logoImageKey, normalizeUploadedLogo, storeLogoImage } from './logo-images';
 import { view } from './load';
@@ -33,7 +31,7 @@ import {
 } from './studio-store';
 
 /**
- * O estúdio do logo: guardar as escolhas, criar o logo (ou um ajuste dele), mandar o próprio
+ * O estúdio do logo: criar o logo sozinha (ou um ajuste dele), mandar o próprio
  * logo e escolher um. Cada action confere o acesso, reserva o que custa, chama quem desenha,
  * guarda (os logos sempre acrescentando, nunca regravando) e devolve a tela pronta.
  */
@@ -52,25 +50,14 @@ async function studioContext() {
   return { ...access, storeName: access.brand.name };
 }
 
-/** Guarda as escolhas (a cada "Continuar"): ela sai e volta de onde parou. */
-export async function saveStudioPicks(picks: unknown): Promise<void> {
-  return runAsStudent('saveStudioPicks', async () => {
-    const { userId } = await studioContext();
-    const parsed = logoPicksSchema.safeParse(picks);
-    if (parsed.success) await saveLogoPicks(userId, parsed.data);
-  });
-}
-
 /**
- * Desenha um logo com `brief` (dentro do limite de criações) e guarda no fim da lista. `tweak`:
- * o ajuste de um toque desta vez ("Outro desenho" vale só pra ela).
+ * Desenha um logo com `brief` (dentro do limite de criações) e guarda no fim da lista.
  */
 async function draw(
   userId: string,
   storeName: string,
   studio: LogoStudio,
   brief: LogoBrief,
-  tweak?: LogoTweak,
 ): Promise<StudioResult> {
   if (!env.OPENAI_API_KEY) {
     return { studio: view(studio), error: GENERATION_COMING_SOON };
@@ -83,7 +70,7 @@ async function draw(
   }
   let png: Uint8Array;
   try {
-    png = await drawLogo(brief, storeName, tweak);
+    png = await drawLogo(brief, storeName);
   } catch (error) {
     // A criação só volta pra ela quando com certeza nada foi pago. Num tempo esgotado a OpenAI
     // pode ter cobrado a imagem: devolver ali deixava gerar imagens pagas sem limite.
@@ -111,49 +98,29 @@ async function draw(
     return {
       studio: view(await getLogoStudio(userId)),
       error:
-        'O logo foi desenhado, mas não consegui salvar agora. Esta tentativa contou como uma criação. Suas escolhas estão guardadas. Tente de novo daqui a pouco.',
+        'O logo foi desenhado, mas não consegui salvar agora. Esta tentativa contou como uma criação. Tente de novo daqui a pouco.',
     };
   }
 }
 
-/** "Criar meu logo": guarda as escolhas e desenha o logo com elas. */
-export async function createLogo(picks: unknown): Promise<StudioResult> {
+/**
+ * Cria o logo sozinha, sem perguntar nada: as escolhas saem do que ela contou na conversa (cor,
+ * estilo, o que vende, o que quer passar) e a IA desenha. A tela chama ao abrir o passo.
+ */
+export async function createLogo(): Promise<StudioResult> {
   return runAsStudent('createLogo', async () => {
     const { userId, storeName, answers } = await studioContext();
-    const parsed = logoPicksSchema.safeParse(picks);
-    const brief = parsed.success ? briefFromPicks(parsed.data, answers) : null;
-    if (!parsed.success || !brief) {
-      const missing = parsed.success ? missingStudioSteps(parsed.data) : [];
-      const error = missing.length
-        ? `Falta escolher: ${missing.map((step) => STUDIO_STEPS[step].label).join(', ')}. Complete essas etapas antes de criar o logo.`
-        : 'Falta escolher alguma coisa. Confira as escolhas e tente de novo.';
+    const current = await getLogoStudio(userId);
+    const picks = autoPicks(current.picks, studioSuggestions(answers));
+    const brief = briefFromPicks(picks, answers);
+    if (!brief) {
       return {
-        studio: view(await getLogoStudio(userId)),
-        error,
+        studio: view(current),
+        error: 'Não consegui preparar o seu logo agora. Tente de novo daqui a pouco.',
       };
     }
-    const studio = await saveLogoPicks(userId, parsed.data);
+    const studio = await saveLogoPicks(userId, picks);
     return draw(userId, storeName, studio, brief);
-  });
-}
-
-/**
- * Um ajuste de um toque ("Mais colorido"...) num logo que a IA criou: a versão nova parte do
- * resumo daquele logo, e o ajuste continua valendo nos próximos (menos "Outro desenho").
- */
-export async function tweakLogo(imageId: string, tweak: string): Promise<StudioResult> {
-  return runAsStudent('tweakLogo', async () => {
-    const { userId, storeName } = await studioContext();
-    const studio = await getLogoStudio(userId);
-    const key = keyOf(userId, imageId);
-    const brief = studio.logos.find((logo) => logo.key === key)?.brief;
-    if (!isLogoTweak(tweak) || !brief) {
-      return { studio: view(studio), error: 'Esse logo não dá pra ajustar. Crie outro.' };
-    }
-    const tweaks = [
-      ...new Set([...(brief.tweaks ?? []), ...(isLastingTweak(tweak) ? [tweak] : [])]),
-    ];
-    return draw(userId, storeName, studio, { ...brief, tweaks }, tweak);
   });
 }
 

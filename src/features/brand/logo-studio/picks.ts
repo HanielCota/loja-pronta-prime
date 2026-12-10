@@ -99,6 +99,37 @@ export function studioSuggestions(answers: OnboardingAnswers): StudioSuggestions
   };
 }
 
+/**
+ * As escolhas do logo feitas sozinhas, pelo que ela contou na conversa: ela não responde
+ * pergunta nenhuma. Uma escolha já salva (de quem usou o estúdio antigo) continua valendo.
+ */
+export function autoPicks(saved: LogoPicks, suggestions: StudioSuggestions): LogoPicks {
+  const symbol = suggestions.symbols[0];
+  const suggested: LogoPicks = {
+    kind: suggestions.kind,
+    ...(symbol ? { symbol: { id: symbol } } : {}),
+    colors:
+      suggestions.colors === OWN_COLOR
+        ? suggestions.customColor
+          ? { text: suggestions.customColor }
+          : { id: 'rosa' }
+        : { id: suggestions.colors },
+    lettering: { id: suggestions.lettering },
+    background: suggestions.background,
+    look: suggestions.look,
+  };
+  const kind = saved.kind ?? suggested.kind;
+  return {
+    kind,
+    // "Só o nome" não leva desenho.
+    symbol: kind === 'nome' ? undefined : (saved.symbol ?? suggested.symbol),
+    colors: saved.colors ?? suggested.colors,
+    lettering: saved.lettering ?? suggested.lettering,
+    background: saved.background ?? suggested.background,
+    look: saved.look ?? suggested.look,
+  };
+}
+
 /** Mantém a fonte escolhida na conversa ao abrir o estúdio, sem trocar uma escolha já salva. */
 export function withSuggestedLettering(picks: LogoPicks, suggested: LogoLetteringId): LogoPicks {
   return picks.lettering ? picks : { ...picks, lettering: { id: suggested } };

@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 
 /** Orientação estimada pelo tempo de espera; o término depende da resposta da IA. */
 const STAGES: [seconds: number, text: string][] = [
-  [0, 'Lendo as suas escolhas'],
+  [0, 'Lendo o que você contou na conversa'],
   [5, 'Desenhando o símbolo'],
   [13, 'Escrevendo o nome da loja'],
   [24, 'Caprichando nos detalhes'],

@@ -213,11 +213,13 @@ o tema escuro e o alto contraste.
   agora" no fim. A âncora leva o foco ao título e funciona sem JavaScript. O plano usa as mesmas
   etapas do painel e informa que produtos e publicação estão em breve, sem prazo inventado ou
   trabalho de equipe. Depois de salvar a primeira resposta, volta o painel de retomada existente.
-- No estúdio do logo, a barra acompanha a numeração: a etapa atual e as anteriores ficam roxas;
-  avançar não apaga o progresso já mostrado. Sugestões nas etapas futuras não antecipam a barra.
+- O estúdio do logo é 100% automático: não tem perguntas nem ajustes de um toque. Ao abrir, a IA
+  cria o logo com o que ela contou na conversa (o quadro mostra o rascunho enquanto isso). Pronto,
+  a tela mostra o logo, as prévias na loja e "Continuar"; "Já tem um logo?" continua embaixo.
+  Mudou o nome da loja: um logo novo é criado sozinho. Não volte a pôr escolhas no estúdio.
 - A prévia do logo pronto inclui uma imagem ilustrativa do kit de envio (caixa, adesivo e sacola),
   com o logo sobreposto e identificado como exemplo. As proporções acompanham a largura do cartão.
-  A fonte sugerida na conversa entra no estúdio apenas quando ainda não existe uma escolha salva.
+  O tipo de letra vem do estilo escolhido na conversa (uma escolha salva antes continua valendo).
 - Na pergunta de cor, a seleção é indicada por um aro roxo fino e um check na amostra, sem contornar
   o cartão. Ao abrir “Outra cor”, a opção anterior é desmarcada e o mesmo aro aparece na amostra
   redonda, indicando o seletor aberto; a resposta é marcada só depois da escolha, quando a amostra
@@ -317,12 +319,6 @@ o tema escuro e o alto contraste.
   incorretos oferecem “Redefinir minha senha”, ação secundária que leva à recuperação real,
   preservando o email no aparelho e o destino após entrar. A moldura e o mascote no topo ficam
   no padrão de acesso. O alerta continua ligado ao formulário e anunciado por leitor de tela.
-- No estúdio do logo, a alternativa escrita fica visível abaixo das opções. O campo diz “Escreva do
-  seu jeito”, inclui um exemplo no placeholder e um botão “Usar essa ideia”; não fica escondido atrás
-  de um link. “Usar essa ideia” compartilha o roxo de ação com “Continuar”, mas permanece compacto ao
-  lado do campo; fica desativado enquanto estiver vazio.
-- No estúdio do logo, os botões “Voltar” das etapas de escolha e do resumo usam formato de pílula,
-  contorno `border-border` e texto `text-link`.
 - O botão principal fica embaixo, largura toda no celular (`StickyAction` nos passo a passo).
 - Lista longa (a revisão das respostas): uma seta redonda (`ScrollHint`) embaixo, no centro, avisa
   que tem mais. Pula 3 vezes e para; some perto do fim; tocar rola um pedaço. Fica fora do Tab e do
@@ -772,7 +768,7 @@ o tema escuro e o alto contraste.
 ## Texto
 
 - Português do Brasil, simples e carinhoso, frases curtas, sem jargão ("pra", "você").
-- Botão diz o que acontece: "Criar meu logo", "Continuar", "Usar o logo 1".
+- Botão diz o que acontece: "Criar meu logo", "Continuar", "Tentar de novo".
 - A plataforma é automática: nada de "a equipe faz X".
 - Nada de fingir: se algo ainda não funciona, a tela diz "em breve", sem botão que finge.
 

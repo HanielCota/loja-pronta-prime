@@ -64,12 +64,6 @@ mock.module('next/cache', () => ({
   unstable_cache: (read: (...args: unknown[]) => unknown) => read,
 }));
 
-process.env.OPENAI_API_KEY ??= 'unused-in-integration-tests';
-const transcribeSpeech = mock(
-  async (_audio: File, _signal: AbortSignal) => 'Uma gravação de teste',
-);
-mock.module('@/features/brand/logo-studio/server/transcribe', () => ({ transcribeSpeech }));
-
 const { auth } = await import('@/server/auth/auth');
 const { db } = await import('@/server/db');
 const {
@@ -78,7 +72,6 @@ const {
   session,
   studentExperiences,
   studentProducts,
-  storeOnboarding,
   supportImpersonationLog,
   user,
   userPresence,
@@ -91,7 +84,6 @@ const { signOutOtherDevices, updateName } = await import('@/features/auth/server
 const { markMyTicketRead } = await import('@/features/support/server/actions');
 const { POST: presence } = await import('@/app/api/presence/route');
 const { POST: lessonView } = await import('@/app/api/sll/progress/view/route');
-const { POST: speech } = await import('@/app/(member)/loja-pronta/marca/transcrever/route');
 
 const password = 'senha da equipe de teste';
 const users: string[] = [];
@@ -238,95 +230,6 @@ test('a visita não marca presença nem leitura da aluna', async () => {
   expect(await markMyTicketRead(1, randomUUID())).toBeUndefined();
   expect((await logOf(studentId)).some((row) => row.action === 'markMyTicketRead')).toBe(false);
   await leaveVisit();
-});
-
-function speechRequest(body: BodyInit, contentType?: string) {
-  const headers = new Headers({ origin });
-  if (contentType) {
-    headers.set('content-type', contentType);
-  }
-
-  return new Request(`${origin}/loja-pronta/marca/transcrever`, {
-    method: 'POST',
-    headers,
-    body,
-  });
-}
-
-async function speechStudent() {
-  const userId = await createAccount('user');
-  await db.insert(studentProducts).values({ userId, product: 'loja-pronta' });
-  await db.insert(manualProductGrants).values({ userId, product: 'loja-pronta' });
-  await db
-    .insert(storeOnboarding)
-    .values({ userId, completedAt: new Date(), whatsapp: '11987654321' });
-  return userId;
-}
-
-function speechForm() {
-  const form = new FormData();
-  form.set('audio', new File(['sample'], 'private-name.ogg', { type: 'audio/ogg' }));
-  return form;
-}
-
-test('staff visits cannot spend a student transcription allowance', async () => {
-  const accountId = await speechStudent();
-  transcribeSpeech.mockClear();
-  await startVisit(visitForm(accountId));
-  try {
-    const response = await speech(speechRequest(speechForm()));
-    expect(response.status).toBe(403);
-    expect(transcribeSpeech).not.toHaveBeenCalled();
-    expect((await logOf(accountId)).at(-1)).toMatchObject({
-      kind: 'refused',
-      action: 'transcribeBrandSpeech',
-    });
-  } finally {
-    await leaveVisit();
-  }
-});
-
-test('speech sends a fixed filename and withholds results after access expires', async () => {
-  const accountId = await speechStudent();
-  await signInAs(accountId);
-  transcribeSpeech.mockClear();
-
-  const valid = await speech(speechRequest(speechForm()));
-  expect(valid.status).toBe(200);
-  expect(valid.headers.get('cache-control')).toBe('no-store');
-  expect(await valid.json()).toEqual({ text: 'Uma gravação de teste' });
-  expect(transcribeSpeech.mock.calls[0]?.[0].name).toBe('recording.ogg');
-
-  transcribeSpeech.mockImplementationOnce(async () => {
-    await db.delete(manualProductGrants).where(eq(manualProductGrants.userId, accountId));
-    return 'A withheld transcription';
-  });
-  const revoked = await speech(speechRequest(speechForm()));
-  expect(revoked.status).toBe(403);
-  expect(await revoked.json()).not.toHaveProperty('text');
-});
-
-test('a session removed during the upload prevents provider I/O', async () => {
-  const accountId = await speechStudent();
-  await signInAs(accountId);
-  transcribeSpeech.mockClear();
-  const original = speechRequest(speechForm());
-  const bytes = new Uint8Array(await original.arrayBuffer());
-  const body = new ReadableStream<Uint8Array>(
-    {
-      async pull(controller) {
-        await db.delete(session).where(eq(session.userId, accountId));
-        controller.enqueue(bytes);
-        controller.close();
-      },
-    },
-    { highWaterMark: 0 },
-  );
-  const response = await speech(
-    speechRequest(body, original.headers.get('content-type') ?? undefined),
-  );
-  expect(response.status).toBe(403);
-  expect(transcribeSpeech).not.toHaveBeenCalled();
 });
 
 test('depois de 1 hora tudo é recusado, mas ainda dá pra voltar ao painel', async () => {

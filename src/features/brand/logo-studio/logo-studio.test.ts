@@ -11,6 +11,7 @@ import {
 } from './model';
 import { LOGO_PALETTES, SYMBOL_CHOICES, symbolChoices } from './options';
 import {
+  autoPicks,
   briefFromPicks,
   firstOpenStep,
   isComplete,
@@ -111,6 +112,39 @@ describe('studioSuggestions', () => {
     const suggestions = studioSuggestions({ cor: 'Escolho depois' });
     expect(suggestions.colors).toBe('rosa');
     expect(suggestions.lettering).toBe('simples');
+  });
+});
+
+describe('autoPicks', () => {
+  test('sem nada salvo, monta todas as escolhas pela conversa e já dá pra criar', () => {
+    const answers = { cor: 'Verde', estilo: 'Elegante', categorias: ['Cozinha'] };
+    const picks = autoPicks({}, studioSuggestions(answers));
+    expect(picks).toEqual({
+      kind: 'desenho',
+      symbol: { id: 'chapeu' },
+      colors: { id: 'verde' },
+      lettering: { id: 'elegante' },
+      background: 'branco',
+      look: 'ilustracao',
+    });
+    expect(isComplete(picks)).toBe(true);
+    expect(briefFromPicks(picks, answers)).not.toBeNull();
+  });
+
+  test('a cor própria da conversa vai como ela escolheu', () => {
+    const picks = autoPicks({}, studioSuggestions({ cor: '#123abc' }));
+    expect(picks.colors).toEqual({ text: '#123abc' });
+  });
+
+  test('uma escolha já salva continua valendo; "Só o nome" fica sem desenho', () => {
+    const picks = autoPicks(
+      { kind: 'nome', colors: { id: 'azul' } },
+      studioSuggestions({ cor: 'Verde', categorias: ['Cozinha'] }),
+    );
+    expect(picks.kind).toBe('nome');
+    expect(picks.symbol).toBeUndefined();
+    expect(picks.colors).toEqual({ id: 'azul' });
+    expect(isComplete(picks)).toBe(true);
   });
 });
 

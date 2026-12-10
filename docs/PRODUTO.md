@@ -112,7 +112,7 @@ Ao enviar, a loja passa para a fase da marca. O WhatsApp fica salvo como contato
 #### Sua marca
 
 1. **Nome:** ideias montadas a partir das respostas, ou um nome escrito pela aluna.
-2. **Logo:** estúdio com tipo, desenho, cores, letras, fundo e estilo. O rascunho é ilustrativo; a OpenAI desenha a imagem final. Há escolhas escritas, transcrição quando configurada, ajustes de uma versão e envio de um logo próprio. O limite atual é de 4 criações e 10 envios por conta.
+2. **Logo:** 100% automático, sem perguntas. Ao abrir o passo, a OpenAI desenha o logo com o que ela contou na conversa (cor, estilo, o que vende, o que quer passar); ela vê como fica na loja e segue. Mudar o nome da loja cria outro logo sozinho. Ela ainda pode enviar um logo próprio. O limite atual é de 4 criações e 10 envios por conta.
 3. **Texto da loja:** sugestões a partir das respostas ou um texto próprio.
 4. **Revisão:** nome, logo e texto juntos, com edição, confirmação e download do logo em PNG.
 

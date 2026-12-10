@@ -3,6 +3,15 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-12-10
+
+- Logo studio is now fully automatic: opening `/loja-pronta/marca/logo` calls `createLogo()`
+  (no arguments) with picks derived server-side from the onboarding answers (`autoPicks` over
+  `studioSuggestions`; previously saved picks still win). Removed the six choice screens, the
+  review, one-tap tweaks (`tweakLogo`), `saveStudioPicks` and the speech transcription route
+  (`/loja-pronta/marca/transcrever`). Renaming the store auto-creates a logo with the new name.
+  Staff visits do not auto-start (it would spend the student's quota). Same 4-generation cap.
+
 ## 2026-12-09
 
 - Store templates: `/admin/modelos-de-loja` (Operação > Modelos de loja) lets anyone with
