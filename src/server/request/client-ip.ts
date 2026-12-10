@@ -1,6 +1,6 @@
 import { headers } from 'next/headers';
 import { env } from '@/config/env';
-import { forwardedRateLimitIdentity } from '@/lib/forwarded-client-ip';
+import { forwardedClientAddress, forwardedRateLimitIdentity } from '@/lib/forwarded-client-ip';
 
 /**
  * Each trusted proxy appends its peer address. With N trusted proxies, the client's address is
@@ -17,4 +17,17 @@ export async function getClientRateLimitIdentity(
 
   const source = requestHeaders ?? (await headers());
   return forwardedRateLimitIdentity(source.get('x-forwarded-for'), hops);
+}
+
+/** Endereço completo do cliente, para registros como o aceite dos termos; null sem proxy confiável. */
+export async function getClientAddress(
+  requestHeaders?: Pick<Headers, 'get'>,
+): Promise<string | null> {
+  const hops = env.TRUSTED_PROXY_HOPS;
+  if (hops === 0) {
+    return null;
+  }
+
+  const source = requestHeaders ?? (await headers());
+  return forwardedClientAddress(source.get('x-forwarded-for'), hops) ?? null;
 }

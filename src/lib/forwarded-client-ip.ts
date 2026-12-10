@@ -1,10 +1,10 @@
 import { isIP } from 'node:net';
 
 /**
- * Identidade pro limite de tentativas, lida na posição dada pelos proxies confiáveis. IPv6 vira a
- * rede /64 (um aparelho troca de endereço dentro dela à vontade); IPv4 mapeado vira o IPv4.
+ * Endereço do cliente, lido na posição dada pelos proxies confiáveis (nunca o primeiro da lista,
+ * que quem chama escolhe). IPv6 volta canônico; IPv4 mapeado vira o IPv4.
  */
-export function forwardedRateLimitIdentity(
+export function forwardedClientAddress(
   chain: string | null,
   trustedHops: number,
 ): string | undefined {
@@ -43,6 +43,23 @@ export function forwardedRateLimitIdentity(
     return `${high >>> 8}.${high & 255}.${low >>> 8}.${low & 255}`;
   }
 
+  return canonical;
+}
+
+/**
+ * Identidade pro limite de tentativas, lida na posição dada pelos proxies confiáveis. IPv6 vira a
+ * rede /64 (um aparelho troca de endereço dentro dela à vontade); IPv4 mapeado vira o IPv4.
+ */
+export function forwardedRateLimitIdentity(
+  chain: string | null,
+  trustedHops: number,
+): string | undefined {
+  const address = forwardedClientAddress(chain, trustedHops);
+  if (address === undefined || isIP(address) === 4) {
+    return address;
+  }
+
+  const canonical = address;
   const [leading, trailing] = canonical.split('::');
   const groups = leading ? leading.split(':').slice(0, 4) : [];
   const trailingGroups = trailing ? trailing.split(':') : [];

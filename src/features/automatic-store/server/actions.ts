@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { env } from '@/config/env';
 import { requireProductAction } from '@/features/products/server/access';
 import { runAsStudent } from '@/features/staff/server/impersonation';
+import { getClientAddress } from '@/server/request/client-ip';
 import { AUTOMATIC_STORE_PATH, SHOPEE_RETURN_PATH } from '../journey';
 import {
   acceptTermsAndAuthorization,
@@ -28,12 +29,6 @@ async function requireStep(step: string) {
   return userId;
 }
 
-function clientAddress(list: Headers) {
-  const forwarded = list.get('x-forwarded-for')?.split(',')[0]?.trim() ?? '';
-  const address = forwarded === '' ? (list.get('x-real-ip') ?? '') : forwarded;
-  return address === '' ? null : address.slice(0, 64);
-}
-
 /** Termos das duas plataformas e a autorização: as duas caixas são obrigatórias. */
 export async function acceptTermsAction(formData: FormData): Promise<void> {
   return runAsStudent('acceptTermsAction', async () => {
@@ -47,7 +42,7 @@ export async function acceptTermsAction(formData: FormData): Promise<void> {
     try {
       await acceptTermsAndAuthorization(userId, {
         termsVersion,
-        ip: clientAddress(list),
+        ip: await getClientAddress(list),
         userAgent: list.get('user-agent')?.slice(0, 500) ?? null,
       });
     } catch (error) {

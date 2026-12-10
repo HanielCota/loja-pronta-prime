@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { forwardedRateLimitIdentity } from './forwarded-client-ip';
+import { forwardedClientAddress, forwardedRateLimitIdentity } from './forwarded-client-ip';
 
 test('uses the configured position and groups IPv6 addresses by the first 64 bits', () => {
   expect(forwardedRateLimitIdentity('192.0.2.4, 198.51.100.7, 10.0.0.1', 2)).toBe('198.51.100.7');
@@ -23,4 +23,20 @@ test('rejects absent or invalid addresses without changing the position of other
   expect(forwardedRateLimitIdentity('198.51.100.7, , 10.0.0.1', 2)).toBeUndefined();
   expect(forwardedRateLimitIdentity('198.51.100.7, unknown', 1)).toBeUndefined();
   expect(forwardedRateLimitIdentity('fe80::1%eth0', 1)).toBeUndefined();
+});
+
+test('endereço do aceite vem do proxy confiável, não do primeiro da lista', () => {
+  const chain = '6.6.6.6, 10.0.0.5';
+
+  const address = forwardedClientAddress(chain, 1);
+
+  expect(address).toBe('10.0.0.5');
+});
+
+test('endereço do aceite guarda o IPv6 completo', () => {
+  expect(forwardedClientAddress('2001:db8:1:2:3:4:5:6', 1)).toBe('2001:db8:1:2:3:4:5:6');
+});
+
+test('sem proxy confiável não há endereço do aceite', () => {
+  expect(forwardedClientAddress('6.6.6.6', 0)).toBeUndefined();
 });
