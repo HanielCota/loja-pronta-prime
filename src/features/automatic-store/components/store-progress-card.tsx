@@ -8,6 +8,7 @@ import {
   StoreIcon,
 } from 'lucide-react';
 import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { SllProgress } from '@/features/sll/components/sll-progress';
@@ -19,10 +20,24 @@ const REFRESH_IN_MS = 5_000;
  * Card flutuante da montagem da loja: fica em todas as páginas da área enquanto a loja é montada,
  * e no fim mostra o aviso até ela abrir a página da loja.
  */
-export function StoreProgressCard({ initial }: { initial: StoreProgress }) {
+export function StoreProgressCard({
+  initial,
+  inline = false,
+}: {
+  initial: StoreProgress;
+  /** Na própria página "Minha loja" o progresso fica no meio da tela, sem cobrir o texto. */
+  inline?: boolean;
+}) {
   const [progress, setProgress] = useState(initial);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(inline);
+  const router = useRouter();
+  const pathname = usePathname();
   const building = progress.step === 'building';
+
+  // When the setup ends, the store page re-renders with the final step.
+  useEffect(() => {
+    if (inline && progress.step !== initial.step) router.refresh();
+  }, [inline, progress.step, initial.step, router]);
 
   useEffect(() => {
     if (building === false) return;
@@ -43,8 +58,16 @@ export function StoreProgressCard({ initial }: { initial: StoreProgress }) {
     };
   }, [building]);
 
+  if (inline) {
+    return building ? (
+      <div aria-live="polite" className="flex flex-col gap-3">
+        <Building progress={progress} open={open} onToggle={() => setOpen(!open)} inline />
+      </div>
+    ) : null;
+  }
+
   const visible = building || progress.noticePending;
-  if (visible === false) return null;
+  if (visible === false || pathname.startsWith(AUTOMATIC_STORE_PATH)) return null;
 
   return (
     <aside
@@ -66,7 +89,9 @@ function Building({
   progress,
   open,
   onToggle,
+  inline = false,
 }: {
+  inline?: boolean;
   progress: StoreProgress;
   open: boolean;
   onToggle: () => void;
@@ -89,7 +114,9 @@ function Building({
         label="Produtos publicados"
       />
       <p className="text-body text-muted-foreground">
-        Pode continuar usando a área. Avisamos aqui quando terminar.
+        {inline
+          ? 'Pode sair desta página. Um quadro no canto da tela continua mostrando o andamento.'
+          : 'Pode continuar usando a área. Avisamos aqui quando terminar.'}
       </p>
       {summary !== null && summary.lines.length > 0 ? (
         <>

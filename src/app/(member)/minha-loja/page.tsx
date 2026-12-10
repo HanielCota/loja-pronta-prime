@@ -16,12 +16,14 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { SHOPEE_SELLER_URL } from '@/config/shopee';
 import { PendingSubmit } from '@/features/automatic-store/components/pending-submit';
+import { StoreProgressCard } from '@/features/automatic-store/components/store-progress-card';
 import {
   AUTOMATIC_STORE_PATH,
   NEEDS_SUPPORT_MESSAGE,
   PUBLISH_AUTHORIZATION_TEXT,
   SETUP_FAILED_MESSAGE,
   shopeeFailureMessage,
+  type StoreProgress,
 } from '@/features/automatic-store/journey';
 import {
   acceptTermsAction,
@@ -89,7 +91,7 @@ export default async function AutomaticStorePage({
             }
           />
         ) : null}
-        {progress.step === 'building' ? <Building /> : null}
+        {progress.step === 'building' ? <Building progress={progress} /> : null}
         {progress.step === 'live' ? <Live shopUrl={progress.shopUrl} /> : null}
         {progress.step === 'failed' ? <Failed /> : null}
       </div>
@@ -98,7 +100,7 @@ export default async function AutomaticStorePage({
 }
 
 function StepLabel({ number }: { number: number }) {
-  return <p className="text-body text-muted-foreground">Etapa {number} de 3</p>;
+  return <p className="text-center text-body text-muted-foreground">Etapa {number} de 3</p>;
 }
 
 function Preparing() {
@@ -303,13 +305,18 @@ function Shopee({ failure }: { failure: string | null }) {
   );
 }
 
-function Building() {
+function Building({ progress }: { progress: StoreProgress }) {
   return (
-    <CardHeading
-      className="mb-0"
-      title="Estamos montando sua loja"
-      description="Os produtos vão aparecendo na Shopee um por um. Acompanhe no quadro no canto da tela. Pode sair desta página."
-    />
+    <>
+      <CardHeading
+        className="mb-0"
+        title="Estamos montando sua loja"
+        description="Os produtos vão aparecendo na Shopee um por um. Leva alguns minutos."
+      />
+      <section aria-label="Produtos da sua loja" className={cn(panelCard, 'gap-3')}>
+        <StoreProgressCard initial={progress} inline />
+      </section>
+    </>
   );
 }
 
