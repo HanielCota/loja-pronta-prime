@@ -1,0 +1,416 @@
+import { randomInt } from 'node:crypto';
+import { and, asc, eq, isNotNull, lte, sql } from 'drizzle-orm';
+import { db } from '@/server/db';
+import {
+  sellBridgeAccounts,
+  sellBridgeOnboarding,
+  sellBridgeSetupItems,
+  storeTemplates,
+  user,
+} from '@/server/db/schema';
+import { sellBridgePageOptions } from '@/features/sellbridge/server/client';
+import { sellBridgeConnection } from '@/features/sellbridge/server/loja-pronta-bridge';
+import { readGroupedSupplierSelections } from '@/features/sellbridge/server/suppliers';
+import {
+  availableNiches,
+  drawTemplate,
+  journeyStep,
+  PUBLISH_AUTHORIZATION_TEXT,
+  PUBLISH_AUTHORIZATION_TEXT_VERSION,
+  type AccountOutcome,
+} from '../journey';
+import { buildSetupProducts } from '../setup-products';
+import {
+  createAutomaticSetup,
+  createPartnerAccount,
+  PartnerApiError,
+  readCurrentTerms,
+  readPartnerAccount,
+  recordPartnerConsents,
+  startShopeeConnection,
+} from './partner-api';
+
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+const ACCOUNT_BATCH_SIZE = 10;
+const RETRY_DELAYS_IN_MINUTES = [1, 5, 30, 120, 360] as const;
+const REFUSED_RETRY_IN_MINUTES = 720;
+
+/** O caminho automático só liga com a chave da Loja Pronta configurada e a opção ativa. */
+export function automaticStoreEnabled() {
+  return process.env.SELLBRIDGE_AUTOMATIC_SETUP === 'on' && sellBridgeConnection() !== null;
+}
+
+function errorCode(error: unknown) {
+  return error instanceof PartnerApiError ? error.code : 'unexpected';
+}
+
+/** Na compra (mesma transação): só marca a conta como pendente. A chamada acontece depois. */
+export async function queueSellBridgeAccount(
+  tx: Transaction,
+  input: {
+    userId: string;
+    transaction: string;
+    productUcode: string;
+    purchasedAt: Date;
+  },
+) {
+  await tx
+    .insert(sellBridgeAccounts)
+    .values({
+      userId: input.userId,
+      transaction: input.transaction,
+      productUcode: input.productUcode,
+      purchasedAt: input.purchasedAt,
+    })
+    .onConflictDoNothing({ target: sellBridgeAccounts.userId });
+}
+
+async function sendAccount(userId: string) {
+  const [row] = await db
+    .select({
+      outcome: sellBridgeAccounts.outcome,
+      attempts: sellBridgeAccounts.attempts,
+      transaction: sellBridgeAccounts.transaction,
+      productUcode: sellBridgeAccounts.productUcode,
+      purchasedAt: sellBridgeAccounts.purchasedAt,
+      cpf: sellBridgeAccounts.pendingCpf,
+      email: user.email,
+      name: user.name,
+    })
+    .from(sellBridgeAccounts)
+    .innerJoin(user, eq(user.id, sellBridgeAccounts.userId))
+    .where(eq(sellBridgeAccounts.userId, userId));
+  if (row === undefined || row.outcome !== 'pending') return;
+
+  try {
+    const answer = await createPartnerAccount({
+      subject: userId,
+      email: row.email,
+      name: row.name.trim().length >= 2 ? row.name.trim().slice(0, 120) : 'Aluna',
+      ...(row.cpf === null ? {} : { cpf: row.cpf }),
+      purchase: {
+        transaction: row.transaction,
+        productUcode: row.productUcode,
+        purchasedAt: row.purchasedAt.toISOString(),
+      },
+    });
+    await db
+      .update(sellBridgeAccounts)
+      .set({
+        outcome: answer.outcome,
+        organizationId: answer.organizationId,
+        supportTicketId: answer.supportTicketId ?? null,
+        pendingCpf: null,
+        lastError: null,
+        attempts: row.attempts + 1,
+      })
+      .where(eq(sellBridgeAccounts.userId, userId));
+  } catch (error) {
+    const retryable = error instanceof PartnerApiError ? error.retryable : true;
+    const delay = retryable
+      ? (RETRY_DELAYS_IN_MINUTES[Math.min(row.attempts, RETRY_DELAYS_IN_MINUTES.length - 1)] ?? 360)
+      : REFUSED_RETRY_IN_MINUTES;
+    console.error('[sellbridge] Account request failed.', { code: errorCode(error), retryable });
+    await db
+      .update(sellBridgeAccounts)
+      .set({
+        lastError: errorCode(error),
+        attempts: row.attempts + 1,
+        nextAttemptAt: new Date(Date.now() + delay * 60_000),
+      })
+      .where(eq(sellBridgeAccounts.userId, userId));
+  }
+}
+
+/**
+ * O CPF não fica no histórico da Hotmart: a rota lê do aviso cru e entrega só para a conta
+ * pendente desta compra, que o apaga depois do envio.
+ */
+export async function attachPurchaseCpf(transaction: string, cpf: string | null) {
+  if (cpf === null) return;
+  await db
+    .update(sellBridgeAccounts)
+    .set({ pendingCpf: cpf })
+    .where(
+      and(
+        eq(sellBridgeAccounts.transaction, transaction),
+        eq(sellBridgeAccounts.outcome, 'pending'),
+      ),
+    );
+}
+
+/** Fila de contas pendentes: roda no worker e logo depois do aviso da Hotmart. */
+export async function processPendingSellBridgeAccounts() {
+  if (automaticStoreEnabled() === false) return;
+  const due = await db
+    .select({ userId: sellBridgeAccounts.userId })
+    .from(sellBridgeAccounts)
+    .where(
+      and(
+        eq(sellBridgeAccounts.outcome, 'pending'),
+        lte(sellBridgeAccounts.nextAttemptAt, new Date()),
+      ),
+    )
+    .orderBy(asc(sellBridgeAccounts.nextAttemptAt))
+    .limit(ACCOUNT_BATCH_SIZE);
+  for (const { userId } of due) {
+    await sendAccount(userId);
+  }
+}
+
+export type Journey = NonNullable<Awaited<ReturnType<typeof readJourney>>>;
+
+/** Estado da aluna. Ao abrir a página, tenta de novo a conta pendente (o "próximo login"). */
+export async function readJourney(userId: string) {
+  if (automaticStoreEnabled() === false) return null;
+  let [account] = await db
+    .select({ outcome: sellBridgeAccounts.outcome })
+    .from(sellBridgeAccounts)
+    .where(eq(sellBridgeAccounts.userId, userId));
+  if (account?.outcome === 'pending') {
+    await sendAccount(userId);
+    [account] = await db
+      .select({ outcome: sellBridgeAccounts.outcome })
+      .from(sellBridgeAccounts)
+      .where(eq(sellBridgeAccounts.userId, userId));
+  }
+  const [onboarding] = await db
+    .select()
+    .from(sellBridgeOnboarding)
+    .where(eq(sellBridgeOnboarding.userId, userId));
+  const outcome: AccountOutcome | null = account?.outcome ?? null;
+  const state = {
+    account: outcome,
+    termsAcceptedAt: onboarding?.termsAcceptedAt ?? null,
+    publishAuthorizedAt: onboarding?.publishAuthorizedAt ?? null,
+    niche: onboarding?.niche ?? null,
+    connectionStatus: onboarding?.connectionStatus ?? null,
+    setupStatus: onboarding?.setupStatus ?? null,
+  };
+  return { step: journeyStep(state), onboarding: onboarding ?? null, account: outcome };
+}
+
+export async function readSetupItems(setupId: string) {
+  return db
+    .select({
+      productId: sellBridgeSetupItems.productId,
+      title: sellBridgeSetupItems.title,
+      status: sellBridgeSetupItems.status,
+      code: sellBridgeSetupItems.code,
+    })
+    .from(sellBridgeSetupItems)
+    .where(eq(sellBridgeSetupItems.setupId, setupId))
+    .orderBy(asc(sellBridgeSetupItems.title));
+}
+
+async function templateCandidates() {
+  return db
+    .select({
+      id: storeTemplates.id,
+      niche: storeTemplates.niche,
+      productCount: sql<number>`jsonb_array_length(${storeTemplates.products})::int`,
+    })
+    .from(storeTemplates)
+    .where(sql`${storeTemplates.supplierId} is not null`);
+}
+
+export async function listNiches() {
+  return availableNiches(await templateCandidates());
+}
+
+export { readCurrentTerms };
+
+export class ConsentRefusedError extends Error {
+  constructor(readonly code: string) {
+    super(`SellBridge refused the consents with ${code}.`);
+    this.name = 'ConsentRefusedError';
+  }
+}
+
+/** Termos das duas plataformas e a autorização única, gravados lá e aqui. */
+export async function acceptTermsAndAuthorization(
+  userId: string,
+  input: { termsVersion: string; ip: string | null; userAgent: string | null },
+) {
+  const acceptedAt = new Date();
+  try {
+    await recordPartnerConsents(userId, {
+      termsVersion: input.termsVersion,
+      publishAuthorization: {
+        text: PUBLISH_AUTHORIZATION_TEXT,
+        textVersion: PUBLISH_AUTHORIZATION_TEXT_VERSION,
+        acceptedAt: acceptedAt.toISOString(),
+        ip: input.ip,
+        userAgent: input.userAgent,
+      },
+    });
+  } catch (error) {
+    throw new ConsentRefusedError(errorCode(error));
+  }
+  const values = {
+    termsVersion: input.termsVersion,
+    termsAcceptedAt: acceptedAt,
+    publishAuthorizedAt: acceptedAt,
+  };
+  await db
+    .insert(sellBridgeOnboarding)
+    .values({ userId, ...values })
+    .onConflictDoUpdate({ target: sellBridgeOnboarding.userId, set: values });
+}
+
+export async function chooseNiche(userId: string, niche: string) {
+  if ((await listNiches()).includes(niche) === false) return false;
+  await db
+    .update(sellBridgeOnboarding)
+    .set({ niche })
+    .where(eq(sellBridgeOnboarding.userId, userId));
+  return true;
+}
+
+/** Devolve o endereço da Shopee, ou null quando a loja já estava ligada (a montagem começa). */
+export async function beginShopeeConnection(userId: string, returnUrl: string) {
+  const answer = await startShopeeConnection(userId, returnUrl);
+  if ('authorizationUrl' in answer) {
+    await db
+      .update(sellBridgeOnboarding)
+      .set({
+        connectionId: answer.connectionId,
+        connectionStatus: 'started',
+        connectionFailure: null,
+      })
+      .where(eq(sellBridgeOnboarding.userId, userId));
+    return answer.authorizationUrl;
+  }
+  await db
+    .update(sellBridgeOnboarding)
+    .set({ connectionStatus: 'connected', shopUrl: answer.shopUrl ?? null })
+    .where(eq(sellBridgeOnboarding.userId, userId));
+  await startAutomaticSetup(userId);
+  return null;
+}
+
+/** Quando o aviso não chegou: pergunta ao SellBridge se a loja já está ligada. */
+export async function recoverShopeeConnection(userId: string) {
+  const account = await readPartnerAccount(userId).catch(() => null);
+  const store = account?.shopeeStore;
+  if (store === null || store === undefined) return false;
+  await db
+    .update(sellBridgeOnboarding)
+    .set({ connectionStatus: 'connected', shopId: store.shopId, shopUrl: store.shopUrl ?? null })
+    .where(eq(sellBridgeOnboarding.userId, userId));
+  await startAutomaticSetup(userId);
+  return true;
+}
+
+/**
+ * Sorteia o modelo (uma vez, guardado) e pede a montagem automática. A chave de idempotência usa
+ * a ligação da Shopee, então repetir manda o mesmo pedido.
+ */
+export async function startAutomaticSetup(userId: string) {
+  const claimed = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(sellBridgeOnboarding)
+      .where(eq(sellBridgeOnboarding.userId, userId))
+      .for('update');
+    if (row === undefined || row.niche === null || row.connectionStatus !== 'connected')
+      return null;
+    if (row.setupStatus === 'running' || row.setupStatus === 'completed') return null;
+    let templateId = row.templateId;
+    if (templateId === null) {
+      templateId = drawTemplate(await templateCandidates(), row.niche, (count) => randomInt(count));
+      if (templateId === null) throw new Error('No store template with products is available.');
+    }
+    await tx
+      .update(sellBridgeOnboarding)
+      .set({ templateId, setupStatus: 'sending', setupError: null })
+      .where(eq(sellBridgeOnboarding.userId, userId));
+    return { templateId, connectionId: row.connectionId };
+  });
+  if (claimed === null) return;
+
+  try {
+    const [template] = await db
+      .select()
+      .from(storeTemplates)
+      .where(eq(storeTemplates.id, claimed.templateId));
+    const connection = sellBridgeConnection();
+    if (template === undefined || template.supplierId === null || connection === null) {
+      throw new Error('The drawn store template cannot be sent.');
+    }
+    const resolved = await readGroupedSupplierSelections(
+      template.supplierId,
+      template.products.map((product) => product.id),
+      { ...sellBridgePageOptions, origin: connection.origin },
+    );
+    const products = buildSetupProducts(
+      template.products,
+      resolved.selected.map(({ requestedId, product }) => ({ ...product, id: requestedId })),
+    );
+    if (products.length === 0) throw new PartnerApiError('nothing_to_publish', null);
+    const setup = await createAutomaticSetup(
+      {
+        subject: userId,
+        supplierId: template.supplierId,
+        mode: 'automatic',
+        products,
+        profile: { name: template.storeName, description: template.description },
+      },
+      `auto-setup:${userId}:${claimed.connectionId ?? 'existing'}`,
+    );
+    const titles = new Map(products.map((product) => [product.productId, product.title]));
+    await db.transaction(async (tx) => {
+      await tx
+        .insert(sellBridgeSetupItems)
+        .values(
+          setup.products.map((product) => ({
+            setupId: setup.setupId,
+            productId: product.productId,
+            title: titles.get(product.productId) ?? 'Produto',
+            status: product.status,
+            code: product.code ?? null,
+          })),
+        )
+        // A product event may have arrived first: keep its status, fill in the real title.
+        .onConflictDoUpdate({
+          target: [sellBridgeSetupItems.setupId, sellBridgeSetupItems.productId],
+          set: { title: sql`excluded.title` },
+        });
+      await tx
+        .update(sellBridgeOnboarding)
+        .set({ setupId: setup.setupId, setupStatus: 'running' })
+        .where(eq(sellBridgeOnboarding.userId, userId));
+    });
+  } catch (error) {
+    console.error('[sellbridge] Automatic setup request failed.', { code: errorCode(error) });
+    const retryable = error instanceof PartnerApiError ? error.retryable : false;
+    await db
+      .update(sellBridgeOnboarding)
+      .set(
+        retryable
+          ? { setupStatus: null, setupError: errorCode(error) }
+          : { setupStatus: 'failed', setupError: errorCode(error) },
+      )
+      .where(eq(sellBridgeOnboarding.userId, userId));
+  }
+}
+
+/** Montagens que ficaram sem resposta (erro de rede): o worker tenta de novo. */
+export async function retryStalledSetups() {
+  if (automaticStoreEnabled() === false) return;
+  const stalled = await db
+    .select({ userId: sellBridgeOnboarding.userId })
+    .from(sellBridgeOnboarding)
+    .where(
+      and(
+        eq(sellBridgeOnboarding.connectionStatus, 'connected'),
+        sql`${sellBridgeOnboarding.setupStatus} is null`,
+        isNotNull(sellBridgeOnboarding.setupError),
+      ),
+    )
+    .limit(ACCOUNT_BATCH_SIZE);
+  for (const { userId } of stalled) {
+    await startAutomaticSetup(userId);
+  }
+}

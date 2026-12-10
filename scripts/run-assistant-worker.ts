@@ -4,6 +4,10 @@ import {
   pruneExpiredRateLimits,
 } from '../src/features/auth/server/maintenance';
 import { processHotmartFirstAccessEmail } from '../src/features/hotmart/server/first-access-email';
+import {
+  processPendingSellBridgeAccounts,
+  retryStalledSetups,
+} from '../src/features/automatic-store/server/flow';
 import { processAccountEmail } from '../src/server/auth/account-email-queue';
 import { setTimeout as delay } from 'node:timers/promises';
 import { db } from '../src/server/db';
@@ -70,6 +74,7 @@ export async function runAssistantWorker(shutdown: AbortController, once: boolea
   let firstAccessEmail: Promise<void> | null = null;
   let accountEmail: Promise<void> | null = null;
   let rateLimitCleanup: Promise<void> | null = null;
+  let automaticStore: Promise<void> | null = null;
   let heartbeatExhausted = false;
   const pollFirstAccessEmails = () => {
     if (signal.aborted || firstAccessEmail) {
@@ -137,6 +142,7 @@ export async function runAssistantWorker(shutdown: AbortController, once: boolea
     let visitReconciliationCursor: VisitReconciliationCursor | null = null;
     let nextCollectionCleanup = 0;
     let nextRateLimitCleanup = 0;
+    let nextAutomaticStoreRun = 0;
     let failures = 0;
     while (!signal.aborted) {
       if (!feedSync) {
@@ -158,6 +164,19 @@ export async function runAssistantWorker(shutdown: AbortController, once: boolea
           })
           .finally(() => {
             supportRetention = null;
+          });
+      }
+
+      // Loja Pronta automatic store: retry SellBridge accounts and setups that hit a network error.
+      if (!automaticStore && Date.now() >= nextAutomaticStoreRun) {
+        nextAutomaticStoreRun = Date.now() + 60_000;
+        automaticStore = processPendingSellBridgeAccounts()
+          .then(retryStalledSetups)
+          .catch((error: unknown) => {
+            console.error(`[sellbridge] Automatic store retry failed (${describeError(error)}).`);
+          })
+          .finally(() => {
+            automaticStore = null;
           });
       }
 

@@ -18,6 +18,10 @@ import {
   user,
 } from '@/server/db/schema';
 import { reconcileProductAccess } from '@/features/products/server/reconcile-access';
+import {
+  automaticStoreEnabled,
+  queueSellBridgeAccount,
+} from '@/features/automatic-store/server/flow';
 import { productIdentityConflict, resolveProductIdentity } from './product-identity';
 import {
   HOTMART_RETRYABLE_RESULTS,
@@ -330,6 +334,21 @@ async function applyPurchaseEvent(
     // A new valid purchase can also be the first login for an existing passwordless account.
     if (accessGranted && (!previous?.purchasedAt || previous.purchasedAt > now)) {
       await queueFirstAccessEmail(tx, linkedUserId, email);
+    }
+
+    // Loja Pronta buyers get a SellBridge seller account; the call happens after this transaction.
+    if (
+      accessGranted &&
+      purchasedAt &&
+      mapping.some(({ access }) => access === 'loja-pronta') &&
+      automaticStoreEnabled()
+    ) {
+      await queueSellBridgeAccount(tx, {
+        userId: linkedUserId,
+        transaction,
+        productUcode,
+        purchasedAt,
+      });
     }
   }
 
