@@ -13,6 +13,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-10',
     changes: [
       {
+        kind: 'Correção',
+        title: 'Contagem das perguntas fica igual do começo ao fim',
+        description:
+          'Quem já vende na Shopee via "Pergunta 1 de 5" e, depois de escolher a Shopee, "Pergunta 2 de 6". Agora a pergunta do nome da loja conta como parte da primeira, e a conversa mostra "de 5" o tempo todo, pra todas.',
+      },
+      {
         kind: 'Melhoria',
         title: 'Marca da loja pronta sozinha',
         description:

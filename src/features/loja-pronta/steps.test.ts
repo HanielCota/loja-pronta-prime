@@ -107,7 +107,10 @@ describe('passagem pra marca', () => {
     expect(nextStep('vendas', answers)).toBe('nome');
     expect(nextStep('nome', answers)).toBe(BRAND_INTRO_STEP);
     expect(resumeStep(answers)).toBe('nome');
-    expect(stepTitle('estilo', answers)).toBe('Pergunta 3 de 6');
+    // O total não muda no meio da conversa: o nome é a continuação da pergunta 1.
+    expect(stepHeader('vendas')).toEqual(stepHeader('nome'));
+    expect(stepTitle('nome')).toBe('Pergunta 1 de 5');
+    expect(stepTitle('estilo')).toBe('Pergunta 2 de 5');
     expect(previousPath(BRAND_INTRO_STEP, { answers })).toBe(stepPath('nome'));
     // Pra quem não vende na Shopee, a pergunta não abre.
     expect(canOpen('nome', ALL_ANSWERED)).toBe(false);

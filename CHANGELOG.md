@@ -5,6 +5,9 @@ recorded separately from code integration.
 
 ## 2026-12-10
 
+- The onboarding counter no longer grows mid-conversation: `stepHeader`/`stepTitle` count only
+  the questions everyone answers, and a conditional question (`nome`) takes the number of the
+  question that opens it. The step page title no longer reads the session for this.
 - The whole brand is now automatic. `finishConversation` calls `confirmAutomaticBrand` in the
   same transaction: it fills the missing name (`automaticBrandName`: the Shopee store name from
   the new conditional `nome` question, the legacy typed name, or the first `nameSuggestions`
