@@ -4,6 +4,14 @@ import { verifySellBridgeSignature } from '@/features/automatic-store/webhook-si
 import { applySellBridgeEvent } from '@/features/automatic-store/server/apply-event';
 import { startAutomaticSetup } from '@/features/automatic-store/server/flow';
 import { readLimitedBody, RequestBodyTooLargeError } from '@/lib/request-body';
+import { eventFailure } from '@/features/automatic-store/failure-report';
+import { reportFlowFailure } from '@/features/automatic-store/server/report-failure';
+
+const EVENTS_PATH = '/api/sellbridge/events';
+
+function reportRefusedEvent(code: 'signature' | 'invalid_event' | 'not_saved') {
+  return reportFlowFailure({ failure: 'event', userId: null, code, path: EVENTS_PATH });
+}
 
 const MAX_EVENT_BYTES = 64_000;
 const MIN_SECRET_LENGTH = 32;
@@ -21,6 +29,7 @@ export async function POST(request: Request) {
     rawBody = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch (error) {
     const status = error instanceof RequestBodyTooLargeError ? 413 : 400;
+    await reportRefusedEvent('invalid_event');
     return NextResponse.json({ error: 'Aviso inválido.' }, { status });
   }
 
@@ -35,6 +44,7 @@ export async function POST(request: Request) {
   });
   if (check.ok === false || eventId === null) {
     console.warn('[sellbridge] Event refused.', { reason: check.ok ? 'missing_id' : check.reason });
+    await reportRefusedEvent('signature');
     return NextResponse.json({ error: 'Aviso não autorizado.' }, { status: 401 });
   }
 
@@ -42,11 +52,14 @@ export async function POST(request: Request) {
   try {
     body = JSON.parse(rawBody);
   } catch {
+    await reportRefusedEvent('invalid_event');
     return NextResponse.json({ error: 'Aviso inválido.' }, { status: 400 });
   }
 
   const parsed = parseSellBridgeEvent(body, eventId);
   if (parsed.kind === 'invalid') {
+    console.warn('[sellbridge] Event refused.', { reason: 'invalid_event' });
+    await reportRefusedEvent('invalid_event');
     return NextResponse.json({ error: 'Aviso inválido.' }, { status: 400 });
   }
   if (parsed.kind === 'unknown') {
@@ -54,7 +67,12 @@ export async function POST(request: Request) {
   }
 
   try {
-    const { storeConnected } = await applySellBridgeEvent(parsed.event);
+    const { storeConnected, fresh } = await applySellBridgeEvent(parsed.event);
+    const failure = fresh ? eventFailure(parsed.event) : null;
+    if (failure !== null) {
+      console.error('[sellbridge] Partner reported a failure.', failure);
+      await reportFlowFailure({ ...failure, userId: parsed.event.subject, path: EVENTS_PATH });
+    }
     if (storeConnected) {
       const subject = parsed.event.subject;
       after(() =>
@@ -70,6 +88,7 @@ export async function POST(request: Request) {
       type: parsed.event.type,
       errorKind: error instanceof Error ? error.name : typeof error,
     });
+    await reportRefusedEvent('not_saved');
     return NextResponse.json({ error: 'Tente de novo.' }, { status: 503 });
   }
 

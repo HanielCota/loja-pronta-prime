@@ -24,6 +24,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Quando a compra é ligada a uma conta do SellBridge que já existia, a página "Minha loja" pede que a aluna entre uma vez no SellBridge com a senha de lá antes dos termos. Depois que ela entra, a montagem segue normalmente. Quem é aluna nova não vê esse passo. Também fica desligado até a integração com o SellBridge ser ativada.',
       },
+      {
+        kind: 'Melhoria',
+        title: 'Falhas da loja automática aparecem em Erros',
+        description:
+          'Quando a loja automática falha (conta no SellBridge, aceite dos termos, ligação com a Shopee, montagem ou aviso do SellBridge recusado), a página Erros do painel mostra o que aconteceu em palavras simples, o e-mail da aluna e o motivo. A mesma falha da mesma aluna aparece uma vez só, com quantas vezes aconteceu.',
+      },
     ],
   },
   {

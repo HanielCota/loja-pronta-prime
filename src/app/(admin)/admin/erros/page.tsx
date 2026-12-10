@@ -166,8 +166,9 @@ export default async function AdminErrorsPage() {
         </dl>
         <p className="text-sm text-muted-foreground">
           O mesmo erro na mesma página aparece uma vez só, com quantas vezes aconteceu. Fica
-          guardado só o endereço da página, nunca quem estava usando. Erros sem ocorrência há{' '}
-          {ERROR_RETENTION_DAYS} dias saem da lista. Horários de Brasília.
+          guardado só o endereço da página, nunca quem estava usando, exceto nos erros da loja
+          automática, que mostram o e-mail da aluna para o suporte achar a conta. Erros sem
+          ocorrência há {ERROR_RETENTION_DAYS} dias saem da lista. Horários de Brasília.
         </p>
       </section>
 

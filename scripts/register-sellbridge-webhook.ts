@@ -1,7 +1,9 @@
 import {
+  PartnerApiError,
   registerWebhookEndpoint,
   sellBridgeEventsUrl,
 } from '../src/features/automatic-store/server/partner-api';
+import { reportFlowFailure } from '../src/features/automatic-store/server/report-failure';
 
 // One-time setup: registers this app's events address with SellBridge and prints the signing
 // secret once, for SELLBRIDGE_WEBHOOK_SECRET. The secret is written to stdout only, never logged.
@@ -29,9 +31,15 @@ async function main() {
 
 main().then(
   () => process.exit(0),
-  (error: unknown) => {
+  async (error: unknown) => {
     const detail = error instanceof Error ? error.message : String(error);
     console.error(`SellBridge events address was not saved: ${detail}`);
+    await reportFlowFailure({
+      failure: 'webhookRegistration',
+      userId: null,
+      code: error instanceof PartnerApiError ? error.code : 'unexpected',
+      path: '/api/sellbridge/events',
+    });
     process.exit(1);
   },
 );

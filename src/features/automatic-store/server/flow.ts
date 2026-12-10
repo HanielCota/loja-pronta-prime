@@ -24,7 +24,9 @@ import {
   setupClaimAllowed,
   type AccountOutcome,
 } from '../journey';
+import { shouldReportAccountFailure } from '../failure-report';
 import { buildSetupProducts } from '../setup-products';
+import { reportFlowFailure } from './report-failure';
 import {
   createAutomaticSetup,
   createPartnerAccount,
@@ -44,6 +46,7 @@ const REFUSED_RETRY_IN_MINUTES = 720;
 // Sem acesso, a conta pendente sai da fila; uma compra nova a traz de volta (queueSellBridgeAccount).
 const PAUSED_WITHOUT_ACCESS_IN_DAYS = 365;
 const NO_ACCESS_ERROR = 'no_loja_pronta_access';
+const STORE_PAGE = '/minha-loja';
 
 type Executor = Transaction | typeof db;
 
@@ -136,6 +139,7 @@ async function sendAccount(userId: string) {
       productUcode: sellBridgeAccounts.productUcode,
       purchasedAt: sellBridgeAccounts.purchasedAt,
       cpf: sellBridgeAccounts.pendingCpf,
+      lastError: sellBridgeAccounts.lastError,
       email: user.email,
       name: user.name,
     })
@@ -179,6 +183,14 @@ async function sendAccount(userId: string) {
         attempts: row.attempts + 1,
       })
       .where(eq(sellBridgeAccounts.userId, userId));
+    if (answer.outcome === 'needs_support') {
+      await reportFlowFailure({
+        failure: 'needsSupport',
+        userId,
+        code: 'needs_support',
+        path: STORE_PAGE,
+      });
+    }
   } catch (error) {
     const retryable = error instanceof PartnerApiError ? error.retryable : true;
     const delay = retryable
@@ -193,6 +205,20 @@ async function sendAccount(userId: string) {
         nextAttemptAt: new Date(Date.now() + delay * 60_000),
       })
       .where(eq(sellBridgeAccounts.userId, userId));
+    const report = shouldReportAccountFailure({
+      attempt: row.attempts + 1,
+      retryable,
+      code: errorCode(error),
+      previousCode: row.lastError,
+    });
+    if (report) {
+      await reportFlowFailure({
+        failure: 'account',
+        userId,
+        code: errorCode(error),
+        path: STORE_PAGE,
+      });
+    }
   }
 }
 
@@ -333,7 +359,17 @@ export async function acceptTermsAndAuthorization(
       },
     });
   } catch (error) {
-    if (needsOwnerConfirmation(error)) await forgetOwnerConfirmation(userId);
+    if (needsOwnerConfirmation(error)) {
+      await forgetOwnerConfirmation(userId);
+    } else {
+      console.error('[sellbridge] Consents were refused.', { code: errorCode(error) });
+      await reportFlowFailure({
+        failure: 'consents',
+        userId,
+        code: errorCode(error),
+        path: STORE_PAGE,
+      });
+    }
     throw new ConsentRefusedError(errorCode(error));
   }
   const values = {
@@ -359,7 +395,16 @@ export async function chooseNiche(userId: string, niche: string) {
 /** Devolve o endereço da Shopee, ou null quando a loja já estava ligada (a montagem começa). */
 export async function beginShopeeConnection(userId: string, returnUrl: string) {
   const answer = await startShopeeConnection(userId, returnUrl).catch(async (error: unknown) => {
-    if (needsOwnerConfirmation(error)) await forgetOwnerConfirmation(userId);
+    if (needsOwnerConfirmation(error)) {
+      await forgetOwnerConfirmation(userId);
+    } else {
+      await reportFlowFailure({
+        failure: 'shopeeStart',
+        userId,
+        code: errorCode(error),
+        path: STORE_PAGE,
+      });
+    }
     throw error;
   });
   if ('authorizationUrl' in answer) {
@@ -489,6 +534,14 @@ export async function startAutomaticSetup(userId: string) {
       return;
     }
     const retryable = error instanceof PartnerApiError ? error.retryable : false;
+    if (retryable === false) {
+      await reportFlowFailure({
+        failure: 'setupRequest',
+        userId,
+        code: errorCode(error),
+        path: STORE_PAGE,
+      });
+    }
     await db
       .update(sellBridgeOnboarding)
       .set(

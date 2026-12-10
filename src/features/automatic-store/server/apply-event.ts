@@ -16,15 +16,15 @@ type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
  */
 export async function applySellBridgeEvent(
   event: SellBridgeEvent,
-): Promise<{ storeConnected: boolean }> {
+): Promise<{ storeConnected: boolean; fresh: boolean }> {
   return db.transaction(async (tx) => {
     const [fresh] = await tx
       .insert(sellBridgeEventReceipts)
       .values({ eventId: event.id, type: event.type })
       .onConflictDoNothing({ target: sellBridgeEventReceipts.eventId })
       .returning({ eventId: sellBridgeEventReceipts.eventId });
-    if (fresh === undefined) return { storeConnected: false };
-    return applyChange(tx, event);
+    if (fresh === undefined) return { storeConnected: false, fresh: false };
+    return { ...(await applyChange(tx, event)), fresh: true };
   });
 }
 

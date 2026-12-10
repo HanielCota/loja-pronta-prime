@@ -6,7 +6,8 @@ import { user } from './auth';
 /**
  * Erros da plataforma, agrupados: o mesmo erro na mesma página é uma linha só, com quantas vezes
  * aconteceu e o último exemplo. Guarda só o caminho da página (sem a busca do endereço), nunca
- * quem estava usando. Uma ocorrência nova reabre o grupo resolvido.
+ * quem estava usando, exceto as falhas da loja automática (`automatic-store`), que trazem o e-mail
+ * da aluna. Uma ocorrência nova reabre o grupo resolvido.
  */
 export const appErrors = pgTable(
   'app_errors',
