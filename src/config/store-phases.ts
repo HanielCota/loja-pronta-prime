@@ -13,8 +13,8 @@ export const STORE_PHASES = [
   },
   {
     title: 'Sua marca',
-    detail: 'Escolha o nome, personalize o logo e defina a descrição.',
-    needsStudent: true,
+    detail: 'A plataforma cria o nome, o logo e o texto da sua loja sozinha.',
+    needsStudent: false,
   },
   // A 3 tem o passo a passo (/loja-pronta/shopee). A 4 tem a tela explicando a conexão, mas o
   // botão depende do cadastro de parceiro na Shopee (por isso ainda não pede nada dela); a 6
@@ -60,14 +60,14 @@ export const STORE_STAGES = [
     shortTitle: 'Seu estilo',
     title: 'Conte sobre você e sua loja',
     detail:
-      'Você conta se já vende e escolhe como quer sua marca. Suas respostas ajudam a sugerir nome, logo e descrição pra sua loja.',
+      'Você conta se já vende e como imagina sua marca. Com as suas respostas, a plataforma cria a marca da sua loja.',
     phases: [1],
   },
   {
     shortTitle: 'Sua marca',
-    title: 'Crie a marca da sua loja',
+    title: 'Sua marca pronta',
     detail:
-      'Você escolhe o nome, cria ou envia um logo e define a descrição. Você vê tudo antes de salvar.',
+      'A plataforma cria sozinha o nome, o logo e o texto da sua loja. Você não precisa escolher nada.',
     phases: [2],
   },
   {

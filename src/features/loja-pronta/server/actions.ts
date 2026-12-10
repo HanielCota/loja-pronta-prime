@@ -5,7 +5,8 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
 import { getVideo } from '@/features/videos/server/videos';
 import { db } from '@/server/db';
-import { storeOnboarding, stores } from '@/server/db/schema';
+import { storeOnboarding } from '@/server/db/schema';
+import { confirmAutomaticBrand } from '@/features/brand/server/automatic-brand';
 import {
   canOpen,
   DONE_PATH,
@@ -55,22 +56,27 @@ export async function saveAnswer(_state: StepResult, formData: FormData): Promis
         set: { answers: sql`${storeOnboarding.answers} || ${patch}::jsonb` },
       });
 
+    // A próxima etapa já conta esta resposta (o "sim, vendo na Shopee" traz a pergunta do nome).
+    const answers = { ...onboarding.answers, [question.id]: parsed.value };
     redirect(
-      formData.get('editing') || revising ? stepPath(REVIEW_STEP) : stepPath(nextStep(step)),
+      formData.get('editing') || revising
+        ? stepPath(REVIEW_STEP)
+        : stepPath(nextStep(step, answers)),
     );
   });
 }
 
 /**
- * Última etapa: confirma o WhatsApp e envia a conversa. A loja passa pra fase 2: ela já pode
- * criar a marca. Revendo (conversa já enviada), só troca o número de contato salvo.
+ * Última etapa: confirma o WhatsApp e envia a conversa. A marca sai pronta junto (nome e texto
+ * das respostas; o logo, a IA faz logo depois, ver automatic-brand.ts) e a loja segue pra Shopee.
+ * Revendo (conversa já enviada), só troca o número de contato salvo.
  */
 export async function finishConversation(
   _state: StepResult,
   formData: FormData,
 ): Promise<StepResult> {
   return runAsStudent('finishConversation', async () => {
-    const { userId, onboarding, revising } = await requireConversationAction();
+    const { userId, studentName, onboarding, revising } = await requireConversationAction();
 
     const whatsapp = parseWhatsapp(String(formData.get('whatsapp') ?? ''));
     if (!whatsapp) {
@@ -87,22 +93,20 @@ export async function finishConversation(
     if (missing !== REVIEW_STEP) redirect(stepPath(missing));
 
     await db.transaction(async (tx) => {
-      await tx
+      const [sent] = await tx
         .update(storeOnboarding)
         .set({ whatsapp, completedAt: new Date() })
-        .where(and(eq(storeOnboarding.userId, userId), isNull(storeOnboarding.completedAt)));
-      // Só avança quem está na fase 1 (a guarda já confere; isto evita voltar uma loja à fase 2).
-      await tx
-        .insert(stores)
-        .values({ userId, phase: 2 })
-        .onConflictDoUpdate({
-          target: stores.userId,
-          set: { phase: 2 },
-          setWhere: eq(stores.phase, 1),
-        });
+        .where(and(eq(storeOnboarding.userId, userId), isNull(storeOnboarding.completedAt)))
+        .returning({ answers: storeOnboarding.answers });
+      // Enviada agora (não numa aba ao mesmo tempo): a marca sai pronta com as respostas salvas.
+      if (sent) await confirmAutomaticBrand(tx, userId, toRecord(sent.answers), studentName);
     });
 
     // Com o vídeo de orientação enviado, ele vem antes do "pronto".
     redirect((await getVideo('orientacao')) ? VIDEO_PATH : DONE_PATH);
   });
+}
+
+function toRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
 }

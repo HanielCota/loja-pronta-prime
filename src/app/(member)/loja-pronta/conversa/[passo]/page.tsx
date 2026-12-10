@@ -5,7 +5,8 @@ import { BrandIntroStep } from '@/features/loja-pronta/components/brand-intro-st
 import { QuestionStep } from '@/features/loja-pronta/components/question-step';
 import { ReviewStep } from '@/features/loja-pronta/components/review-step';
 import { WhatsappStep } from '@/features/loja-pronta/components/whatsapp-step';
-import { requireConversation } from '@/features/loja-pronta/server/conversation';
+import { getActiveSession } from '@/features/auth/server/session';
+import { getOnboarding, requireConversation } from '@/features/loja-pronta/server/conversation';
 import {
   BRAND_INTRO_STEP,
   CONVERSATION_PATH,
@@ -27,14 +28,17 @@ type PageProps = { params: Promise<{ passo: string }>; searchParams: Promise<Sea
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { passo } = await params;
-  return { title: isStep(passo) ? `${stepTitle(passo)}, conversa inicial` : 'Conversa inicial' };
+  if (!isStep(passo)) return { title: 'Conversa inicial' };
+  // A contagem depende das respostas dela (a pergunta do nome só vale pra quem vende na Shopee).
+  const session = await getActiveSession();
+  const answers = session ? (await getOnboarding(session.user.id)).answers : {};
+  return { title: `${stepTitle(passo, answers)}, conversa inicial` };
 }
 
 /**
- * Perguntas que saíram da conversa (motivação, preocupação, tempo e o nome, que ela escolhe na
- * marca): o link antigo continua.
+ * Perguntas que saíram da conversa (motivação, preocupação e tempo): o link antigo continua.
  */
-const OLD_STEPS = new Set(['motivacao', 'dificuldade', 'tempo', 'nome', 'categorias']);
+const OLD_STEPS = new Set(['motivacao', 'dificuldade', 'tempo', 'categorias']);
 
 /**
  * Uma etapa da conversa inicial: uma pergunta, a passagem pra marca, a revisão das respostas ou o
@@ -58,9 +62,11 @@ export default async function ConversationStepPage({ params, searchParams }: Pag
   return (
     <ConversationLayout
       account={student.session.user}
-      header={stepHeader(passo)}
+      header={stepHeader(passo, answers)}
       backHref={
-        revising && passo === REVIEW_STEP ? '/loja-pronta' : previousPath(passo, { editing })
+        revising && passo === REVIEW_STEP
+          ? '/loja-pronta'
+          : previousPath(passo, { editing, answers })
       }
     >
       {passo === REVIEW_STEP ? (

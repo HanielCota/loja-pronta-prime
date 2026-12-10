@@ -19,7 +19,7 @@ import {
 import { saveAnswer } from '../../server/actions';
 import { StickyAction } from '../sticky-action';
 import { OptionField } from './option-field';
-import { LongTextField } from './text-fields';
+import { LongTextField, StoreNameField } from './text-fields';
 
 type QuestionFormProps = {
   question: OnboardingQuestion;
@@ -108,7 +108,14 @@ export function QuestionForm({ question, saved, editing, titleId, helpId }: Ques
       <input type="hidden" name="step" value={question.id} />
       {editing ? <input type="hidden" name="editing" value="1" /> : null}
 
-      {question.kind === 'longtext' ? (
+      {question.kind === 'name' ? (
+        <StoreNameField
+          text={draft.text}
+          describedBy={describedBy}
+          invalid={Boolean(error)}
+          onText={(text) => update({ text })}
+        />
+      ) : question.kind === 'longtext' ? (
         <LongTextField
           text={draft.text}
           describedBy={describedBy}

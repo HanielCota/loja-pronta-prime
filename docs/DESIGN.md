@@ -213,13 +213,10 @@ o tema escuro e o alto contraste.
   agora" no fim. A âncora leva o foco ao título e funciona sem JavaScript. O plano usa as mesmas
   etapas do painel e informa que produtos e publicação estão em breve, sem prazo inventado ou
   trabalho de equipe. Depois de salvar a primeira resposta, volta o painel de retomada existente.
-- O estúdio do logo é 100% automático: não tem perguntas nem ajustes de um toque. Ao abrir, a IA
-  cria o logo com o que ela contou na conversa (o quadro mostra o rascunho enquanto isso). Pronto,
-  a tela mostra o logo, as prévias na loja e "Continuar"; "Já tem um logo?" continua embaixo.
-  Mudou o nome da loja: um logo novo é criado sozinho. Não volte a pôr escolhas no estúdio.
-- A prévia do logo pronto inclui uma imagem ilustrativa do kit de envio (caixa, adesivo e sacola),
-  com o logo sobreposto e identificado como exemplo. As proporções acompanham a largura do cartão.
-  O tipo de letra vem do estilo escolhido na conversa (uma escolha salva antes continua valendo).
+- A marca é 100% automática: não há telas de nome, logo, texto ou revisão, nem estúdio do logo.
+  A página da marca (`CenteredMemberPage`) só mostra o logo, o nome e o texto, com "Baixar meu
+  logo" e o próximo passo; sem logo ainda, um quadro tracejado diz que a IA está desenhando e a
+  página se atualiza sozinha. Não volte a pôr escolhas, ajustes ou edição na marca.
 - Na pergunta de cor, a seleção é indicada por um aro roxo fino e um check na amostra, sem contornar
   o cartão. Ao abrir “Outra cor”, a opção anterior é desmarcada e o mesmo aro aparece na amostra
   redonda, indicando o seletor aberto; a resposta é marcada só depois da escolha, quando a amostra
@@ -768,7 +765,7 @@ o tema escuro e o alto contraste.
 ## Texto
 
 - Português do Brasil, simples e carinhoso, frases curtas, sem jargão ("pra", "você").
-- Botão diz o que acontece: "Criar meu logo", "Continuar", "Tentar de novo".
+- Botão diz o que acontece: "Ver minha marca", "Continuar", "Tentar de novo".
 - A plataforma é automática: nada de "a equipe faz X".
 - Nada de fingir: se algo ainda não funciona, a tela diz "em breve", sem botão que finge.
 

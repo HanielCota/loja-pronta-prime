@@ -1,5 +1,4 @@
 import { SHOPEE_CONNECT_PATH, SHOPEE_PATH } from '@/config/shopee';
-import { BRAND_PATH, brandStepPath } from '@/features/brand/steps';
 import { ASSISTED_DELIVERY_PATH } from './delivery-paths';
 import type { ConversationStatus } from './store-phase';
 import { CONVERSATION_PATH } from './steps';
@@ -38,15 +37,11 @@ export const DELIVERY_NEXT_STEP = {
 export function storeNextAction({
   phase,
   conversation,
-  brandStarted,
-  missingLogo,
   deliveryStatus,
   connectionOpen,
 }: {
   phase: number;
   conversation: ConversationStatus;
-  brandStarted?: boolean | undefined;
-  missingLogo?: boolean | undefined;
   deliveryStatus?: DeliveryStatus | undefined;
   connectionOpen?: boolean | undefined;
 }): StoreAction | undefined {
@@ -57,16 +52,8 @@ export function storeNextAction({
     };
   }
 
-  if (missingLogo) {
-    return { href: brandStepPath('logo'), label: 'Criar meu logo' };
-  }
-
-  if (phase <= 2) {
-    return {
-      href: BRAND_PATH,
-      label: brandStarted ? 'Continuar minha marca' : 'Criar minha marca',
-    };
-  }
+  // Conversa enviada: a marca está sendo criada sozinha, sem nada pra ela fazer.
+  if (phase <= 2) return undefined;
 
   if (phase === 3) {
     return { href: SHOPEE_PATH, label: 'Abrir minha conta na Shopee' };

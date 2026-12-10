@@ -37,7 +37,13 @@ async function account() {
   const answers = Object.fromEntries(
     ONBOARDING_QUESTIONS.map((q) => [
       q.id,
-      q.kind === 'longtext' ? '' : q.kind === 'multi' ? [q.options[0].label] : q.options[0].label,
+      q.kind === 'longtext'
+        ? ''
+        : q.kind === 'name'
+          ? 'Loja Teste'
+          : q.kind === 'multi'
+            ? [q.options[0].label]
+            : q.options[0].label,
     ]),
   );
   await database().query(
@@ -152,35 +158,6 @@ test('kit forms work without JavaScript', async ({ browser }) => {
   } finally {
     await context.close();
   }
-});
-
-test('automatic brand authorization belongs to the exact reviewed brand', async ({ page }) => {
-  const student = await account();
-  await signIn(page, student.email, PASSWORD, '/loja-pronta/marca/revisao');
-  await database().query("update store_brand set name = 'Marca alterada' where user_id = $1", [
-    student.id,
-  ]);
-  await page.getByRole('button', { name: 'Confirmar alterações da marca' }).click();
-  await expect(
-    page.getByText('Sua marca mudou em outra página. Atualize a revisão antes de confirmar.'),
-  ).toBeVisible();
-  await page.reload();
-  await page.getByRole('button', { name: 'Confirmar alterações da marca' }).click();
-  await expect(page).toHaveURL(/\/loja-pronta$/);
-  const { rows } = await database().query(
-    'select publication_fingerprint from store_brand where user_id = $1',
-    [student.id],
-  );
-  expect(rows[0].publication_fingerprint).toMatch(/^[a-f0-9]{64}$/);
-  await page.goto('/loja-pronta/marca/nome?editar=1');
-  await page.getByRole('textbox', { name: 'Nome da loja', exact: true }).fill('Minha nova marca');
-  await page.getByRole('button', { name: 'Continuar com “Minha nova marca”' }).click();
-  await expect(page).toHaveURL(/\/marca\/logo\?/);
-  const changed = await database().query(
-    'select publication_fingerprint from store_brand where user_id = $1',
-    [student.id],
-  );
-  expect(changed.rows[0].publication_fingerprint).toBeNull();
 });
 
 test('an existing completed journey can authorize its saved brand without reopening editing', async ({

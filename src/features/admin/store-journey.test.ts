@@ -8,7 +8,7 @@ describe('the student next step in the admin view', () => {
   test('resumes the first unanswered question and does not invent a saved answer', () => {
     const answers = { vendas: ONBOARDING_QUESTIONS[0].options[3].label };
     expect(currentStoreStep({ phase: 1, answers, brand: emptyBrand }).detail).toBe(
-      ONBOARDING_QUESTIONS[1].ask,
+      ONBOARDING_QUESTIONS[2].ask,
     );
     expect(answers).toEqual({ vendas: ONBOARDING_QUESTIONS[0].options[3].label });
   });
@@ -16,9 +16,9 @@ describe('the student next step in the admin view', () => {
   test('keeps review and WhatsApp pending until the conversation is submitted', () => {
     const answers: OnboardingAnswers = {
       vendas: ONBOARDING_QUESTIONS[0].options[3].label,
-      estilo: ONBOARDING_QUESTIONS[1].options[2].label,
-      cor: ONBOARDING_QUESTIONS[2].options[2].label,
-      sentimento: [ONBOARDING_QUESTIONS[3].options[0].label],
+      estilo: ONBOARDING_QUESTIONS[2].options[2].label,
+      cor: ONBOARDING_QUESTIONS[3].options[2].label,
+      sentimento: [ONBOARDING_QUESTIONS[4].options[0].label],
       toque: '',
     };
     expect(currentStoreStep({ phase: 1, answers, brand: emptyBrand }).title).toBe(
@@ -26,26 +26,20 @@ describe('the student next step in the admin view', () => {
     );
   });
 
-  test.each([
-    [emptyBrand, 'Escolher o nome da loja'],
-    [{ ...emptyBrand, name: 'Test store' }, 'Criar ou enviar o logo'],
-    [{ ...emptyBrand, name: 'Test store', logoImage: 'saved.png' }, 'Escrever o texto da loja'],
-    [
-      { ...emptyBrand, name: 'Test store', logoImage: 'saved.png', description: 'Saved text' },
-      'Revisar e confirmar a marca',
-    ],
-  ])('resumes the saved brand choices: %j', (brand, title) => {
-    expect(currentStoreStep({ phase: 2, answers: {}, brand }).title).toBe(title);
+  test('the brand phase is automatic', () => {
+    expect(currentStoreStep({ phase: 2, answers: {}, brand: emptyBrand }).title).toBe(
+      'Marca sendo criada',
+    );
   });
 
-  test('shows the missing-logo recovery even after the brand phase', () => {
+  test('shows the logo still being drawn even after the brand phase', () => {
     expect(
       currentStoreStep({
         phase: 6,
         answers: {},
         brand: { ...emptyBrand, name: 'Test store', completedAt: new Date() },
       }).title,
-    ).toBe('Criar o logo que falta');
+    ).toBe('Logo sendo criado');
   });
 
   test('keeps the initial conversation first when a legacy brand has no logo', () => {

@@ -1,3 +1,4 @@
+import { BRAND_NAME_MAX } from '@/config/brand';
 import { PERSONAL_TOUCH_MAX, type OnboardingQuestion } from '@/config/onboarding';
 
 /** O que ela marcou ou escreveu na pergunta, antes de enviar. */
@@ -11,6 +12,8 @@ export function missingAnswer(question: OnboardingQuestion, draft: Draft): strin
       return draft.selected.length ? undefined : 'Escolha uma opção.';
     case 'multi':
       return draft.selected.length ? undefined : 'Escolha pelo menos uma opção.';
+    case 'name':
+      return draft.text.trim() ? undefined : 'Escreva o nome da loja.';
     case 'longtext':
       return undefined;
   }
@@ -51,6 +54,7 @@ export function fieldNote(question: OnboardingQuestion, draft: Draft): string {
   if (question.kind === 'longtext') {
     return `${draft.text.length} de ${PERSONAL_TOUCH_MAX} caracteres`;
   }
+  if (question.kind === 'name') return `${draft.text.length} de ${BRAND_NAME_MAX} letras`;
   return '';
 }
 

@@ -61,9 +61,14 @@ export async function requireConversation(path: string) {
  * Mesma regra, pras Server Actions (que podem ser chamadas direto, sem passar pela página).
  */
 export async function requireConversationAction() {
-  const { userId } = await requireProductAction('loja-pronta');
+  const { userId, session } = await requireProductAction('loja-pronta');
   const [onboarding, phase] = await Promise.all([getOnboarding(userId), getStorePhase(userId)]);
   const access = conversationAccess(onboarding, phase);
   if (!access) redirect('/loja-pronta');
-  return { userId, onboarding, revising: access === 'revising' };
+  return {
+    userId,
+    studentName: session.user.name,
+    onboarding,
+    revising: access === 'revising',
+  };
 }

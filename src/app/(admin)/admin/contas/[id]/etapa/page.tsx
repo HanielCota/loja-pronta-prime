@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Eye } from 'lucide-react';
-import { ONBOARDING_QUESTIONS } from '@/config/onboarding';
+import { askedQuestions } from '@/config/onboarding';
 import { AdminPage } from '@/features/admin/components/admin-shell';
 import { StudentStoreAppearance } from '@/features/admin/components/student-store-appearance';
 import { getAccountStoreJourney } from '@/features/admin/server/store-journey';
@@ -96,7 +96,7 @@ export default async function AdminStoreJourneyPage({
               </p>
             </div>
             <dl className="divide-y divide-border">
-              {ONBOARDING_QUESTIONS.map((question) => (
+              {askedQuestions(onboarding.answers).map((question) => (
                 <div key={question.id} className="flex flex-col gap-1 py-3">
                   <dt className="text-sm text-muted-foreground">{question.label}</dt>
                   <dd className="text-body font-semibold wrap-anywhere whitespace-pre-wrap">

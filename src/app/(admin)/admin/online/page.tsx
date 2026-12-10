@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { Radio } from 'lucide-react';
 import { adminCard } from '@/features/admin/components/admin-card';
 import { AdminPage } from '@/features/admin/components/admin-shell';
-import { AutoRefresh } from '@/features/admin/components/auto-refresh';
+import { AutoRefresh } from '@/components/ui/auto-refresh';
 import { presenceDeviceIcons } from '@/features/admin/components/device-label';
 import { PresenceTable } from '@/features/admin/components/presence-table';
 import { requireAdmin } from '@/features/admin/server/access';

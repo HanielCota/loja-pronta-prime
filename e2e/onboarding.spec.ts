@@ -104,19 +104,33 @@ test('conversa inicial completa: perguntas, revisão com edição, WhatsApp e lo
   await page.getByRole('button', { name: 'Enviar respostas' }).click();
 
   await expect(page).toHaveURL(/\/loja-pronta\/conversa\/pronto$/);
-  await expect(page.getByRole('heading', { name: /Agora vem a sua marca/ })).toBeVisible();
-  await expect(page.getByRole('link', { name: /Criar minha marca/ })).toBeVisible();
+  // A marca saiu pronta sozinha: o nome e o texto já estão lá; o logo, a IA faz em seguida.
+  await expect(page.getByRole('heading', { name: /Sua marca está saindo/ })).toBeVisible();
+  await expect(page.getByText('Loja da Ana', { exact: true })).toBeVisible();
   // O número que ela digitou aparece (dá pra perceber um erro).
   await expect(page.getByText('(11) 98765-4321')).toBeVisible();
   await expectNoA11yViolations(page);
 
-  // A loja foi pra fase 2: a vez da marca.
-  await page.getByRole('link', { name: 'Fazer depois' }).click();
-  // O caminho concorda com o destaque: a conversa feita, a marca como a etapa atual.
+  // A página da marca só mostra: nada pra escolher nem escrever.
+  await page.getByRole('link', { name: 'Ver minha marca' }).click();
+  await expect(page).toHaveURL(/\/loja-pronta\/marca$/);
+  await expect(page.getByText('Loja da Ana', { exact: true })).toBeVisible();
+  await expect(page.getByRole('status')).toContainText('A IA está desenhando o seu logo');
+  await expect(page.getByRole('textbox')).toHaveCount(0);
+  await expect(page.getByRole('radio')).toHaveCount(0);
+  await expectNoA11yViolations(page);
+  // Os passos antigos da marca levam pra página da marca.
+  for (const old of ['nome', 'logo', 'descricao', 'revisao', 'pronta']) {
+    await page.goto(`/loja-pronta/marca/${old}`);
+    await expect(page).toHaveURL(/\/loja-pronta\/marca$/);
+  }
+
+  // A loja já seguiu pra Shopee: a conversa e a marca feitas.
+  await page.goto('/loja-pronta');
   const stages = page.getByRole('list', { name: 'As etapas da sua loja' }).getByRole('listitem');
   await expect(stages.nth(0)).toContainText('Feita');
-  await expect(stages.nth(1)).toHaveAttribute('aria-current', 'step');
-  await expect(page.getByRole('heading', { name: 'Crie a marca da sua loja' })).toBeVisible();
+  await expect(stages.nth(1)).toContainText('Feita');
+  await expect(stages.nth(2)).toHaveAttribute('aria-current', 'step');
 
   // Enviada, a conversa reabre só pra rever: a pergunta salva volta pra revisão (e2e/revise.spec.ts).
   await page.goto('/loja-pronta/conversa/vendas');
@@ -125,7 +139,7 @@ test('conversa inicial completa: perguntas, revisão com edição, WhatsApp e lo
   // The SLL dashboard reflects the stage saved by Loja Pronta.
   await page.goto('/');
   await expect(page).toHaveURL('/sll');
-  await expect(page.getByText(/^Montagem:.*marca/i)).toBeVisible();
+  await expect(page.getByText(/^Montagem:.*Shopee/i)).toBeVisible();
 });
 
 test('continua de onde parou e não deixa pular perguntas', async ({ page }) => {

@@ -1,6 +1,6 @@
 import type { OnboardingAnswers } from '@/config/onboarding';
 import { findQuestion, resumeStep } from '@/features/loja-pronta/steps';
-import { resumeBrandStep, type BrandDraft } from '@/features/brand/steps';
+import type { BrandDraft } from '@/features/brand/steps';
 
 export const STORE_PHASE_LABELS = [
   'Conversa inicial',
@@ -39,20 +39,15 @@ export function currentStoreStep({
   }
   if (brand.completedAt && !brand.logoImage) {
     return {
-      title: 'Criar o logo que falta',
-      detail: 'A marca foi confirmada sem logo. A aluna pode criar ou enviar um.',
+      title: 'Logo sendo criado',
+      detail:
+        'A marca foi confirmada sozinha. O worker cria o logo com a IA, sem a aluna fazer nada.',
     };
   }
   if (phase === 2) {
-    const titles = {
-      nome: 'Escolher o nome da loja',
-      logo: 'Criar ou enviar o logo',
-      descricao: 'Escrever o texto da loja',
-      revisao: 'Revisar e confirmar a marca',
-    };
     return {
-      title: titles[resumeBrandStep(brand)],
-      detail: 'A aluna continua das escolhas que já estão salvas abaixo.',
+      title: 'Marca sendo criada',
+      detail: 'O worker completa o nome e o texto e confirma a marca sozinho.',
     };
   }
   if (phase === 3) {

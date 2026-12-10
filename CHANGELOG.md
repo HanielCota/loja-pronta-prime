@@ -5,6 +5,19 @@ recorded separately from code integration.
 
 ## 2026-12-10
 
+- The whole brand is now automatic. `finishConversation` calls `confirmAutomaticBrand` in the
+  same transaction: it fills the missing name (`automaticBrandName`: the Shopee store name from
+  the new conditional `nome` question, the legacy typed name, or the first `nameSuggestions`
+  idea) and description (`automaticBrandDescription`), sets `completedAt` and
+  `publicationFingerprint`, and moves the store to phase 3 (or 4 for Shopee sellers). The logo
+  is drawn by the worker (`processAutomaticBrands`, every 15 s): one `createStudioLogo` call at a
+  time, a 5-minute in-memory backoff after a failure, the same 4-generation cap, and an existing
+  studio logo is reused without a new generation; the fingerprint is refreshed when the logo
+  lands. The worker also confirms half-made legacy brands in phase 2, keeping saved choices.
+  Removed the brand editing steps, the logo studio UI and their actions (`saveBrandName`,
+  `saveBrandDescription`, `finishBrand`, `createLogo`, `uploadLogo`, `chooseLogo`);
+  `/loja-pronta/marca` is now a read-only page and the old step URLs redirect to it. The
+  conversation steps now depend on the answers (`stepsFor`, `askedQuestions`). No migration.
 - Logo studio is now fully automatic: opening `/loja-pronta/marca/logo` calls `createLogo()`
   (no arguments) with picks derived server-side from the onboarding answers (`autoPicks` over
   `studioSuggestions`; previously saved picks still win). Removed the six choice screens, the

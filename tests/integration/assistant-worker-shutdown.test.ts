@@ -43,6 +43,9 @@ mock.module('@/features/hotmart/server/first-access-email', () => ({
 }));
 mock.module('@/server/auth/account-email-queue', () => ({ processAccountEmail: async () => {} }));
 mock.module('@/features/brand/server/publication', () => ({ queueAutomaticBrands: async () => 0 }));
+mock.module('@/features/brand/server/automatic-brand', () => ({
+  processAutomaticBrands: async () => 0,
+}));
 mock.module('@/features/assistant/server/supplier-sync', () => ({
   syncSupplierFeeds: async () => {},
 }));

@@ -2,7 +2,6 @@ import { beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import sharp from 'sharp';
 import { AiUnavailableError } from '@/server/ai/errors';
 import {
-  GENERATION_COMING_SOON,
   MAX_GENERATIONS,
   type LogoPicks,
   type LogoStudio,
@@ -26,17 +25,6 @@ let reservations = 0;
 const env: { OPENAI_API_KEY: string | undefined } = { OPENAI_API_KEY: undefined };
 
 mock.module('@/config/env', () => ({ env }));
-mock.module('@/features/staff/server/impersonation', () => ({
-  runAsStudent: (_actionName: string, run: () => Promise<unknown>) => run(),
-}));
-mock.module('@/features/brand/server/brand', () => ({
-  requireBrandAction: async () => ({
-    userId: 'test-student',
-    brand: { name: 'Loja da Ana' },
-    answers: {},
-  }),
-}));
-mock.module('@/features/brand/server/brand-store', () => ({ saveBrand: async () => {} }));
 mock.module('@/features/brand/logo-studio/server/logo-images', () => ({
   drawLogo: async () => {
     drawings += 1;
@@ -47,9 +35,6 @@ mock.module('@/features/brand/logo-studio/server/logo-images', () => ({
     if (saveFailure) throw saveFailure;
     return 'logos/test-student/test-image-0001.png';
   },
-  imageIdFromKey: (key: string) => key.split('/').at(-1)?.replace('.png', '') ?? null,
-  logoImageKey: (_userId: string, id: string) => `logos/test-student/${id}.png`,
-  normalizeUploadedLogo: async () => null,
 }));
 mock.module('@/features/brand/logo-studio/server/studio-store', () => ({
   getLogoStudio: async () => studio,
@@ -71,10 +56,9 @@ mock.module('@/features/brand/logo-studio/server/studio-store', () => ({
     studio.logos.push(logo);
     return studio;
   },
-  reserveUpload: async () => true,
-  releaseUpload: async () => {},
 }));
-const { createLogo } = await import('@/features/brand/logo-studio/server/actions');
+const { createStudioLogo } = await import('@/features/brand/logo-studio/server/generate');
+const createLogo = () => createStudioLogo('test-student', 'Loja da Ana', {});
 const { openAiImage } = await import('@/server/ai/images');
 
 beforeEach(() => {
@@ -91,9 +75,9 @@ beforeEach(() => {
 test('missing OpenAI configuration keeps the quota and choices intact', async () => {
   env.OPENAI_API_KEY = undefined;
   const result = await createLogo();
-  expect(result.error).toBe(GENERATION_COMING_SOON);
-  expect(result.studio.generationsLeft).toBe(MAX_GENERATIONS);
-  expect(result.studio.picks).toEqual(picks);
+  expect(result).toEqual({ ok: false, reason: 'unavailable' });
+  expect(studio.generations).toBe(0);
+  expect(studio.picks).toEqual(picks);
   expect(reservations).toBe(0);
   expect(drawings).toBe(0);
 
@@ -110,9 +94,9 @@ test('falha da IA devolve a criação e mantém as escolhas', async () => {
   const log = spyOn(console, 'error').mockImplementation(() => {});
   try {
     const result = await createLogo();
-    expect(result.studio.generationsLeft).toBe(MAX_GENERATIONS);
-    expect(result.studio.picks).toEqual(picks);
-    expect(result.error).toContain('Não consegui criar o logo');
+    expect(result).toEqual({ ok: false, reason: 'failed' });
+    expect(studio.generations).toBe(0);
+    expect(studio.picks).toEqual(picks);
     expect(log.mock.calls).toContainEqual([
       '[logo] Could not generate an image.',
       { kind: 'Error', code: 'rate_limit', status: 429, mayHaveBilled: false },
@@ -128,8 +112,8 @@ test('tempo esgotado na IA conta a criação, porque a imagem pode ter sido cobr
   const log = spyOn(console, 'error').mockImplementation(() => {});
   try {
     const result = await createLogo();
-    expect(result.studio.generationsLeft).toBe(MAX_GENERATIONS - 1);
-    expect(result.error).toContain('Esta tentativa contou como uma criação');
+    expect(result).toEqual({ ok: false, reason: 'failed' });
+    expect(studio.generations).toBe(1);
   } finally {
     log.mockRestore();
   }
@@ -159,11 +143,10 @@ test.each(['bucket', 'registro'])(
     const log = spyOn(console, 'error').mockImplementation(() => {});
     try {
       const result = await createLogo();
-      expect(result.studio.generationsLeft).toBe(MAX_GENERATIONS - 1);
-      expect(result.studio.logos).toHaveLength(0);
-      expect(result.studio.picks).toEqual(picks);
-      expect(result.error).toContain('Esta tentativa contou como uma criação');
-      expect(result.error).not.toContain('private-bucket-and-key');
+      expect(result).toEqual({ ok: false, reason: 'failed' });
+      expect(studio.generations).toBe(1);
+      expect(studio.logos).toHaveLength(0);
+      expect(studio.picks).toEqual(picks);
       expect(JSON.stringify(log.mock.calls)).not.toContain('private-bucket-and-key');
       expect(drawings).toBe(1);
     } finally {
@@ -172,15 +155,22 @@ test.each(['bucket', 'registro'])(
   },
 );
 
-test('falha ao salvar um logo novo conserva o anterior e atualiza o saldo', async () => {
-  const original = await createLogo();
+test('um logo criado volta com a chave e fica guardado no estúdio', async () => {
+  const result = await createLogo();
+  expect(result).toEqual({ ok: true, key: 'logos/test-student/test-image-0001.png' });
+  expect(studio.logos.map((logo) => logo.key)).toEqual(['logos/test-student/test-image-0001.png']);
+  expect(studio.generations).toBe(1);
+});
+
+test('falha ao salvar um logo novo conserva o anterior', async () => {
+  await createLogo();
+  const saved = [...studio.logos];
   saveFailure = new Error('Bucket unavailable');
   const log = spyOn(console, 'error').mockImplementation(() => {});
   try {
-    const result = await createLogo();
-    expect(result.studio.logos).toEqual(original.studio.logos);
-    expect(result.studio.generationsLeft).toBe(MAX_GENERATIONS - 2);
-    expect(result.error).toContain('não consegui salvar');
+    expect(await createLogo()).toEqual({ ok: false, reason: 'failed' });
+    expect(studio.logos).toEqual(saved);
+    expect(studio.generations).toBe(2);
   } finally {
     log.mockRestore();
   }
@@ -190,8 +180,7 @@ test('o limite impede nova geração mesmo depois de falhas de armazenamento', a
   studio.generations = MAX_GENERATIONS;
   const result = await createLogo();
   expect(drawings).toBe(0);
-  expect(result.studio.generationsLeft).toBe(0);
-  expect(result.error).toContain('Você já criou');
+  expect(result).toEqual({ ok: false, reason: 'limit' });
 });
 
 test('the Images API request uses Flare and decodes the square PNG response', async () => {

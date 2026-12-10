@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { ONBOARDING_QUESTIONS, type OnboardingAnswers } from '@/config/onboarding';
+import { ONBOARDING_QUESTIONS, SHOPEE_STORE, type OnboardingAnswers } from '@/config/onboarding';
 import {
   BRAND_INTRO_STEP,
   canOpen,
@@ -12,6 +12,7 @@ import {
   stepHeader,
   stepTitle,
   STEPS,
+  stepsFor,
   WHATSAPP_STEP,
 } from './steps';
 import { ALL_ANSWERED } from './test-fixtures';
@@ -98,7 +99,19 @@ describe('passagem pra marca', () => {
     expect(previousPath('estilo')).toBe(stepPath(BRAND_INTRO_STEP));
     expect(stepTitle(BRAND_INTRO_STEP)).toBe('Agora, a sua marca');
     expect(stepHeader(BRAND_INTRO_STEP).filled).toBe(stepHeader('vendas').filled);
-    expect(stepTitle('estilo')).toBe(`Pergunta 2 de ${ONBOARDING_QUESTIONS.length}`);
+    expect(stepTitle('estilo')).toBe('Pergunta 2 de 5');
+  });
+
+  test('quem já vende na Shopee responde o nome da loja logo depois', () => {
+    const answers = { vendas: SHOPEE_STORE };
+    expect(nextStep('vendas', answers)).toBe('nome');
+    expect(nextStep('nome', answers)).toBe(BRAND_INTRO_STEP);
+    expect(resumeStep(answers)).toBe('nome');
+    expect(stepTitle('estilo', answers)).toBe('Pergunta 3 de 6');
+    expect(previousPath(BRAND_INTRO_STEP, { answers })).toBe(stepPath('nome'));
+    // Pra quem não vende na Shopee, a pergunta não abre.
+    expect(canOpen('nome', ALL_ANSWERED)).toBe(false);
+    expect(stepsFor(ALL_ANSWERED)).not.toContain('nome');
   });
 
   test('abre junto com a primeira pergunta da marca (nunca é onde ela "parou")', () => {

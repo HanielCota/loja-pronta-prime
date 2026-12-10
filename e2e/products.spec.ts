@@ -228,20 +228,19 @@ test('retirar a Loja Pronta bloqueia a rota e a action com a sessão ainda abert
   await expect(page).toHaveURL(/\/sll$/);
 });
 
-test('menu da marca mostra a área única e permite voltar à conversa', async ({ page }) => {
+test('menu da marca mostra a área única e a marca sendo criada sozinha', async ({ page }) => {
   await signIn(page, studentEmail('marca'), PASSWORD);
   await expect(page).toHaveURL(/\/loja-pronta$/);
 
   await page.getByRole('banner').getByRole('link', { name: 'Escala Shop' }).click();
   await expect(page).toHaveURL(/\/menu$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Oi, Ana!' })).toBeVisible();
-  const brand = page.getByRole('link', { name: 'Criar minha marca, Loja Pronta' });
-  await expect(brand).toHaveAttribute('href', '/loja-pronta/marca');
+  // Nada pra ela escolher: o cartão diz que a marca está sendo criada e leva pra loja.
+  await expect(page.getByRole('heading', { name: 'Sua marca está sendo criada' })).toBeVisible();
+  const store = page.getByRole('link', { name: 'Ver minha loja, Loja Pronta' });
+  await expect(store).toHaveAttribute('href', '/loja-pronta');
   await expect(page.getByRole('link', { name: /Sistema Loja Lucrativa/ })).toHaveCount(0);
   await expectNoA11yViolations(page);
-
-  await brand.click();
-  await expect(page).toHaveURL('/loja-pronta/marca/nome');
 });
 
 test('sem nenhum produto: avisa que o acesso ainda não foi liberado', async ({ page }) => {

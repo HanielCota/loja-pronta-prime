@@ -30,7 +30,7 @@ export function BrandIntroStep({ withVideo }: { withVideo: boolean }) {
     <div className="flex flex-col gap-8">
       <MascotBubble
         title="Agora, a cara da sua loja"
-        help="Com essas respostas, a gente prepara ideias de nome, logo e texto pra você escolher."
+        help="Com essas respostas, a plataforma cria sozinha o nome, o logo e o texto da sua loja."
         titleId={TITLE_ID}
         helpId={`${TITLE_ID}-ajuda`}
       />
