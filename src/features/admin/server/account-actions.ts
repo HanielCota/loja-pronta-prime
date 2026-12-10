@@ -24,14 +24,17 @@ import {
   account as authAccount,
   manualProductGrants,
   productAccessEvents,
+  staffAuditLog,
   studentProducts,
   user,
 } from '@/server/db/schema';
 import { parseAccountEdit, withAdminRole } from '../account-edit';
 import { parseNewAccount, type NewAccountErrors } from '../new-account';
-import { hasAdminRole } from '../access';
+import { hasAdminRole, isStudentRole } from '../access';
+import { progressResetMessage } from '../progress-reset';
 import { requireAdmin } from './access';
 import { hasCurrentAdminSession, lockAdminAccountTarget } from './current-session';
+import { deleteStudentProgress } from './student-progress-reset';
 
 const ADMIN_ACCESS_CHANGED = 'Seu acesso mudou. Entre novamente para continuar.';
 // Contas antigas (sem versão) continuam na varredura das senhas aposentadas.
@@ -399,6 +402,54 @@ export async function endAccountSessions(
       : 'Essa conta não tinha nenhuma sessão aberta.',
     saved: removed,
   };
+}
+
+/** Apaga a loja e as aulas da aluna, pra ela começar do zero. Não dá pra desfazer. */
+export async function resetStudentProgress(
+  _previous: AccountActionState,
+  data: FormData,
+): Promise<AccountActionState> {
+  const id = accountId(data);
+  const admin = await requireAdmin(id ? `/admin/contas/${id}` : '/admin/contas');
+  const actor = { userId: admin.user.id, sessionId: admin.session.id };
+  if (!id) return { message: 'Conta não encontrada.', saved: false };
+
+  const result = await db
+    .transaction(async (tx) => {
+      const locked = await lockAdminAccountTarget(tx, actor, id);
+      if (locked.status !== 'ready') return locked.status;
+      if (!isStudentRole(locked.target.role)) return 'not_student' as const;
+
+      const counts = await deleteStudentProgress(tx, id);
+      await tx.insert(staffAuditLog).values({
+        area: 'account',
+        action: 'progress-reset',
+        actorId: actor.userId,
+        targetId: id,
+        detail: counts,
+      });
+      return counts;
+    })
+    .catch((error: unknown) => {
+      reportAuthError('student progress reset from the admin panel', error);
+      return 'failed' as const;
+    });
+  switch (result) {
+    case 'admin_changed':
+      return { message: ADMIN_ACCESS_CHANGED, saved: false };
+    case 'missing':
+      return { message: 'Essa conta não existe mais.', saved: false };
+    case 'not_student':
+      return { message: 'Só contas de aluna podem usar esta opção.', saved: false };
+    case 'failed':
+      return {
+        message: 'Não deu para zerar agora e nada foi apagado. Tente de novo.',
+        saved: false,
+      };
+  }
+
+  refresh(id);
+  return { message: progressResetMessage(result), saved: true };
 }
 
 /** Revoke the current credential so the student can reset it by email. */
