@@ -147,3 +147,14 @@ export function availableNiches(candidates: readonly TemplateCandidate[]): strin
   );
   return [...niches].toSorted((a, b) => a.localeCompare(b, 'pt-BR'));
 }
+
+/** O que o card e a página de volta da Shopee recebem do servidor. */
+export type StoreProgress = {
+  step: JourneyStep;
+  summary: ProgressSummary | null;
+  shopUrl: string | null;
+  connectionStatus: 'started' | 'connected' | 'failed' | null;
+  connectionFailure: string | null;
+  /** O aviso de fim (no ar ou falhou) ainda não foi visto na página da loja. */
+  noticePending: boolean;
+};

@@ -165,13 +165,19 @@ export type Journey = NonNullable<Awaited<ReturnType<typeof readJourney>>>;
 export async function readJourney(userId: string) {
   if (automaticStoreEnabled() === false) return null;
   let [account] = await db
-    .select({ outcome: sellBridgeAccounts.outcome })
+    .select({
+      outcome: sellBridgeAccounts.outcome,
+      nextAttemptAt: sellBridgeAccounts.nextAttemptAt,
+    })
     .from(sellBridgeAccounts)
     .where(eq(sellBridgeAccounts.userId, userId));
-  if (account?.outcome === 'pending') {
+  if (account?.outcome === 'pending' && account.nextAttemptAt <= new Date()) {
     await sendAccount(userId);
     [account] = await db
-      .select({ outcome: sellBridgeAccounts.outcome })
+      .select({
+        outcome: sellBridgeAccounts.outcome,
+        nextAttemptAt: sellBridgeAccounts.nextAttemptAt,
+      })
       .from(sellBridgeAccounts)
       .where(eq(sellBridgeAccounts.userId, userId));
   }

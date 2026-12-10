@@ -1,4 +1,7 @@
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
+import { AUTOMATIC_STORE_PATH } from '@/features/automatic-store/journey';
+import { readJourney } from '@/features/automatic-store/server/flow';
 import Link from 'next/link';
 import { ArrowRightIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -27,6 +30,11 @@ export const metadata: Metadata = {
 /** Área do produto: só pra quem tem o produto (os outros voltam pro início). */
 export default async function Page({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const { session, products } = await requireProduct('loja-pronta');
+  // Buyers on the automatic path have their store page instead; older buyers keep this panel.
+  const automatic = await readJourney(session.user.id);
+  if (automatic !== null && automatic.account !== null) {
+    redirect(AUTOMATIC_STORE_PATH);
+  }
   const sellBridgeBusy = getParam((await searchParams)[SELLBRIDGE_BUSY_PARAM]) === 'aguarde';
   const [{ phase, conversation }, brand, previousStores] = await Promise.all([
     getStoreOverview(session.user.id),

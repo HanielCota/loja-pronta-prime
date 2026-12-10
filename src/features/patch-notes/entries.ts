@@ -10,6 +10,17 @@ export type PatchNoteDay = {
 /** Curated daily notes, newest first. Dates follow America/Sao_Paulo. */
 export const patchNotes: readonly PatchNoteDay[] = [
   {
+    date: '2026-12-10',
+    changes: [
+      {
+        kind: 'Novo',
+        title: 'Loja montada e publicada sozinha (em teste)',
+        description:
+          'Quem compra a Loja Pronta passa a ter a conta de vendas criada no SellBridge logo após a compra. Na página "Minha loja", a aluna aceita os termos, autoriza a montagem, escolhe o tipo de loja e liga a conta da Shopee; a plataforma sorteia um modelo desse tipo e publica os produtos sozinha. Um quadro no canto da tela mostra quantos produtos já foram publicados, e no fim aparece "Sua loja está no ar" com o botão "Abrir minhas vendas". Fica desligado até a integração com o SellBridge ser ativada e testada numa loja real da Shopee; compras antigas continuam no caminho atual.',
+      },
+    ],
+  },
+  {
     date: '2026-12-09',
     changes: [
       {

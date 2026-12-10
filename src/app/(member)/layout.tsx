@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { getVisit } from '@/features/auth/server/session';
 import { PresenceHeartbeat } from '@/features/presence/components/presence-heartbeat';
 import { StaffVisitBanner } from '@/features/staff/server/staff-visit-banner';
+import { StoreProgressSlot } from '@/features/automatic-store/server/store-progress-slot';
 
 /**
  * As áreas das alunas avisam onde ela está, pro "Online agora" do admin. Quando alguém da equipe
@@ -14,6 +15,7 @@ export default async function MemberLayout({ children }: { children: ReactNode }
     <>
       <StaffVisitBanner />
       {children}
+      <StoreProgressSlot />
       {visit ? null : <PresenceHeartbeat />}
     </>
   );
