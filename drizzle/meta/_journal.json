@@ -792,6 +792,13 @@
       "when": 1796918516209,
       "tag": "0112_sellbridge-owner-confirmation",
       "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1796925280608,
+      "tag": "0113_sellbridge-setup-request",
+      "breakpoints": true
     }
   ]
 }

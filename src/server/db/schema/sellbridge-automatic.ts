@@ -1,5 +1,15 @@
 import { sql } from 'drizzle-orm';
-import { index, integer, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import {
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import type { AutomaticSetupRequest } from '@/features/automatic-store/setup-products';
 import { user } from './auth';
 import { storeTemplates } from './store-templates';
 
@@ -61,6 +71,7 @@ export const sellBridgeOnboarding = pgTable('sellbridge_onboarding', {
   shopUrl: text('shop_url'),
   templateId: uuid('template_id').references(() => storeTemplates.id, { onDelete: 'set null' }),
   setupId: uuid('setup_id'),
+  setupRequest: jsonb('setup_request').$type<{ key: string; body: AutomaticSetupRequest }>(),
   setupStatus: text('setup_status', {
     enum: ['sending', 'running', 'completed', 'failed'],
   }),

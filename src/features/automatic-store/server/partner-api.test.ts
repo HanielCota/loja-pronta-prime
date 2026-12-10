@@ -161,6 +161,28 @@ describe('partner api', () => {
     expect(refused).rejects.toMatchObject({ code: 'terms_version_outdated', status: 422 });
   });
 
+  test('retries consent with new request metadata and reads the original authorization time', async () => {
+    const standIn = sellBridgeStandIn();
+    const submit = (acceptedAt: string) =>
+      recordPartnerConsents(
+        'user-1',
+        {
+          termsVersion: '2026-11-01',
+          publishAuthorization: {
+            text: 'Autorizo a publicação.',
+            textVersion: '1',
+            acceptedAt,
+            ip: '192.0.2.1',
+            userAgent: 'test',
+          },
+        },
+        options(standIn.fetcher),
+      );
+
+    const first = await submit('2026-12-10T07:10:00Z');
+    expect(await submit('2026-12-10T07:11:00Z')).toEqual(first);
+  });
+
   test('a linked account not yet confirmed refuses the Shopee connection with 409', async () => {
     const pending: PartnerFetch = async () =>
       json(409, { code: 'owner_confirmation_required', title: 'Conta não confirmada' });

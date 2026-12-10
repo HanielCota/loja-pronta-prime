@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { readLimitedBody } from '@/lib/request-body';
 import { parseSellBridgeBridgeConfig } from '@/features/sellbridge/bridge-config';
+import type { AutomaticSetupRequest } from '../setup-products';
 
 const REQUEST_TIMEOUT_IN_MS = 10_000;
 const MAX_RESPONSE_BYTES = 256 * 1024;
@@ -168,8 +169,9 @@ export async function recordPartnerConsents(
   const { data } = await partnerRequest(
     'POST',
     `/accounts/${encodeURIComponent(subject)}/consents`,
-    z.object({ termsVersion: z.string(), publishAuthorizedAt: z.string().nullable() }),
-    { ...options, body: request, idempotencyKey: `consents:${subject}:${request.termsVersion}` },
+    z.object({ termsVersion: z.string(), publishAuthorizedAt: z.iso.datetime() }),
+    // O SellBridge preserva a primeira autorização. Novas tentativas mudam data, IP ou aparelho.
+    { ...options, body: request },
   );
   return data;
 }
@@ -198,21 +200,6 @@ export async function startShopeeConnection(
   });
   return data;
 }
-
-export type AutomaticSetupProduct = {
-  productId: string;
-  title: string;
-  description: string;
-  priceCents: number;
-};
-
-export type AutomaticSetupRequest = {
-  subject: string;
-  supplierId: string;
-  mode: 'automatic';
-  products: AutomaticSetupProduct[];
-  profile?: { name?: string; description?: string };
-};
 
 const setupAnswer = z.object({
   setupId: z.uuid(),

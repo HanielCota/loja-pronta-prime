@@ -17,6 +17,14 @@ export type SetupProduct = {
   priceCents: number;
 };
 
+export type AutomaticSetupRequest = {
+  subject: string;
+  supplierId: string;
+  mode: 'automatic';
+  products: SetupProduct[];
+  profile?: { name?: string; description?: string };
+};
+
 /**
  * Monta os produtos da loja automática a partir do modelo sorteado e do que o fornecedor mostra
  * agora. Produto que sumiu do fornecedor ou está sem preço sugerido fica de fora: a montagem não

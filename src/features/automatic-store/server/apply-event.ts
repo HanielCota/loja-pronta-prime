@@ -10,27 +10,44 @@ import type { SellBridgeEvent } from '../events';
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/**
- * Grava o aviso e o recibo na mesma transação: um id repetido não muda nada. Devolve true quando
- * a loja acabou de ser ligada, para a montagem começar fora da transação.
- */
-export async function applySellBridgeEvent(
-  event: SellBridgeEvent,
-): Promise<{ storeConnected: boolean; fresh: boolean }> {
+export class SetupReceiptPendingError extends Error {}
+
+/** Grava o aviso e o recibo na mesma transação: um id repetido não muda nada. */
+export async function applySellBridgeEvent(event: SellBridgeEvent) {
   return db.transaction(async (tx) => {
     const [fresh] = await tx
       .insert(sellBridgeEventReceipts)
       .values({ eventId: event.id, type: event.type })
       .onConflictDoNothing({ target: sellBridgeEventReceipts.eventId })
       .returning({ eventId: sellBridgeEventReceipts.eventId });
-    if (fresh === undefined) return { storeConnected: false, fresh: false };
-    return { ...(await applyChange(tx, event)), fresh: true };
+    if (fresh === undefined) return { fresh: false };
+    await applyChange(tx, event);
+    return { fresh: true };
   });
 }
 
 async function applyChange(tx: Transaction, event: SellBridgeEvent) {
   const subject = event.subject;
   const forSubject = eq(sellBridgeOnboarding.userId, subject);
+  if (event.type === 'setup.completed' || event.type === 'setup.failed') {
+    const [onboarding] = await tx
+      .select({
+        setupId: sellBridgeOnboarding.setupId,
+        setupStatus: sellBridgeOnboarding.setupStatus,
+        connectionStatus: sellBridgeOnboarding.connectionStatus,
+      })
+      .from(sellBridgeOnboarding)
+      .where(forSubject)
+      .for('update');
+    // Desfaz o registro do evento para que o SellBridge possa reenviar depois da resposta do POST.
+    if (
+      onboarding?.connectionStatus === 'connected' &&
+      onboarding.setupId === null &&
+      (onboarding.setupStatus === 'sending' || onboarding.setupStatus === null)
+    ) {
+      throw new SetupReceiptPendingError();
+    }
+  }
   switch (event.type) {
     case 'account.created':
     case 'account.linked': {
@@ -52,7 +69,7 @@ async function applyChange(tx: Transaction, event: SellBridgeEvent) {
         .where(
           and(eq(sellBridgeAccounts.userId, subject), eq(sellBridgeAccounts.outcome, 'pending')),
         );
-      return { storeConnected: false };
+      return;
     }
     case 'account.confirmed': {
       const confirmedAt = new Date(event.data.confirmedAt);
@@ -67,7 +84,7 @@ async function applyChange(tx: Transaction, event: SellBridgeEvent) {
             eq(sellBridgeAccounts.organizationId, event.data.organizationId),
           ),
         );
-      return { storeConnected: false };
+      return;
     }
     case 'account.needs_support': {
       await tx
@@ -78,10 +95,10 @@ async function applyChange(tx: Transaction, event: SellBridgeEvent) {
           pendingCpf: null,
         })
         .where(eq(sellBridgeAccounts.userId, subject));
-      return { storeConnected: false };
+      return;
     }
     case 'store.connected': {
-      const [updated] = await tx
+      await tx
         .update(sellBridgeOnboarding)
         .set({
           connectionStatus: 'connected',
@@ -91,17 +108,22 @@ async function applyChange(tx: Transaction, event: SellBridgeEvent) {
           shopName: event.data.shopName,
           shopUrl: event.data.shopUrl,
         })
-        .where(forSubject)
-        .returning({ userId: sellBridgeOnboarding.userId });
-      return { storeConnected: updated !== undefined };
+        .where(and(forSubject, eq(sellBridgeOnboarding.connectionId, event.data.connectionId)));
+      return;
     }
     case 'store.connection_failed': {
       // A failure from an older attempt must not undo a shop that is already connected.
       await tx
         .update(sellBridgeOnboarding)
         .set({ connectionStatus: 'failed', connectionFailure: event.data.reason })
-        .where(and(forSubject, eq(sellBridgeOnboarding.connectionId, event.data.connectionId)));
-      return { storeConnected: false };
+        .where(
+          and(
+            forSubject,
+            eq(sellBridgeOnboarding.connectionId, event.data.connectionId),
+            eq(sellBridgeOnboarding.connectionStatus, 'started'),
+          ),
+        );
+      return;
     }
     case 'setup.product_published': {
       await upsertItem(tx, event.data.setupId, event.data.productId, {
@@ -109,7 +131,7 @@ async function applyChange(tx: Transaction, event: SellBridgeEvent) {
         code: null,
         listingUrl: event.data.listingUrl ?? null,
       });
-      return { storeConnected: false };
+      return;
     }
     case 'setup.product_failed': {
       await upsertItem(tx, event.data.setupId, event.data.productId, {
@@ -117,7 +139,7 @@ async function applyChange(tx: Transaction, event: SellBridgeEvent) {
         code: event.data.code,
         listingUrl: null,
       });
-      return { storeConnected: false };
+      return;
     }
     case 'setup.completed': {
       await tx
@@ -128,14 +150,14 @@ async function applyChange(tx: Transaction, event: SellBridgeEvent) {
           ...(event.data.shopUrl ? { shopUrl: event.data.shopUrl } : {}),
         })
         .where(and(forSubject, eq(sellBridgeOnboarding.setupId, event.data.setupId)));
-      return { storeConnected: false };
+      return;
     }
     case 'setup.failed': {
       await tx
         .update(sellBridgeOnboarding)
         .set({ setupStatus: 'failed', setupError: event.data.code, finishedAt: new Date() })
         .where(and(forSubject, eq(sellBridgeOnboarding.setupId, event.data.setupId)));
-      return { storeConnected: false };
+      return;
     }
   }
 }

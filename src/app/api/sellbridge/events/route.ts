@@ -1,15 +1,17 @@
-import { after, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { parseSellBridgeEvent } from '@/features/automatic-store/events';
 import { verifySellBridgeSignature } from '@/features/automatic-store/webhook-signature';
-import { applySellBridgeEvent } from '@/features/automatic-store/server/apply-event';
-import { startAutomaticSetup } from '@/features/automatic-store/server/flow';
+import {
+  applySellBridgeEvent,
+  SetupReceiptPendingError,
+} from '@/features/automatic-store/server/apply-event';
 import { readLimitedBody, RequestBodyTooLargeError } from '@/lib/request-body';
 import { eventFailure } from '@/features/automatic-store/failure-report';
 import { reportFlowFailure } from '@/features/automatic-store/server/report-failure';
 
 const EVENTS_PATH = '/api/sellbridge/events';
 
-function reportRefusedEvent(code: 'signature' | 'invalid_event' | 'not_saved') {
+function reportRefusedEvent(code: 'invalid_event' | 'not_saved') {
   return reportFlowFailure({ failure: 'event', userId: null, code, path: EVENTS_PATH });
 }
 
@@ -24,12 +26,12 @@ export async function POST(request: Request) {
   }
 
   let rawBody: string;
+  const deadline = AbortSignal.timeout(5_000);
   try {
-    const bytes = await readLimitedBody(request, MAX_EVENT_BYTES, AbortSignal.timeout(5_000));
+    const bytes = await readLimitedBody(request, MAX_EVENT_BYTES, deadline);
     rawBody = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch (error) {
-    const status = error instanceof RequestBodyTooLargeError ? 413 : 400;
-    await reportRefusedEvent('invalid_event');
+    const status = error instanceof RequestBodyTooLargeError ? 413 : deadline.aborted ? 503 : 400;
     return NextResponse.json({ error: 'Aviso inválido.' }, { status });
   }
 
@@ -43,8 +45,7 @@ export async function POST(request: Request) {
     nowInSeconds: Math.floor(Date.now() / 1000),
   });
   if (check.ok === false || eventId === null) {
-    console.warn('[sellbridge] Event refused.', { reason: check.ok ? 'missing_id' : check.reason });
-    await reportRefusedEvent('signature');
+    // Avisos sem assinatura válida não pertencem à integração e não escrevem no banco.
     return NextResponse.json({ error: 'Aviso não autorizado.' }, { status: 401 });
   }
 
@@ -67,23 +68,16 @@ export async function POST(request: Request) {
   }
 
   try {
-    const { storeConnected, fresh } = await applySellBridgeEvent(parsed.event);
+    const { fresh } = await applySellBridgeEvent(parsed.event);
     const failure = fresh ? eventFailure(parsed.event) : null;
     if (failure !== null) {
       console.error('[sellbridge] Partner reported a failure.', failure);
       await reportFlowFailure({ ...failure, userId: parsed.event.subject, path: EVENTS_PATH });
     }
-    if (storeConnected) {
-      const subject = parsed.event.subject;
-      after(() =>
-        startAutomaticSetup(subject).catch((error: unknown) => {
-          console.error('[sellbridge] Automatic setup could not start.', {
-            errorKind: error instanceof Error ? error.name : typeof error,
-          });
-        }),
-      );
-    }
   } catch (error) {
+    if (error instanceof SetupReceiptPendingError) {
+      return NextResponse.json({ error: 'Tente de novo.' }, { status: 503 });
+    }
     console.error('[sellbridge] Event could not be saved.', {
       type: parsed.event.type,
       errorKind: error instanceof Error ? error.name : typeof error,

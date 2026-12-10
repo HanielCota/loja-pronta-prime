@@ -1,0 +1,1 @@
+ALTER TABLE "sellbridge_onboarding" ADD COLUMN "setup_request" jsonb;

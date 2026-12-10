@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { and, asc, eq, isNotNull, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import { db } from '@/server/db';
 import {
   sellBridgeAccounts,
@@ -8,7 +8,7 @@ import {
   storeTemplates,
   user,
 } from '@/server/db/schema';
-import { sellBridgePageOptions } from '@/features/sellbridge/server/client';
+import { SellBridgeError, sellBridgePageOptions } from '@/features/sellbridge/server/client';
 import { sellBridgeConnection } from '@/features/sellbridge/server/loja-pronta-bridge';
 import { effectiveProductAccess } from '@/features/products/server/eligibility';
 import { readGroupedSupplierSelections } from '@/features/sellbridge/server/suppliers';
@@ -25,7 +25,7 @@ import {
   type AccountOutcome,
 } from '../journey';
 import { shouldReportAccountFailure } from '../failure-report';
-import { buildSetupProducts } from '../setup-products';
+import { buildSetupProducts, type AutomaticSetupRequest } from '../setup-products';
 import { reportFlowFailure } from './report-failure';
 import {
   createAutomaticSetup,
@@ -41,6 +41,7 @@ import {
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 const ACCOUNT_BATCH_SIZE = 10;
+const SETUP_CLAIM_TIMEOUT_MS = 5 * 60_000;
 const RETRY_DELAYS_IN_MINUTES = [1, 5, 30, 120, 360] as const;
 const REFUSED_RETRY_IN_MINUTES = 720;
 // Sem acesso, a conta pendente sai da fila; uma compra nova a traz de volta (queueSellBridgeAccount).
@@ -75,11 +76,18 @@ export async function pauseSellBridgeAccountWithoutAccess(tx: Transaction, userI
 
 /** O caminho automático só liga com a chave da Loja Pronta configurada e a opção ativa. */
 export function automaticStoreEnabled() {
-  return process.env.SELLBRIDGE_AUTOMATIC_SETUP === 'on' && sellBridgeConnection() !== null;
+  return (
+    process.env.SELLBRIDGE_AUTOMATIC_SETUP === 'on' &&
+    process.env.SELLBRIDGE_DEV_API_KEY?.startsWith('sb_dev_') === true &&
+    (process.env.SELLBRIDGE_WEBHOOK_SECRET?.length ?? 0) >= 32 &&
+    sellBridgeConnection() !== null
+  );
 }
 
 function errorCode(error: unknown) {
-  return error instanceof PartnerApiError ? error.code : 'unexpected';
+  return error instanceof PartnerApiError || error instanceof SellBridgeError
+    ? error.code
+    : 'unexpected';
 }
 
 function needsOwnerConfirmation(error: unknown) {
@@ -113,6 +121,7 @@ export async function queueSellBridgeAccount(
     transaction: string;
     productUcode: string;
     purchasedAt: Date;
+    cpf: string | null;
   },
 ) {
   await tx
@@ -122,10 +131,17 @@ export async function queueSellBridgeAccount(
       transaction: input.transaction,
       productUcode: input.productUcode,
       purchasedAt: input.purchasedAt,
+      pendingCpf: input.cpf,
     })
     .onConflictDoUpdate({
       target: sellBridgeAccounts.userId,
-      set: { nextAttemptAt: new Date(), lastError: null },
+      set: {
+        nextAttemptAt: new Date(),
+        lastError: null,
+        pendingCpf: sql`case when ${sellBridgeAccounts.transaction} = ${input.transaction}
+          then coalesce(${input.cpf}, ${sellBridgeAccounts.pendingCpf})
+          else ${sellBridgeAccounts.pendingCpf} end`,
+      },
       setWhere: eq(sellBridgeAccounts.outcome, 'pending'),
     });
 }
@@ -222,26 +238,7 @@ async function sendAccount(userId: string) {
   }
 }
 
-/**
- * O CPF não fica no histórico da Hotmart: a rota lê do aviso cru e entrega só para a conta
- * pendente desta compra, que o apaga depois do envio.
- */
-export async function attachPurchaseCpf(transaction: string, cpf: string | null) {
-  if (cpf === null) return;
-  await db
-    .update(sellBridgeAccounts)
-    .set({ pendingCpf: cpf })
-    .where(
-      and(
-        eq(sellBridgeAccounts.transaction, transaction),
-        eq(sellBridgeAccounts.outcome, 'pending'),
-        // A refund notice also carries the CPF: never keep it for a purchase without access.
-        effectiveProductAccess(sellBridgeAccounts.userId, 'loja-pronta'),
-      ),
-    );
-}
-
-/** Fila de contas pendentes: roda no worker e logo depois do aviso da Hotmart. */
+/** Fila de contas pendentes: roda no worker, depois que a compra foi gravada. */
 export async function processPendingSellBridgeAccounts() {
   if (automaticStoreEnabled() === false) return;
   const due = await db
@@ -347,18 +344,16 @@ export async function acceptTermsAndAuthorization(
   input: { termsVersion: string; ip: string | null; userAgent: string | null },
 ) {
   const acceptedAt = new Date();
-  try {
-    await recordPartnerConsents(userId, {
-      termsVersion: input.termsVersion,
-      publishAuthorization: {
-        text: PUBLISH_AUTHORIZATION_TEXT,
-        textVersion: PUBLISH_AUTHORIZATION_TEXT_VERSION,
-        acceptedAt: acceptedAt.toISOString(),
-        ip: input.ip,
-        userAgent: input.userAgent,
-      },
-    });
-  } catch (error) {
+  const recorded = await recordPartnerConsents(userId, {
+    termsVersion: input.termsVersion,
+    publishAuthorization: {
+      text: PUBLISH_AUTHORIZATION_TEXT,
+      textVersion: PUBLISH_AUTHORIZATION_TEXT_VERSION,
+      acceptedAt: acceptedAt.toISOString(),
+      ip: input.ip,
+      userAgent: input.userAgent,
+    },
+  }).catch(async (error: unknown) => {
     if (needsOwnerConfirmation(error)) {
       await forgetOwnerConfirmation(userId);
     } else {
@@ -371,11 +366,11 @@ export async function acceptTermsAndAuthorization(
       });
     }
     throw new ConsentRefusedError(errorCode(error));
-  }
+  });
   const values = {
-    termsVersion: input.termsVersion,
+    termsVersion: recorded.termsVersion,
     termsAcceptedAt: acceptedAt,
-    publishAuthorizedAt: acceptedAt,
+    publishAuthorizedAt: new Date(recorded.publishAuthorizedAt),
   };
   await db
     .insert(sellBridgeOnboarding)
@@ -439,11 +434,44 @@ export async function recoverShopeeConnection(userId: string) {
   return true;
 }
 
+async function buildSetupRequest(
+  userId: string,
+  templateId: string | null,
+): Promise<AutomaticSetupRequest> {
+  if (templateId === null) throw new PartnerApiError('nothing_to_publish', 422);
+  const [template] = await db
+    .select()
+    .from(storeTemplates)
+    .where(eq(storeTemplates.id, templateId));
+  const connection = sellBridgeConnection();
+  if (template === undefined || template.supplierId === null || connection === null) {
+    throw new PartnerApiError('nothing_to_publish', 422);
+  }
+  const resolved = await readGroupedSupplierSelections(
+    template.supplierId,
+    template.products.map((product) => product.id),
+    { ...sellBridgePageOptions, origin: connection.origin },
+  );
+  const products = buildSetupProducts(
+    template.products,
+    resolved.selected.map(({ requestedId, product }) => ({ ...product, id: requestedId })),
+  );
+  if (products.length === 0) throw new PartnerApiError('nothing_to_publish', 422);
+  return {
+    subject: userId,
+    supplierId: template.supplierId,
+    mode: 'automatic',
+    products,
+    profile: { name: template.storeName, description: template.description },
+  };
+}
+
 /**
  * Sorteia o modelo (uma vez, guardado) e pede a montagem automática. A chave de idempotência usa
  * a ligação da Shopee, então repetir manda o mesmo pedido.
  */
 export async function startAutomaticSetup(userId: string) {
+  if (!automaticStoreEnabled()) return;
   const claimed = await db.transaction(async (tx) => {
     const [row] = await tx
       .select()
@@ -451,6 +479,17 @@ export async function startAutomaticSetup(userId: string) {
       .where(eq(sellBridgeOnboarding.userId, userId))
       .for('update');
     if (row === undefined) return null;
+    if (
+      row.setupStatus === 'sending' &&
+      row.updatedAt.getTime() > Date.now() - SETUP_CLAIM_TIMEOUT_MS
+    ) {
+      return null;
+    }
+    const [account] = await tx
+      .select({ ownerConfirmedAt: sellBridgeAccounts.ownerConfirmedAt })
+      .from(sellBridgeAccounts)
+      .where(eq(sellBridgeAccounts.userId, userId));
+    if (!account?.ownerConfirmedAt || !row.publishAuthorizedAt) return null;
     const allowed = setupClaimAllowed({
       hasLojaProntaAccess: await hasLojaProntaAccess(tx, userId),
       niche: row.niche,
@@ -458,49 +497,45 @@ export async function startAutomaticSetup(userId: string) {
       setupStatus: row.setupStatus,
     });
     if (allowed === false || row.niche === null) return null;
-    let templateId = row.templateId;
-    if (templateId === null) {
-      templateId = drawTemplate(await templateCandidates(), row.niche, (count) => randomInt(count));
-      if (templateId === null) throw new Error('No store template with products is available.');
-    }
+    const templateId =
+      row.templateId ??
+      drawTemplate(await templateCandidates(), row.niche, (count) => randomInt(count));
     await tx
       .update(sellBridgeOnboarding)
       .set({ templateId, setupStatus: 'sending', setupError: null })
       .where(eq(sellBridgeOnboarding.userId, userId));
-    return { templateId, connectionId: row.connectionId };
+    return { templateId, connectionId: row.connectionId, setupRequest: row.setupRequest };
   });
   if (claimed === null) return;
 
   try {
-    const [template] = await db
-      .select()
-      .from(storeTemplates)
-      .where(eq(storeTemplates.id, claimed.templateId));
-    const connection = sellBridgeConnection();
-    if (template === undefined || template.supplierId === null || connection === null) {
-      throw new Error('The drawn store template cannot be sent.');
+    let request = claimed.setupRequest;
+    if (request === null) {
+      const body = await buildSetupRequest(userId, claimed.templateId);
+      const [saved] = await db
+        .update(sellBridgeOnboarding)
+        .set({
+          setupRequest: { key: `auto-setup:${userId}:${claimed.connectionId ?? 'existing'}`, body },
+        })
+        .where(
+          and(eq(sellBridgeOnboarding.userId, userId), isNull(sellBridgeOnboarding.setupRequest)),
+        )
+        .returning({ request: sellBridgeOnboarding.setupRequest });
+      if (!saved?.request) return;
+      // Usa a ordem de campos do JSONB já no primeiro envio para repetir os mesmos bytes.
+      request = saved.request;
     }
-    const resolved = await readGroupedSupplierSelections(
-      template.supplierId,
-      template.products.map((product) => product.id),
-      { ...sellBridgePageOptions, origin: connection.origin },
+    if (!(await hasLojaProntaAccess(db, userId))) {
+      await db
+        .update(sellBridgeOnboarding)
+        .set({ setupStatus: null })
+        .where(eq(sellBridgeOnboarding.userId, userId));
+      return;
+    }
+    const setup = await createAutomaticSetup(request.body, request.key);
+    const titles = new Map(
+      request.body.products.map((product) => [product.productId, product.title]),
     );
-    const products = buildSetupProducts(
-      template.products,
-      resolved.selected.map(({ requestedId, product }) => ({ ...product, id: requestedId })),
-    );
-    if (products.length === 0) throw new PartnerApiError('nothing_to_publish', null);
-    const setup = await createAutomaticSetup(
-      {
-        subject: userId,
-        supplierId: template.supplierId,
-        mode: 'automatic',
-        products,
-        profile: { name: template.storeName, description: template.description },
-      },
-      `auto-setup:${userId}:${claimed.connectionId ?? 'existing'}`,
-    );
-    const titles = new Map(products.map((product) => [product.productId, product.title]));
     await db.transaction(async (tx) => {
       await tx
         .insert(sellBridgeSetupItems)
@@ -520,7 +555,7 @@ export async function startAutomaticSetup(userId: string) {
         });
       await tx
         .update(sellBridgeOnboarding)
-        .set({ setupId: setup.setupId, setupStatus: 'running' })
+        .set({ setupId: setup.setupId, setupStatus: 'running', setupRequest: null })
         .where(eq(sellBridgeOnboarding.userId, userId));
     });
   } catch (error) {
@@ -533,7 +568,12 @@ export async function startAutomaticSetup(userId: string) {
         .where(eq(sellBridgeOnboarding.userId, userId));
       return;
     }
-    const retryable = error instanceof PartnerApiError ? error.retryable : false;
+    const retryable =
+      error instanceof PartnerApiError
+        ? error.retryable
+        : error instanceof SellBridgeError
+          ? error.code === 'unavailable' || error.code === 'rate_limited'
+          : true;
     if (retryable === false) {
       await reportFlowFailure({
         failure: 'setupRequest',
@@ -553,19 +593,30 @@ export async function startAutomaticSetup(userId: string) {
   }
 }
 
-/** Montagens que ficaram sem resposta (erro de rede): o worker tenta de novo. */
+/** O worker também retoma montagens interrompidas antes ou durante o envio. */
 export async function retryStalledSetups() {
   if (automaticStoreEnabled() === false) return;
   const stalled = await db
     .select({ userId: sellBridgeOnboarding.userId })
     .from(sellBridgeOnboarding)
+    .innerJoin(sellBridgeAccounts, eq(sellBridgeAccounts.userId, sellBridgeOnboarding.userId))
     .where(
       and(
         eq(sellBridgeOnboarding.connectionStatus, 'connected'),
-        sql`${sellBridgeOnboarding.setupStatus} is null`,
-        isNotNull(sellBridgeOnboarding.setupError),
+        isNotNull(sellBridgeAccounts.ownerConfirmedAt),
+        isNotNull(sellBridgeOnboarding.publishAuthorizedAt),
+        isNotNull(sellBridgeOnboarding.niche),
+        effectiveProductAccess(sellBridgeOnboarding.userId, 'loja-pronta'),
+        or(
+          isNull(sellBridgeOnboarding.setupStatus),
+          and(
+            eq(sellBridgeOnboarding.setupStatus, 'sending'),
+            lte(sellBridgeOnboarding.updatedAt, new Date(Date.now() - SETUP_CLAIM_TIMEOUT_MS)),
+          ),
+        ),
       ),
     )
+    .orderBy(asc(sellBridgeOnboarding.updatedAt))
     .limit(ACCOUNT_BATCH_SIZE);
   for (const { userId } of stalled) {
     await startAutomaticSetup(userId);

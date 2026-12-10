@@ -13,6 +13,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-10',
     changes: [
       {
+        kind: 'Correção',
+        title: 'Retomada da montagem automática (em teste)',
+        description:
+          'Quando a integração for ativada, a plataforma vai guardar os dados necessários junto com a compra e retomar a montagem se o envio à SellBridge for interrompido. Se precisar tentar aceitar os termos de novo, a primeira autorização registrada continua valendo.',
+      },
+      {
         kind: 'Novo',
         title: 'Loja montada e publicada sozinha (em teste)',
         description:
@@ -28,7 +34,7 @@ export const patchNotes: readonly PatchNoteDay[] = [
         kind: 'Melhoria',
         title: 'Falhas da loja automática aparecem em Erros',
         description:
-          'Quando a loja automática falha (conta no SellBridge, aceite dos termos, ligação com a Shopee, montagem ou aviso do SellBridge recusado), a página Erros do painel mostra o que aconteceu em palavras simples, o e-mail da aluna e o motivo. A mesma falha da mesma aluna aparece uma vez só, com quantas vezes aconteceu.',
+          'Quando a loja automática falha (conta no SellBridge, aceite dos termos, ligação com a Shopee, montagem ou aviso assinado que não pôde ser processado), a página Erros do painel mostra o que aconteceu em palavras simples, o motivo e o e-mail da aluna, quando disponível. A mesma falha da mesma aluna aparece uma vez só, com quantas vezes aconteceu.',
       },
     ],
   },

@@ -1,13 +1,9 @@
-import { after, NextResponse } from 'next/server';
-import {
-  attachPurchaseCpf,
-  processPendingSellBridgeAccounts,
-} from '@/features/automatic-store/server/flow';
+import { NextResponse } from 'next/server';
 import { rawPurchaseCpf } from '@/features/automatic-store/purchase-cpf';
 import { eq } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { hotmartSettings } from '@/server/db/schema';
-import { parseHotmartEvent } from '@/features/hotmart/event';
+import { parseHotmartEvent, purchaseEffect } from '@/features/hotmart/event';
 import { decryptHottok, verifyHottok } from '@/features/hotmart/server/secret';
 import {
   HotmartWebhookCredentialChangedError,
@@ -101,7 +97,13 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await processHotmartEvent(parsed.data, credentialVersion);
+    const buyerCpf = purchaseEffect(parsed.data.event) === 'grant' ? rawPurchaseCpf(data) : null;
+    const result = await processHotmartEvent(
+      parsed.data,
+      credentialVersion,
+      undefined,
+      buyerCpf?.cpf,
+    );
     try {
       revalidateAdminOverview();
     } catch (error) {
@@ -113,17 +115,6 @@ export async function POST(request: Request) {
 
     // A mesma lista que o processamento reabre: responder 200 a um deles faria a Hotmart parar de
     // reenviar, e uma compra sem data ficaria sem acesso para sempre.
-    // The SellBridge account is created outside the purchase so it never blocks the access.
-    const buyerCpf = rawPurchaseCpf(data);
-    after(() =>
-      attachPurchaseCpf(buyerCpf?.transaction ?? '', buyerCpf?.cpf ?? null)
-        .then(processPendingSellBridgeAccounts)
-        .catch((error: unknown) => {
-          console.error('[sellbridge] Pending accounts could not be sent.', {
-            errorKind: error instanceof Error ? error.name : typeof error,
-          });
-        }),
-    );
     return NextResponse.json({ result }, { status: isRetryableHotmartResult(result) ? 503 : 200 });
   } catch (error) {
     if (error instanceof HotmartWebhookCredentialChangedError) {

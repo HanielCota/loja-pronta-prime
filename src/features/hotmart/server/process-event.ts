@@ -136,6 +136,7 @@ type EventContext = {
   transaction: HotmartPurchaseEvent['data']['purchase']['transaction'];
   createdAt: Date;
   orderDate: Date | null;
+  buyerCpf: string | null;
 };
 
 // Compra histórica: o aviso só desativa no reembolso e recalcula o acesso; a validade é a original.
@@ -240,7 +241,7 @@ async function applyPurchaseEvent(
   mapping: ProductIdentity['mapping'],
   initialPrevious: PreviousPurchase,
   mismatch: ReturnType<typeof transactionMismatch>,
-  { event, effect, email, productUcode, transaction, createdAt, orderDate }: EventContext,
+  { event, effect, email, productUcode, transaction, createdAt, orderDate, buyerCpf }: EventContext,
   productId: number | undefined,
 ): Promise<string> {
   let previous = initialPrevious;
@@ -349,6 +350,7 @@ async function applyPurchaseEvent(
         transaction,
         productUcode,
         purchasedAt,
+        cpf: mismatch === 'email' ? null : buyerCpf,
       });
     }
   }
@@ -380,6 +382,7 @@ export async function processHotmartEvent(
   event: HotmartPurchaseEvent,
   webhookCredentialVersion?: string,
   replayActor?: AdminSessionActor,
+  buyerCpf: string | null = null,
 ): Promise<string> {
   const effect = purchaseEffect(event.event);
   const email = event.data.buyer.email.trim().toLowerCase();
@@ -481,6 +484,7 @@ export async function processHotmartEvent(
       transaction,
       createdAt,
       orderDate,
+      buyerCpf,
     };
     const historical = await tx.query.historicalSllPurchases.findFirst({
       where: eq(historicalSllPurchases.transaction, transaction),
