@@ -14,7 +14,9 @@ import { isAnswered } from './answers';
  * como cada resposta é salva, ela continua de onde parou.
  *
  * Algumas perguntas dependem de outra resposta (o nome, só pra quem já vende na Shopee): por isso
- * a ordem, a contagem e o "voltar" recebem as respostas. Sem respostas, valem as perguntas de todas.
+ * a ordem e o "voltar" recebem as respostas. Sem respostas, valem as perguntas de todas. A
+ * contagem ("Pergunta 2 de 5") não muda com elas: uma pergunta dessas é a continuação da que
+ * a abriu, e o total não cresce no meio da conversa.
  */
 export const REVIEW_STEP = 'revisao';
 export const WHATSAPP_STEP = 'whatsapp';
@@ -110,19 +112,36 @@ export function previousPath(
   return previous ? stepPath(previous) : '/loja-pronta';
 }
 
-/** Número da pergunta (1 a 5), pra "Pergunta 3 de 5". */
-function questionNumber(step: Step, answers: OnboardingAnswers): number {
-  return questionIds(answers).findIndex((id) => id === step) + 1;
+/** As perguntas que contam: as de todas (as que dependem de outra resposta não contam à parte). */
+const NUMBERED: readonly OnboardingQuestionId[] = ONBOARDING_QUESTIONS.filter(
+  (question) => !opener(question),
+).map((question) => question.id);
+
+/** A pergunta que abre esta (o nome abre com "já vende na Shopee"), se ela depender de outra. */
+function opener(question: OnboardingQuestion | undefined): OnboardingQuestionId | undefined {
+  if (!question || !('onlyIf' in question)) return undefined;
+  return question.onlyIf?.id as OnboardingQuestionId | undefined;
 }
 
-export const QUESTION_COUNT = STEPS.length - 3;
+/** Número da pergunta (1 a 5), pra "Pergunta 3 de 5"; a continuação leva o número da que a abriu. */
+function questionNumber(step: Step): number {
+  const id = opener(findQuestion(step)) ?? step;
+  return NUMBERED.findIndex((numbered) => numbered === id) + 1;
+}
+
+export const QUESTION_COUNT = NUMBERED.length;
+
+/** Quantas perguntas que contam vêm antes das da marca. */
+const BEFORE_BRAND = ONBOARDING_QUESTIONS.filter(
+  (question) => !opener(question) && question.block !== 'marca',
+).length;
 
 /** Nome da etapa, pro título da aba: "Pergunta 3 de 5", "Revisão", "Último passo". */
-export function stepTitle(step: Step, answers: OnboardingAnswers = {}): string {
+export function stepTitle(step: Step): string {
   if (step === REVIEW_STEP) return 'Revisão';
   if (step === WHATSAPP_STEP) return 'Último passo';
   if (step === BRAND_INTRO_STEP) return 'Agora, a sua marca';
-  return `Pergunta ${questionNumber(step, answers)} de ${questionIds(answers).length}`;
+  return `Pergunta ${questionNumber(step)} de ${QUESTION_COUNT}`;
 }
 
 /**
@@ -130,15 +149,15 @@ export function stepTitle(step: Step, answers: OnboardingAnswers = {}): string {
  * estão cheios (contando a etapa atual). Sem nome de parte e sem número solto: "4 de 5" não diz
  * 8 de quê, e "Sua marca" se confundia com a fase da marca.
  */
-export function stepHeader(step: Step, answers: OnboardingAnswers = {}): StepHeader {
-  const total = questionIds(answers).length;
+export function stepHeader(step: Step): StepHeader {
+  const total = QUESTION_COUNT;
   if (step === REVIEW_STEP) return { label: 'Revisão das respostas', filled: total, total };
   if (step === WHATSAPP_STEP) return { label: 'Último passo', filled: total, total };
   // Na passagem, as perguntas sobre ela estão feitas (a barra cheia até elas).
   if (step === BRAND_INTRO_STEP) {
-    return { label: 'Agora, a sua marca', filled: firstBrandQuestion(answers), total };
+    return { label: 'Agora, a sua marca', filled: BEFORE_BRAND, total };
   }
-  const number = questionNumber(step, answers);
+  const number = questionNumber(step);
   const label =
     number === total
       ? 'Última pergunta'
