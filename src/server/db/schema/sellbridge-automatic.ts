@@ -1,0 +1,110 @@
+import { sql } from 'drizzle-orm';
+import {
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import type { AutomaticSetupRequest } from '@/features/automatic-store/setup-products';
+import { user } from './auth';
+import { storeTemplates } from './store-templates';
+
+/**
+ * A conta da aluna no SellBridge, criada ou ligada na compra (POST /accounts). A linha nasce
+ * pendente na mesma transação da compra; o envio acontece fora dela e é repetido até dar certo.
+ * O CPF só fica aqui enquanto o pedido não foi aceito: depois é apagado.
+ */
+export const sellBridgeAccounts = pgTable(
+  'sellbridge_accounts',
+  {
+    userId: text('user_id')
+      .primaryKey()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    outcome: text('outcome', {
+      enum: ['pending', 'created', 'linked_by_email', 'linked_by_cpf', 'needs_support'],
+    })
+      .notNull()
+      .default('pending'),
+    organizationId: text('organization_id'),
+    supportTicketId: text('support_ticket_id'),
+    // Conta que já existia: a aluna entrou uma vez no SellBridge com a senha de lá (account.confirmed).
+    ownerConfirmedAt: timestamp('owner_confirmed_at', { withTimezone: true }),
+    transaction: text('transaction').notNull(),
+    productUcode: text('product_ucode').notNull(),
+    purchasedAt: timestamp('purchased_at', { withTimezone: true }).notNull(),
+    pendingCpf: text('pending_cpf'),
+    lastError: text('last_error'),
+    attempts: integer('attempts').notNull().default(0),
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index('sellbridge_accounts_pending_idx')
+      .on(table.nextAttemptAt)
+      .where(sql`${table.outcome} = 'pending'`),
+  ],
+);
+
+/** Onde a aluna está no caminho automático: termos, nicho, Shopee e montagem da loja. */
+export const sellBridgeOnboarding = pgTable('sellbridge_onboarding', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  niche: text('niche'),
+  termsVersion: text('terms_version'),
+  termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
+  publishAuthorizedAt: timestamp('publish_authorized_at', { withTimezone: true }),
+  connectionId: uuid('connection_id'),
+  connectionStatus: text('connection_status', {
+    enum: ['started', 'connected', 'failed'],
+  }),
+  connectionFailure: text('connection_failure'),
+  shopId: text('shop_id'),
+  shopName: text('shop_name'),
+  shopUrl: text('shop_url'),
+  templateId: uuid('template_id').references(() => storeTemplates.id, { onDelete: 'set null' }),
+  setupId: uuid('setup_id'),
+  setupRequest: jsonb('setup_request').$type<{ key: string; body: AutomaticSetupRequest }>(),
+  setupStatus: text('setup_status', {
+    enum: ['sending', 'running', 'completed', 'failed'],
+  }),
+  setupError: text('setup_error'),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+  noticeSeenAt: timestamp('notice_seen_at', { withTimezone: true }),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});
+
+/** Um produto da montagem automática, atualizado pelos avisos do SellBridge. */
+export const sellBridgeSetupItems = pgTable(
+  'sellbridge_setup_items',
+  {
+    setupId: uuid('setup_id').notNull(),
+    productId: text('product_id').notNull(),
+    title: text('title').notNull(),
+    status: text('status', { enum: ['queued', 'published', 'failed', 'skipped'] }).notNull(),
+    code: text('code'),
+    listingUrl: text('listing_url'),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [primaryKey({ columns: [table.setupId, table.productId] })],
+);
+
+/** Avisos já tratados: o SellBridge repete o mesmo id nas novas tentativas. */
+export const sellBridgeEventReceipts = pgTable('sellbridge_event_receipts', {
+  eventId: uuid('event_id').primaryKey(),
+  type: text('type').notNull(),
+  receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+});

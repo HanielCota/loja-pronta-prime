@@ -1,0 +1,139 @@
+import { afterAll, expect, spyOn, test } from 'bun:test';
+import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
+import {
+  applySellBridgeEvent,
+  SetupReceiptPendingError,
+} from '@/features/automatic-store/server/apply-event';
+import type { SellBridgeEvent } from '@/features/automatic-store/events';
+import { startAutomaticSetup } from '@/features/automatic-store/server/flow';
+import { db } from '@/server/db';
+import {
+  manualProductGrants,
+  sellBridgeAccounts,
+  sellBridgeEventReceipts,
+  sellBridgeOnboarding,
+  sellBridgeSetupItems,
+  user,
+} from '@/server/db/schema';
+import { rejection } from '../support/rejection';
+
+afterAll(() => db.$client.end());
+
+test('a terminal event can be redelivered once the setup receipt exists', async () => {
+  const subject = randomUUID();
+  const setupId = randomUUID();
+  const event: SellBridgeEvent = {
+    id: randomUUID(),
+    type: 'setup.completed',
+    subject,
+    data: { setupId, published: 1, failed: 0, skipped: 0 },
+  };
+  const forStudent = eq(sellBridgeOnboarding.userId, subject);
+
+  try {
+    await db
+      .insert(user)
+      .values({ id: subject, email: `${subject}@example.invalid`, name: 'Aluna' });
+    await db.insert(sellBridgeOnboarding).values({
+      userId: subject,
+      connectionStatus: 'connected',
+      setupStatus: 'sending',
+    });
+
+    expect(await rejection(applySellBridgeEvent(event))).toBeInstanceOf(SetupReceiptPendingError);
+    await db
+      .update(sellBridgeOnboarding)
+      .set({ setupId, setupStatus: 'running' })
+      .where(forStudent);
+    expect(await applySellBridgeEvent(event)).toEqual({ fresh: true });
+    expect(await applySellBridgeEvent(event)).toEqual({ fresh: false });
+    expect(await db.query.sellBridgeOnboarding.findFirst({ where: forStudent })).toMatchObject({
+      setupId,
+      setupStatus: 'completed',
+    });
+  } finally {
+    await db.delete(sellBridgeEventReceipts).where(eq(sellBridgeEventReceipts.eventId, event.id));
+    await db.delete(user).where(eq(user.id, subject));
+  }
+});
+
+test('setup retries send the saved request even when the original catalog is unavailable', async () => {
+  const subject = randomUUID();
+  const setupId = randomUUID();
+  const productId = randomUUID();
+  const key = `auto-setup:${subject}:existing`;
+  const forStudent = eq(sellBridgeOnboarding.userId, subject);
+  const env = {
+    SELLBRIDGE_AUTOMATIC_SETUP: 'on',
+    SELLBRIDGE_DEV_API_KEY: 'sb_dev_test',
+    SELLBRIDGE_BRIDGE_ORIGIN: 'https://sellbridge.example.invalid',
+    SELLBRIDGE_BRIDGE_SECRET: 'b'.repeat(32),
+    SELLBRIDGE_WEBHOOK_SECRET: 'w'.repeat(32),
+  };
+  const previousEnv = Object.keys(env).map((name) => [name, process.env[name]] as const);
+  Object.assign(process.env, env);
+  const calls: { body: BodyInit | null | undefined; key: string | null }[] = [];
+  const send = async (url: Parameters<typeof fetch>[0], options: Parameters<typeof fetch>[1]) => {
+    expect(String(url)).toBe('https://sellbridge.example.invalid/api/dev/v1/store-setups');
+    calls.push({ body: options?.body, key: new Headers(options?.headers).get('Idempotency-Key') });
+    return calls.length === 1
+      ? Response.json({ code: 'unavailable' }, { status: 503 })
+      : Response.json({
+          data: { setupId, status: 'queued', products: [{ productId, status: 'queued' }] },
+        });
+  };
+  const fetcher = spyOn(globalThis, 'fetch').mockImplementation(
+    Object.assign(send, { preconnect: fetch.preconnect }),
+  );
+
+  try {
+    const now = new Date();
+    await db
+      .insert(user)
+      .values({ id: subject, email: `${subject}@example.invalid`, name: 'Aluna' });
+    await db.insert(manualProductGrants).values({ userId: subject, product: 'loja-pronta' });
+    await db.insert(sellBridgeAccounts).values({
+      userId: subject,
+      outcome: 'created',
+      ownerConfirmedAt: now,
+      transaction: randomUUID(),
+      productUcode: 'store',
+      purchasedAt: now,
+    });
+    await db.insert(sellBridgeOnboarding).values({
+      userId: subject,
+      niche: 'Casa',
+      publishAuthorizedAt: now,
+      connectionStatus: 'connected',
+      setupRequest: {
+        key,
+        body: {
+          subject,
+          supplierId: randomUUID(),
+          mode: 'automatic',
+          products: [{ productId, priceCents: 1000, title: 'Produto', description: 'Descrição' }],
+        },
+      },
+    });
+
+    await startAutomaticSetup(subject);
+    await startAutomaticSetup(subject);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.key).toBe(key);
+    expect(calls[1]).toEqual(calls[0]!);
+    expect(await db.query.sellBridgeOnboarding.findFirst({ where: forStudent })).toMatchObject({
+      setupId,
+      setupStatus: 'running',
+      setupRequest: null,
+    });
+  } finally {
+    fetcher.mockRestore();
+    for (const [name, value] of previousEnv) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    await db.delete(sellBridgeSetupItems).where(eq(sellBridgeSetupItems.setupId, setupId));
+    await db.delete(user).where(eq(user.id, subject));
+  }
+});

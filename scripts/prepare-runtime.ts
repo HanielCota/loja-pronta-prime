@@ -70,6 +70,11 @@ const bundles = [
     failure: 'Failed to prepare mentorship review account provisioning.',
   },
   {
+    entry: 'scripts/register-sellbridge-webhook.ts',
+    name: 'register-sellbridge-webhook.mjs',
+    failure: 'Failed to prepare the SellBridge events address registration.',
+  },
+  {
     entry: 'scripts/manage-mentorship-products.ts',
     name: 'manage-mentorship-products.mjs',
     failure: 'Failed to prepare Hotmart mentorship product maintenance.',

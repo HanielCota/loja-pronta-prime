@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
+import { rawPurchaseCpf } from '@/features/automatic-store/purchase-cpf';
 import { eq } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { hotmartSettings } from '@/server/db/schema';
-import { parseHotmartEvent } from '@/features/hotmart/event';
+import { parseHotmartEvent, purchaseEffect } from '@/features/hotmart/event';
 import { decryptHottok, verifyHottok } from '@/features/hotmart/server/secret';
 import {
   HotmartWebhookCredentialChangedError,
@@ -96,7 +97,13 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await processHotmartEvent(parsed.data, credentialVersion);
+    const buyerCpf = purchaseEffect(parsed.data.event) === 'grant' ? rawPurchaseCpf(data) : null;
+    const result = await processHotmartEvent(
+      parsed.data,
+      credentialVersion,
+      undefined,
+      buyerCpf?.cpf,
+    );
     try {
       revalidateAdminOverview();
     } catch (error) {

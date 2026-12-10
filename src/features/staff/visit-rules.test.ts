@@ -36,6 +36,12 @@ describe('regras da visita', () => {
     }
   });
 
+  test('termos, tipo de loja e ligar a Shopee na loja automática são atos da aluna', () => {
+    for (const name of ['acceptTermsAction', 'chooseNicheAction', 'connectShopeeAction']) {
+      expect(visitRuleFor(name).kind).toBe('blocked');
+    }
+  });
+
   test('nomes herdados de Object não viram ação bloqueada', () => {
     for (const name of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
       expect(blockedMessage(name)).toBeNull();

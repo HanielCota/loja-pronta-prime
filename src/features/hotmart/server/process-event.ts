@@ -18,6 +18,11 @@ import {
   user,
 } from '@/server/db/schema';
 import { reconcileProductAccess } from '@/features/products/server/reconcile-access';
+import {
+  automaticStoreEnabled,
+  pauseSellBridgeAccountWithoutAccess,
+  queueSellBridgeAccount,
+} from '@/features/automatic-store/server/flow';
 import { productIdentityConflict, resolveProductIdentity } from './product-identity';
 import {
   HOTMART_RETRYABLE_RESULTS,
@@ -131,6 +136,7 @@ type EventContext = {
   transaction: HotmartPurchaseEvent['data']['purchase']['transaction'];
   createdAt: Date;
   orderDate: Date | null;
+  buyerCpf: string | null;
 };
 
 // Compra histórica: o aviso só desativa no reembolso e recalcula o acesso; a validade é a original.
@@ -235,7 +241,7 @@ async function applyPurchaseEvent(
   mapping: ProductIdentity['mapping'],
   initialPrevious: PreviousPurchase,
   mismatch: ReturnType<typeof transactionMismatch>,
-  { event, effect, email, productUcode, transaction, createdAt, orderDate }: EventContext,
+  { event, effect, email, productUcode, transaction, createdAt, orderDate, buyerCpf }: EventContext,
   productId: number | undefined,
 ): Promise<string> {
   let previous = initialPrevious;
@@ -331,6 +337,27 @@ async function applyPurchaseEvent(
     if (accessGranted && (!previous?.purchasedAt || previous.purchasedAt > now)) {
       await queueFirstAccessEmail(tx, linkedUserId, email);
     }
+
+    // Loja Pronta buyers get a SellBridge seller account; the call happens after this transaction.
+    if (
+      accessGranted &&
+      purchasedAt &&
+      mapping.some(({ access }) => access === 'loja-pronta') &&
+      automaticStoreEnabled()
+    ) {
+      await queueSellBridgeAccount(tx, {
+        userId: linkedUserId,
+        transaction,
+        productUcode,
+        purchasedAt,
+        cpf: mismatch === 'email' ? null : buyerCpf,
+      });
+    }
+  }
+
+  // Refund or chargeback: a pending SellBridge account must not be created later.
+  if (!active && linkedUserId) {
+    await pauseSellBridgeAccountWithoutAccess(tx, linkedUserId);
   }
 
   if (!active) {
@@ -355,6 +382,7 @@ export async function processHotmartEvent(
   event: HotmartPurchaseEvent,
   webhookCredentialVersion?: string,
   replayActor?: AdminSessionActor,
+  buyerCpf: string | null = null,
 ): Promise<string> {
   const effect = purchaseEffect(event.event);
   const email = event.data.buyer.email.trim().toLowerCase();
@@ -456,6 +484,7 @@ export async function processHotmartEvent(
       transaction,
       createdAt,
       orderDate,
+      buyerCpf,
     };
     const historical = await tx.query.historicalSllPurchases.findFirst({
       where: eq(historicalSllPurchases.transaction, transaction),

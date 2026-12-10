@@ -6,7 +6,8 @@
 export type ErrorSource = 'server' | 'browser';
 
 /** Onde o erro aconteceu, como o Next conta (`routeType`), mais o navegador. */
-export type ErrorKind = 'render' | 'route' | 'action' | 'proxy' | 'browser' | 'other';
+export type ErrorKind =
+  'render' | 'route' | 'action' | 'proxy' | 'browser' | 'automatic-store' | 'other';
 
 export const ERROR_TEXT_LIMITS = { name: 120, message: 1_000, stack: 8_000, path: 300 } as const;
 
@@ -149,5 +150,6 @@ export const errorKindLabels: Readonly<Record<ErrorKind, string>> = {
   action: 'Ao salvar ou enviar',
   proxy: 'Na entrada do site',
   browser: 'Na tela, no navegador',
+  'automatic-store': 'Loja automática',
   other: 'Outro',
 };

@@ -10,6 +10,35 @@ export type PatchNoteDay = {
 /** Curated daily notes, newest first. Dates follow America/Sao_Paulo. */
 export const patchNotes: readonly PatchNoteDay[] = [
   {
+    date: '2026-12-10',
+    changes: [
+      {
+        kind: 'Correção',
+        title: 'Retomada da montagem automática (em teste)',
+        description:
+          'Quando a integração for ativada, a plataforma vai guardar os dados necessários junto com a compra e retomar a montagem se o envio à SellBridge for interrompido. Se precisar tentar aceitar os termos de novo, a primeira autorização registrada continua valendo.',
+      },
+      {
+        kind: 'Novo',
+        title: 'Loja montada e publicada sozinha (em teste)',
+        description:
+          'Quem compra a Loja Pronta passa a ter a conta de vendas criada no SellBridge logo após a compra. Na página "Minha loja", a aluna aceita os termos, autoriza a montagem, escolhe o tipo de loja e liga a conta da Shopee; a plataforma sorteia um modelo desse tipo e publica os produtos sozinha. Um quadro no canto da tela mostra quantos produtos já foram publicados, e no fim aparece "Sua loja está no ar" com o botão "Abrir minhas vendas". Fica desligado até a integração com o SellBridge ser ativada e testada numa loja real da Shopee; compras antigas continuam no caminho atual.',
+      },
+      {
+        kind: 'Novo',
+        title: 'Quem já tinha conta no SellBridge confirma que é a dona (em teste)',
+        description:
+          'Quando a compra é ligada a uma conta do SellBridge que já existia, a página "Minha loja" pede que a aluna entre uma vez no SellBridge com a senha de lá antes dos termos. Depois que ela entra, a montagem segue normalmente. Quem é aluna nova não vê esse passo. Também fica desligado até a integração com o SellBridge ser ativada.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Falhas da loja automática aparecem em Erros',
+        description:
+          'Quando a loja automática falha (conta no SellBridge, aceite dos termos, ligação com a Shopee, montagem ou aviso assinado que não pôde ser processado), a página Erros do painel mostra o que aconteceu em palavras simples, o motivo e o e-mail da aluna, quando disponível. A mesma falha da mesma aluna aparece uma vez só, com quantas vezes aconteceu.',
+      },
+    ],
+  },
+  {
     date: '2026-12-09',
     changes: [
       {

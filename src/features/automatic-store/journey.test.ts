@@ -1,0 +1,193 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  accountRequestDecision,
+  availableNiches,
+  drawTemplate,
+  journeyStep,
+  ownerConfirmedFromAnswer,
+  progressSummary,
+  setupClaimAllowed,
+  shopeeFailureMessage,
+  type JourneyState,
+} from './journey';
+
+const ready: JourneyState = {
+  account: 'created',
+  ownerConfirmed: false,
+  termsAcceptedAt: new Date('2026-12-10T07:10:00Z'),
+  publishAuthorizedAt: new Date('2026-12-10T07:10:00Z'),
+  niche: 'Casa',
+  connectionStatus: null,
+  setupStatus: null,
+};
+
+describe('journeyStep', () => {
+  test('conta que já existia no SellBridge pede para a aluna entrar uma vez antes de tudo', () => {
+    const fresh = { ...ready, termsAcceptedAt: null, publishAuthorizedAt: null, niche: null };
+
+    for (const account of ['linked_by_email', 'linked_by_cpf'] as const) {
+      expect(journeyStep({ ...fresh, account })).toBe('confirm_owner');
+      expect(journeyStep({ ...ready, account })).toBe('confirm_owner');
+    }
+  });
+
+  test('depois de confirmar, a conta ligada segue o caminho normal', () => {
+    expect(journeyStep({ ...ready, account: 'linked_by_email', ownerConfirmed: true })).toBe(
+      'shopee',
+    );
+  });
+
+  test('aluna nova não vê o passo de confirmar a conta', () => {
+    expect(journeyStep({ ...ready, account: 'created', ownerConfirmed: false })).toBe('shopee');
+  });
+
+  test('blocks everything when the account went to support', () => {
+    expect(journeyStep({ ...ready, account: 'needs_support' })).toBe('needs_support');
+  });
+
+  test('waits while the account is not answered yet', () => {
+    expect(journeyStep({ ...ready, account: 'pending' })).toBe('preparing');
+    expect(journeyStep({ ...ready, account: null })).toBe('preparing');
+  });
+
+  test('asks for terms, then niche, then the Shopee connection', () => {
+    expect(journeyStep({ ...ready, publishAuthorizedAt: null })).toBe('terms');
+    expect(journeyStep({ ...ready, niche: null })).toBe('niche');
+    expect(journeyStep(ready)).toBe('shopee');
+    expect(journeyStep({ ...ready, connectionStatus: 'failed' })).toBe('shopee');
+  });
+
+  test('follows the setup to the end', () => {
+    expect(journeyStep({ ...ready, connectionStatus: 'connected' })).toBe('building');
+    expect(journeyStep({ ...ready, setupStatus: 'running' })).toBe('building');
+    expect(journeyStep({ ...ready, setupStatus: 'completed' })).toBe('live');
+    expect(journeyStep({ ...ready, setupStatus: 'failed' })).toBe('failed');
+  });
+});
+
+describe('progressSummary', () => {
+  test('counts published products and leaves skipped ones out of the total', () => {
+    const summary = progressSummary([
+      { productId: 'a', title: 'Copo', status: 'published', code: null },
+      { productId: 'b', title: 'Prato', status: 'queued', code: null },
+      { productId: 'c', title: 'Garfo', status: 'skipped', code: 'no_stock' },
+      { productId: 'd', title: 'Faca', status: 'failed', code: 'image_rejected' },
+    ]);
+
+    expect(summary.headline).toBe('Montando sua loja: 1 de 3 produtos publicados');
+    expect(summary.lines.map((line) => line.text)).toEqual([
+      'Publicado',
+      'Publicando...',
+      'Sem estoque no fornecedor',
+      'A Shopee não aceitou a foto',
+    ]);
+  });
+
+  test('uses the singular for one product', () => {
+    const summary = progressSummary([
+      { productId: 'a', title: 'Copo', status: 'queued', code: null },
+    ]);
+
+    expect(summary.headline).toBe('Montando sua loja: 0 de 1 produto publicado');
+  });
+});
+
+describe('drawTemplate', () => {
+  const templates = [
+    { id: 't1', niche: 'Casa', productCount: 5 },
+    { id: 't2', niche: 'Casa', productCount: 3 },
+    { id: 't3', niche: 'Pet', productCount: 5 },
+    { id: 't4', niche: 'Pet', productCount: 0 },
+  ];
+
+  test('draws only inside the chosen niche', () => {
+    expect(drawTemplate(templates, 'Casa', () => 1)).toBe('t2');
+    expect(drawTemplate(templates, 'Pet', () => 0)).toBe('t3');
+  });
+
+  test('falls back to any template with products when the niche became empty', () => {
+    expect(drawTemplate(templates, 'Moda', (count) => count - 1)).toBe('t3');
+  });
+
+  test('returns null when no template has products', () => {
+    expect(drawTemplate([{ id: 'x', niche: 'Casa', productCount: 0 }], 'Casa', () => 0)).toBeNull();
+  });
+
+  test('throws when the random source answers out of range', () => {
+    expect(() => drawTemplate(templates, 'Casa', () => 2)).toThrow(RangeError);
+  });
+});
+
+describe('availableNiches', () => {
+  test('lists niches with at least one usable template, sorted', () => {
+    expect(
+      availableNiches([
+        { id: 'a', niche: 'Pet', productCount: 5 },
+        { id: 'b', niche: 'Casa', productCount: 2 },
+        { id: 'c', niche: 'Beleza', productCount: 0 },
+        { id: 'd', niche: 'Casa', productCount: 5 },
+      ]),
+    ).toEqual(['Casa', 'Pet']);
+  });
+});
+
+describe('shopeeFailureMessage', () => {
+  test('explains a refusal and falls back for unknown reasons', () => {
+    expect(shopeeFailureMessage('denied')).toContain('Recusar');
+    expect(shopeeFailureMessage('weird')).toContain('tentar de novo');
+    expect(shopeeFailureMessage(null)).toContain('tentar de novo');
+  });
+});
+
+describe('compra reembolsada ou revogada', () => {
+  test('conta pendente sem acesso à Loja Pronta é pausada e não vai ao SellBridge', () => {
+    expect(accountRequestDecision({ outcome: 'pending', hasLojaProntaAccess: false })).toBe(
+      'pause',
+    );
+  });
+
+  test('conta pendente com acesso ativo é enviada', () => {
+    expect(accountRequestDecision({ outcome: 'pending', hasLojaProntaAccess: true })).toBe('send');
+  });
+
+  test('conta já resolvida não é enviada de novo', () => {
+    expect(accountRequestDecision({ outcome: 'created', hasLojaProntaAccess: true })).toBe('skip');
+  });
+
+  test('loja ligada sem acesso à Loja Pronta não pede a montagem', () => {
+    const connected = {
+      niche: 'moda-feminina',
+      connectionStatus: 'connected',
+      setupStatus: null,
+    } as const;
+
+    expect(setupClaimAllowed({ ...connected, hasLojaProntaAccess: false })).toBe(false);
+    expect(setupClaimAllowed({ ...connected, hasLojaProntaAccess: true })).toBe(true);
+  });
+
+  test('montagem em andamento ou pronta não é pedida de novo', () => {
+    for (const setupStatus of ['running', 'completed'] as const) {
+      expect(
+        setupClaimAllowed({
+          hasLojaProntaAccess: true,
+          niche: 'moda-feminina',
+          connectionStatus: 'connected',
+          setupStatus,
+        }),
+      ).toBe(false);
+    }
+  });
+});
+
+describe('ownerConfirmedFromAnswer', () => {
+  test('conta nova nasce confirmada e conta ligada espera a dona', () => {
+    expect(ownerConfirmedFromAnswer('created')).toBe(true);
+    expect(ownerConfirmedFromAnswer('linked_by_email')).toBe(false);
+    expect(ownerConfirmedFromAnswer('linked_by_cpf')).toBe(false);
+  });
+
+  test('vale o que o SellBridge responde quando o campo vem', () => {
+    expect(ownerConfirmedFromAnswer('linked_by_email', true)).toBe(true);
+    expect(ownerConfirmedFromAnswer('created', false)).toBe(false);
+  });
+});
