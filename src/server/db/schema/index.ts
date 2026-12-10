@@ -30,3 +30,4 @@ export * from './sellbridge';
 export * from './community';
 export * from './app-errors';
 export * from './store-templates';
+export * from './sellbridge-automatic';

@@ -1,0 +1,117 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  availableNiches,
+  drawTemplate,
+  journeyStep,
+  progressSummary,
+  shopeeFailureMessage,
+  type JourneyState,
+} from './journey';
+
+const ready: JourneyState = {
+  account: 'created',
+  termsAcceptedAt: new Date('2026-12-10T07:10:00Z'),
+  publishAuthorizedAt: new Date('2026-12-10T07:10:00Z'),
+  niche: 'Casa',
+  connectionStatus: null,
+  setupStatus: null,
+};
+
+describe('journeyStep', () => {
+  test('blocks everything when the account went to support', () => {
+    expect(journeyStep({ ...ready, account: 'needs_support' })).toBe('needs_support');
+  });
+
+  test('waits while the account is not answered yet', () => {
+    expect(journeyStep({ ...ready, account: 'pending' })).toBe('preparing');
+    expect(journeyStep({ ...ready, account: null })).toBe('preparing');
+  });
+
+  test('asks for terms, then niche, then the Shopee connection', () => {
+    expect(journeyStep({ ...ready, publishAuthorizedAt: null })).toBe('terms');
+    expect(journeyStep({ ...ready, niche: null })).toBe('niche');
+    expect(journeyStep(ready)).toBe('shopee');
+    expect(journeyStep({ ...ready, connectionStatus: 'failed' })).toBe('shopee');
+  });
+
+  test('follows the setup to the end', () => {
+    expect(journeyStep({ ...ready, connectionStatus: 'connected' })).toBe('building');
+    expect(journeyStep({ ...ready, setupStatus: 'running' })).toBe('building');
+    expect(journeyStep({ ...ready, setupStatus: 'completed' })).toBe('live');
+    expect(journeyStep({ ...ready, setupStatus: 'failed' })).toBe('failed');
+  });
+});
+
+describe('progressSummary', () => {
+  test('counts published products and leaves skipped ones out of the total', () => {
+    const summary = progressSummary([
+      { productId: 'a', title: 'Copo', status: 'published', code: null },
+      { productId: 'b', title: 'Prato', status: 'queued', code: null },
+      { productId: 'c', title: 'Garfo', status: 'skipped', code: 'no_stock' },
+      { productId: 'd', title: 'Faca', status: 'failed', code: 'image_rejected' },
+    ]);
+
+    expect(summary.headline).toBe('Montando sua loja: 1 de 3 produtos publicados');
+    expect(summary.lines.map((line) => line.text)).toEqual([
+      'Publicado',
+      'Publicando...',
+      'Sem estoque no fornecedor',
+      'A Shopee não aceitou a foto',
+    ]);
+  });
+
+  test('uses the singular for one product', () => {
+    const summary = progressSummary([
+      { productId: 'a', title: 'Copo', status: 'queued', code: null },
+    ]);
+
+    expect(summary.headline).toBe('Montando sua loja: 0 de 1 produto publicado');
+  });
+});
+
+describe('drawTemplate', () => {
+  const templates = [
+    { id: 't1', niche: 'Casa', productCount: 5 },
+    { id: 't2', niche: 'Casa', productCount: 3 },
+    { id: 't3', niche: 'Pet', productCount: 5 },
+    { id: 't4', niche: 'Pet', productCount: 0 },
+  ];
+
+  test('draws only inside the chosen niche', () => {
+    expect(drawTemplate(templates, 'Casa', () => 1)).toBe('t2');
+    expect(drawTemplate(templates, 'Pet', () => 0)).toBe('t3');
+  });
+
+  test('falls back to any template with products when the niche became empty', () => {
+    expect(drawTemplate(templates, 'Moda', (count) => count - 1)).toBe('t3');
+  });
+
+  test('returns null when no template has products', () => {
+    expect(drawTemplate([{ id: 'x', niche: 'Casa', productCount: 0 }], 'Casa', () => 0)).toBeNull();
+  });
+
+  test('throws when the random source answers out of range', () => {
+    expect(() => drawTemplate(templates, 'Casa', () => 2)).toThrow(RangeError);
+  });
+});
+
+describe('availableNiches', () => {
+  test('lists niches with at least one usable template, sorted', () => {
+    expect(
+      availableNiches([
+        { id: 'a', niche: 'Pet', productCount: 5 },
+        { id: 'b', niche: 'Casa', productCount: 2 },
+        { id: 'c', niche: 'Beleza', productCount: 0 },
+        { id: 'd', niche: 'Casa', productCount: 5 },
+      ]),
+    ).toEqual(['Casa', 'Pet']);
+  });
+});
+
+describe('shopeeFailureMessage', () => {
+  test('explains a refusal and falls back for unknown reasons', () => {
+    expect(shopeeFailureMessage('denied')).toContain('Recusar');
+    expect(shopeeFailureMessage('weird')).toContain('tentar de novo');
+    expect(shopeeFailureMessage(null)).toContain('tentar de novo');
+  });
+});
