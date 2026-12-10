@@ -53,8 +53,6 @@ const DRAWINGS: Record<string, string> = {
   'src/features/auth/components/password-strength-meter.tsx':
     'a escala de força da senha (vermelho a verde), com contraste conferido nos dois temas',
   'src/components/ui/switch.tsx': 'a bolinha branca do interruptor (igual ao do iOS)',
-  'src/features/brand/logo-studio/components/write-own.tsx':
-    'o branco do microfone gravando, sobre o vermelho',
 };
 
 /** As linhas de um arquivo que batem com `pattern`, como "caminho:linha: trecho". */

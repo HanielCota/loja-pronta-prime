@@ -13,6 +13,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-10',
     changes: [
       {
+        kind: 'Melhoria',
+        title: 'Logo da loja criado sozinho, sem perguntas',
+        description:
+          'Ao abrir o passo do logo, a IA já cria o logo com o que a aluna contou na conversa (cor, estilo, o que vende e o que quer passar). Saíram as seis perguntas (tipo, desenho, cores, letras, fundo e estilo), os ajustes de um toque e o microfone. A aluna vê como o logo fica na loja e toca em "Continuar". Se mudar o nome da loja, um logo novo com o nome novo é criado sozinho. Quem já tem logo ainda pode enviar a imagem dele.',
+      },
+      {
         kind: 'Correção',
         title: 'Retomada da montagem automática (em teste)',
         description:

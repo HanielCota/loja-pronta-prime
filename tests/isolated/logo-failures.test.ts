@@ -74,11 +74,12 @@ mock.module('@/features/brand/logo-studio/server/studio-store', () => ({
   reserveUpload: async () => true,
   releaseUpload: async () => {},
 }));
-const { createLogo, tweakLogo } = await import('@/features/brand/logo-studio/server/actions');
+const { createLogo } = await import('@/features/brand/logo-studio/server/actions');
 const { openAiImage } = await import('@/server/ai/images');
 
 beforeEach(() => {
-  studio = { picks: {}, logos: [], generations: 0 };
+  // As escolhas salvas continuam valendo na criação automática.
+  studio = { picks: { ...picks }, logos: [], generations: 0 };
   drawFailure = undefined;
   saveFailure = undefined;
   registerFailure = undefined;
@@ -89,7 +90,7 @@ beforeEach(() => {
 
 test('missing OpenAI configuration keeps the quota and choices intact', async () => {
   env.OPENAI_API_KEY = undefined;
-  const result = await createLogo(picks);
+  const result = await createLogo();
   expect(result.error).toBe(GENERATION_COMING_SOON);
   expect(result.studio.generationsLeft).toBe(MAX_GENERATIONS);
   expect(result.studio.picks).toEqual(picks);
@@ -108,7 +109,7 @@ test('falha da IA devolve a criação e mantém as escolhas', async () => {
   });
   const log = spyOn(console, 'error').mockImplementation(() => {});
   try {
-    const result = await createLogo(picks);
+    const result = await createLogo();
     expect(result.studio.generationsLeft).toBe(MAX_GENERATIONS);
     expect(result.studio.picks).toEqual(picks);
     expect(result.error).toContain('Não consegui criar o logo');
@@ -126,7 +127,7 @@ test('tempo esgotado na IA conta a criação, porque a imagem pode ter sido cobr
   drawFailure = new AiUnavailableError('Request timed out', { mayHaveBilled: true });
   const log = spyOn(console, 'error').mockImplementation(() => {});
   try {
-    const result = await createLogo(picks);
+    const result = await createLogo();
     expect(result.studio.generationsLeft).toBe(MAX_GENERATIONS - 1);
     expect(result.error).toContain('Esta tentativa contou como uma criação');
   } finally {
@@ -138,7 +139,7 @@ test('falhas cobradas param no limite de criações', async () => {
   drawFailure = new AiUnavailableError('Request timed out', { mayHaveBilled: true });
   const log = spyOn(console, 'error').mockImplementation(() => {});
   try {
-    for (let attempt = 0; attempt < MAX_GENERATIONS + 2; attempt++) await createLogo(picks);
+    for (let attempt = 0; attempt < MAX_GENERATIONS + 2; attempt++) await createLogo();
     expect(drawings).toBe(MAX_GENERATIONS);
     expect(studio.generations).toBe(MAX_GENERATIONS);
   } finally {
@@ -157,7 +158,7 @@ test.each(['bucket', 'registro'])(
     else registerFailure = failure;
     const log = spyOn(console, 'error').mockImplementation(() => {});
     try {
-      const result = await createLogo(picks);
+      const result = await createLogo();
       expect(result.studio.generationsLeft).toBe(MAX_GENERATIONS - 1);
       expect(result.studio.logos).toHaveLength(0);
       expect(result.studio.picks).toEqual(picks);
@@ -171,13 +172,12 @@ test.each(['bucket', 'registro'])(
   },
 );
 
-test('falha ao salvar um ajuste conserva o logo anterior e atualiza o saldo', async () => {
-  const original = await createLogo(picks);
-  const imageId = original.studio.logos[0]!.imageId;
+test('falha ao salvar um logo novo conserva o anterior e atualiza o saldo', async () => {
+  const original = await createLogo();
   saveFailure = new Error('Bucket unavailable');
   const log = spyOn(console, 'error').mockImplementation(() => {});
   try {
-    const result = await tweakLogo(imageId, 'mais-colorido');
+    const result = await createLogo();
     expect(result.studio.logos).toEqual(original.studio.logos);
     expect(result.studio.generationsLeft).toBe(MAX_GENERATIONS - 2);
     expect(result.error).toContain('não consegui salvar');
@@ -188,7 +188,7 @@ test('falha ao salvar um ajuste conserva o logo anterior e atualiza o saldo', as
 
 test('o limite impede nova geração mesmo depois de falhas de armazenamento', async () => {
   studio.generations = MAX_GENERATIONS;
-  const result = await createLogo(picks);
+  const result = await createLogo();
   expect(drawings).toBe(0);
   expect(result.studio.generationsLeft).toBe(0);
   expect(result.error).toContain('Você já criou');

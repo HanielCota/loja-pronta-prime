@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectNoA11yViolations, signIn } from './support/auth';
-import { choose, createLogo, expectLogo, goOn, pickAll, tweakLogo } from './support/logo-studio';
+import { blockLogoCreation, expectLogo } from './support/logo-studio';
 import { database, PASSWORD, studentEmail } from './support/students';
 
 const step = (name: string) => new RegExp(`/loja-pronta/marca/${name}(\\?.*)?$`);
@@ -13,7 +13,9 @@ test('sem chave da OpenAI, o estúdio mantém o envio de logo próprio disponív
   await page.addInitScript(() => localStorage.setItem('theme', 'light'));
   await signIn(page, studentEmail('marcafalha'), PASSWORD, '/loja-pronta/marca/logo');
   await expect(page).toHaveURL(step('logo'));
-  await pickAll(page, ['Só o nome', 'Rosa e dourado', 'Simples', 'Branco', 'Chapado']);
+  // Sem perguntas: só o aviso e o envio do logo próprio.
+  await expect(page.getByRole('heading', { name: 'O seu logo' })).toBeVisible();
+  await expect(page.getByRole('radio')).toHaveCount(0);
 
   for (const viewport of [
     { width: 1440, height: 1000 },
@@ -31,35 +33,28 @@ test('sem chave da OpenAI, o estúdio mantém o envio de logo próprio disponív
     }
   }
 
-  await page.getByRole('button', { name: 'Mudar tipo', exact: true }).click();
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
     page.getByRole('button', { name: 'Enviar a imagem do meu logo' }).click(),
   ]);
   await chooser.setFiles('public/brand/mascote.png');
   await expectLogo(page, 1);
-  await expect(page.getByRole('button', { name: 'Usar o logo 1' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Continuar' })).toBeEnabled();
 });
 
-test('falha na criação volta ao resumo e conserva as escolhas para conferir antes de repetir', async ({
-  page,
-}) => {
+test('falha na criação automática mostra o aviso e deixa tentar de novo', async ({ page }) => {
   test.skip(!process.env.OPENAI_API_KEY, 'Requires a configured OpenAI key');
   test.slow();
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await blockLogoCreation(page);
   await signIn(page, studentEmail('marcafalha'), PASSWORD, '/loja-pronta/marca/logo');
   await expect(page).toHaveURL(step('logo'));
-  await pickAll(page, ['Só o nome', 'Rosa e dourado', 'Simples', 'Branco', 'Chapado']);
-  await page.route('**/loja-pronta/marca/logo', (route) =>
-    route.request().method() === 'POST' ? route.abort('failed') : route.continue(),
-  );
-  await page.getByRole('button', { name: 'Criar meu logo', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Confira e crie o seu logo' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'O seu logo' })).toBeVisible();
   await expect(page.getByRole('main').getByRole('alert')).toContainText(
     'Recarregue a página para conferir o que ficou salvo antes de tentar de novo.',
   );
-  await expect(page.getByRole('button', { name: 'Criar meu logo', exact: true })).toBeEnabled();
-  // A mensagem e o resumo continuam legíveis nos quatro formatos usados pelas alunas.
+  await expect(page.getByRole('button', { name: 'Tentar de novo', exact: true })).toBeEnabled();
+  // A mensagem continua legível nos quatro formatos usados pelas alunas.
   for (const viewport of [
     { width: 1440, height: 1000 },
     { width: 390, height: 844 },
@@ -75,11 +70,6 @@ test('falha na criação volta ao resumo e conserva as escolhas para conferir an
       });
     }
   }
-  await page.unroute('**/loja-pronta/marca/logo');
-  await page.reload();
-  await expect(page.getByRole('heading', { name: 'Confira e crie o seu logo' })).toBeVisible();
-  await expect(page.getByText(/Você ainda pode criar 4 logos\./)).toBeVisible();
-  await expectNoA11yViolations(page);
 });
 
 /**
@@ -148,11 +138,13 @@ async function expectShippingKitInsideFrame(page: Page) {
     .toBe(true);
 }
 
-test('mantém no estúdio a fonte escolhida na conversa, no celular e no computador', async ({
+test('o rascunho usa a fonte escolhida na conversa, no celular e no computador', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: 'light' });
+  // Sem gastar a IA: a criação é cortada e o rascunho fica no quadro.
+  await blockLogoCreation(page);
   await signIn(page, studentEmail('marcafonte'), PASSWORD);
   await expect(page).toHaveURL(/\/loja-pronta$/);
   await page.getByRole('link', { name: /^(Criar|Continuar) minha marca$/ }).click();
@@ -185,29 +177,6 @@ test('mantém no estúdio a fonte escolhida na conversa, no celular e no computa
   await expectSuggestedFont();
 });
 
-test('falha ao salvar escolhas mantém a pergunta e permite tentar novamente sem perder a escolha', async ({
-  page,
-}) => {
-  await signIn(page, studentEmail('marcapersistencia'), PASSWORD, '/loja-pronta/marca/logo');
-  await expect(page.getByRole('heading', { name: 'Como você imagina o logo?' })).toBeVisible();
-  await choose(page, 'Só o nome');
-  await page.route('**/loja-pronta/marca/logo', (route) =>
-    route.request().method() === 'POST' ? route.abort('failed') : route.continue(),
-  );
-  await goOn(page);
-  await expect(
-    page.getByText('Não foi possível salvar suas escolhas. Confira a internet e tente de novo.'),
-  ).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Como você imagina o logo?' })).toBeVisible();
-  await expect(page.getByRole('radio', { name: 'Só o nome', exact: true })).toBeChecked();
-  await page.unroute('**/loja-pronta/marca/logo');
-  await goOn(page);
-  await expect(page.getByRole('heading', { name: 'Quais cores?' })).toBeFocused();
-  await page.reload();
-  await expect(page.getByRole('heading', { name: 'Quais cores?' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Tipo: Só o nome. Mudar' })).toBeVisible();
-});
-
 test('marca completa: nome, estúdio do logo, texto, revisão com mudança e logo pra baixar', async ({
   page,
 }) => {
@@ -236,73 +205,20 @@ test('marca completa: nome, estúdio do logo, texto, revisão com mudança e log
   await expect(name).toHaveValue('Patinhas da Ana');
   await page.getByRole('button', { name: 'Continuar com “Patinhas da Ana”' }).click();
 
-  // Logo: uma escolha por tela, vendo o rascunho; o resumo; a IA cria; ela compara e escolhe.
+  // Logo: sem perguntas. A IA começa sozinha, com o que ela contou na conversa.
   await expect(page).toHaveURL(step('logo'));
-  await expect(page.getByRole('heading', { name: 'Como você imagina o logo?' })).toBeFocused();
   await expect(
-    page.getByRole('img', { name: 'Rascunho do logo da Patinhas da Ana' }),
-  ).toBeVisible();
-  await expectNoA11yViolations(page);
-  // Sem escolher, não segue (e diz o que fazer).
-  await goOn(page);
-  await expect(page.getByText('Toque numa opção pra continuar.')).toBeVisible();
-  await choose(page, 'Com um desenho');
-  await goOn(page);
-  // Sem catálogo do fornecedor, os desenhos gerais vêm primeiro, sem sugerir um nicho de venda.
-  await expect(
-    page.getByRole('heading', { name: 'Qual desenho combina com a Patinhas da Ana?' }),
+    page.getByRole('heading', { name: 'A IA está desenhando o seu logo' }),
   ).toBeFocused();
-  await expect(page.getByRole('radio', { name: 'Flor', exact: true })).toHaveAccessibleDescription(
-    'Sugestão',
-  );
-  await choose(page, 'Flor');
-  await goOn(page);
-  // A cor que ela escolheu na conversa (verde) é a sugestão.
-  await expect(page.getByRole('radio', { name: 'Verde natural' })).toHaveAccessibleDescription(
-    /Sugestão/,
-  );
-  await choose(page, 'Rosa e dourado');
-  await goOn(page);
-  // Do jeito dela: o que ela escreve vira a escolha da tela.
-  const own = page.getByLabel('Escreva do seu jeito');
-  await own.focus();
-  await expect(own).toBeFocused();
-  await own.fill('letra de caneta, bem fina');
-  await own.press('Enter');
-  await expect(page.getByText('Você escreveu: “letra de caneta, bem fina”')).toBeVisible();
+  await expect(page.getByRole('radio')).toHaveCount(0);
   await expectNoA11yViolations(page);
-  await goOn(page);
-  await pickAll(page, ['Branco', 'Chapado']);
-  // Chegar ao resumo confirma o salvamento: recarregar imediatamente preserva cada escolha.
-  await page.reload();
-  await expect(
-    page.getByRole('definition').filter({ hasText: '“letra de caneta, bem fina”' }),
-  ).toBeVisible();
-  await expect(page.getByRole('definition').filter({ hasText: 'Chapado' })).toBeVisible();
-  await expect(page.getByText('Você ainda pode criar 4 logos.')).toBeVisible();
-  await expectNoA11yViolations(page);
-  // "Mudar" volta direto na escolha; confirmar retorna ao resumo sem repetir outras perguntas.
-  await page.getByRole('button', { name: 'Mudar cores' }).click();
-  await expect(page.getByRole('heading', { name: 'Quais cores?' })).toBeFocused();
-  await choose(page, 'Lilás e rosa');
-  await page.getByRole('button', { name: 'Confirmar mudança' }).click();
-  await expect(page.getByRole('heading', { name: 'Confira e crie o seu logo' })).toBeFocused();
-  await expect(page.getByRole('definition').filter({ hasText: 'Lilás e rosa' })).toBeVisible();
-  // "Voltar" cancela uma edição ainda não confirmada.
-  await page.getByRole('button', { name: 'Mudar cores' }).click();
-  await choose(page, 'Azul e céu');
-  await page.getByRole('button', { name: 'Voltar' }).click();
-  await expect(page.getByRole('definition').filter({ hasText: 'Lilás e rosa' })).toBeVisible();
-  await page.reload();
-  await expect(page.getByRole('definition').filter({ hasText: 'Lilás e rosa' })).toBeVisible();
-
-  await createLogo(page, 1);
-  await expect(
-    page.getByRole('heading', { name: 'Gostou? Veja como fica na sua loja' }),
-  ).toBeFocused();
+  await expectLogo(page, 1);
+  await expect(page.getByRole('heading', { name: 'Este é o logo da sua loja' })).toBeFocused();
   await expect(page.getByText('Prévia ilustrativa da loja', { exact: true })).toBeVisible();
   await expect(page.getByText('Kit de envio', { exact: true })).toBeVisible();
   await expect(page.getByText('Caixa, adesivo e sacola', { exact: true })).toBeVisible();
+  // Nada de ajustes: a IA já decidiu.
+  await expect(page.getByRole('button', { name: 'Mais simples', exact: true })).toHaveCount(0);
   await expectShippingKitInsideFrame(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await expectShippingKitInsideFrame(page);
@@ -311,17 +227,7 @@ test('marca completa: nome, estúdio do logo, texto, revisão com mudança e log
   );
   await page.setViewportSize({ width: 1440, height: 900 });
   await expectNoA11yViolations(page);
-  // Um ajuste de um toque cria a versão nova direto; "Seus logos" troca entre eles.
-  await tweakLogo(page, 'Mais simples', 2);
-  await expect(page.getByText('Você ainda pode criar 2 logos.')).toBeVisible();
-  const gallery = page.getByRole('group', { name: 'Seus logos (2)' });
-  await gallery.getByRole('button', { name: 'Logo 1', exact: true }).click();
-  await expect(gallery.getByRole('button', { name: 'Logo 1', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  await expectLogo(page, 1);
-  await page.getByRole('button', { name: 'Usar o logo 1' }).click();
+  await page.getByRole('button', { name: 'Continuar' }).click();
 
   // Texto: já vem um pronto no cartão; um jeito de falar troca o texto, "Outro texto" traz
   // outra versão do mesmo jeito, e vazio não segue.
@@ -351,11 +257,11 @@ test('marca completa: nome, estúdio do logo, texto, revisão com mudança e log
   await expect(page).toHaveURL(/\/marca\/nome\?editar=1$/);
   await page.getByRole('textbox', { name: 'Nome da loja', exact: true }).fill('Gatinhos & Cia');
   await page.getByRole('button', { name: 'Continuar com “Gatinhos & Cia”' }).click();
-  // O logo traz o nome escrito: ela volta pro estúdio, que avisa e oferece criar outro.
+  // O logo traz o nome escrito: ela volta pro estúdio, que cria sozinho um com o nome novo.
   await expect(page).toHaveURL(/\/marca\/logo\?editar=1&antigo=Patinhas/);
-  await expect(page.getByText('Você mudou o nome pra Gatinhos & Cia')).toBeVisible();
-  await createLogo(page, 3);
-  await page.getByRole('button', { name: 'Usar o logo 3' }).click();
+  await expectLogo(page, 2);
+  await expect(page).toHaveURL(/\/marca\/logo\?editar=1$/);
+  await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page).toHaveURL(step('revisao'));
   // O texto da loja já veio com o nome novo.
   await expect(page.getByRole('main')).toContainText('Gatinhos & Cia');
@@ -382,150 +288,6 @@ test('marca completa: nome, estúdio do logo, texto, revisão com mudança e log
   await expect(
     page.getByRole('list', { name: 'As etapas da sua loja' }).getByRole('listitem').nth(2),
   ).toContainText('Passo 1 de 5: Conta na Shopee');
-});
-
-test('estúdio do logo pelo teclado: setas escolhem, "Só o nome" pula o desenho', async ({
-  page,
-}) => {
-  await signIn(page, studentEmail('marcateclado'), PASSWORD, '/loja-pronta/marca');
-  await expect(page).toHaveURL(step('nome'));
-  await page.getByRole('button', { name: /^Continuar com/ }).press('Enter');
-  await expect(page).toHaveURL(step('logo'));
-
-  // As opções são botões de rádio: as setas trocam (o rascunho muda junto).
-  await page.getByRole('radio', { name: 'Com um desenho' }).focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('radio', { name: 'Só o nome' })).toBeChecked();
-  await page.getByRole('button', { name: 'Continuar' }).press('Enter');
-  // Sem desenho, são 5 perguntas, e a próxima já é a das cores.
-  await expect(page.getByRole('heading', { name: 'Quais cores?' })).toBeFocused();
-  await expect(page.getByText('Pergunta 2 de 5')).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'Escolhas do logo' })).not.toContainText(
-    'Desenho',
-  );
-  // Falar em vez de escrever (o Chrome tem reconhecimento de voz).
-  await expect(page.getByLabel('Escreva do seu jeito')).toBeVisible();
-  if (process.env.OPENAI_API_KEY)
-    await expect(page.getByRole('button', { name: 'Falar em vez de escrever' })).toBeVisible();
-  else
-    await expect(
-      page.getByText('Falar em vez de escrever: em breve.', { exact: false }),
-    ).toBeVisible();
-  // Voltar pela barra das telas: a escolha feita continua marcada.
-  await page.getByRole('button', { name: 'Tipo: Só o nome. Mudar' }).click();
-  await expect(page.getByRole('heading', { name: 'Como você imagina o logo?' })).toBeFocused();
-  await expect(page.getByRole('radio', { name: 'Só o nome' })).toBeChecked();
-});
-
-test('microfone: grava, para e coloca a transcrição no campo para revisão', async ({ page }) => {
-  test.setTimeout(90_000);
-  // O navegador de teste não tem microfone: simula só a captura, preservando a tela real.
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'mediaDevices', {
-      configurable: true,
-      value: { getUserMedia: async () => ({ getTracks: () => [{ stop: () => {} }] }) },
-    });
-    class TestRecorder extends EventTarget {
-      static isTypeSupported() {
-        return true;
-      }
-      mimeType = 'audio/webm';
-      state = 'inactive';
-      start() {
-        this.state = 'recording';
-      }
-      stop() {
-        this.state = 'inactive';
-        const chunk = new Event('dataavailable');
-        Object.defineProperty(chunk, 'data', {
-          value: new Blob(['fala'], { type: this.mimeType }),
-        });
-        this.dispatchEvent(chunk);
-        this.dispatchEvent(new Event('stop'));
-      }
-    }
-    Object.defineProperty(window, 'MediaRecorder', { configurable: true, value: TestRecorder });
-  });
-  let received = false;
-  let failNetwork = false;
-  await page.route('**/loja-pronta/marca/transcrever', async (route) => {
-    received = route.request().method() === 'POST';
-    if (failNetwork) {
-      await route.abort();
-      return;
-    }
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ text: 'um gatinho com laço' }),
-    });
-  });
-  await signIn(page, studentEmail('marcavoz'), PASSWORD, '/loja-pronta/marca');
-  await expect(page).toHaveURL(/\/loja-pronta\/marca\/(nome|logo)$/, { timeout: 20_000 });
-  if (page.url().endsWith('/nome')) {
-    await page.getByRole('button', { name: /^Continuar com/ }).click();
-  }
-  await expect(page).toHaveURL(step('logo'), { timeout: 20_000 });
-  if (await page.getByRole('radio', { name: 'Com um desenho' }).count()) {
-    await choose(page, 'Com um desenho');
-    await goOn(page);
-  }
-  await page.getByRole('button', { name: 'Falar em vez de escrever' }).click();
-  await expect(page.getByRole('button', { name: 'Parar gravação e transcrever' })).toBeVisible();
-  await page.getByRole('button', { name: 'Parar gravação e transcrever' }).click();
-  await expect(page.getByRole('textbox', { name: 'Escreva do seu jeito' })).toHaveValue(
-    'um gatinho com laço',
-  );
-  expect(received).toBe(true);
-  await page.getByRole('button', { name: 'Usar essa ideia' }).click();
-  await expect(page.getByText('Você escreveu:')).toContainText('um gatinho com laço');
-  await expectNoA11yViolations(page);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole('button', { name: 'Falar em vez de escrever' })).toBeVisible();
-  await page.getByRole('button', { name: 'Ativar tema escuro' }).click();
-  await expect(page.locator('html')).toHaveClass(/dark/);
-  await expectNoA11yViolations(page);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.evaluate(() => {
-    navigator.mediaDevices.getUserMedia = async () => {
-      throw new DOMException('negado', 'NotAllowedError');
-    };
-  });
-  await page.getByRole('button', { name: 'Falar em vez de escrever' }).click();
-  await expect(page.getByText('Libere o microfone pra este site e tente de novo.')).toBeVisible();
-  // Sem internet, conserva o que ela já escreveu e mostra uma frase simples.
-  await page.evaluate(() => {
-    Object.defineProperty(navigator, 'mediaDevices', {
-      configurable: true,
-      value: { getUserMedia: async () => ({ getTracks: () => [{ stop: () => {} }] }) },
-    });
-  });
-  failNetwork = true;
-  await page.getByRole('button', { name: 'Falar em vez de escrever' }).click();
-  await page.getByRole('button', { name: 'Parar gravação e transcrever' }).click();
-  await expect(page.getByText('Não consegui transcrever. Tente de novo ou escreva.')).toBeVisible();
-  await expect(page.getByRole('textbox', { name: 'Escreva do seu jeito' })).toHaveValue(
-    'um gatinho com laço',
-  );
-  // A rota real recusa arquivo que não é áudio, antes de chamar a OpenAI.
-  const invalid = await page.request.post('/loja-pronta/marca/transcrever', {
-    headers: { origin: new URL(page.url()).origin },
-    multipart: {
-      audio: { name: 'fala.txt', mimeType: 'text/plain', buffer: Buffer.from('não é áudio') },
-    },
-  });
-  expect(invalid.status()).toBe(415);
-  const oversized = await page.request.post('/loja-pronta/marca/transcrever', {
-    headers: { origin: new URL(page.url()).origin },
-    multipart: {
-      audio: {
-        name: 'fala.webm',
-        mimeType: 'audio/webm',
-        buffer: Buffer.alloc(3 * 1024 * 1024 + 25_000),
-      },
-    },
-  });
-  expect(oversized.status()).toBe(413);
 });
 
 test('a marca só abre depois da conversa; o logo é só da dona', async ({ page }) => {
@@ -612,17 +374,18 @@ test('marca confirmada antes do estúdio, sem logo: só o logo reabre, mesmo com
     await page.goto(`/loja-pronta/marca/${other}`);
     await expect(page).toHaveURL(step('logo'));
   }
+  // Com a IA ligada, o logo começa sozinho; ela ainda pode mandar o dela.
+  const own = process.env.OPENAI_API_KEY ? 2 : 1;
+  if (own === 2) await expectLogo(page, 1);
   // "Já tem um logo?": a imagem dela entra no estúdio (sem gastar criação), pronta pra usar.
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
     page.getByRole('button', { name: 'Enviar a imagem do meu logo' }).click(),
   ]);
   await chooser.setFiles('public/brand/mascote.png');
-  await expectLogo(page, 1);
-  await expect(page.getByText('O logo que você mandou')).toBeVisible();
-  // Logo dela: sem ajustes de um toque (eles redesenham pela IA).
-  await expect(page.getByRole('button', { name: 'Mais simples', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Usar o logo 1' }).click();
+  await expectLogo(page, own);
+  await expect(page.getByText('O logo que você mandou', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Continuar' }).click();
   // Escolheu: volta pro painel, com o logo; a marca fecha de novo.
   await expect(page).toHaveURL(/\/loja-pronta$/);
   await page.goto('/loja-pronta/marca/logo');

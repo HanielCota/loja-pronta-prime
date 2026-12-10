@@ -1,5 +1,6 @@
 import type { OnboardingAnswers } from '@/config/onboarding';
 import { env } from '@/config/env';
+import { getVisit } from '@/features/auth/server/session';
 import { FocusOnArrival } from '@/features/loja-pronta/components/focus-on-arrival';
 import { studioSuggestions } from '../picks';
 import { loadStudioView } from '../server/load';
@@ -8,9 +9,8 @@ import { LogoStudio } from './logo-studio';
 const TITLE_ID = 'logo-titulo';
 
 /**
- * Passo 2: o logo, escolhendo vendo. Uma escolha por tela (tipo, desenho, cores, letras, fundo e
- * acabamento), com o rascunho do logo mudando a cada toque; depois a IA desenha a versão final e
- * ela escolhe um logo e segue.
+ * Passo 2: o logo, sem perguntas. Ao abrir, a IA já desenha o logo com o que ela contou na
+ * conversa; depois ela vê como fica na loja, ajusta com um toque se quiser e segue.
  */
 export async function LogoStep({
   userId,
@@ -26,7 +26,7 @@ export async function LogoStep({
   oldName: string | undefined;
   editing: boolean;
 }) {
-  const initial = await loadStudioView(userId);
+  const [initial, visit] = await Promise.all([loadStudioView(userId), getVisit()]);
   return (
     <>
       <FocusOnArrival targetId={TITLE_ID} />
@@ -38,6 +38,8 @@ export async function LogoStep({
         editing={editing}
         titleId={TITLE_ID}
         aiAvailable={Boolean(env.OPENAI_API_KEY)}
+        // Numa visita da equipe, criar gastaria a cota dela (e a visita bloqueia): não começa.
+        autoStart={!visit}
       />
     </>
   );
