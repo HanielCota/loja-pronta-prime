@@ -38,11 +38,27 @@ jobs:
       - run: bun test tests/isolated/logo-failures.test.ts
 
   integration:
-    name: PostgreSQL integration tests
+    name: PostgreSQL ${{ matrix.suite }}
     runs-on: ubuntu-latest
-    # Integração e quatro suítes do Playwright já levam ~14 min; com 15, o job era cancelado
-    # mesmo com todos os testes passando.
-    timeout-minutes: 25
+    # Em sequência, a integração e as suítes do Playwright levavam ~14 min, cada uma com um
+    # `next dev` frio. Cada suíte já cria o próprio banco, então roda num runner próprio e o CI
+    # espera só pela mais lenta (~6 min).
+    strategy:
+      # Uma suíte que falha não cancela as outras: o PR mostra todas as falhas de uma vez.
+      fail-fast: false
+      matrix:
+        include:
+          - suite: integration
+            command: bun run test:integration
+          - suite: e2e support
+            command: bun run test:e2e --config=playwright.support.config.ts
+          - suite: e2e sll-mentorship
+            command: bun run test:e2e --config=playwright.sll-mentorship.config.ts
+          - suite: e2e sll-welcome
+            command: bun run test:e2e --config=playwright.sll-welcome.config.ts
+          - suite: e2e community
+            command: bun run test:e2e --config=playwright.community.config.ts
+    timeout-minutes: 15
     container:
       # Match the browser revisions in bun.lock.
       image: mcr.microsoft.com/playwright:v1.63.0-noble
@@ -79,11 +95,7 @@ jobs:
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-
       - run: bun install --frozen-lockfile
-      - run: bun run test:integration
-      - run: bun run test:e2e --config=playwright.support.config.ts
-      - run: bun run test:e2e --config=playwright.sll-mentorship.config.ts
-      - run: bun run test:e2e --config=playwright.sll-welcome.config.ts
-      - run: bun run test:e2e --config=playwright.community.config.ts
+      - run: ${{ matrix.command }}
 
   build:
     name: Production build
