@@ -35,6 +35,27 @@ export function journeyStep(state: JourneyState): JourneyStep {
   return 'shopee';
 }
 
+/** Sem acesso ativo à Loja Pronta (reembolso, chargeback, revogação), nada vai ao SellBridge. */
+export function accountRequestDecision(input: {
+  outcome: AccountOutcome;
+  hasLojaProntaAccess: boolean;
+}): 'send' | 'pause' | 'skip' {
+  if (input.outcome !== 'pending') return 'skip';
+  return input.hasLojaProntaAccess ? 'send' : 'pause';
+}
+
+/** Só pede a montagem com a compra ativa, a loja ligada e nenhuma montagem em andamento. */
+export function setupClaimAllowed(input: {
+  hasLojaProntaAccess: boolean;
+  niche: string | null;
+  connectionStatus: JourneyState['connectionStatus'];
+  setupStatus: JourneyState['setupStatus'];
+}) {
+  if (input.hasLojaProntaAccess === false) return false;
+  if (input.niche === null || input.connectionStatus !== 'connected') return false;
+  return input.setupStatus !== 'running' && input.setupStatus !== 'completed';
+}
+
 export const NEEDS_SUPPORT_MESSAGE =
   'Estamos preparando sua conta. Nosso suporte vai falar com você.';
 export const SETUP_FAILED_MESSAGE = 'Não conseguimos publicar agora. Nosso suporte já foi avisado.';

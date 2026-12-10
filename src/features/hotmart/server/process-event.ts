@@ -20,6 +20,7 @@ import {
 import { reconcileProductAccess } from '@/features/products/server/reconcile-access';
 import {
   automaticStoreEnabled,
+  pauseSellBridgeAccountWithoutAccess,
   queueSellBridgeAccount,
 } from '@/features/automatic-store/server/flow';
 import { productIdentityConflict, resolveProductIdentity } from './product-identity';
@@ -350,6 +351,11 @@ async function applyPurchaseEvent(
         purchasedAt,
       });
     }
+  }
+
+  // Refund or chargeback: a pending SellBridge account must not be created later.
+  if (!active && linkedUserId) {
+    await pauseSellBridgeAccountWithoutAccess(tx, linkedUserId);
   }
 
   if (!active) {

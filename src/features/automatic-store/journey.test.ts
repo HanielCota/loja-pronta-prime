@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  accountRequestDecision,
   availableNiches,
   drawTemplate,
   journeyStep,
   progressSummary,
+  setupClaimAllowed,
   shopeeFailureMessage,
   type JourneyState,
 } from './journey';
@@ -113,5 +115,45 @@ describe('shopeeFailureMessage', () => {
     expect(shopeeFailureMessage('denied')).toContain('Recusar');
     expect(shopeeFailureMessage('weird')).toContain('tentar de novo');
     expect(shopeeFailureMessage(null)).toContain('tentar de novo');
+  });
+});
+
+describe('compra reembolsada ou revogada', () => {
+  test('conta pendente sem acesso à Loja Pronta é pausada e não vai ao SellBridge', () => {
+    expect(accountRequestDecision({ outcome: 'pending', hasLojaProntaAccess: false })).toBe(
+      'pause',
+    );
+  });
+
+  test('conta pendente com acesso ativo é enviada', () => {
+    expect(accountRequestDecision({ outcome: 'pending', hasLojaProntaAccess: true })).toBe('send');
+  });
+
+  test('conta já resolvida não é enviada de novo', () => {
+    expect(accountRequestDecision({ outcome: 'created', hasLojaProntaAccess: true })).toBe('skip');
+  });
+
+  test('loja ligada sem acesso à Loja Pronta não pede a montagem', () => {
+    const connected = {
+      niche: 'moda-feminina',
+      connectionStatus: 'connected',
+      setupStatus: null,
+    } as const;
+
+    expect(setupClaimAllowed({ ...connected, hasLojaProntaAccess: false })).toBe(false);
+    expect(setupClaimAllowed({ ...connected, hasLojaProntaAccess: true })).toBe(true);
+  });
+
+  test('montagem em andamento ou pronta não é pedida de novo', () => {
+    for (const setupStatus of ['running', 'completed'] as const) {
+      expect(
+        setupClaimAllowed({
+          hasLojaProntaAccess: true,
+          niche: 'moda-feminina',
+          connectionStatus: 'connected',
+          setupStatus,
+        }),
+      ).toBe(false);
+    }
   });
 });

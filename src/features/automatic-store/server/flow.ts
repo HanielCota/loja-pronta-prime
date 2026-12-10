@@ -10,13 +10,16 @@ import {
 } from '@/server/db/schema';
 import { sellBridgePageOptions } from '@/features/sellbridge/server/client';
 import { sellBridgeConnection } from '@/features/sellbridge/server/loja-pronta-bridge';
+import { effectiveProductAccess } from '@/features/products/server/eligibility';
 import { readGroupedSupplierSelections } from '@/features/sellbridge/server/suppliers';
 import {
+  accountRequestDecision,
   availableNiches,
   drawTemplate,
   journeyStep,
   PUBLISH_AUTHORIZATION_TEXT,
   PUBLISH_AUTHORIZATION_TEXT_VERSION,
+  setupClaimAllowed,
   type AccountOutcome,
 } from '../journey';
 import { buildSetupProducts } from '../setup-products';
@@ -35,6 +38,34 @@ type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 const ACCOUNT_BATCH_SIZE = 10;
 const RETRY_DELAYS_IN_MINUTES = [1, 5, 30, 120, 360] as const;
 const REFUSED_RETRY_IN_MINUTES = 720;
+// Sem acesso, a conta pendente sai da fila; uma compra nova a traz de volta (queueSellBridgeAccount).
+const PAUSED_WITHOUT_ACCESS_IN_DAYS = 365;
+const NO_ACCESS_ERROR = 'no_loja_pronta_access';
+
+type Executor = Transaction | typeof db;
+
+async function hasLojaProntaAccess(executor: Executor, userId: string) {
+  const { rows } = await executor.execute<{ allowed: boolean }>(
+    sql`select ${effectiveProductAccess(userId, 'loja-pronta')} as allowed`,
+  );
+  return rows[0]?.allowed === true;
+}
+
+/**
+ * Reembolso ou revogação: a conta pendente para de ir ao SellBridge e o CPF guardado é apagado.
+ * Roda na mesma transação do aviso da Hotmart, depois do acesso recalculado.
+ */
+export async function pauseSellBridgeAccountWithoutAccess(tx: Transaction, userId: string) {
+  if (await hasLojaProntaAccess(tx, userId)) return;
+  await tx
+    .update(sellBridgeAccounts)
+    .set({
+      pendingCpf: null,
+      lastError: NO_ACCESS_ERROR,
+      nextAttemptAt: new Date(Date.now() + PAUSED_WITHOUT_ACCESS_IN_DAYS * 86_400_000),
+    })
+    .where(and(eq(sellBridgeAccounts.userId, userId), eq(sellBridgeAccounts.outcome, 'pending')));
+}
 
 /** O caminho automático só liga com a chave da Loja Pronta configurada e a opção ativa. */
 export function automaticStoreEnabled() {
@@ -63,7 +94,11 @@ export async function queueSellBridgeAccount(
       productUcode: input.productUcode,
       purchasedAt: input.purchasedAt,
     })
-    .onConflictDoNothing({ target: sellBridgeAccounts.userId });
+    .onConflictDoUpdate({
+      target: sellBridgeAccounts.userId,
+      set: { nextAttemptAt: new Date(), lastError: null },
+      setWhere: eq(sellBridgeAccounts.outcome, 'pending'),
+    });
 }
 
 async function sendAccount(userId: string) {
@@ -81,7 +116,16 @@ async function sendAccount(userId: string) {
     .from(sellBridgeAccounts)
     .innerJoin(user, eq(user.id, sellBridgeAccounts.userId))
     .where(eq(sellBridgeAccounts.userId, userId));
-  if (row === undefined || row.outcome !== 'pending') return;
+  if (row === undefined) return;
+  const decision = accountRequestDecision({
+    outcome: row.outcome,
+    hasLojaProntaAccess: await hasLojaProntaAccess(db, userId),
+  });
+  if (decision === 'skip') return;
+  if (decision === 'pause') {
+    await db.transaction((tx) => pauseSellBridgeAccountWithoutAccess(tx, userId));
+    return;
+  }
 
   try {
     const answer = await createPartnerAccount({
@@ -136,6 +180,8 @@ export async function attachPurchaseCpf(transaction: string, cpf: string | null)
       and(
         eq(sellBridgeAccounts.transaction, transaction),
         eq(sellBridgeAccounts.outcome, 'pending'),
+        // A refund notice also carries the CPF: never keep it for a purchase without access.
+        effectiveProductAccess(sellBridgeAccounts.userId, 'loja-pronta'),
       ),
     );
 }
@@ -320,9 +366,14 @@ export async function startAutomaticSetup(userId: string) {
       .from(sellBridgeOnboarding)
       .where(eq(sellBridgeOnboarding.userId, userId))
       .for('update');
-    if (row === undefined || row.niche === null || row.connectionStatus !== 'connected')
-      return null;
-    if (row.setupStatus === 'running' || row.setupStatus === 'completed') return null;
+    if (row === undefined) return null;
+    const allowed = setupClaimAllowed({
+      hasLojaProntaAccess: await hasLojaProntaAccess(tx, userId),
+      niche: row.niche,
+      connectionStatus: row.connectionStatus,
+      setupStatus: row.setupStatus,
+    });
+    if (allowed === false || row.niche === null) return null;
     let templateId = row.templateId;
     if (templateId === null) {
       templateId = drawTemplate(await templateCandidates(), row.niche, (count) => randomInt(count));
