@@ -41,7 +41,7 @@ function partnerSettings(options: PartnerOptions) {
 const problemSchema = z.object({ code: z.string().max(100) }).loose();
 
 async function partnerRequest<T>(
-  method: 'GET' | 'POST',
+  method: 'GET' | 'POST' | 'PUT',
   path: `/${string}`,
   schema: z.ZodType<T>,
   options: PartnerOptions & { body?: unknown; idempotencyKey?: string },
@@ -235,6 +235,46 @@ export async function createAutomaticSetup(
     ...options,
     body: request,
     idempotencyKey,
+  });
+  return data;
+}
+
+/** Caminho que recebe os avisos assinados do SellBridge nesta aplicação. */
+export const SELLBRIDGE_EVENTS_PATH = '/api/sellbridge/events';
+
+/**
+ * Endereço dos avisos a partir do endereço público da aplicação. Em produção só HTTPS, para a
+ * chave de assinatura não viajar nem os avisos chegarem sem criptografia.
+ */
+export function sellBridgeEventsUrl(appUrl: string, production: boolean) {
+  if (URL.canParse(appUrl) === false) {
+    throw new Error(`The application address is not a valid URL: ${appUrl}`);
+  }
+  const url = new URL(SELLBRIDGE_EVENTS_PATH, appUrl);
+  if (production && url.protocol !== 'https:') {
+    throw new Error(`The events address must use HTTPS in production: ${url.origin}`);
+  }
+  return url.href;
+}
+
+const webhookEndpointAnswer = z.object({
+  url: z.string().max(2048),
+  secret: z.string().max(200).nullable(),
+  createdAt: z.string().max(40),
+});
+
+/**
+ * Cadastra (ou troca) o endereço dos avisos. A chave de assinatura só volta na criação ou com
+ * `rotate`: nos outros casos vem null e a chave já guardada continua valendo.
+ */
+export async function registerWebhookEndpoint(
+  url: string,
+  rotate: boolean,
+  options: PartnerOptions = {},
+) {
+  const { data } = await partnerRequest('PUT', '/webhook-endpoint', webhookEndpointAnswer, {
+    ...options,
+    body: { url, rotate },
   });
   return data;
 }

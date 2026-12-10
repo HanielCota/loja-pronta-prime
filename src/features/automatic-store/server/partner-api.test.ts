@@ -6,6 +6,8 @@ import {
   PartnerApiError,
   readCurrentTerms,
   readPartnerAccount,
+  registerWebhookEndpoint,
+  sellBridgeEventsUrl,
   recordPartnerConsents,
   startShopeeConnection,
   type PartnerFetch,
@@ -177,6 +179,52 @@ describe('partner api', () => {
     const account = await readPartnerAccount('user-1', options(linked));
 
     expect(account.ownerConfirmed).toBe(false);
+  });
+
+  test('registers the events address with PUT and returns the secret once', async () => {
+    const calls: { method: string; url: string; body: unknown; auth: string | null }[] = [];
+    const fetcher: PartnerFetch = async (url, init) => {
+      calls.push({
+        method: init.method ?? 'GET',
+        url,
+        body: JSON.parse(typeof init.body === 'string' ? init.body : 'null'),
+        auth: new Headers(init.headers).get('authorization'),
+      });
+      return json(200, {
+        data: {
+          url: 'https://loja.test/api/sellbridge/events',
+          secret: 'whsec_x',
+          createdAt: 'now',
+        },
+      });
+    };
+
+    const saved = await registerWebhookEndpoint(
+      'https://loja.test/api/sellbridge/events',
+      false,
+      options(fetcher),
+    );
+
+    expect(calls).toEqual([
+      {
+        method: 'PUT',
+        url: 'https://sellbridge.test/api/dev/v1/webhook-endpoint',
+        body: { url: 'https://loja.test/api/sellbridge/events', rotate: false },
+        auth: 'Bearer sb_dev_test',
+      },
+    ]);
+    expect(saved.secret).toBe('whsec_x');
+  });
+
+  test('builds the events address and refuses plain HTTP in production', () => {
+    expect(sellBridgeEventsUrl('https://loja.test', true)).toBe(
+      'https://loja.test/api/sellbridge/events',
+    );
+    expect(sellBridgeEventsUrl('http://127.0.0.1:3100', false)).toBe(
+      'http://127.0.0.1:3100/api/sellbridge/events',
+    );
+    expect(() => sellBridgeEventsUrl('http://loja.test', true)).toThrow('HTTPS');
+    expect(() => sellBridgeEventsUrl('not a url', true)).toThrow('valid URL');
   });
 
   test('marks network failures and 5xx as retryable', async () => {
