@@ -8,6 +8,20 @@ function envelope(type: string, data: unknown) {
 }
 
 describe('parseSellBridgeEvent', () => {
+  test('reads account.confirmed when the owner signed in to SellBridge', () => {
+    const body = envelope('account.confirmed', {
+      organizationId: 'org-1',
+      confirmedAt: '2026-12-10T12:00:00Z',
+    });
+
+    const parsed = parseSellBridgeEvent(body, id);
+
+    expect(parsed.kind).toBe('known');
+    if (parsed.kind === 'known' && parsed.event.type === 'account.confirmed') {
+      expect(parsed.event.data.organizationId).toBe('org-1');
+    }
+  });
+
   test('reads store.connected and turns a numeric shop id into text', () => {
     const body = envelope('store.connected', {
       connectionId: '0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',

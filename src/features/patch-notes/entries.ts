@@ -18,6 +18,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Quem compra a Loja Pronta passa a ter a conta de vendas criada no SellBridge logo após a compra. Na página "Minha loja", a aluna aceita os termos, autoriza a montagem, escolhe o tipo de loja e liga a conta da Shopee; a plataforma sorteia um modelo desse tipo e publica os produtos sozinha. Um quadro no canto da tela mostra quantos produtos já foram publicados, e no fim aparece "Sua loja está no ar" com o botão "Abrir minhas vendas". Fica desligado até a integração com o SellBridge ser ativada e testada numa loja real da Shopee; compras antigas continuam no caminho atual.',
       },
+      {
+        kind: 'Novo',
+        title: 'Quem já tinha conta no SellBridge confirma que é a dona (em teste)',
+        description:
+          'Quando a compra é ligada a uma conta do SellBridge que já existia, a página "Minha loja" pede que a aluna entre uma vez no SellBridge com a senha de lá antes dos termos. Depois que ela entra, a montagem segue normalmente. Quem é aluna nova não vê esse passo. Também fica desligado até a integração com o SellBridge ser ativada.',
+      },
     ],
   },
   {

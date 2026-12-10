@@ -13,10 +13,12 @@ import { sellBridgeConnection } from '@/features/sellbridge/server/loja-pronta-b
 import { effectiveProductAccess } from '@/features/products/server/eligibility';
 import { readGroupedSupplierSelections } from '@/features/sellbridge/server/suppliers';
 import {
+  accountNeedsOwnerConfirmation,
   accountRequestDecision,
   availableNiches,
   drawTemplate,
   journeyStep,
+  ownerConfirmedFromAnswer,
   PUBLISH_AUTHORIZATION_TEXT,
   PUBLISH_AUTHORIZATION_TEXT_VERSION,
   setupClaimAllowed,
@@ -26,6 +28,7 @@ import { buildSetupProducts } from '../setup-products';
 import {
   createAutomaticSetup,
   createPartnerAccount,
+  OWNER_CONFIRMATION_REQUIRED,
   PartnerApiError,
   readCurrentTerms,
   readPartnerAccount,
@@ -74,6 +77,29 @@ export function automaticStoreEnabled() {
 
 function errorCode(error: unknown) {
   return error instanceof PartnerApiError ? error.code : 'unexpected';
+}
+
+function needsOwnerConfirmation(error: unknown) {
+  return error instanceof PartnerApiError && error.code === OWNER_CONFIRMATION_REQUIRED;
+}
+
+/** O SellBridge diz que a conta ligada ainda não foi confirmada: a página volta a pedir a entrada. */
+async function forgetOwnerConfirmation(userId: string) {
+  await db
+    .update(sellBridgeAccounts)
+    .set({ ownerConfirmedAt: null })
+    .where(eq(sellBridgeAccounts.userId, userId));
+}
+
+/** O aviso de confirmação pode não ter chegado: pergunta ao SellBridge e guarda o sim. */
+async function refreshOwnerConfirmation(userId: string) {
+  const answer = await readPartnerAccount(userId).catch(() => null);
+  if (answer?.ownerConfirmed !== true) return false;
+  await db
+    .update(sellBridgeAccounts)
+    .set({ ownerConfirmedAt: new Date() })
+    .where(eq(sellBridgeAccounts.userId, userId));
+  return true;
 }
 
 /** Na compra (mesma transação): só marca a conta como pendente. A chamada acontece depois. */
@@ -145,6 +171,9 @@ async function sendAccount(userId: string) {
         outcome: answer.outcome,
         organizationId: answer.organizationId,
         supportTicketId: answer.supportTicketId ?? null,
+        ownerConfirmedAt: ownerConfirmedFromAnswer(answer.outcome, answer.ownerConfirmed)
+          ? new Date()
+          : null,
         pendingCpf: null,
         lastError: null,
         attempts: row.attempts + 1,
@@ -236,7 +265,10 @@ export async function readJourney(userId: string) {
   const outcome: AccountOutcome | null = account?.outcome ?? null;
   const state = {
     account: outcome,
-    ownerConfirmed: (account?.ownerConfirmedAt ?? null) !== null,
+    ownerConfirmed:
+      (account?.ownerConfirmedAt ?? null) !== null ||
+      (accountNeedsOwnerConfirmation({ account: outcome, ownerConfirmed: false }) &&
+        (await refreshOwnerConfirmation(userId))),
     termsAcceptedAt: onboarding?.termsAcceptedAt ?? null,
     publishAuthorizedAt: onboarding?.publishAuthorizedAt ?? null,
     niche: onboarding?.niche ?? null,
@@ -301,6 +333,7 @@ export async function acceptTermsAndAuthorization(
       },
     });
   } catch (error) {
+    if (needsOwnerConfirmation(error)) await forgetOwnerConfirmation(userId);
     throw new ConsentRefusedError(errorCode(error));
   }
   const values = {
@@ -325,7 +358,10 @@ export async function chooseNiche(userId: string, niche: string) {
 
 /** Devolve o endereço da Shopee, ou null quando a loja já estava ligada (a montagem começa). */
 export async function beginShopeeConnection(userId: string, returnUrl: string) {
-  const answer = await startShopeeConnection(userId, returnUrl);
+  const answer = await startShopeeConnection(userId, returnUrl).catch(async (error: unknown) => {
+    if (needsOwnerConfirmation(error)) await forgetOwnerConfirmation(userId);
+    throw error;
+  });
   if ('authorizationUrl' in answer) {
     await db
       .update(sellBridgeOnboarding)
@@ -444,6 +480,14 @@ export async function startAutomaticSetup(userId: string) {
     });
   } catch (error) {
     console.error('[sellbridge] Automatic setup request failed.', { code: errorCode(error) });
+    if (needsOwnerConfirmation(error)) {
+      await forgetOwnerConfirmation(userId);
+      await db
+        .update(sellBridgeOnboarding)
+        .set({ setupStatus: null, setupError: null })
+        .where(eq(sellBridgeOnboarding.userId, userId));
+      return;
+    }
     const retryable = error instanceof PartnerApiError ? error.retryable : false;
     await db
       .update(sellBridgeOnboarding)

@@ -33,6 +33,14 @@ export type JourneyStep =
   | 'live'
   | 'failed';
 
+/**
+ * Conta nova já nasce confirmada; conta ligada espera a aluna entrar uma vez no SellBridge.
+ * Sem o campo na resposta (SellBridge antigo), vale o resultado.
+ */
+export function ownerConfirmedFromAnswer(outcome: AccountOutcome, ownerConfirmed?: boolean) {
+  return ownerConfirmed ?? outcome === 'created';
+}
+
 /** Conta ligada por e-mail ou CPF: nada acontece até a aluna entrar uma vez no SellBridge. */
 export function accountNeedsOwnerConfirmation(
   state: Pick<JourneyState, 'account' | 'ownerConfirmed'>,

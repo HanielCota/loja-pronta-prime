@@ -45,11 +45,27 @@ async function applyChange(tx: Transaction, event: SellBridgeEvent) {
         .set({
           outcome,
           organizationId: event.data.organizationId,
+          ownerConfirmedAt: outcome === 'created' ? new Date() : null,
           pendingCpf: null,
           lastError: null,
         })
         .where(
           and(eq(sellBridgeAccounts.userId, subject), eq(sellBridgeAccounts.outcome, 'pending')),
+        );
+      return { storeConnected: false };
+    }
+    case 'account.confirmed': {
+      const confirmedAt = new Date(event.data.confirmedAt);
+      await tx
+        .update(sellBridgeAccounts)
+        .set({
+          ownerConfirmedAt: Number.isNaN(confirmedAt.getTime()) ? new Date() : confirmedAt,
+        })
+        .where(
+          and(
+            eq(sellBridgeAccounts.userId, subject),
+            eq(sellBridgeAccounts.organizationId, event.data.organizationId),
+          ),
         );
       return { storeConnected: false };
     }

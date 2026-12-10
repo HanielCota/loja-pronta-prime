@@ -4,6 +4,7 @@ import {
   availableNiches,
   drawTemplate,
   journeyStep,
+  ownerConfirmedFromAnswer,
   progressSummary,
   setupClaimAllowed,
   shopeeFailureMessage,
@@ -175,5 +176,18 @@ describe('compra reembolsada ou revogada', () => {
         }),
       ).toBe(false);
     }
+  });
+});
+
+describe('ownerConfirmedFromAnswer', () => {
+  test('conta nova nasce confirmada e conta ligada espera a dona', () => {
+    expect(ownerConfirmedFromAnswer('created')).toBe(true);
+    expect(ownerConfirmedFromAnswer('linked_by_email')).toBe(false);
+    expect(ownerConfirmedFromAnswer('linked_by_cpf')).toBe(false);
+  });
+
+  test('vale o que o SellBridge responde quando o campo vem', () => {
+    expect(ownerConfirmedFromAnswer('linked_by_email', true)).toBe(true);
+    expect(ownerConfirmedFromAnswer('created', false)).toBe(false);
   });
 });

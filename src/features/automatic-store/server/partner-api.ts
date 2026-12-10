@@ -96,7 +96,11 @@ const accountAnswer = z.object({
   outcome: outcomeSchema,
   organizationId: z.string().max(128).nullable(),
   supportTicketId: z.string().max(128).nullable().optional(),
+  ownerConfirmed: z.boolean().optional(),
 });
+
+/** 409 enquanto a conta ligada não foi confirmada pela dona (entrar uma vez no SellBridge). */
+export const OWNER_CONFIRMATION_REQUIRED = 'owner_confirmation_required';
 
 export type AccountRequest = {
   subject: string;

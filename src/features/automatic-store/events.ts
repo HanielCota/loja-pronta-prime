@@ -13,6 +13,7 @@ const shopeeFailure = z.enum(['denied', 'expired', 'shop_in_other_account', 'not
 const eventData = {
   'account.created': z.object({ organizationId: id }),
   'account.linked': z.object({ organizationId: id, via: z.enum(['email', 'cpf']) }),
+  'account.confirmed': z.object({ organizationId: id, confirmedAt: z.string().max(40) }),
   'account.needs_support': z.object({
     reason: z.string().max(100),
     supportTicketId: id.nullable(),
