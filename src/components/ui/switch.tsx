@@ -18,7 +18,7 @@ function Switch({ className, ...props }: ComponentProps<typeof SwitchPrimitive.R
       )}
       {...props}
     >
-      <SwitchPrimitive.Thumb className="block size-[27px] rounded-full bg-white shadow-[0_3px_8px_rgb(0_0_0/0.15),0_1px_1px_rgb(0_0_0/0.16)] data-[state=checked]:translate-x-5 motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out forced-colors:bg-[ButtonText]" />
+      <SwitchPrimitive.Thumb className="block size-[27px] rounded-full bg-white shadow-[0_3px_8px_rgb(0_0_0/0.15),0_1px_1px_rgb(0_0_0/0.16)] data-[state=checked]:translate-x-5 motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-fluid forced-colors:bg-[ButtonText]" />
     </SwitchPrimitive.Root>
   );
 }

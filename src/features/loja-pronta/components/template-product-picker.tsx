@@ -95,7 +95,7 @@ export function TemplateProductPicker({
                 <label
                   className={cn(
                     cardBase,
-                    'cursor-pointer transition-[background-color,border-color,transform] duration-100 active:scale-[0.98] motion-reduce:active:scale-100',
+                    'cursor-pointer transition-[background-color,border-color,transform] duration-100 ease-fluid active:scale-[0.98] motion-reduce:active:scale-100',
                     'has-disabled:cursor-not-allowed has-disabled:opacity-50',
                     optionFocus,
                     optionChecked,
