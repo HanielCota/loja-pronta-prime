@@ -61,6 +61,62 @@ describe('parseSellBridgeEvent', () => {
     });
   });
 
+  test('reads account.linked while the organization is still unknown', () => {
+    const body = envelope('account.linked', { organizationId: null, via: 'email' });
+
+    const parsed = parseSellBridgeEvent(body, id);
+
+    expect(parsed.kind).toBe('known');
+    if (parsed.kind === 'known' && parsed.event.type === 'account.linked') {
+      expect(parsed.event.data.organizationId).toBeNull();
+    }
+  });
+
+  // One payload per event, shaped as SellBridge sends it (contract, section 3).
+  const setupId = '0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4';
+  const sellBridgePayloads: ReadonlyArray<[string, unknown]> = [
+    ['account.created', { organizationId: 'org-1' }],
+    ['account.linked', { organizationId: null, via: 'cpf' }],
+    ['account.confirmed', { organizationId: 'org-1', confirmedAt: '2026-12-11T09:25:00.000Z' }],
+    ['account.needs_support', { reason: 'loja_pronta_email_in_other_area', supportTicketId: null }],
+    [
+      'store.connected',
+      {
+        connectionId: setupId,
+        storeId: 'store-1',
+        shopId: '123',
+        shopName: 'Loja da Maria',
+        shopUrl: 'https://shopee.com.br/shop/123',
+      },
+    ],
+    ['store.connection_failed', { connectionId: setupId, reason: 'denied' }],
+    [
+      'setup.product_published',
+      { setupId, productId: 'p-1', listingId: null, listingUrl: null, published: 1, total: 3 },
+    ],
+    [
+      'setup.product_failed',
+      { setupId, productId: 'p-2', code: 'no_stock', published: 0, failed: 0, total: 3 },
+    ],
+    [
+      'setup.completed',
+      {
+        setupId,
+        published: 1,
+        failed: 1,
+        skipped: 1,
+        shopUrl: 'https://shopee.com.br/shop/123',
+      },
+    ],
+    ['setup.failed', { setupId, code: 'nothing_published', failed: 2, skipped: 1 }],
+  ];
+
+  test.each(sellBridgePayloads)('reads %s as SellBridge sends it', (type, data) => {
+    const parsed = parseSellBridgeEvent(envelope(type, data), id);
+
+    expect(parsed.kind).toBe('known');
+  });
+
   test('refuses a shop link that is not http or https', () => {
     const body = envelope('setup.completed', {
       setupId: '0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',

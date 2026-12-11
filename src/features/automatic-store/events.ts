@@ -12,7 +12,8 @@ const shopeeFailure = z.enum(['denied', 'expired', 'shop_in_other_account', 'not
 /** Os avisos que a Loja Pronta entende (contrato, seção 3). Outros tipos são aceitos e ignorados. */
 const eventData = {
   'account.created': z.object({ organizationId: id }),
-  'account.linked': z.object({ organizationId: id, via: z.enum(['email', 'cpf']) }),
+  // A linked account stays pending until its owner signs in; the ID arrives in account.confirmed.
+  'account.linked': z.object({ organizationId: id.nullable(), via: z.enum(['email', 'cpf']) }),
   'account.confirmed': z.object({ organizationId: id, confirmedAt: z.string().max(40) }),
   'account.needs_support': z.object({
     reason: z.string().max(100),
