@@ -79,6 +79,8 @@ data. It records confirmed active listing IDs and shows completion in the studen
 Activation depends on the official template, subaccount permissions and a controlled pilot.
 See [assisted delivery operations](SHOPEE-ASSISTED-DELIVERY.md).
 
+Com a loja automática ligada (`SELLBRIDGE_AUTOMATIC_SETUP=on`), toda compradora da Loja Pronta vai para `/minha-loja`: a conta no SellBridge é criada na primeira visita (inclusive para quem comprou antes ou recebeu acesso pelo painel) e a plataforma escolhe o fornecedor e os produtos pelo modelo de loja. As telas abaixo ficam só para quando a opção está desligada.
+
 A marca sai pronta sozinha; a aluna conta como imagina a loja e prepara a conta. A interface tem uma decisão por tela, texto simples e respostas salvas para continuar depois. A jornada usa 7 fases no banco, agrupadas em 3 etapas na interface:
 
 | Fase | O que a aluna faz                                            | Situação atual                                                                   |

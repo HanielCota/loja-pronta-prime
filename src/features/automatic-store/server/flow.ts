@@ -1,16 +1,23 @@
 import { randomInt } from 'node:crypto';
-import { and, asc, eq, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import { db } from '@/server/db';
 import {
+  hotmartProductMappings,
+  hotmartPurchases,
   sellBridgeAccounts,
   sellBridgeOnboarding,
   sellBridgeSetupItems,
+  storeBrand,
   storeTemplates,
   user,
 } from '@/server/db/schema';
 import { SellBridgeError, sellBridgePageOptions } from '@/features/sellbridge/server/client';
 import { sellBridgeConnection } from '@/features/sellbridge/server/loja-pronta-bridge';
-import { effectiveProductAccess } from '@/features/products/server/eligibility';
+import {
+  effectiveProductAccess,
+  hotmartAreaNotRevoked,
+  hotmartPurchaseInTerm,
+} from '@/features/products/server/eligibility';
 import { readGroupedSupplierSelections } from '@/features/sellbridge/server/suppliers';
 import {
   accountNeedsOwnerConfirmation,
@@ -48,6 +55,8 @@ const REFUSED_RETRY_IN_MINUTES = 720;
 const PAUSED_WITHOUT_ACCESS_IN_DAYS = 365;
 const NO_ACCESS_ERROR = 'no_loja_pronta_access';
 const STORE_PAGE = '/minha-loja';
+// Acesso liberado pelo admin, sem compra na Hotmart: o SellBridge recebe esta marca no lugar do produto.
+const MANUAL_GRANT_PRODUCT = 'manual-grant';
 
 type Executor = Transaction | typeof db;
 
@@ -259,6 +268,52 @@ export async function processPendingSellBridgeAccounts() {
 
 export type Journey = NonNullable<Awaited<ReturnType<typeof readJourney>>>;
 
+/**
+ * Quem comprou antes do caminho automático (ou recebeu acesso pelo admin) não tinha conta no
+ * SellBridge e caía na escolha manual de fornecedor e produtos. Agora a conta entra na fila na
+ * primeira visita, com a compra mais recente da Hotmart; sem compra, com o acesso liberado.
+ */
+async function enrollExistingBuyer(userId: string) {
+  return db.transaction(async (tx) => {
+    if (!(await hasLojaProntaAccess(tx, userId))) return false;
+    const [purchase] = await tx
+      .select({
+        transaction: hotmartPurchases.transaction,
+        productUcode: hotmartPurchases.productUcode,
+        purchasedAt: hotmartPurchases.purchasedAt,
+      })
+      .from(hotmartPurchases)
+      .innerJoin(
+        hotmartProductMappings,
+        eq(hotmartProductMappings.productUcode, hotmartPurchases.productUcode),
+      )
+      .where(
+        and(
+          eq(hotmartPurchases.userId, userId),
+          eq(hotmartProductMappings.access, 'loja-pronta'),
+          isNotNull(hotmartPurchases.purchasedAt),
+          hotmartPurchaseInTerm(),
+          hotmartAreaNotRevoked(),
+        ),
+      )
+      .orderBy(desc(hotmartPurchases.purchasedAt))
+      .limit(1);
+    await queueSellBridgeAccount(
+      tx,
+      purchase?.purchasedAt
+        ? { userId, ...purchase, purchasedAt: purchase.purchasedAt, cpf: null }
+        : {
+            userId,
+            transaction: `manual-grant:${userId}`,
+            productUcode: MANUAL_GRANT_PRODUCT,
+            purchasedAt: new Date(),
+            cpf: null,
+          },
+    );
+    return true;
+  });
+}
+
 /** Estado da aluna. Ao abrir a página, tenta de novo a conta pendente (o "próximo login"). */
 export async function readJourney(userId: string) {
   if (automaticStoreEnabled() === false) return null;
@@ -270,6 +325,9 @@ export async function readJourney(userId: string) {
     })
     .from(sellBridgeAccounts)
     .where(eq(sellBridgeAccounts.userId, userId));
+  if (account === undefined && (await enrollExistingBuyer(userId))) {
+    account = { outcome: 'pending', nextAttemptAt: new Date(0), ownerConfirmedAt: null };
+  }
   if (account?.outcome === 'pending' && account.nextAttemptAt <= new Date()) {
     await sendAccount(userId);
     [account] = await db
@@ -457,12 +515,20 @@ async function buildSetupRequest(
     resolved.selected.map(({ requestedId, product }) => ({ ...product, id: requestedId })),
   );
   if (products.length === 0) throw new PartnerApiError('nothing_to_publish', 422);
+  // Quem já fez a conversa tem a própria marca pronta: a loja sai com ela, não com a do modelo.
+  const [brand] = await db
+    .select({ name: storeBrand.name, description: storeBrand.description })
+    .from(storeBrand)
+    .where(and(eq(storeBrand.userId, userId), isNotNull(storeBrand.completedAt)));
   return {
     subject: userId,
     supplierId: template.supplierId,
     mode: 'automatic',
     products,
-    profile: { name: template.storeName, description: template.description },
+    profile: {
+      name: brand?.name ?? template.storeName,
+      description: brand?.description ?? template.description,
+    },
   };
 }
 

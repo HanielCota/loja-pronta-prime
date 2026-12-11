@@ -6,7 +6,7 @@ import {
   SetupReceiptPendingError,
 } from '@/features/automatic-store/server/apply-event';
 import type { SellBridgeEvent } from '@/features/automatic-store/events';
-import { startAutomaticSetup } from '@/features/automatic-store/server/flow';
+import { readJourney, startAutomaticSetup } from '@/features/automatic-store/server/flow';
 import { db } from '@/server/db';
 import {
   manualProductGrants,
@@ -134,6 +134,56 @@ test('setup retries send the saved request even when the original catalog is una
       else process.env[name] = value;
     }
     await db.delete(sellBridgeSetupItems).where(eq(sellBridgeSetupItems.setupId, setupId));
+    await db.delete(user).where(eq(user.id, subject));
+  }
+});
+
+test('a buyer without a SellBridge account is enrolled on her first visit', async () => {
+  const subject = randomUUID();
+  const env = {
+    SELLBRIDGE_AUTOMATIC_SETUP: 'on',
+    SELLBRIDGE_DEV_API_KEY: 'sb_dev_test',
+    SELLBRIDGE_BRIDGE_ORIGIN: 'https://sellbridge.example.invalid',
+    SELLBRIDGE_BRIDGE_SECRET: 'b'.repeat(32),
+    SELLBRIDGE_WEBHOOK_SECRET: 'w'.repeat(32),
+  };
+  const previousEnv = Object.keys(env).map((name) => [name, process.env[name]] as const);
+  Object.assign(process.env, env);
+  const bodies: unknown[] = [];
+  const send = async (url: Parameters<typeof fetch>[0], options: Parameters<typeof fetch>[1]) => {
+    expect(String(url)).toBe('https://sellbridge.example.invalid/api/dev/v1/accounts');
+    bodies.push(JSON.parse(String(options?.body)));
+    return Response.json({ data: { outcome: 'created', organizationId: 'org_1' } });
+  };
+  const fetcher = spyOn(globalThis, 'fetch').mockImplementation(
+    Object.assign(send, { preconnect: fetch.preconnect }),
+  );
+
+  try {
+    await db
+      .insert(user)
+      .values({ id: subject, email: `${subject}@example.invalid`, name: 'Aluna' });
+    // Sem acesso, nada é criado: a aluna continua fora do caminho automático.
+    expect((await readJourney(subject))?.account).toBeNull();
+    expect(bodies).toHaveLength(0);
+
+    await db.insert(manualProductGrants).values({ userId: subject, product: 'loja-pronta' });
+    expect(await readJourney(subject)).toMatchObject({ account: 'created', step: 'terms' });
+    expect(bodies).toEqual([
+      expect.objectContaining({
+        subject,
+        purchase: expect.objectContaining({
+          transaction: `manual-grant:${subject}`,
+          productUcode: 'manual-grant',
+        }),
+      }),
+    ]);
+  } finally {
+    fetcher.mockRestore();
+    for (const [name, value] of previousEnv) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
     await db.delete(user).where(eq(user.id, subject));
   }
 });

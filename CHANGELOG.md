@@ -3,6 +3,18 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-12-11
+
+- Every Loja Pronta buyer now takes the automatic store path. `readJourney` enrolls a buyer with
+  Loja Pronta access and no `sellbridge_accounts` row (pre-launch Hotmart buyers and manual
+  grants), using her latest in-term Hotmart purchase or a `manual-grant:<userId>` placeholder.
+  A new `loja-pronta/layout.tsx` sends every legacy Loja Pronta page (suppliers, products,
+  Shopee connection, conversation) to `/minha-loja` once the journey has an account. Route
+  handlers (logo, fonts, SellBridge bridge) are unaffected. The automatic setup profile uses
+  the student's confirmed brand name and description when she has one. Requires
+  `SELLBRIDGE_AUTOMATIC_SETUP=on` in production; SellBridge must accept the `manual-grant`
+  purchase placeholder. Loose size and color products are still published one by one.
+
 ## 2026-12-10
 
 - The onboarding counter no longer grows mid-conversation: `stepHeader`/`stepTitle` count only
