@@ -92,12 +92,15 @@ describe('modelos de loja', () => {
     expect(parseTemplateProductIds(new FormData())).toEqual({ ok: true, ids: [] });
   });
 
-  test('recusa mais de cinco produtos e IDs que não são da lista', () => {
-    const six = formWith([1, 2, 3, 4, 5, 6].map((n) => ['product', id(n)]));
-    expect(parseTemplateProductIds(six)).toEqual({
+  test('recusa mais de vinte produtos e IDs que não são da lista', () => {
+    const wide = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+    const twenty = Array.from({ length: 20 }, (_, n): [string, string] => ['product', wide(n + 1)]);
+    expect(parseTemplateProductIds(formWith(twenty))).toMatchObject({ ok: true });
+    const tooMany = formWith([...twenty, ['keep', wide(21)]]);
+    expect(parseTemplateProductIds(tooMany)).toEqual({
       ok: false,
       reason: 'limit',
-      error: 'Escolha até 5 produtos. Você marcou 6.',
+      error: 'Escolha até 20 produtos. Você marcou 21.',
     });
     expect(parseTemplateProductIds(formWith([['product', 'SKU-1']]))).toEqual({
       ok: false,
@@ -108,7 +111,7 @@ describe('modelos de loja', () => {
 
   test('conta os produtos pra lista', () => {
     expect(storeTemplateProductsLabel(0)).toBe('Sem produtos ainda');
-    expect(storeTemplateProductsLabel(3)).toBe('3 de 5 produtos');
-    expect(storeTemplateProductsLabel(5)).toBe('5 produtos');
+    expect(storeTemplateProductsLabel(3)).toBe('3 de 20 produtos');
+    expect(storeTemplateProductsLabel(20)).toBe('20 produtos');
   });
 });

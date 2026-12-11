@@ -36,6 +36,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Quem comprou antes da loja automática, ou recebeu acesso pelo painel, caía na tela antiga e tinha que escolher fornecedor e marcar produtos. Agora, ao abrir a Loja Pronta, a conta de vendas dela é criada sozinha e ela vai para "Minha loja", onde a plataforma escolhe o fornecedor e os produtos. Os endereços antigos (fornecedores, produtos, conexão da Shopee e conversa) também levam para lá. Quem já fez a conversa tem a loja montada com o próprio nome e texto da marca. Tudo isso só vale com a loja automática ligada no servidor; tamanhos e cores que o fornecedor cadastrou como produtos separados ainda não viram um anúncio só.',
       },
+      {
+        kind: 'Melhoria',
+        title: 'Modelos de loja com até 20 produtos e variações juntas',
+        description:
+          'Em "Modelos de loja", cada modelo agora aceita até 20 produtos (antes eram 5). Na escolha dos produtos, as cores e tamanhos que o fornecedor cadastrou separados, como "Chinelo - Azul 36" e "Chinelo - Azul 37", aparecem num cartão só. Toque no cartão para abrir e marcar as cores e os tamanhos. Cada cor e tamanho marcado conta como 1 dos 20 e continua virando um anúncio separado na Shopee. A lista mostra 100 itens por página, e um produto dividido entre duas páginas aparece inteiro na primeira.',
+      },
     ],
   },
   {

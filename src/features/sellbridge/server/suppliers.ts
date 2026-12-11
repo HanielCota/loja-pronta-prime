@@ -96,6 +96,8 @@ type CatalogPage = {
   savedSupplier?: { id: string; page: number };
   grouped?: boolean;
   selectedIds?: string[];
+  /** Itens por página na lista agrupada (a SellBridge aceita até 100). */
+  pageSize?: number;
 };
 
 type AvailabilityCheck = { expiresAt: number; page: Promise<number | null> };
@@ -152,13 +154,14 @@ async function readApprovedProductPage(
   options: SellBridgeOptions,
   grouped: boolean,
   selectedIds: string[] = [],
+  pageSize = productPageSize,
 ) {
   try {
     if (grouped) {
       const { result } = await readGroupedProductPage(
         supplierId,
         page,
-        productPageSize,
+        pageSize,
         selectedIds,
         options,
       );
@@ -212,6 +215,20 @@ function readGroupedProductPage(
     query,
     options,
   );
+}
+
+/** Uma página crua da lista agrupada: o modelo de loja usa pra completar produtos cortados. */
+export async function readGroupedChoices(
+  supplierId: string,
+  page: number,
+  pageSize: number,
+  options = sellBridgePageOptions,
+) {
+  const { result } = await readGroupedProductPage(supplierId, page, String(pageSize), [], options);
+  return result.data.map(({ imageUrls, description: _description, ...choice }) => ({
+    ...choice,
+    imageUrl: firstPhotoUrl(imageUrls),
+  }));
 }
 
 export async function readGroupedSupplierSelections(
@@ -325,6 +342,7 @@ export async function readMemberSupplierCatalog(
     savedSupplier,
     grouped = false,
     selectedIds,
+    pageSize,
   }: CatalogPage,
   options?: SellBridgeOptions,
 ) {
@@ -376,6 +394,7 @@ export async function readMemberSupplierCatalog(
     requestOptions,
     grouped,
     selectedIds,
+    pageSize === undefined ? undefined : String(pageSize),
   );
   const firstProductPage = result?.products.length
     ? productPage

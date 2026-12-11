@@ -5,6 +5,16 @@ recorded separately from code integration.
 
 ## 2026-12-11
 
+- Store templates accept up to 20 products (`STORE_TEMPLATE_PRODUCTS`; migration 0114 raises the
+  `store_templates_products_count_check` constraint from 5 to 20). The template picker
+  reads the SellBridge `/choices` list 100 items per page (the API maximum) and groups items
+  the supplier registered as separate products by the title before the last " - ", splitting
+  the suffix into colour and size (`template-product-groups.ts`). `readTemplatePickerPage`
+  spends up to two extra reads (the previous page's last item and the next page) so a product
+  split across pages shows whole on the page where it starts. Each chosen variation is still
+  its own SellBridge product and counts toward the 20; the SellBridge `/store-setups` contract
+  has not been checked for a product limit above five.
+
 - Add the 2026-12-09 Zé Mauro mentorship live recording to `data/mentorship/content.json`
   with its own one-time release key (`mentorship-recording-2026-12-09`).
 - Every Loja Pronta buyer now takes the automatic store path. `readJourney` enrolls a buyer with

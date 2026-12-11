@@ -10,7 +10,7 @@ import { TemplateProductPicker } from '@/features/loja-pronta/components/templat
 import { saveStoreTemplateProducts } from '@/features/loja-pronta/server/store-template-actions';
 import {
   getStoreTemplate,
-  readTemplateCatalog,
+  readTemplatePickerPage,
 } from '@/features/loja-pronta/server/store-templates';
 import {
   STORE_TEMPLATE_PRODUCTS,
@@ -75,7 +75,7 @@ export default async function StoreTemplateProductsPage({
   // A consulta gasta a cota da chave da SellBridge, a mesma das alunas: o limite vale aqui também.
   const allowed = await consumeAttempt('sellBridgePerUser', user.id);
   const result = allowed
-    ? await readTemplateCatalog({ supplierPage, productPage, supplierId, selectedIds: savedIds })
+    ? await readTemplatePickerPage({ supplierPage, productPage, supplierId, selectedIds: savedIds })
     : ({ kind: 'error', code: 'rate_limited' } as const);
   const notice = results.get(getParam(query.resultado) ?? '');
   const pageIds = new Set(result.kind === 'products' ? result.products.map((p) => p.id) : []);
@@ -134,10 +134,7 @@ export default async function StoreTemplateProductsPage({
                       </p>
                     ) : null}
                     <Button asChild variant={current ? 'default' : 'soft'} className="mt-2">
-                      <Link
-                        href={href(supplierPage, supplier.id, supplier.firstProductPage)}
-                        prefetch={false}
-                      >
+                      <Link href={href(supplierPage, supplier.id)} prefetch={false}>
                         Ver produtos
                         <ArrowRight aria-hidden="true" className="rtl:rotate-180" />
                       </Link>
