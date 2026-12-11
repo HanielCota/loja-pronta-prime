@@ -42,6 +42,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Em "Modelos de loja", cada modelo agora aceita até 20 produtos (antes eram 5). Na escolha dos produtos, as cores e tamanhos que o fornecedor cadastrou separados, como "Chinelo - Azul 36" e "Chinelo - Azul 37", aparecem num cartão só. Toque no cartão para abrir e marcar as cores e os tamanhos. Cada cor e tamanho marcado conta como 1 dos 20 e continua virando um anúncio separado na Shopee. A lista mostra 100 itens por página, e um produto dividido entre duas páginas aparece inteiro na primeira.',
       },
+      {
+        kind: 'Melhoria',
+        title: 'Movimentos mais leves e no lugar certo',
+        description:
+          'As setinhas das listas não andam mais ao passar o mouse, e as barras de progresso respondem mais rápido. A janela de confirmação do painel e o quadro "Montando sua loja" agora entram e saem suavemente, o ícone de "Sua loja está no ar" aparece com um destaque leve e o botão "Copiar" mostra o check crescendo. Ao reordenar no painel, a linha arrastada acompanha o mouse sem atraso. Com "Reduzir animações" ligado, tudo isso só esmaece ou troca na hora.',
+      },
     ],
   },
   {

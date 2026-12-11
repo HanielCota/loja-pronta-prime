@@ -571,7 +571,7 @@ function ExpandableRow({
           if (open && event.target === event.currentTarget) revealPanel();
         }}
         className={cn(
-          'grid motion-safe:transition-[grid-template-rows] motion-safe:duration-300 motion-safe:ease-out',
+          'grid motion-safe:transition-[grid-template-rows] motion-safe:duration-300 motion-safe:ease-fluid',
           open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
         )}
       >

@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 
 // Entra com fade + leve deslize; com movimento reduzido, só o fade.
 const alertVariants = cva(
-  "relative grid w-full animate-in gap-0.5 rounded-2xl px-4 py-3.5 text-left text-sm duration-200 fade-in-0 slide-in-from-top-1 has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-3 motion-reduce:slide-in-from-top-0 *:[svg]:row-span-2 *:[svg]:translate-y-px *:[svg:not([class*='size-'])]:size-5",
+  "relative grid w-full animate-in gap-0.5 rounded-2xl px-4 py-3.5 text-left text-sm duration-200 ease-fluid fade-in-0 slide-in-from-top-1 has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-3 motion-reduce:slide-in-from-top-0 *:[svg]:row-span-2 *:[svg]:translate-y-px *:[svg:not([class*='size-'])]:size-5",
   {
     variants: {
       variant: {

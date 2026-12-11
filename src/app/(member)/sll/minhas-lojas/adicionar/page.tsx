@@ -109,10 +109,7 @@ function PlatformStep() {
                   A plataforma confirmada para esta jornada.
                 </span>
               </span>
-              <ChevronRightIcon
-                aria-hidden="true"
-                className="size-5 shrink-0 text-link motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5"
-              />
+              <ChevronRightIcon aria-hidden="true" className="size-5 shrink-0 text-link" />
             </Link>
           </li>
           <li className="flex min-h-20 items-center gap-4 rounded-2xl border border-border bg-muted p-4 forced-colors:border-[CanvasText]">

@@ -119,10 +119,5 @@ export function SllListRow({ icon, iconTone, title, detail, href, badge }: SllLi
 
 function RowArrow({ external }: { external: boolean }) {
   const Icon = external ? ArrowUpRight : ChevronRight;
-  return (
-    <Icon
-      aria-hidden="true"
-      className="size-5 shrink-0 text-muted-foreground motion-safe:transition-transform motion-safe:duration-150 group-hover:motion-safe:translate-x-0.5"
-    />
-  );
+  return <Icon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />;
 }

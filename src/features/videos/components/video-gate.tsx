@@ -79,7 +79,7 @@ export function VideoGate({
           {/* Desliza (transform) em vez de crescer (width): o vídeo atualiza a barra várias vezes
               por segundo, e assim o navegador não recalcula o layout a cada vez. */}
           <div
-            className="h-full rounded-full bg-progress transition-transform duration-500 motion-reduce:transition-none"
+            className="h-full rounded-full bg-progress transition-transform duration-250 motion-reduce:transition-none"
             style={{
               transform: `translateX(${(ready ? 1 : Math.min(1, fraction / minWatch)) * 100 - 100}%)`,
             }}
