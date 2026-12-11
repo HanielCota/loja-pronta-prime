@@ -10,6 +10,17 @@ export type PatchNoteDay = {
 /** Curated daily notes, newest first. Dates follow America/Sao_Paulo. */
 export const patchNotes: readonly PatchNoteDay[] = [
   {
+    date: '2026-12-11',
+    changes: [
+      {
+        kind: 'Correção',
+        title: 'Todas as alunas da Loja Pronta vão para a loja automática',
+        description:
+          'Quem comprou antes da loja automática, ou recebeu acesso pelo painel, caía na tela antiga e tinha que escolher fornecedor e marcar produtos. Agora, ao abrir a Loja Pronta, a conta de vendas dela é criada sozinha e ela vai para "Minha loja", onde a plataforma escolhe o fornecedor e os produtos. Os endereços antigos (fornecedores, produtos, conexão da Shopee e conversa) também levam para lá. Quem já fez a conversa tem a loja montada com o próprio nome e texto da marca. Tudo isso só vale com a loja automática ligada no servidor; tamanhos e cores que o fornecedor cadastrou como produtos separados ainda não viram um anúncio só.',
+      },
+    ],
+  },
+  {
     date: '2026-12-10',
     changes: [
       {
