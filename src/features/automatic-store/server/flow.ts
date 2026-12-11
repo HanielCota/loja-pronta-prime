@@ -22,7 +22,6 @@ import { readGroupedSupplierSelections } from '@/features/sellbridge/server/supp
 import {
   accountNeedsOwnerConfirmation,
   accountRequestDecision,
-  availableNiches,
   drawTemplate,
   journeyStep,
   ownerConfirmedFromAnswer,
@@ -352,7 +351,6 @@ export async function readJourney(userId: string) {
         (await refreshOwnerConfirmation(userId))),
     termsAcceptedAt: onboarding?.termsAcceptedAt ?? null,
     publishAuthorizedAt: onboarding?.publishAuthorizedAt ?? null,
-    niche: onboarding?.niche ?? null,
     connectionStatus: onboarding?.connectionStatus ?? null,
     setupStatus: onboarding?.setupStatus ?? null,
   };
@@ -381,10 +379,6 @@ async function templateCandidates() {
     })
     .from(storeTemplates)
     .where(sql`${storeTemplates.supplierId} is not null`);
-}
-
-export async function listNiches() {
-  return availableNiches(await templateCandidates());
 }
 
 export { readCurrentTerms };
@@ -434,15 +428,6 @@ export async function acceptTermsAndAuthorization(
     .insert(sellBridgeOnboarding)
     .values({ userId, ...values })
     .onConflictDoUpdate({ target: sellBridgeOnboarding.userId, set: values });
-}
-
-export async function chooseNiche(userId: string, niche: string) {
-  if ((await listNiches()).includes(niche) === false) return false;
-  await db
-    .update(sellBridgeOnboarding)
-    .set({ niche })
-    .where(eq(sellBridgeOnboarding.userId, userId));
-  return true;
 }
 
 /** Devolve o endereço da Shopee, ou null quando a loja já estava ligada (a montagem começa). */
@@ -558,14 +543,16 @@ export async function startAutomaticSetup(userId: string) {
     if (!account?.ownerConfirmedAt || !row.publishAuthorizedAt) return null;
     const allowed = setupClaimAllowed({
       hasLojaProntaAccess: await hasLojaProntaAccess(tx, userId),
-      niche: row.niche,
       connectionStatus: row.connectionStatus,
       setupStatus: row.setupStatus,
     });
-    if (allowed === false || row.niche === null) return null;
+    if (allowed === false) return null;
     const templateId =
       row.templateId ??
       drawTemplate(await templateCandidates(), row.niche, (count) => randomInt(count));
+    // Nenhum modelo completo ainda: a loja espera montando, e o worker tenta de novo depois. Um
+    // envio já salvo (repetição depois de falha) não precisa de modelo: manda os mesmos bytes.
+    if (templateId === null && row.setupRequest === null) return null;
     await tx
       .update(sellBridgeOnboarding)
       .set({ templateId, setupStatus: 'sending', setupError: null })
@@ -671,7 +658,6 @@ export async function retryStalledSetups() {
         eq(sellBridgeOnboarding.connectionStatus, 'connected'),
         isNotNull(sellBridgeAccounts.ownerConfirmedAt),
         isNotNull(sellBridgeOnboarding.publishAuthorizedAt),
-        isNotNull(sellBridgeOnboarding.niche),
         effectiveProductAccess(sellBridgeOnboarding.userId, 'loja-pronta'),
         or(
           isNull(sellBridgeOnboarding.setupStatus),

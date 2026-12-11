@@ -36,8 +36,8 @@ describe('regras da visita', () => {
     }
   });
 
-  test('termos, tipo de loja e ligar a Shopee na loja automática são atos da aluna', () => {
-    for (const name of ['acceptTermsAction', 'chooseNicheAction', 'connectShopeeAction']) {
+  test('termos e ligar a Shopee na loja automática são atos da aluna', () => {
+    for (const name of ['acceptTermsAction', 'connectShopeeAction']) {
       expect(visitRuleFor(name).kind).toBe('blocked');
     }
   });
