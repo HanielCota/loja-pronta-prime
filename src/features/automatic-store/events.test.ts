@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { parseSellBridgeEvent } from './events';
+import { parseSellBridgeEvent, refusedEventCode } from './events';
 
 const id = '3f2b8a7e-1c4d-4e5f-8a9b-0c1d2e3f4a5b';
 
@@ -44,6 +44,9 @@ describe('parseSellBridgeEvent', () => {
 
     expect(parseSellBridgeEvent(body, '00000000-0000-4000-8000-000000000000')).toEqual({
       kind: 'invalid',
+      type: 'account.created',
+      subject: 'user-1',
+      fields: ['id'],
     });
   });
 
@@ -58,6 +61,9 @@ describe('parseSellBridgeEvent', () => {
   test('refuses a known type with broken data', () => {
     expect(parseSellBridgeEvent(envelope('setup.completed', { setupId: 'x' }), id)).toEqual({
       kind: 'invalid',
+      type: 'setup.completed',
+      subject: 'user-1',
+      fields: ['data.setupId', 'data.published', 'data.failed', 'data.skipped'],
     });
   });
 
@@ -70,6 +76,38 @@ describe('parseSellBridgeEvent', () => {
       shopUrl: 'javascript:alert(1)',
     });
 
-    expect(parseSellBridgeEvent(body, id)).toEqual({ kind: 'invalid' });
+    expect(parseSellBridgeEvent(body, id)).toMatchObject({
+      kind: 'invalid',
+      fields: ['data.shopUrl'],
+    });
+  });
+
+  test('names the broken envelope fields when even the envelope is wrong', () => {
+    expect(parseSellBridgeEvent({ id, type: 'store.connected' }, id)).toEqual({
+      kind: 'invalid',
+      type: null,
+      subject: null,
+      fields: ['createdAt', 'subject', 'data'],
+    });
+  });
+
+  test('never puts the values of the event in the code, only type and field names', () => {
+    const body = envelope('store.connection_failed', {
+      connectionId: '0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+      reason: 'maria@example.com',
+    });
+    const parsed = parseSellBridgeEvent(body, id);
+
+    expect(parsed.kind).toBe('invalid');
+    if (parsed.kind === 'invalid') {
+      expect(refusedEventCode(parsed)).toBe('invalid_event:store.connection_failed:data.reason');
+    }
+  });
+
+  test('builds a safe code without a type', () => {
+    expect(refusedEventCode({ type: null, fields: ['corpo'] })).toBe(
+      'invalid_event:sem_tipo:corpo',
+    );
+    expect(refusedEventCode({ type: '<x>', fields: ['a b'] })).toBe('invalid_event:x:ab');
   });
 });
