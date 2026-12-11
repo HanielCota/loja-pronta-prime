@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { parseSellBridgeEvent } from '@/features/automatic-store/events';
+import { parseSellBridgeEvent, refusedEventCode } from '@/features/automatic-store/events';
 import { verifySellBridgeSignature } from '@/features/automatic-store/webhook-signature';
 import {
   applySellBridgeEvent,
@@ -11,8 +11,8 @@ import { reportFlowFailure } from '@/features/automatic-store/server/report-fail
 
 const EVENTS_PATH = '/api/sellbridge/events';
 
-function reportRefusedEvent(code: 'invalid_event' | 'not_saved') {
-  return reportFlowFailure({ failure: 'event', userId: null, code, path: EVENTS_PATH });
+function reportRefusedEvent(code: string, userId: string | null = null) {
+  return reportFlowFailure({ failure: 'event', userId, code, path: EVENTS_PATH });
 }
 
 const MAX_EVENT_BYTES = 64_000;
@@ -53,14 +53,16 @@ export async function POST(request: Request) {
   try {
     body = JSON.parse(rawBody);
   } catch {
-    await reportRefusedEvent('invalid_event');
+    await reportRefusedEvent('invalid_event:json');
     return NextResponse.json({ error: 'Aviso inválido.' }, { status: 400 });
   }
 
   const parsed = parseSellBridgeEvent(body, eventId);
   if (parsed.kind === 'invalid') {
-    console.warn('[sellbridge] Event refused.', { reason: 'invalid_event' });
-    await reportRefusedEvent('invalid_event');
+    // Tipo e nomes dos campos que não bateram com o contrato: mostra o que o SellBridge mudou.
+    const code = refusedEventCode(parsed);
+    console.warn('[sellbridge] Event refused.', { reason: code });
+    await reportRefusedEvent(code, parsed.subject);
     return NextResponse.json({ error: 'Aviso inválido.' }, { status: 400 });
   }
   if (parsed.kind === 'unknown') {

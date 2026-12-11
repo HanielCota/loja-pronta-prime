@@ -36,12 +36,15 @@ const REASONS: Readonly<Record<string, string>> = {
   needs_support: 'O SellBridge pediu que o suporte revise a conta',
 };
 
-const MAX_CODE_LENGTH = 100;
+// Cabe o tipo e alguns campos de um aviso recusado (`invalid_event:tipo:campo:...`).
+const MAX_CODE_LENGTH = 200;
 
 /** Motivo em português; o código do SellBridge vai junto para quem for investigar. */
 export function flowFailureReason(code: string) {
   const safeCode = code.replace(/[^\w.:-]/g, '').slice(0, MAX_CODE_LENGTH) || 'sem_codigo';
-  const known = Object.hasOwn(REASONS, safeCode) ? REASONS[safeCode] : undefined;
+  // `invalid_event:store.connected:data.shopUrl` usa o motivo de `invalid_event`.
+  const base = safeCode.split(':')[0] ?? safeCode;
+  const known = Object.hasOwn(REASONS, base) ? REASONS[base] : undefined;
   if (known !== undefined) return `${known} (código ${safeCode})`;
   return `O SellBridge recusou o pedido (código ${safeCode})`;
 }

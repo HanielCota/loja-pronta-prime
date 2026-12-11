@@ -79,7 +79,24 @@ export type SellBridgeEvent = {
 export type ParsedEvent =
   | { kind: 'known'; event: SellBridgeEvent }
   | { kind: 'unknown'; id: string; type: string }
-  | { kind: 'invalid' };
+  | {
+      kind: 'invalid';
+      /** Tipo do aviso, quando o envelope dava pra ler. */
+      type: string | null;
+      /** Aluna do aviso, quando o envelope dava pra ler. */
+      subject: string | null;
+      /** Só os nomes dos campos que não bateram com o contrato; nunca os valores (podem ter dados dela). */
+      fields: string[];
+    };
+
+const MAX_FIELDS = 5;
+
+function fieldsOf(issues: readonly { path: readonly PropertyKey[] }[], prefix: string) {
+  const paths = issues.map((issue) =>
+    [prefix, ...issue.path.map(String)].filter((part) => part !== '').join('.'),
+  );
+  return [...new Set(paths.map((path) => path || 'corpo'))].slice(0, MAX_FIELDS);
+}
 
 function isKnownType(type: string): type is SellBridgeEventType {
   return Object.hasOwn(eventData, type);
@@ -87,11 +104,21 @@ function isKnownType(type: string): type is SellBridgeEventType {
 
 export function parseSellBridgeEvent(body: unknown, headerEventId: string): ParsedEvent {
   const parsed = envelope.safeParse(body);
-  if (parsed.success === false || parsed.data.id !== headerEventId) return { kind: 'invalid' };
-  const { type } = parsed.data;
+  if (parsed.success === false) {
+    return {
+      kind: 'invalid',
+      type: null,
+      subject: null,
+      fields: fieldsOf(parsed.error.issues, ''),
+    };
+  }
+  const { type, subject } = parsed.data;
+  if (parsed.data.id !== headerEventId) return { kind: 'invalid', type, subject, fields: ['id'] };
   if (isKnownType(type) === false) return { kind: 'unknown', id: parsed.data.id, type };
   const data = eventData[type].safeParse(parsed.data.data);
-  if (data.success === false) return { kind: 'invalid' };
+  if (data.success === false) {
+    return { kind: 'invalid', type, subject, fields: fieldsOf(data.error.issues, 'data') };
+  }
   return {
     kind: 'known',
     event: {
@@ -101,4 +128,16 @@ export function parseSellBridgeEvent(body: unknown, headerEventId: string): Pars
       data: data.data,
     } as SellBridgeEvent,
   };
+}
+
+/**
+ * Código que vai para /admin/erros quando um aviso é recusado: o tipo e os campos que não bateram,
+ * como `invalid_event:store.connected:data.shopUrl:data.shopId`. Diz à equipe o que o SellBridge
+ * mudou sem gravar nenhum valor do aviso.
+ */
+export function refusedEventCode(input: { type: string | null; fields: readonly string[] }) {
+  const safe = (text: string) => text.replace(/[^\w.-]/g, '').slice(0, 40);
+  const type = input.type === null ? 'sem_tipo' : safe(input.type) || 'sem_tipo';
+  const fields = input.fields.map(safe).filter((field) => field !== '');
+  return ['invalid_event', type, ...fields].join(':');
 }
