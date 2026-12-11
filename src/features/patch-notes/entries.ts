@@ -13,6 +13,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-11',
     changes: [
       {
+        kind: 'Melhoria',
+        title: 'A aluna não escolhe mais o tipo de loja',
+        description:
+          'Em "Minha loja", a tela "Que tipo de loja você quer?" saiu. Depois de aceitar os termos, a aluna vai direto para ligar a Shopee, e o caminho passa a ter 2 etapas. Na hora de montar a loja, a plataforma sorteia sozinha um dos modelos de loja completos (com fornecedor e produtos) criados no painel. Quem já tinha escolhido um tipo continua com um modelo desse tipo, enquanto existir. Se ainda não houver nenhum modelo completo, a loja fica em "Estamos montando sua loja" e a montagem começa sozinha quando o primeiro modelo ficar pronto.',
+      },
+      {
         kind: 'Correção',
         title: 'Todas as alunas da Loja Pronta vão para a loja automática',
         description:

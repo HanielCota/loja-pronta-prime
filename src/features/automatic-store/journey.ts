@@ -17,7 +17,6 @@ export type JourneyState = {
   ownerConfirmed: boolean;
   termsAcceptedAt: Date | null;
   publishAuthorizedAt: Date | null;
-  niche: string | null;
   connectionStatus: 'started' | 'connected' | 'failed' | null;
   setupStatus: 'sending' | 'running' | 'completed' | 'failed' | null;
 };
@@ -27,7 +26,6 @@ export type JourneyStep =
   | 'needs_support'
   | 'confirm_owner'
   | 'terms'
-  | 'niche'
   | 'shopee'
   | 'building'
   | 'live'
@@ -54,7 +52,6 @@ export function journeyStep(state: JourneyState): JourneyStep {
   if (state.account === null || state.account === 'pending') return 'preparing';
   if (accountNeedsOwnerConfirmation(state)) return 'confirm_owner';
   if (state.termsAcceptedAt === null || state.publishAuthorizedAt === null) return 'terms';
-  if (state.niche === null) return 'niche';
   if (state.setupStatus === 'completed') return 'live';
   if (state.setupStatus === 'failed') return 'failed';
   if (state.setupStatus !== null) return 'building';
@@ -71,15 +68,17 @@ export function accountRequestDecision(input: {
   return input.hasLojaProntaAccess ? 'send' : 'pause';
 }
 
-/** Só pede a montagem com a compra ativa, a loja ligada e nenhuma montagem em andamento. */
+/**
+ * Só pede a montagem com a compra ativa, a loja ligada e nenhuma montagem em andamento. O modelo
+ * da loja é sorteado pela plataforma na hora: a aluna não escolhe tipo de loja.
+ */
 export function setupClaimAllowed(input: {
   hasLojaProntaAccess: boolean;
-  niche: string | null;
   connectionStatus: JourneyState['connectionStatus'];
   setupStatus: JourneyState['setupStatus'];
 }) {
   if (input.hasLojaProntaAccess === false) return false;
-  if (input.niche === null || input.connectionStatus !== 'connected') return false;
+  if (input.connectionStatus !== 'connected') return false;
   return input.setupStatus !== 'running' && input.setupStatus !== 'completed';
 }
 
@@ -169,12 +168,13 @@ export function progressSummary(items: readonly ProgressItem[]): ProgressSummary
 export type TemplateCandidate = { id: string; niche: string; productCount: number };
 
 /**
- * Sorteia um modelo do nicho dela. Se o nicho ficou sem modelo com produtos, sorteia entre todos.
+ * Sorteia um modelo com produtos entre os criados pela equipe. Quem escolheu um nicho na época em
+ * que havia essa tela fica com um modelo dele, enquanto existir; senão, vale qualquer um.
  * `pick(n)` devolve um inteiro de 0 a n - 1 (no servidor, `crypto.randomInt`).
  */
 export function drawTemplate(
   candidates: readonly TemplateCandidate[],
-  niche: string,
+  niche: string | null,
   pick: (count: number) => number,
 ): string | null {
   const usable = candidates.filter((template) => template.productCount > 0);
@@ -186,14 +186,6 @@ export function drawTemplate(
     throw new RangeError(`Template draw returned ${index} for ${pool.length} templates.`);
   }
   return pool[index]?.id ?? null;
-}
-
-/** Nichos que aparecem na escolha: os que têm ao menos um modelo com produtos, em ordem. */
-export function availableNiches(candidates: readonly TemplateCandidate[]): string[] {
-  const niches = new Set(
-    candidates.filter((template) => template.productCount > 0).map((template) => template.niche),
-  );
-  return [...niches].toSorted((a, b) => a.localeCompare(b, 'pt-BR'));
 }
 
 /** O que o card e a página de volta da Shopee recebem do servidor. */
