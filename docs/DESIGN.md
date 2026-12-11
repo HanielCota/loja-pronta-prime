@@ -547,7 +547,11 @@ o tema escuro e o alto contraste.
   "Faltam N produtos" pill. A template opens as a delivery summary: "Para a Shopee" with copy
   buttons for the name and text, the products beside it, and editing in a collapsed disclosure.
   Product picking reuses the SellBridge cards as whole-card checkboxes with a sticky bar (counter,
-  save, and page buttons that save before moving); other cards lock at five.
+  save, and page buttons that save before moving); other choices lock at twenty. Variations a
+  supplier lists as separate products ("Nome - Cor Tamanho") share one card: a native
+  `<details>` with the same card border, whose summary shows the first photo, "N cores · N
+  tamanhos" and the lowest cost; opened, it spans both columns and lists one row per colour
+  (`<fieldset>` with the colour as legend) with the sizes as `Chip` checkboxes.
 - Email activity (`/admin/emails`) opens directly on the paginated send history card.
 - The nine Content screens use the existing administrator frame, panel cards and controls.
   Comece aqui, Método SLL and Cursos identify the current level, show publication status in

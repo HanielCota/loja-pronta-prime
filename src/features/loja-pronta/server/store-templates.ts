@@ -1,9 +1,16 @@
 import { asc, desc, eq } from 'drizzle-orm';
 import { SellBridgeError } from '@/features/sellbridge/server/client';
-import { readMemberSupplierCatalog } from '@/features/sellbridge/server/suppliers';
+import {
+  readGroupedChoices,
+  readMemberSupplierCatalog,
+} from '@/features/sellbridge/server/suppliers';
 import { db } from '@/server/db';
 import { storeTemplates } from '@/server/db/schema';
 import type { StoreTemplateInput, StoreTemplateProduct } from '../store-templates';
+import { wholeGroupsOnPage } from '../template-product-groups';
+
+/** A SellBridge aceita até 100 por página: menos cortes no meio de um produto com variações. */
+const TEMPLATE_PICKER_PAGE_SIZE = 100;
 
 export type StoreTemplate = typeof storeTemplates.$inferSelect;
 
@@ -58,10 +65,43 @@ export async function readTemplateCatalog(page: {
     includePhotos: true,
     grouped: true,
     selectedIds: page.selectedIds,
-  }).catch((error: unknown) => {
-    if (error instanceof SellBridgeError) return { kind: 'error' as const, code: error.code };
-    throw error;
-  });
+    pageSize: TEMPLATE_PICKER_PAGE_SIZE,
+  }).catch(sellBridgeErrorCode);
+}
+
+function sellBridgeErrorCode(error: unknown) {
+  if (error instanceof SellBridgeError) return { kind: 'error' as const, code: error.code };
+  throw error;
+}
+
+/**
+ * A página da tela de escolha: a mesma leitura, com cada produto inteiro. Quando um produto
+ * começa numa página e termina na outra, ele aparece só na página onde começa, com todas as
+ * variações. Custa até duas consultas a mais (o último item da página anterior e a próxima).
+ */
+export async function readTemplatePickerPage(page: Parameters<typeof readTemplateCatalog>[0]) {
+  const result = await readTemplateCatalog(page);
+  if (result.kind !== 'products') return result;
+  const { productPage } = page;
+  const supplierId = result.supplier.id;
+  try {
+    const [before, next] = await Promise.all([
+      productPage > 1
+        ? readGroupedChoices(supplierId, (productPage - 1) * TEMPLATE_PICKER_PAGE_SIZE, 1)
+        : [],
+      productPage < result.pagination.totalPages
+        ? readGroupedChoices(supplierId, productPage + 1, TEMPLATE_PICKER_PAGE_SIZE)
+        : [],
+    ]);
+    const products = wholeGroupsOnPage({
+      items: result.products,
+      previous: before[0] ?? null,
+      next,
+    });
+    return { ...result, products };
+  } catch (error) {
+    return sellBridgeErrorCode(error);
+  }
 }
 
 /**
