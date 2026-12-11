@@ -550,8 +550,9 @@ export async function startAutomaticSetup(userId: string) {
     const templateId =
       row.templateId ??
       drawTemplate(await templateCandidates(), row.niche, (count) => randomInt(count));
-    // Nenhum modelo completo ainda: a loja espera montando, e o worker tenta de novo depois.
-    if (templateId === null) return null;
+    // Nenhum modelo completo ainda: a loja espera montando, e o worker tenta de novo depois. Um
+    // envio já salvo (repetição depois de falha) não precisa de modelo: manda os mesmos bytes.
+    if (templateId === null && row.setupRequest === null) return null;
     await tx
       .update(sellBridgeOnboarding)
       .set({ templateId, setupStatus: 'sending', setupError: null })
