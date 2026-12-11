@@ -153,11 +153,7 @@ export function SllKnowledgeLibrary({
                       ) : null}
                     </span>
                     <span className="mt-auto flex min-h-11 items-center gap-2 font-semibold text-link">
-                      Abrir aula{' '}
-                      <ArrowRight
-                        aria-hidden="true"
-                        className="size-5 shrink-0 motion-safe:transition-transform group-hover:motion-safe:translate-x-1"
-                      />
+                      Abrir aula <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
                     </span>
                   </Link>
                 </li>
