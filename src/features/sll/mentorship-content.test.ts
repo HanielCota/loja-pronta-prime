@@ -24,12 +24,14 @@ describe('mentorship content from the course document', () => {
       'quarta-feira, 18 de novembro de 2026',
       'quarta-feira, 25 de novembro de 2026',
       'quarta-feira, 2 de dezembro de 2026',
+      'quarta-feira, 9 de dezembro de 2026',
     ]);
     expect(recordings.map((item) => item.release)).toEqual([
       null,
       null,
       null,
       'mentorship-recording-2026-12-02',
+      'mentorship-recording-2026-12-09',
     ]);
   });
 

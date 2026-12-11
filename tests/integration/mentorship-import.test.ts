@@ -34,14 +34,14 @@ test('mentorship delivery fills empty slots once and never overwrites or restore
   expect(await importMentorshipContent(db.$client, true)).toEqual({
     applied: true,
     lessons: 5,
-    recordings: 4,
+    recordings: recordings.length,
   });
   expect(await db.select().from(mentorshipLessons)).toHaveLength(2);
 
   expect(await importMentorshipContent(db.$client)).toEqual({
     applied: true,
     lessons: 5,
-    recordings: 4,
+    recordings: recordings.length,
   });
   const lessons = await db.select().from(mentorshipLessons);
   expect(lessons.map((lesson) => lesson.slot).toSorted()).toEqual([1, 2, 3, 4, 5, 6]);
@@ -60,21 +60,26 @@ test('mentorship delivery fills empty slots once and never overwrites or restore
       .select()
       .from(mentorshipLives)
       .where(inArray(mentorshipLives.recordingUrl, recordingUrls)),
-  ).toHaveLength(3);
+  ).toHaveLength(recordings.length - 1);
 });
 
 test('a recording added after the first delivery arrives once on the next deploy', async () => {
   await cleanUp();
-  const [later] = RELEASES.slice(1);
-  // The first delivery already ran before this recording was added to the course document.
+  const later = RELEASES.slice(1);
+  // The first delivery already ran before these recordings were added to the course document.
   await db.insert(learningContentImports).values({ key: RELEASES[0]! });
   expect(await importMentorshipContent(db.$client)).toEqual({
     applied: true,
     lessons: 0,
-    recordings: 1,
+    recordings: later.length,
   });
-  const added = recordings.find((item) => item.release === later)!;
-  await db.delete(mentorshipLives).where(eq(mentorshipLives.recordingUrl, added.recordingUrl));
+  const added = recordings.filter((item) => item.release && later.includes(item.release));
+  await db.delete(mentorshipLives).where(
+    inArray(
+      mentorshipLives.recordingUrl,
+      added.map((item) => item.recordingUrl),
+    ),
+  );
   expect(await importMentorshipContent(db.$client)).toEqual({
     applied: false,
     lessons: 0,
