@@ -5,6 +5,8 @@ recorded separately from code integration.
 
 ## 2026-12-11
 
+- Add the 2026-12-09 Zé Mauro mentorship live recording to `data/mentorship/content.json`
+  with its own one-time release key (`mentorship-recording-2026-12-09`).
 - Every Loja Pronta buyer now takes the automatic store path. `readJourney` enrolls a buyer with
   Loja Pronta access and no `sellbridge_accounts` row (pre-launch Hotmart buyers and manual
   grants), using her latest in-term Hotmart purchase or a `manual-grant:<userId>` placeholder.

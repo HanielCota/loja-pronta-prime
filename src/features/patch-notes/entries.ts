@@ -13,6 +13,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-11',
     changes: [
       {
+        kind: 'Novo',
+        title: 'Gravação da Mentoria de 09/12',
+        description:
+          'Após a atualização, a gravação da live de 09/12 da Mentoria C/ Zé Mauro aparecerá junto das outras gravações. As gravações que o admin já removeu ou editou continuam como estão.',
+      },
+      {
         kind: 'Melhoria',
         title: 'Avisos recusados do SellBridge mostram o que veio errado',
         description:
