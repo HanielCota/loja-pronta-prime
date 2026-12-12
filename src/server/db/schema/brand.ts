@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, integer, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { boolean, check, integer, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 // Caminhos relativos: o drizzle-kit lê este arquivo fora do Next, sem os atalhos "@/".
 import { BRAND_DESCRIPTION_MAX, BRAND_NAME_MAX } from '../../../config/brand';
 import type { LogoPicks, StudioLogo } from '../../../features/brand/logo-studio/model';
@@ -25,6 +25,8 @@ export const storeBrand = pgTable(
     publicationFingerprint: text('publication_fingerprint'),
     // Prazo da reserva ou da espera após uma falha, compartilhado por todos os workers.
     logoNextAttemptAt: timestamp('logo_next_attempt_at', { withTimezone: true }),
+    // Distingue uma espera após falha da reserva de uma geração ainda em andamento.
+    logoRetryScheduled: boolean('logo_retry_scheduled').notNull().default(false),
     updatedAt: timestamp('updated_at')
       .defaultNow()
       .$onUpdate(() => new Date())

@@ -131,11 +131,12 @@ export default async function ShopeeConnectPage({
         <p className="flex gap-3 rounded-2xl bg-primary-soft px-4 py-3 text-body text-pretty text-foreground">
           <BellIcon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-link" />
           <span>
-            {enabled
-              ? 'Seu nome, logo e texto ficam salvos aqui para'
-              : 'A conexão ainda está em preparação. Seu nome, logo e texto ficam salvos aqui para'}{' '}
-            as próximas etapas. A publicação dos produtos depende de um catálogo atualizado e das
-            permissões da sua loja. Sua marca ainda não é enviada automaticamente.
+            {enabled ? null : 'A conexão ainda está em preparação. '}
+            {brand.logoImage
+              ? 'Seu nome, logo e texto ficam salvos aqui para as próximas etapas.'
+              : 'Confira o andamento do logo em Sua marca.'}{' '}
+            A publicação dos produtos depende de um catálogo atualizado e das permissões da sua
+            loja. Sua marca ainda não é enviada automaticamente.
           </span>
         </p>
         {enabled && !connected ? (

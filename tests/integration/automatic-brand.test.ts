@@ -6,6 +6,7 @@ import {
   confirmAutomaticBrand,
   processAutomaticBrands,
 } from '@/features/brand/server/automatic-brand';
+import { getBrand } from '@/features/brand/server/brand-store';
 import { brandFingerprint } from '@/features/brand/server/fingerprint';
 import type { CreateLogoResult } from '@/features/brand/logo-studio/server/generate';
 import { db } from '@/server/db';
@@ -123,6 +124,27 @@ test('the worker draws the missing logo once and waits after a failure', async (
   // A falha espera antes de tentar de novo: uma tentativa só nas duas passadas.
   expect(failing.calls.filter((call) => call === id)).toHaveLength(1);
   expect((await brandOf(id)).brand.logoImage).toBeNull();
+  expect((await getBrand(id)).logoStatus).toBe('retry');
+});
+
+test('the last paid generation stays active until failure and does not schedule another call', async () => {
+  const id = await student(3);
+  await db.transaction((tx) => confirmAutomaticBrand(tx, id, ANSWERS, 'Ana Souza'));
+  await db.insert(logoStudio).values({ userId: id, generations: 3 });
+  let calls = 0;
+  const draw = async (userId: string): Promise<CreateLogoResult> => {
+    if (userId === id) {
+      calls++;
+      await db.update(logoStudio).set({ generations: 4 }).where(eq(logoStudio.userId, id));
+      expect((await getBrand(id)).logoStatus).toBe('processing');
+    }
+    return { ok: false, reason: 'failed' };
+  };
+  await processAutomaticBrands(() => true, draw);
+  await processAutomaticBrands(() => true, draw);
+  expect(calls).toBe(1);
+  expect((await getBrand(id)).logoStatus).toBe('exhausted');
+  expect((await brandOf(id)).brand.logoNextAttemptAt).toBeNull();
 });
 
 test('a drawn logo goes into the confirmed brand', async () => {

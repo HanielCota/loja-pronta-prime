@@ -4,6 +4,8 @@ import { redirect } from 'next/navigation';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { FloatingLabelInput } from '@/components/ui/floating-label-input';
+import { logoMessage } from '@/features/brand/logo-status';
+import { getBrand } from '@/features/brand/server/brand';
 import { BRAND_PATH } from '@/features/brand/steps';
 import {
   deliveryApprovalFingerprint,
@@ -58,6 +60,8 @@ export default async function AssistedDeliveryPage({
     requestedReview || needsReview
       ? await assistedDeliveryReview(session.user.id, requestedReview)
       : null;
+  const logoStatus = review && !review.brand ? (await getBrand(session.user.id)).logoStatus : null;
+  const exhausted = logoStatus === 'exhausted';
   const result = getParam((await searchParams).resultado);
   const cancelFailure =
     result === 'cancel-started' || result === 'cancel-changed' ? CANCEL_FAILURES[result] : null;
@@ -142,15 +146,20 @@ export default async function AssistedDeliveryPage({
           pode voltar ao painel para acompanhar sua loja.
         </p>
       ) : null}
-      {review && !review.brand ? (
+      {logoStatus ? (
         <section className={panelCard}>
-          <h2 className="text-title font-semibold">Sua marca está quase pronta</h2>
+          <h2 className="text-title font-semibold">A entrega precisa da sua marca</h2>
           <p className="text-body text-muted-foreground">
-            A IA ainda está criando o logo da sua loja. Quando ele ficar pronto, a entrega segue
-            sozinha.
+            {logoStatus === 'ready'
+              ? 'Confira os dados da sua marca para continuar.'
+              : logoMessage[logoStatus]}
           </p>
           <Button asChild variant="soft">
-            <Link href={BRAND_PATH}>Ver minha marca</Link>
+            {exhausted ? (
+              <Link href="/perfil#suporte">Falar com o suporte</Link>
+            ) : (
+              <Link href={BRAND_PATH}>Ver minha marca</Link>
+            )}
           </Button>
         </section>
       ) : null}

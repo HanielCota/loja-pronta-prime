@@ -92,6 +92,7 @@ test('sends the approved sources to the bridge and preserves the receipt for the
         name,
         description,
         logoImage: logoKey,
+        logoStatus: 'ready' as const,
         publicationFingerprint: null,
         completedAt: new Date(),
         updatedAt: new Date(),

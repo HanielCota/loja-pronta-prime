@@ -85,6 +85,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
       }
       brand={{
         name: brand.name,
+        logoStatus: brand.logoStatus,
         logoSrc: brand.logoImage ? brandLogoSrc(brand) : null,
         confirmed: Boolean(brand.completedAt),
       }}

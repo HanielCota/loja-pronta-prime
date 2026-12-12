@@ -114,6 +114,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Quem assistiu a uma aula sem registro da página aparece em “Página não registrada”. O detalhe do reembolso mostra os segundos assistidos quando o tempo é menor que um minuto.',
       },
+      {
+        kind: 'Correção',
+        title: 'Acompanhamento da criação do logo',
+        description:
+          'A aluna vê se o logo está na fila, em criação ou aguardando nova tentativa. Se as tentativas acabarem, a página para de atualizar e mostra como pedir ajuda. Essa mudança depende da migração do banco.',
+      },
     ],
   },
   {

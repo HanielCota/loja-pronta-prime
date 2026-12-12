@@ -3,6 +3,13 @@ import { STORE_PHASES } from '@/config/store-phases';
 import { storeChooserCard } from './store-card';
 
 describe('storeChooserCard', () => {
+  test('a stopped logo points to support instead of promising automatic creation', () => {
+    expect(storeChooserCard(2, { logoExhausted: true })).toMatchObject({
+      status: { href: '/perfil#suporte' },
+      inPreparation: false,
+      waitsOnStudent: true,
+    });
+  });
   test('fase 1: depende dela, com a etapa, o nome e o que acontece', () => {
     const card = storeChooserCard(1);
     expect(card.waitsOnStudent).toBe(true);

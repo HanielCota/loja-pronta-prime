@@ -139,6 +139,7 @@ async function setBrandLogo(userId: string, key: string, claim: Date) {
       .set({
         logoImage: key,
         logoNextAttemptAt: null,
+        logoRetryScheduled: false,
         publicationFingerprint: brandFingerprint({ ...brand, logoImage: key }),
       })
       .where(eq(storeBrand.userId, userId));
@@ -167,9 +168,15 @@ async function createBrandLogo(
     await setBrandLogo(userId, created.key, claim);
     return;
   }
+  // A tentativa pode ter sido cobrada mesmo se a imagem não chegou ao armazenamento.
+  const latest = await getLogoStudio(userId);
+  const retry = latest.generations < MAX_GENERATIONS || latest.logos.length > 0;
   await db
     .update(storeBrand)
-    .set({ logoNextAttemptAt: new Date(Date.now() + RETRY_AFTER_MS) })
+    .set({
+      logoNextAttemptAt: retry ? new Date(Date.now() + RETRY_AFTER_MS) : null,
+      logoRetryScheduled: retry,
+    })
     .where(and(eq(storeBrand.userId, userId), eq(storeBrand.logoNextAttemptAt, claim)));
 }
 
@@ -203,7 +210,7 @@ async function claimBrandWithoutLogo() {
     const claim = new Date(Date.now() + CLAIM_MS);
     await tx
       .update(storeBrand)
-      .set({ logoNextAttemptAt: claim })
+      .set({ logoNextAttemptAt: claim, logoRetryScheduled: false })
       .where(eq(storeBrand.userId, brand.userId));
     return { ...brand, name: brand.name, claim };
   });

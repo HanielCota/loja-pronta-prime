@@ -183,6 +183,7 @@ async function storeCard({ id: userId, role }: { id: string; role?: string | nul
     ? await getAssistedDeliveryStatus(userId, phase)
     : undefined;
   return storeChooserCard(phase, {
+    logoExhausted: brand.logoStatus === 'exhausted',
     conversation,
     deliveryStatus,
     connectionOpen: phase === 4 && canUseShopee(getShopeeConfiguration(), userId, role),

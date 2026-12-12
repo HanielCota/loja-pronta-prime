@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { CardHeading } from '@/components/brand/card-heading';
 import { Logo } from '@/components/brand/logo';
 import { Button } from '@/components/ui/button';
+import { logoMessage } from '@/features/brand/logo-status';
 import { nextStepAfterBrand } from '@/features/brand/next-step';
 import { getBrand } from '@/features/brand/server/brand';
 import { BRAND_PATH } from '@/features/brand/steps';
@@ -35,6 +36,7 @@ export default async function ConversationDonePage() {
     getStorePhase(session.user.id),
   ]);
   if (!completedAt) redirect(CONVERSATION_PATH);
+  const exhausted = brand.logoStatus === 'exhausted';
   const name = greetingName(session.user);
   const after = nextStepAfterBrand(phase);
 
@@ -47,9 +49,7 @@ export default async function ConversationDonePage() {
     ) : (
       'O nome e o texto da sua loja ficam prontos em instantes.'
     ),
-    brand.logoImage
-      ? 'O seu logo está pronto.'
-      : 'A IA está desenhando o seu logo. Ele aparece sozinho em alguns minutos.',
+    logoMessage[brand.logoStatus],
     after.text,
   ];
 
@@ -67,9 +67,17 @@ export default async function ConversationDonePage() {
         <CardHeading
           className="mb-0"
           title={
-            name ? `Pronto, ${name}! Sua marca está saindo.` : 'Pronto! Sua marca está saindo.'
+            exhausted
+              ? 'Suas respostas estão salvas.'
+              : name
+                ? `Pronto, ${name}! Sua marca está saindo.`
+                : 'Pronto! Sua marca está saindo.'
           }
-          description="Com as suas respostas, a plataforma criou a marca da sua loja sozinha. Você não precisa escolher nada."
+          description={
+            exhausted
+              ? 'Fale com o suporte para concluir o logo da sua loja.'
+              : 'Com as suas respostas, a plataforma criou a marca da sua loja sozinha. Você não precisa escolher nada.'
+          }
         />
       </div>
       <section aria-labelledby="proximos-passos" className={cn(panelCard, 'gap-3')}>
@@ -104,6 +112,11 @@ export default async function ConversationDonePage() {
             <ArrowRightIcon aria-hidden="true" />
           </Link>
         </Button>
+        {exhausted ? (
+          <Button asChild variant="soft">
+            <Link href="/perfil#suporte">Falar com o suporte</Link>
+          </Button>
+        ) : null}
         <Button asChild variant="ghost">
           <Link href={BRAND_PATH}>Ver minha marca</Link>
         </Button>

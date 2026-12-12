@@ -1,0 +1,1 @@
+ALTER TABLE "store_brand" ADD COLUMN "logo_retry_scheduled" boolean DEFAULT false NOT NULL;
