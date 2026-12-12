@@ -12,6 +12,7 @@ import {
   beginShopeeConnection,
   ConsentRefusedError,
   readJourney,
+  recoverShopeeConnection,
 } from './flow';
 
 const MAX_FIELD_LENGTH = 200;
@@ -53,12 +54,6 @@ export async function acceptTermsAction(formData: FormData): Promise<void> {
   });
 }
 
-function allowedAuthorizationUrl(value: string) {
-  const url = new URL(value);
-  const local = url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname);
-  return url.protocol === 'https:' || (local && process.env.NODE_ENV !== 'production');
-}
-
 /** "Ligar minha loja": pede o endereço da Shopee ao SellBridge e manda a aluna para lá. */
 export async function connectShopeeAction(): Promise<void> {
   return runAsStudent('connectShopeeAction', async () => {
@@ -74,9 +69,18 @@ export async function connectShopeeAction(): Promise<void> {
       redirect(`${AUTOMATIC_STORE_PATH}?erro=ligar`);
     }
     if (destination === null) redirect(AUTOMATIC_STORE_PATH);
-    if (allowedAuthorizationUrl(destination) === false) {
-      redirect(`${AUTOMATIC_STORE_PATH}?erro=ligar`);
-    }
     redirect(destination);
+  });
+}
+
+/** Reconsulta o vínculo mesmo quando o navegador não executa a espera automática. */
+export async function checkShopeeConnectionAction(): Promise<void> {
+  return runAsStudent('checkShopeeConnectionAction', async () => {
+    const { userId } = await requireProductAction('loja-pronta');
+    const journey = await readJourney(userId);
+    if (journey?.step === 'shopee' && journey.onboarding?.connectionStatus === 'started') {
+      await recoverShopeeConnection(userId);
+    }
+    redirect(AUTOMATIC_STORE_PATH);
   });
 }

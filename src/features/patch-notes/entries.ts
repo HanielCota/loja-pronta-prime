@@ -74,6 +74,24 @@ export const patchNotes: readonly PatchNoteDay[] = [
       },
       {
         kind: 'Correção',
+        title: 'Retomada da montagem da loja',
+        description:
+          'Se a conexão cair depois do envio, a plataforma usa o mesmo pedido ao tentar de novo. Ao parar, a rotina termina o envio em andamento antes de fechar.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Recompras e confirmação da conta',
+        description:
+          'Ao comprar de novo depois de um reembolso, a aluna segue com os dados da compra válida. Uma resposta atrasada deixa a confirmação da titular intacta. A atualização da fila depende da migração do banco.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Ligação da loja com a Shopee',
+        description:
+          'A aluna pode abrir a autorização e conferir a ligação mesmo com o JavaScript desligado. Se a resposta demorar, o botão de conferência aparece após um minuto.',
+      },
+      {
+        kind: 'Correção',
         title: 'Fila de criação de logos',
         description:
           'Cada marca fica reservada durante a criação do logo. As marcas que aguardam nova tentativa deixam a fila avançar. Essa mudança depende da migração do banco.',

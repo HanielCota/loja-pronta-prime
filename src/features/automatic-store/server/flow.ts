@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import { db } from '@/server/db';
 import {
@@ -22,6 +22,7 @@ import { readGroupedSupplierSelections } from '@/features/sellbridge/server/supp
 import {
   accountNeedsOwnerConfirmation,
   accountRequestDecision,
+  allowedAuthorizationUrl,
   drawTemplate,
   journeyStep,
   ownerConfirmedFromAnswer,
@@ -114,41 +115,83 @@ async function forgetOwnerConfirmation(userId: string) {
 async function refreshOwnerConfirmation(userId: string) {
   const answer = await readPartnerAccount(userId).catch(() => null);
   if (answer?.ownerConfirmed !== true) return false;
-  await db
+  const [updated] = await db
     .update(sellBridgeAccounts)
-    .set({ ownerConfirmedAt: new Date() })
-    .where(eq(sellBridgeAccounts.userId, userId));
-  return true;
+    .set({ ownerConfirmedAt: new Date(), organizationId: answer.organizationId ?? undefined })
+    .where(and(eq(sellBridgeAccounts.userId, userId), matchingOrganization(answer.organizationId)))
+    .returning({ id: sellBridgeAccounts.userId });
+  return updated !== undefined;
+}
+
+async function currentPurchase(executor: Executor, userId: string) {
+  const [purchase] = await executor
+    .select({
+      transaction: hotmartPurchases.transaction,
+      productUcode: hotmartPurchases.productUcode,
+      purchasedAt: hotmartPurchases.purchasedAt,
+    })
+    .from(hotmartPurchases)
+    .innerJoin(
+      hotmartProductMappings,
+      eq(hotmartProductMappings.productUcode, hotmartPurchases.productUcode),
+    )
+    .where(
+      and(
+        eq(hotmartPurchases.userId, userId),
+        eq(hotmartProductMappings.access, 'loja-pronta'),
+        isNotNull(hotmartPurchases.purchasedAt),
+        hotmartPurchaseInTerm(),
+        hotmartAreaNotRevoked(),
+      ),
+    )
+    .orderBy(desc(hotmartPurchases.purchasedAt), asc(hotmartPurchases.transaction))
+    .limit(1);
+
+  return purchase?.purchasedAt ? { ...purchase, purchasedAt: purchase.purchasedAt } : null;
+}
+
+function matchingOrganization(id: string | null) {
+  return id === null
+    ? undefined
+    : or(isNull(sellBridgeAccounts.organizationId), eq(sellBridgeAccounts.organizationId, id));
 }
 
 /** Na compra (mesma transação): só marca a conta como pendente. A chamada acontece depois. */
 export async function queueSellBridgeAccount(
   tx: Transaction,
-  input: {
-    userId: string;
-    transaction: string;
-    productUcode: string;
-    purchasedAt: Date;
-    cpf: string | null;
-  },
+  userId: string,
+  buyer?: { transaction: string; cpf: string | null },
 ) {
+  // Só a compra vigente fornece os dados do pedido. Avisos atrasados não reativam outra transação.
+  const latest = await currentPurchase(tx, userId);
+  if (buyer && latest?.transaction !== buyer.transaction) return;
+  if (!latest && !(await hasLojaProntaAccess(tx, userId))) return;
+  const input = latest ?? {
+    transaction: 'manual-grant:' + userId,
+    productUcode: MANUAL_GRANT_PRODUCT,
+    purchasedAt: new Date(),
+  };
+  const cpf = buyer?.cpf ?? null;
   await tx
     .insert(sellBridgeAccounts)
     .values({
-      userId: input.userId,
-      transaction: input.transaction,
-      productUcode: input.productUcode,
-      purchasedAt: input.purchasedAt,
-      pendingCpf: input.cpf,
+      userId,
+      ...input,
+      pendingCpf: cpf,
     })
     .onConflictDoUpdate({
       target: sellBridgeAccounts.userId,
       set: {
+        transaction: input.transaction,
+        productUcode: input.productUcode,
+        purchasedAt: input.purchasedAt,
+        requestKey: sql`case when ${sellBridgeAccounts.transaction} = ${input.transaction}
+          then ${sellBridgeAccounts.requestKey} else ${'account:' + randomUUID()} end`,
         nextAttemptAt: new Date(),
         lastError: null,
         pendingCpf: sql`case when ${sellBridgeAccounts.transaction} = ${input.transaction}
-          then coalesce(${input.cpf}, ${sellBridgeAccounts.pendingCpf})
-          else ${sellBridgeAccounts.pendingCpf} end`,
+          then coalesce(${cpf}, ${sellBridgeAccounts.pendingCpf})
+          else ${cpf} end`,
       },
       setWhere: eq(sellBridgeAccounts.outcome, 'pending'),
     });
@@ -163,6 +206,7 @@ async function sendAccount(userId: string) {
       productUcode: sellBridgeAccounts.productUcode,
       purchasedAt: sellBridgeAccounts.purchasedAt,
       cpf: sellBridgeAccounts.pendingCpf,
+      requestKey: sellBridgeAccounts.requestKey,
       lastError: sellBridgeAccounts.lastError,
       email: user.email,
       name: user.name,
@@ -181,32 +225,76 @@ async function sendAccount(userId: string) {
     return;
   }
 
+  // Se uma compra venceu ou foi reembolsada, outra ainda pode dar acesso à loja.
+  const purchase = await currentPurchase(db, userId);
+  if (
+    purchase ? purchase.transaction !== row.transaction : row.productUcode !== MANUAL_GRANT_PRODUCT
+  ) {
+    await db.transaction((tx) => queueSellBridgeAccount(tx, userId));
+    return;
+  }
+  const pending = and(
+    eq(sellBridgeAccounts.userId, userId),
+    eq(sellBridgeAccounts.outcome, 'pending'),
+    eq(sellBridgeAccounts.transaction, row.transaction),
+    lte(sellBridgeAccounts.nextAttemptAt, new Date()),
+  );
+  // Registra a tentativa antes da rede. Se o processo cair, a próxima consulta a conta primeiro.
+  const [claim] = await db
+    .update(sellBridgeAccounts)
+    .set({
+      attempts: row.attempts + 1,
+      nextAttemptAt: new Date(Date.now() + 60_000),
+    })
+    .where(and(pending, eq(sellBridgeAccounts.attempts, row.attempts)))
+    .returning({ id: sellBridgeAccounts.userId });
+  if (!claim) return;
+  const sameAttempt = and(
+    eq(sellBridgeAccounts.userId, userId),
+    eq(sellBridgeAccounts.outcome, 'pending'),
+    eq(sellBridgeAccounts.transaction, row.transaction),
+    eq(sellBridgeAccounts.attempts, row.attempts + 1),
+    sql`${sellBridgeAccounts.lastError} is distinct from ${NO_ACCESS_ERROR}`,
+  );
   try {
-    const answer = await createPartnerAccount({
-      subject: userId,
-      email: row.email,
-      name: row.name.trim().length >= 2 ? row.name.trim().slice(0, 120) : 'Aluna',
-      ...(row.cpf === null ? {} : { cpf: row.cpf }),
-      purchase: {
-        transaction: row.transaction,
-        productUcode: row.productUcode,
-        purchasedAt: row.purchasedAt.toISOString(),
-      },
-    });
-    await db
+    const existing =
+      row.attempts === 0
+        ? null
+        : await readPartnerAccount(userId).catch((error: unknown) => {
+            if (error instanceof PartnerApiError && error.status === 404) return null;
+            throw error;
+          });
+    const answer =
+      existing ??
+      (await createPartnerAccount(
+        {
+          subject: userId,
+          email: row.email,
+          name: row.name.trim().length >= 2 ? row.name.trim().slice(0, 120) : 'Aluna',
+          ...(row.cpf === null ? {} : { cpf: row.cpf }),
+          purchase: {
+            transaction: row.transaction,
+            productUcode: row.productUcode,
+            purchasedAt: row.purchasedAt.toISOString(),
+          },
+        },
+        row.requestKey ? { requestKey: row.requestKey } : {},
+      ));
+    const [saved] = await db
       .update(sellBridgeAccounts)
       .set({
         outcome: answer.outcome,
-        organizationId: answer.organizationId,
+        organizationId: answer.organizationId ?? undefined,
         supportTicketId: answer.supportTicketId ?? null,
         ownerConfirmedAt: ownerConfirmedFromAnswer(answer.outcome, answer.ownerConfirmed)
-          ? new Date()
-          : null,
+          ? sql`coalesce(${sellBridgeAccounts.ownerConfirmedAt},now())`
+          : undefined,
         pendingCpf: null,
         lastError: null,
-        attempts: row.attempts + 1,
       })
-      .where(eq(sellBridgeAccounts.userId, userId));
+      .where(and(sameAttempt, matchingOrganization(answer.organizationId)))
+      .returning({ id: sellBridgeAccounts.userId });
+    if (!saved) return;
     if (answer.outcome === 'needs_support') {
       await reportFlowFailure({
         failure: 'needsSupport',
@@ -221,14 +309,15 @@ async function sendAccount(userId: string) {
       ? (RETRY_DELAYS_IN_MINUTES[Math.min(row.attempts, RETRY_DELAYS_IN_MINUTES.length - 1)] ?? 360)
       : REFUSED_RETRY_IN_MINUTES;
     console.error('[sellbridge] Account request failed.', { code: errorCode(error), retryable });
-    await db
+    const [failed] = await db
       .update(sellBridgeAccounts)
       .set({
         lastError: errorCode(error),
-        attempts: row.attempts + 1,
         nextAttemptAt: new Date(Date.now() + delay * 60_000),
       })
-      .where(eq(sellBridgeAccounts.userId, userId));
+      .where(sameAttempt)
+      .returning({ id: sellBridgeAccounts.userId });
+    if (!failed) return;
     const report = shouldReportAccountFailure({
       attempt: row.attempts + 1,
       retryable,
@@ -247,7 +336,7 @@ async function sendAccount(userId: string) {
 }
 
 /** Fila de contas pendentes: roda no worker, depois que a compra foi gravada. */
-export async function processPendingSellBridgeAccounts() {
+export async function processPendingSellBridgeAccounts(shouldContinue = () => true) {
   if (automaticStoreEnabled() === false) return;
   const due = await db
     .select({ userId: sellBridgeAccounts.userId })
@@ -261,6 +350,7 @@ export async function processPendingSellBridgeAccounts() {
     .orderBy(asc(sellBridgeAccounts.nextAttemptAt))
     .limit(ACCOUNT_BATCH_SIZE);
   for (const { userId } of due) {
+    if (!shouldContinue()) break;
     await sendAccount(userId);
   }
 }
@@ -275,40 +365,7 @@ export type Journey = NonNullable<Awaited<ReturnType<typeof readJourney>>>;
 async function enrollExistingBuyer(userId: string) {
   return db.transaction(async (tx) => {
     if (!(await hasLojaProntaAccess(tx, userId))) return false;
-    const [purchase] = await tx
-      .select({
-        transaction: hotmartPurchases.transaction,
-        productUcode: hotmartPurchases.productUcode,
-        purchasedAt: hotmartPurchases.purchasedAt,
-      })
-      .from(hotmartPurchases)
-      .innerJoin(
-        hotmartProductMappings,
-        eq(hotmartProductMappings.productUcode, hotmartPurchases.productUcode),
-      )
-      .where(
-        and(
-          eq(hotmartPurchases.userId, userId),
-          eq(hotmartProductMappings.access, 'loja-pronta'),
-          isNotNull(hotmartPurchases.purchasedAt),
-          hotmartPurchaseInTerm(),
-          hotmartAreaNotRevoked(),
-        ),
-      )
-      .orderBy(desc(hotmartPurchases.purchasedAt))
-      .limit(1);
-    await queueSellBridgeAccount(
-      tx,
-      purchase?.purchasedAt
-        ? { userId, ...purchase, purchasedAt: purchase.purchasedAt, cpf: null }
-        : {
-            userId,
-            transaction: `manual-grant:${userId}`,
-            productUcode: MANUAL_GRANT_PRODUCT,
-            purchasedAt: new Date(),
-            cpf: null,
-          },
-    );
+    await queueSellBridgeAccount(tx, userId);
     return true;
   });
 }
@@ -370,8 +427,8 @@ export async function readSetupItems(setupId: string) {
     .orderBy(asc(sellBridgeSetupItems.title));
 }
 
-async function templateCandidates() {
-  return db
+async function templateCandidates(tx: Transaction) {
+  return tx
     .select({
       id: storeTemplates.id,
       niche: storeTemplates.niche,
@@ -446,6 +503,9 @@ export async function beginShopeeConnection(userId: string, returnUrl: string) {
     throw error;
   });
   if ('authorizationUrl' in answer) {
+    if (!allowedAuthorizationUrl(answer.authorizationUrl)) {
+      throw new PartnerApiError('invalid_authorization_url', 422);
+    }
     await db
       .update(sellBridgeOnboarding)
       .set({
@@ -469,10 +529,17 @@ export async function recoverShopeeConnection(userId: string) {
   const account = await readPartnerAccount(userId).catch(() => null);
   const store = account?.shopeeStore;
   if (store === null || store === undefined) return false;
-  await db
+  const [updated] = await db
     .update(sellBridgeOnboarding)
     .set({ connectionStatus: 'connected', shopId: store.shopId, shopUrl: store.shopUrl ?? null })
-    .where(eq(sellBridgeOnboarding.userId, userId));
+    .where(
+      and(
+        eq(sellBridgeOnboarding.userId, userId),
+        eq(sellBridgeOnboarding.connectionStatus, 'started'),
+      ),
+    )
+    .returning({ id: sellBridgeOnboarding.userId });
+  if (!updated) return false;
   await startAutomaticSetup(userId);
   return true;
 }
@@ -549,7 +616,7 @@ export async function startAutomaticSetup(userId: string) {
     if (allowed === false) return null;
     const templateId =
       row.templateId ??
-      drawTemplate(await templateCandidates(), row.niche, (count) => randomInt(count));
+      drawTemplate(await templateCandidates(tx), row.niche, (count) => randomInt(count));
     // Nenhum modelo completo ainda: a loja espera montando, e o worker tenta de novo depois. Um
     // envio já salvo (repetição depois de falha) não precisa de modelo: manda os mesmos bytes.
     if (templateId === null && row.setupRequest === null) return null;
@@ -647,7 +714,7 @@ export async function startAutomaticSetup(userId: string) {
 }
 
 /** O worker também retoma montagens interrompidas antes ou durante o envio. */
-export async function retryStalledSetups() {
+export async function retryStalledSetups(shouldContinue = () => true) {
   if (automaticStoreEnabled() === false) return;
   const stalled = await db
     .select({ userId: sellBridgeOnboarding.userId })
@@ -671,6 +738,7 @@ export async function retryStalledSetups() {
     .orderBy(asc(sellBridgeOnboarding.updatedAt))
     .limit(ACCOUNT_BATCH_SIZE);
   for (const { userId } of stalled) {
+    if (!shouldContinue()) break;
     await startAutomaticSetup(userId);
   }
 }

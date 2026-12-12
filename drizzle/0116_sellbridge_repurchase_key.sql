@@ -1,0 +1,1 @@
+ALTER TABLE "sellbridge_accounts" ADD COLUMN "request_key" text;

@@ -63,7 +63,7 @@ export default async function ShopeeReturnPage({
             <CardHeading
               className="mb-0"
               title="Quase lá"
-              description="Estamos confirmando sua loja com a Shopee. Não feche esta página."
+              description="Estamos confirmando sua loja com a Shopee."
             />
             <ConnectionWaiter />
           </>

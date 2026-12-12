@@ -50,6 +50,8 @@ jobs:
         include:
           - suite: integration
             command: bun run test:integration
+          - suite: e2e automatic store
+            command: bun run build && bun run test:e2e --config=playwright.automatic-store.config.ts
           - suite: e2e support
             command: bun run test:e2e --config=playwright.support.config.ts
           - suite: e2e sll-mentorship

@@ -1,5 +1,25 @@
 /** Caminho da loja automática e textos que a aluna vê. Funções puras: o servidor decide e grava. */
 
+import { SELLBRIDGE_ENTRY_ORIGINS } from '../sellbridge/catalog-links';
+
+// O servidor e o formulário sem JavaScript aceitam os mesmos destinos de autorização.
+export const STORE_AUTHORIZATION_ORIGINS: readonly string[] = [
+  'https://open.shopee.com',
+  'https://open.sandbox.test-stable.shopee.com',
+  ...SELLBRIDGE_ENTRY_ORIGINS,
+];
+
+export function allowedAuthorizationUrl(value: string) {
+  if (!URL.canParse(value)) return false;
+  const url = new URL(value);
+  return (
+    url.protocol === 'https:' &&
+    !url.username &&
+    !url.password &&
+    STORE_AUTHORIZATION_ORIGINS.includes(url.origin)
+  );
+}
+
 export const AUTOMATIC_STORE_PATH = '/minha-loja';
 export const SHOPEE_RETURN_PATH = '/minha-loja/shopee/retorno';
 

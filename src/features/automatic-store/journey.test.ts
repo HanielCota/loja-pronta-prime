@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import {
   accountRequestDecision,
+  allowedAuthorizationUrl,
+  STORE_AUTHORIZATION_ORIGINS,
   drawTemplate,
   journeyStep,
   ownerConfirmedFromAnswer,
@@ -185,4 +187,19 @@ describe('ownerConfirmedFromAnswer', () => {
     expect(ownerConfirmedFromAnswer('linked_by_email', true)).toBe(true);
     expect(ownerConfirmedFromAnswer('created', false)).toBe(false);
   });
+});
+
+test('a autorização aceita somente as origens do formulário da loja', () => {
+  for (const origin of STORE_AUTHORIZATION_ORIGINS) {
+    expect(allowedAuthorizationUrl(origin + '/auth?state=test')).toBe(true);
+  }
+  for (const url of [
+    'https://example.invalid/auth',
+    'https://open.shopee.com.example.invalid',
+    'https://user@open.shopee.com',
+    'http://open.shopee.com',
+    '/auth',
+  ]) {
+    expect(allowedAuthorizationUrl(url)).toBe(false);
+  }
 });

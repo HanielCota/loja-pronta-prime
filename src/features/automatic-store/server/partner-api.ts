@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { readLimitedBody } from '@/lib/request-body';
+import { readLimitedBody, RequestBodyTooLargeError } from '@/lib/request-body';
 import { parseSellBridgeBridgeConfig } from '@/features/sellbridge/bridge-config';
 import type { AutomaticSetupRequest } from '../setup-products';
 
@@ -75,7 +75,14 @@ async function partnerRequest<T>(
   try {
     const bytes = await readLimitedBody(response, MAX_RESPONSE_BYTES);
     json = bytes.length === 0 ? null : JSON.parse(new TextDecoder().decode(bytes));
-  } catch {
+  } catch (error) {
+    // O parceiro pode ter aceitado o pedido antes de a conexão cair durante a leitura.
+    if (
+      response.ok &&
+      !(error instanceof SyntaxError || error instanceof RequestBodyTooLargeError)
+    ) {
+      throw new PartnerApiError('unavailable', null);
+    }
     json = null;
   }
 
@@ -111,11 +118,14 @@ export type AccountRequest = {
   purchase: { transaction: string; productUcode: string; purchasedAt: string };
 };
 
-export async function createPartnerAccount(request: AccountRequest, options: PartnerOptions = {}) {
+export async function createPartnerAccount(
+  request: AccountRequest,
+  options: PartnerOptions & { requestKey?: string } = {},
+) {
   const { data } = await partnerRequest('POST', '/accounts', accountAnswer, {
     ...options,
     body: request,
-    idempotencyKey: `account:${request.subject}`,
+    idempotencyKey: options.requestKey ?? `account:${request.subject}`,
   });
   return data;
 }

@@ -189,14 +189,16 @@ export async function runAssistantWorker(shutdown: AbortController, once: boolea
       // Loja Pronta automatic store: retry SellBridge accounts and setups that hit a network error.
       if (!automaticStore && Date.now() >= nextAutomaticStoreRun) {
         nextAutomaticStoreRun = Date.now() + 60_000;
-        automaticStore = processPendingSellBridgeAccounts()
-          .then(retryStalledSetups)
+        const shouldContinue = () => !signal.aborted;
+        automaticStore = processPendingSellBridgeAccounts(shouldContinue)
+          .then(() => (shouldContinue() ? retryStalledSetups(shouldContinue) : undefined))
           .catch((error: unknown) => {
             console.error(`[sellbridge] Automatic store retry failed (${describeError(error)}).`);
           })
           .finally(() => {
             automaticStore = null;
           });
+        if (once) await automaticStore;
       }
 
       // Limpa os contadores vencidos em lotes, fora das requisições de login.
@@ -338,6 +340,7 @@ export async function runAssistantWorker(shutdown: AbortController, once: boolea
         supportRetention,
         brandScan,
         automaticBrand,
+        automaticStore,
         rateLimitCleanup,
       ]);
     } finally {

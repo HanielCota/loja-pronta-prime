@@ -57,6 +57,13 @@ mock.module('@/features/shopee/server/connection', () => ({
   renewExpiringShopeeConnections: async () => {},
 }));
 
+const processPendingSellBridgeAccounts = mock(async () => {});
+const retryStalledSetups = mock(async () => {});
+mock.module('@/features/automatic-store/server/flow', () => ({
+  processPendingSellBridgeAccounts,
+  retryStalledSetups,
+}));
+
 const { runAssistantWorker } = await import('../../scripts/run-assistant-worker');
 
 test('a stop during recovered publication drains that task and skips the other queues', async () => {
@@ -135,3 +142,25 @@ test('maintenance failures preserve the SQLSTATE without logging the query or pa
     report.mockRestore();
   }
 });
+
+for (const once of [true, false])
+  test('shutdown waits for SellBridge and skips the next batch (once=' + once + ')', async () => {
+    const stop = new AbortController();
+    const started = Promise.withResolvers<void>();
+    const finished = Promise.withResolvers<void>();
+    const previousClosures = endPool.mock.calls.length;
+    const previousRetries = retryStalledSetups.mock.calls.length;
+    processPendingSellBridgeAccounts.mockImplementationOnce(async () => {
+      started.resolve();
+      await finished.promise;
+    });
+    const running = runAssistantWorker(stop, once);
+    await started.promise;
+    stop.abort();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(endPool.mock.calls.length).toBe(previousClosures);
+    finished.resolve();
+    await running;
+    expect(endPool.mock.calls.length).toBe(previousClosures + 1);
+    expect(retryStalledSetups.mock.calls.length).toBe(previousRetries);
+  });
