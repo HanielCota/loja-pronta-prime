@@ -14,6 +14,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     changes: [
       {
         kind: 'Melhoria',
+        title: 'Métricas do SLL contam os reembolsos como a Hotmart',
+        description:
+          'Em "Métricas do SLL", o novo bloco "Reembolsos feitos no período" mostra todo reembolso que a Hotmart confirmou nos dias escolhidos, mesmo de quem comprou antes, separando os de compras de antes e os de compras do período, e a porcentagem sobre as vendas do período, que é a conta do painel da Hotmart. O gráfico de reembolsos dia a dia passou a usar essa mesma conta. O antigo "Reembolsaram" virou "Compraram e já reembolsaram", que olha só quem comprou nos dias escolhidos.',
+      },
+      {
+        kind: 'Melhoria',
         title: 'Reembolsos em tabela nas Métricas do SLL',
         description:
           'Em "Métricas do SLL", a parte "Cada reembolso" virou uma tabela: uma linha por pessoa, com compra, reembolso, aulas, plano inicial, último lugar, pedido de ajuda e transação lado a lado. As aulas que a pessoa abriu aparecem em "Ver aulas", dentro da linha. No celular, continua a lista de antes.',

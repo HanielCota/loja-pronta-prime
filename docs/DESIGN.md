@@ -621,7 +621,7 @@ o tema escuro e o alto contraste.
 - SLL metrics (`/admin/metricas`, requested by the owner on 2026-12-12) sits in the "Painel" list
   after Online agora, with the lucide `ChartColumn` icon. Period choices are links styled as
   `Button` (`default` for the current one, `soft` for the others), as in SellBridge. Then
-  `adminCard` sections: a summary with four `bg-muted` tiles, the funnel, the refunded/stayed
+  `adminCard` sections: a summary with four `bg-muted` tiles, "Reembolsos feitos no período" with four more tiles (refunds by refund date, as Hotmart counts), the funnel, the refunded/stayed
   comparison, daily columns, last place and the refunds. At the owner's request on the same day,
   refunds are a table from 56rem of card width, following Online agora: person (account link and
   product), purchase, refund (date and time to refund in `text-destructive`), lessons (counts and

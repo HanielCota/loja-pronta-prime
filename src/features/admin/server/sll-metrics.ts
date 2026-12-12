@@ -33,11 +33,20 @@ export type GroupFunnel = {
 
 export type LastPlace = { label: string; count: number };
 
+/** Reembolsos feitos dentro do período, de qualquer compra do SLL (a conta da Hotmart). */
+export type RefundsInPeriod = {
+  total: number;
+  fromEarlierPurchases: number;
+  fromPeriodPurchases: number;
+};
+
 export type SllMetrics = {
   groups: Record<BuyerGroup, GroupFunnel>;
   total: GroupFunnel;
   purchasesByDay: DailyCount[];
+  /** Pela data do reembolso, de qualquer compra do SLL. */
   refundsByDay: DailyCount[];
+  refundsInPeriod: RefundsInPeriod;
   lastPlaces: Record<'refunded' | 'stayed', LastPlace[]>;
   refunds: RefundRow[];
 };
@@ -53,6 +62,10 @@ const EMPTY_FUNNEL: GroupFunnel = {
 };
 
 const LAST_PLACES_SHOWN = 6;
+
+function sumCounts(list: readonly { count: number }[]): number {
+  return list.reduce((total, row) => total + row.count, 0);
+}
 
 /** O `db.execute` devolve as datas como texto; a consulta já manda no formato ISO, em UTC. */
 function toDate(value: string | null): Date | null {
@@ -168,29 +181,79 @@ async function getFunnels(period: MetricsPeriod) {
   return { groups, total };
 }
 
+/**
+ * Compras do período por dia e reembolsos pela data em que a Hotmart confirmou, de qualquer
+ * compra do SLL. É a conta do painel da Hotmart: um reembolso de dezembro de quem comprou em
+ * novembro entra em dezembro.
+ */
 async function getDailyCounts(period: MetricsPeriod) {
-  const { rows } = await db.execute<{ kind: 'purchase' | 'refund'; day: string; count: number }>(
-    sql`
-      with ${buyersCte(period)}
-      select 'purchase' as kind,
-             to_char(purchased_at at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as day,
-             count(*)::int as count
-      from compras
-      group by 2
-      union all
-      select 'refund',
-             to_char(refunded_at at time zone 'America/Sao_Paulo', 'YYYY-MM-DD'),
-             count(*)::int
-      from reembolsos
-      group by 2
-    `,
-  );
-  const pick = (kind: 'purchase' | 'refund') =>
-    fillDays(
+  const { rows } = await db.execute<{
+    kind: 'purchase' | 'refund';
+    day: string;
+    earlier: boolean;
+    count: number;
+  }>(sql`
+    with ${buyersCte(period)},
+    reembolsos_no_periodo as (
+      select e.transaction,
+             min(coalesce(e.event_created_at, e.received_at at time zone 'UTC')) as refunded_at
+      from hotmart_events e
+      where e.event in ('PURCHASE_REFUNDED', 'PURCHASE_CHARGEBACK')
+        and (exists (select 1 from hotmart_product_mappings m
+                     where m.product_ucode = e.product_ucode and m.access = 'sll')
+             or exists (select 1 from hotmart_product_ids i
+                        where i.product_id = e.product_id and i.access = 'sll'))
+      group by e.transaction
+      having min(coalesce(e.event_created_at, e.received_at at time zone 'UTC'))
+               >= ${period.start.toISOString()}::timestamptz
+         and min(coalesce(e.event_created_at, e.received_at at time zone 'UTC'))
+               < ${period.end.toISOString()}::timestamptz
+    ),
+    com_data_da_compra as (
+      select r.refunded_at,
+             coalesce(
+               (select p.purchased_at from hotmart_purchases p where p.transaction = r.transaction),
+               (select min(coalesce(e.ordered_at, e.event_created_at)) from hotmart_events e
+                where e.transaction = r.transaction)
+             ) as purchased_at
+      from reembolsos_no_periodo r
+    )
+    select 'purchase' as kind,
+           to_char(purchased_at at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as day,
+           false as earlier,
+           count(*)::int as count
+    from compras
+    group by 2
+    union all
+    select 'refund',
+           to_char(refunded_at at time zone 'America/Sao_Paulo', 'YYYY-MM-DD'),
+           coalesce(purchased_at < ${period.start.toISOString()}::timestamptz, false),
+           count(*)::int
+    from com_data_da_compra
+    group by 2, 3
+  `);
+
+  const refundRows = rows.filter((row) => row.kind === 'refund');
+  const refundsByDayMap = new Map<string, number>();
+  for (const row of refundRows) {
+    refundsByDayMap.set(row.day, (refundsByDayMap.get(row.day) ?? 0) + row.count);
+  }
+
+  return {
+    purchasesByDay: fillDays(
       period.days,
-      rows.filter((row) => row.kind === kind),
-    );
-  return { purchasesByDay: pick('purchase'), refundsByDay: pick('refund') };
+      rows.filter((row) => row.kind === 'purchase'),
+    ),
+    refundsByDay: fillDays(
+      period.days,
+      [...refundsByDayMap].map(([day, count]) => ({ day, count })),
+    ),
+    refundsInPeriod: {
+      total: sumCounts(refundRows),
+      fromEarlierPurchases: sumCounts(refundRows.filter((row) => row.earlier)),
+      fromPeriodPurchases: sumCounts(refundRows.filter((row) => !row.earlier)),
+    },
+  };
 }
 
 /** Onde cada pessoa estava na última vez que a plataforma a viu, somado por página. */

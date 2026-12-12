@@ -5,6 +5,13 @@ recorded separately from code integration.
 
 ## 2026-12-12
 
+- `/admin/metricas` adds "Reembolsos feitos no período": SLL refunds and chargebacks whose
+  Hotmart event time falls in the period, from any purchase, split by whether the purchase
+  (`hotmart_purchases.purchased_at`, else the earliest event `ordered_at`) came before the
+  period. The rate divides them by the period's SLL sales, matching the Hotmart dashboard. The
+  daily refunds chart now uses the same count. The cohort tile is relabelled "Compraram e já
+  reembolsaram".
+
 - SellBridge `account.linked` accepts `organizationId: null` (sent while a linked account waits
   for its owner to sign in), so the webhook stops answering 400 and SellBridge stops retrying.
   `account.confirmed` now stores its `organizationId` when the account has none. A late
