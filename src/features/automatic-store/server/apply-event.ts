@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull, or } from 'drizzle-orm';
 import { db } from '@/server/db';
 import {
   sellBridgeAccounts,
@@ -76,12 +76,17 @@ async function applyChange(tx: Transaction, event: SellBridgeEvent) {
       await tx
         .update(sellBridgeAccounts)
         .set({
+          organizationId: event.data.organizationId,
           ownerConfirmedAt: Number.isNaN(confirmedAt.getTime()) ? new Date() : confirmedAt,
         })
         .where(
           and(
             eq(sellBridgeAccounts.userId, subject),
-            eq(sellBridgeAccounts.organizationId, event.data.organizationId),
+            // A linked account has no organization yet: this event is the first to carry it.
+            or(
+              isNull(sellBridgeAccounts.organizationId),
+              eq(sellBridgeAccounts.organizationId, event.data.organizationId),
+            ),
           ),
         );
       return;
