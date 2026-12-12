@@ -1,5 +1,10 @@
 import { expect, test } from 'bun:test';
-import { catalogReviewSchema, recoveredImageKey, recoveredSelectionSchema } from './catalog-import';
+import {
+  catalogReviewSchema,
+  recoveredImageKey,
+  recoveredSelectionSchema,
+  validateReview,
+} from './catalog-import';
 
 const id = '00000000-0000-4000-8000-000000000001';
 test('rejects empty or oversized imports and deduplicates selection identifiers', () => {
@@ -34,6 +39,27 @@ test('accepts decimal currency without trusting separators, exponents or negativ
     expect(catalogReviewSchema.safeParse({ ...input, revision }).success).toBe(false);
   }
 });
+test('failed review returns the submitted fields and the original revision', () => {
+  const form = new FormData();
+  const draft = {
+    title: 'Novo nome',
+    description: 'Descrição editada',
+    revision: '2',
+    price: '50,123',
+  };
+  for (const [name, value] of Object.entries({ ...draft, productId: id })) form.set(name, value);
+  for (const price of ['0', '50,123']) {
+    form.set('price', price);
+    expect(validateReview(form)).toMatchObject({
+      ok: false,
+      draft: { ...draft, price },
+      errors: { price: expect.stringContaining('maior que zero') },
+    });
+  }
+  form.set('price', '59,90');
+  expect(validateReview(form)).toMatchObject({ ok: true, data: { price: 5990, revision: 2 } });
+});
+
 test('private media keys must match the complete verified content digest', () => {
   const sha256 = 'a'.repeat(64),
     key = `recovery/shopee/images/sha256/${sha256}`;

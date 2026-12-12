@@ -13,6 +13,7 @@ import {
   type LegacyStore,
 } from '../model';
 import { formatBRL } from '@/lib/format-money';
+import { StoreSummary } from './store-summary';
 
 export function LegacyStoreDetail({
   store,
@@ -82,8 +83,8 @@ export function LegacyStoreDetail({
           </Button>
         ) : null}
         {purchases.length ? (
-          <details className="rounded-2xl bg-muted p-5">
-            <summary className="text-body font-semibold">Referências de compra</summary>
+          <details className="group/store rounded-2xl bg-muted p-5">
+            <StoreSummary>Referências de compra</StoreSummary>
             <ul className="mt-3 space-y-2 text-body">
               {purchases.map((p) => (
                 <li key={p.transaction} className="wrap-anywhere">
@@ -125,8 +126,8 @@ export function LegacyStoreDetail({
                     Shopee: {legacyListingLabel(record.situacao_anuncio_shopee)}
                   </p>
                   {record.descricao ? (
-                    <details>
-                      <summary className="text-body">Descrição salva</summary>
+                    <details className="group/store">
+                      <StoreSummary>Descrição salva</StoreSummary>
                       <p className="mt-3 text-body wrap-anywhere whitespace-pre-wrap">
                         {record.descricao}
                       </p>

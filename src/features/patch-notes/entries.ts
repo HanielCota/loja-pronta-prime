@@ -120,6 +120,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'A aluna vê se o logo está na fila, em criação ou aguardando nova tentativa. Se as tentativas acabarem, a página para de atualizar e mostra como pedir ajuda. Essa mudança depende da migração do banco.',
       },
+      {
+        kind: 'Correção',
+        title: 'Revisão de produtos da loja anterior',
+        description:
+          'Se o preço estiver incorreto, a página mostra como corrigir e mantém o nome e a descrição digitados. Uma seta indica onde abrir as descrições, as variações e a opção de montar outra loja.',
+      },
     ],
   },
   {

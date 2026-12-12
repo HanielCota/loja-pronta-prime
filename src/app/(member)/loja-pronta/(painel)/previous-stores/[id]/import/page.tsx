@@ -14,6 +14,7 @@ import {
   RecoveredProductVariations,
 } from '@/features/legacy-stores/components/recovered-product';
 import { formatCentsBRL } from '@/lib/format-money';
+import { StoreSummary } from '@/features/legacy-stores/components/store-summary';
 
 export const metadata: Metadata = { title: 'Importar produtos recuperados' };
 export default async function ImportPreviousProductsPage({
@@ -89,8 +90,8 @@ export default async function ImportPreviousProductsPage({
                   ) : null}
                   <p className="text-body">{formatCentsBRL(product.priceCents)}</p>
                   <RecoveredProductPhotos product={product} />
-                  <details>
-                    <summary className="text-body">Descrição recuperada</summary>
+                  <details className="group/store">
+                    <StoreSummary>Descrição recuperada</StoreSummary>
                     <p className="mt-3 text-body wrap-anywhere whitespace-pre-wrap">
                       {product.description}
                     </p>

@@ -1,5 +1,6 @@
 import { panelCard } from '@/features/member/components/area-shell';
 import type { LegacyCustomer } from '../model';
+import { StoreSummary } from './store-summary';
 
 export function LegacyMembershipHistory({
   membership,
@@ -22,10 +23,8 @@ export function LegacyMembershipHistory({
         <dd className="wrap-anywhere">{customer.telefone || 'Não informado'}</dd>
       </dl>
       {purchases.length ? (
-        <details className="rounded-2xl bg-muted p-5">
-          <summary className="text-body font-semibold">
-            Referências de compra ({purchases.length})
-          </summary>
+        <details className="group/store rounded-2xl bg-muted p-5">
+          <StoreSummary>Referências de compra ({purchases.length})</StoreSummary>
           <p className="mt-3 text-body text-muted-foreground">
             Estas referências não informam a situação do pagamento ou do reembolso.
           </p>

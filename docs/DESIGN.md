@@ -908,7 +908,7 @@ Mesmas molduras, cartões, textos e fluxos; só espaço, alinhamento, hierarquia
 ### Recovered customer catalog (October 26, 2026)
 
 Recovered products use the existing Loja Pronta panel route group, `AreaPage`, `panelCard`,
-`Button`, `FloatingLabelInput` and `Textarea`. Previous store history links to the customer's
+`Button`, `FloatingLabelInput` and `Textarea`. Previous store disclosures use native details with a 44px summary, visible keyboard focus and a rotating chevron. Previous store history links to the customer's
 recovered catalog. Store selection, import and review are separate pages. Protected original
 photos and variation photos use the existing rounded image treatment; variation combinations
 are disclosed with native details. The interface distinguishes an internal draft import from
