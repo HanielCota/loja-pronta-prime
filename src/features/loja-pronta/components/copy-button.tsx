@@ -59,7 +59,15 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
           else fallback();
         }}
       >
-        {status === 'copied' ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+        {/* O check entra crescendo de leve: confirma que copiou sem tirar o olho do botão. */}
+        {status === 'copied' ? (
+          <Check
+            aria-hidden="true"
+            className="transition-[opacity,scale] duration-150 ease-fluid starting:opacity-0 motion-safe:starting:scale-80"
+          />
+        ) : (
+          <Copy aria-hidden="true" />
+        )}
         {status === 'copied' ? 'Copiado' : status === 'failed' ? 'Não copiou' : 'Copiar'}
       </Button>
       <LiveRegion>

@@ -10,13 +10,54 @@ export type PatchNoteDay = {
 /** Curated daily notes, newest first. Dates follow America/Sao_Paulo. */
 export const patchNotes: readonly PatchNoteDay[] = [
   {
+    date: '2026-12-12',
+    changes: [
+      {
+        kind: 'Novo',
+        title: 'Métricas do SLL no painel',
+        description:
+          'Em "Painel", a nova tela "Métricas do SLL" mostra, para quem comprou o SLL no período escolhido (este mês, últimos 7 ou 30 dias, mês passado): quantas pessoas entraram na área, abriram e assistiram à aula de boas-vindas e a outras aulas, as compras e reembolsos dia a dia, onde cada pessoa estava na última vez e a comparação entre quem reembolsou e quem ficou. No fim, cada reembolso aparece com as aulas que a pessoa viu, quanto tempo levou para pedir, se pediu ajuda e o código da transação. Só entram reembolsos que a Hotmart já confirmou; os pedidos ainda em análise aparecem como "Ficaram".',
+      },
+    ],
+  },
+  {
     date: '2026-12-11',
     changes: [
+      {
+        kind: 'Novo',
+        title: 'Gravação da Mentoria de 09/12',
+        description:
+          'Após a atualização, a gravação da live de 09/12 da Mentoria C/ Zé Mauro aparecerá junto das outras gravações. As gravações que o admin já removeu ou editou continuam como estão.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Avisos recusados do SellBridge mostram o que veio errado',
+        description:
+          'Quando o SellBridge manda um aviso fora do combinado, a linha em "Erros" agora mostra o tipo do aviso e os campos que não bateram, por exemplo "invalid_event:store.connected:data.shopUrl", e a aluna quando dá pra identificar. Os valores do aviso não são gravados. Assim dá pra saber o que mudou no SellBridge sem adivinhar.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'A aluna não escolhe mais o tipo de loja',
+        description:
+          'Em "Minha loja", a tela "Que tipo de loja você quer?" saiu. Depois de aceitar os termos, a aluna vai direto para ligar a Shopee, e o caminho passa a ter 2 etapas. Na hora de montar a loja, a plataforma sorteia sozinha um dos modelos de loja completos (com fornecedor e produtos) criados no painel. Quem já tinha escolhido um tipo continua com um modelo desse tipo, enquanto existir. Se ainda não houver nenhum modelo completo, a loja fica em "Estamos montando sua loja" e a montagem começa sozinha quando o primeiro modelo ficar pronto.',
+      },
       {
         kind: 'Correção',
         title: 'Todas as alunas da Loja Pronta vão para a loja automática',
         description:
           'Quem comprou antes da loja automática, ou recebeu acesso pelo painel, caía na tela antiga e tinha que escolher fornecedor e marcar produtos. Agora, ao abrir a Loja Pronta, a conta de vendas dela é criada sozinha e ela vai para "Minha loja", onde a plataforma escolhe o fornecedor e os produtos. Os endereços antigos (fornecedores, produtos, conexão da Shopee e conversa) também levam para lá. Quem já fez a conversa tem a loja montada com o próprio nome e texto da marca. Tudo isso só vale com a loja automática ligada no servidor; tamanhos e cores que o fornecedor cadastrou como produtos separados ainda não viram um anúncio só.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Modelos de loja com até 20 produtos e variações juntas',
+        description:
+          'Em "Modelos de loja", cada modelo agora aceita até 20 produtos (antes eram 5). Na escolha dos produtos, as cores e tamanhos que o fornecedor cadastrou separados, como "Chinelo - Azul 36" e "Chinelo - Azul 37", aparecem num cartão só. Toque no cartão para abrir e marcar as cores e os tamanhos. Cada cor e tamanho marcado conta como 1 dos 20 e continua virando um anúncio separado na Shopee. A lista mostra 100 itens por página, e um produto dividido entre duas páginas aparece inteiro na primeira.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Movimentos mais leves e no lugar certo',
+        description:
+          'As setinhas das listas não andam mais ao passar o mouse, e as barras de progresso respondem mais rápido. A janela de confirmação do painel e o quadro "Montando sua loja" agora entram e saem suavemente, o ícone de "Sua loja está no ar" aparece com um destaque leve e o botão "Copiar" mostra o check crescendo. Ao reordenar no painel, a linha arrastada acompanha o mouse sem atraso. Com "Reduzir animações" ligado, tudo isso só esmaece ou troca na hora.',
       },
     ],
   },

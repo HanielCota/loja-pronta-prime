@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
   accountRequestDecision,
-  availableNiches,
   drawTemplate,
   journeyStep,
   ownerConfirmedFromAnswer,
@@ -16,14 +15,13 @@ const ready: JourneyState = {
   ownerConfirmed: false,
   termsAcceptedAt: new Date('2026-12-10T07:10:00Z'),
   publishAuthorizedAt: new Date('2026-12-10T07:10:00Z'),
-  niche: 'Casa',
   connectionStatus: null,
   setupStatus: null,
 };
 
 describe('journeyStep', () => {
   test('conta que já existia no SellBridge pede para a aluna entrar uma vez antes de tudo', () => {
-    const fresh = { ...ready, termsAcceptedAt: null, publishAuthorizedAt: null, niche: null };
+    const fresh = { ...ready, termsAcceptedAt: null, publishAuthorizedAt: null };
 
     for (const account of ['linked_by_email', 'linked_by_cpf'] as const) {
       expect(journeyStep({ ...fresh, account })).toBe('confirm_owner');
@@ -50,9 +48,8 @@ describe('journeyStep', () => {
     expect(journeyStep({ ...ready, account: null })).toBe('preparing');
   });
 
-  test('asks for terms, then niche, then the Shopee connection', () => {
+  test('asks for terms, then goes straight to the Shopee connection (no store type to pick)', () => {
     expect(journeyStep({ ...ready, publishAuthorizedAt: null })).toBe('terms');
-    expect(journeyStep({ ...ready, niche: null })).toBe('niche');
     expect(journeyStep(ready)).toBe('shopee');
     expect(journeyStep({ ...ready, connectionStatus: 'failed' })).toBe('shopee');
   });
@@ -100,7 +97,12 @@ describe('drawTemplate', () => {
     { id: 't4', niche: 'Pet', productCount: 0 },
   ];
 
-  test('draws only inside the chosen niche', () => {
+  test('draws among every template with products when she never picked a niche', () => {
+    expect(drawTemplate(templates, null, () => 2)).toBe('t3');
+    expect(drawTemplate(templates, null, (count) => count - 1)).toBe('t3');
+  });
+
+  test('keeps the niche picked back when that screen existed', () => {
     expect(drawTemplate(templates, 'Casa', () => 1)).toBe('t2');
     expect(drawTemplate(templates, 'Pet', () => 0)).toBe('t3');
   });
@@ -115,19 +117,6 @@ describe('drawTemplate', () => {
 
   test('throws when the random source answers out of range', () => {
     expect(() => drawTemplate(templates, 'Casa', () => 2)).toThrow(RangeError);
-  });
-});
-
-describe('availableNiches', () => {
-  test('lists niches with at least one usable template, sorted', () => {
-    expect(
-      availableNiches([
-        { id: 'a', niche: 'Pet', productCount: 5 },
-        { id: 'b', niche: 'Casa', productCount: 2 },
-        { id: 'c', niche: 'Beleza', productCount: 0 },
-        { id: 'd', niche: 'Casa', productCount: 5 },
-      ]),
-    ).toEqual(['Casa', 'Pet']);
   });
 });
 
@@ -156,7 +145,6 @@ describe('compra reembolsada ou revogada', () => {
 
   test('loja ligada sem acesso à Loja Pronta não pede a montagem', () => {
     const connected = {
-      niche: 'moda-feminina',
       connectionStatus: 'connected',
       setupStatus: null,
     } as const;
@@ -170,7 +158,6 @@ describe('compra reembolsada ou revogada', () => {
       expect(
         setupClaimAllowed({
           hasLojaProntaAccess: true,
-          niche: 'moda-feminina',
           connectionStatus: 'connected',
           setupStatus,
         }),

@@ -28,6 +28,12 @@ describe('flowFailureMessage', () => {
     );
     expect(flowFailureReason('')).toBe('O SellBridge recusou o pedido (código sem_codigo)');
   });
+
+  test('a refused event keeps the known reason and shows its type and fields', () => {
+    expect(flowFailureReason('invalid_event:store.connected:data.shopUrl')).toBe(
+      'O aviso veio num formato inválido (código invalid_event:store.connected:data.shopUrl)',
+    );
+  });
 });
 
 describe('shouldReportAccountFailure', () => {

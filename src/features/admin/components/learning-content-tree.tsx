@@ -519,8 +519,9 @@ function SortableContentRow({
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), zIndex: isDragging ? 1 : undefined }}
       className={cn(
-        'relative py-3 first:pt-0 last:pb-0 motion-safe:transition-transform',
-        isDragging && 'rounded-2xl bg-card shadow-card',
+        'relative py-3 first:pt-0 last:pb-0',
+        // A linha arrastada segue o dedo sem atraso; só as outras deslizam pro novo lugar.
+        isDragging ? 'rounded-2xl bg-card shadow-card' : 'motion-safe:transition-transform',
       )}
     >
       <div className="flex items-center gap-2">

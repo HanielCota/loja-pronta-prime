@@ -26,12 +26,8 @@ import {
   shopeeFailureMessage,
   type StoreProgress,
 } from '@/features/automatic-store/journey';
-import {
-  acceptTermsAction,
-  chooseNicheAction,
-  connectShopeeAction,
-} from '@/features/automatic-store/server/actions';
-import { listNiches, readCurrentTerms } from '@/features/automatic-store/server/flow';
+import { acceptTermsAction, connectShopeeAction } from '@/features/automatic-store/server/actions';
+import { readCurrentTerms } from '@/features/automatic-store/server/flow';
 import { markStoreNoticeSeen, readStoreProgress } from '@/features/automatic-store/server/progress';
 import {
   CenteredMemberPage,
@@ -49,7 +45,6 @@ const ERRORS: Record<string, string> = {
   'termos-novos':
     'Os termos do SellBridge mudaram agora há pouco. Leia de novo e marque as caixas.',
   indisponivel: 'Não deu para salvar agora. Espere um minuto e toque de novo.',
-  nicho: 'Escolha um dos tipos de loja da lista.',
   ligar:
     'Não deu para abrir a Shopee agora. Espere um minuto e toque em "Ligar minha loja" de novo.',
 };
@@ -83,7 +78,6 @@ export default async function AutomaticStorePage({
         {progress.step === 'needs_support' ? <NeedsSupport /> : null}
         {progress.step === 'confirm_owner' ? <ConfirmOwner /> : null}
         {progress.step === 'terms' ? <Terms /> : null}
-        {progress.step === 'niche' ? <Niche /> : null}
         {progress.step === 'shopee' ? (
           <Shopee
             failure={
@@ -102,7 +96,7 @@ export default async function AutomaticStorePage({
 }
 
 function StepLabel({ number }: { number: number }) {
-  return <p className="text-center text-body text-muted-foreground">Etapa {number} de 3</p>;
+  return <p className="text-center text-body text-muted-foreground">Etapa {number} de 2</p>;
 }
 
 function Preparing() {
@@ -239,53 +233,6 @@ async function Terms() {
   );
 }
 
-async function Niche() {
-  const niches = await listNiches();
-  if (niches.length === 0) {
-    return (
-      <>
-        <CardHeading
-          className="mb-0"
-          title="Os tipos de loja estão sendo preparados"
-          description="Volte aqui mais tarde. Avisamos quando estiver pronto."
-        />
-        <SupportButton />
-      </>
-    );
-  }
-
-  return (
-    <form action={chooseNicheAction} className="flex flex-col gap-6">
-      <StepLabel number={2} />
-      <CardHeading
-        className="mb-0"
-        title="Que tipo de loja você quer?"
-        description="Escolha um. Nós escolhemos os produtos certos para esse tipo."
-      />
-      <fieldset className={cn(panelCard, 'gap-3')}>
-        <legend className="sr-only">Tipo de loja</legend>
-        {niches.map((niche, index) => (
-          <label
-            key={niche}
-            className="flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl border border-border p-4 text-body has-checked:border-primary"
-          >
-            <input
-              type="radio"
-              name="niche"
-              value={niche}
-              required
-              defaultChecked={index === 0}
-              className="size-5 shrink-0 accent-primary"
-            />
-            {niche}
-          </label>
-        ))}
-      </fieldset>
-      <PendingSubmit pendingText="Salvando...">Escolher este tipo</PendingSubmit>
-    </form>
-  );
-}
-
 const SHOPEE_STEPS = [
   'Abra sua conta de vendedora na Shopee, no seu nome. Se já tem, pule esta parte.',
   'Volte aqui e toque em "Ligar minha loja".',
@@ -295,7 +242,7 @@ const SHOPEE_STEPS = [
 function Shopee({ failure }: { failure: string | null }) {
   return (
     <form action={connectShopeeAction} className="flex flex-col gap-6">
-      <StepLabel number={3} />
+      <StepLabel number={2} />
       <CardHeading
         className="mb-0"
         title="Sua loja na Shopee"

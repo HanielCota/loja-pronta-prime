@@ -122,9 +122,9 @@ export function SelectMenu({
               position="popper"
               sideOffset={6}
               collisionPadding={16}
-              // Abre a partir do campo (esmaece e cresce de leve, saindo dele); com menos movimento,
+              // Abre e fecha a partir do campo (esmaece com um leve zoom, como o menu da conta); com menos movimento,
               // só aparece.
-              className="z-50 max-h-[var(--radix-select-content-available-height)] max-w-[calc(100vw-2rem)] min-w-[var(--radix-select-trigger-width)] origin-[var(--radix-select-content-transform-origin)] overflow-hidden rounded-2xl border border-border bg-card text-body text-foreground shadow-card duration-200 ease-fluid data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 motion-reduce:animate-none forced-colors:border-[CanvasText]"
+              className="z-50 max-h-[var(--radix-select-content-available-height)] max-w-[calc(100vw-2rem)] min-w-[var(--radix-select-trigger-width)] origin-[var(--radix-select-content-transform-origin)] overflow-hidden rounded-2xl border border-border bg-card text-body text-foreground shadow-card duration-200 ease-fluid data-[state=closed]:animate-out data-[state=closed]:duration-150 data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 motion-reduce:animate-none forced-colors:border-[CanvasText]"
             >
               <SelectPrimitive.ScrollUpButton className="flex min-h-11 items-center justify-center">
                 <ChevronUp aria-hidden="true" className="size-5" />

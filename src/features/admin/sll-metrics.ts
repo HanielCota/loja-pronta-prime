@@ -1,0 +1,111 @@
+/**
+ * Contas puras da tela de métricas do SLL: o período escolhido, as porcentagens e os dias do
+ * gráfico. As consultas ao banco ficam em `server/sll-metrics.ts`.
+ */
+
+export const SLL_METRICS_PATH = '/admin/metricas';
+
+const TIME_ZONE = 'America/Sao_Paulo';
+/** Brasília não tem horário de verão desde 2019: a meia-noite de lá é sempre 03:00 UTC. */
+const SAO_PAULO_OFFSET = '-03:00';
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export const METRICS_PERIODS = [
+  { key: 'mes', label: 'Este mês' },
+  { key: '7d', label: 'Últimos 7 dias' },
+  { key: '30d', label: 'Últimos 30 dias' },
+  { key: 'mes-passado', label: 'Mês passado' },
+] as const;
+
+export type MetricsPeriodKey = (typeof METRICS_PERIODS)[number]['key'];
+
+export type MetricsPeriod = {
+  key: MetricsPeriodKey;
+  label: string;
+  /** Início do primeiro dia, à meia-noite de Brasília. */
+  start: Date;
+  /** Fim do período (agora, ou a meia-noite que fecha o mês passado). */
+  end: Date;
+  /** Dias de calendário do período, `AAAA-MM-DD`, do primeiro ao último. */
+  days: string[];
+};
+
+function saoPauloDate(date: Date): string {
+  // en-CA escreve a data como AAAA-MM-DD.
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+}
+
+function midnight(day: string): Date {
+  return new Date(`${day}T00:00:00${SAO_PAULO_OFFSET}`);
+}
+
+function addDays(day: string, amount: number): string {
+  return saoPauloDate(new Date(midnight(day).getTime() + amount * DAY_MS + 12 * 60 * 60 * 1000));
+}
+
+function daysBetween(first: string, last: string): string[] {
+  const days: string[] = [];
+  for (let day = first; day <= last; day = addDays(day, 1)) days.push(day);
+  return days;
+}
+
+export function isMetricsPeriodKey(value: unknown): value is MetricsPeriodKey {
+  return METRICS_PERIODS.some((period) => period.key === value);
+}
+
+/** O período pedido no endereço (`?periodo=`), ou "Este mês" quando vier vazio ou estranho. */
+export function resolveMetricsPeriod(value: unknown, now: Date): MetricsPeriod {
+  const key: MetricsPeriodKey = isMetricsPeriodKey(value) ? value : 'mes';
+  const label = METRICS_PERIODS.find((period) => period.key === key)!.label;
+  const today = saoPauloDate(now);
+  const firstOfMonth = `${today.slice(0, 8)}01`;
+
+  if (key === 'mes-passado') {
+    const lastOfPrevious = addDays(firstOfMonth, -1);
+    const first = `${lastOfPrevious.slice(0, 8)}01`;
+    return {
+      key,
+      label,
+      start: midnight(first),
+      end: midnight(firstOfMonth),
+      days: daysBetween(first, lastOfPrevious),
+    };
+  }
+
+  const first = key === 'mes' ? firstOfMonth : addDays(today, key === '7d' ? -6 : -29);
+  return { key, label, start: midnight(first), end: now, days: daysBetween(first, today) };
+}
+
+/** Porcentagem arredondada a uma casa; sem ninguém na base, não há porcentagem. */
+export function percentOf(part: number, total: number): number | null {
+  if (total <= 0) return null;
+  return Math.round((part / total) * 1000) / 10;
+}
+
+const percentFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
+
+export function formatPercent(value: number | null): string {
+  return value === null ? '—' : `${percentFormat.format(value)}%`;
+}
+
+export type DailyCount = { day: string; count: number };
+
+/** Põe zero nos dias sem nada, para o gráfico mostrar todos os dias do período. */
+export function fillDays(days: readonly string[], rows: readonly DailyCount[]): DailyCount[] {
+  const byDay = new Map(rows.map((row) => [row.day, row.count]));
+  return days.map((day) => ({ day, count: byDay.get(day) ?? 0 }));
+}
+
+/** Tempo entre a compra e o reembolso, em palavras curtas ("5 horas", "3 dias"). */
+export function describeRefundDelay(hours: number | null): string {
+  if (hours === null) return 'sem data';
+  if (hours < 1) return 'menos de 1 hora';
+  if (hours < 48) return hours === 1 ? '1 hora' : `${Math.round(hours)} horas`;
+  const days = Math.round(hours / 24);
+  return `${days} dias`;
+}

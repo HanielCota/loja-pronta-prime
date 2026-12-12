@@ -120,7 +120,7 @@ export function OptionRow({
   return (
     <label
       className={cn(
-        'group/opt flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border-[1.5px] border-input bg-card px-4 py-3 text-body font-medium transition-[background-color,border-color,transform] duration-100 active:scale-[0.98] motion-reduce:active:scale-100 lg:min-h-16 lg:px-5',
+        'group/opt flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border-[1.5px] border-input bg-card px-4 py-3 text-body font-medium transition-[background-color,border-color,transform] duration-100 ease-fluid active:scale-[0.98] motion-reduce:active:scale-100 lg:min-h-16 lg:px-5',
         'has-disabled:cursor-not-allowed has-disabled:opacity-50',
         optionFocus,
         optionChecked,
@@ -244,7 +244,7 @@ function CustomColor({
           onOpenChange(nextOpen);
         }}
         className={cn(
-          'group/opt flex min-h-11 cursor-pointer flex-col items-center gap-2 rounded-2xl border-[1.5px] px-1 py-3 text-body font-medium transition-[background-color,border-color,transform] duration-100 active:scale-[0.98] motion-reduce:active:scale-100',
+          'group/opt flex min-h-11 cursor-pointer flex-col items-center gap-2 rounded-2xl border-[1.5px] px-1 py-3 text-body font-medium transition-[background-color,border-color,transform] duration-100 ease-fluid active:scale-[0.98] motion-reduce:active:scale-100',
           'border-transparent',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid',
         )}

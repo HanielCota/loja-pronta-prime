@@ -1,0 +1,2 @@
+ALTER TABLE "store_templates" DROP CONSTRAINT "store_templates_products_count_check";--> statement-breakpoint
+ALTER TABLE "store_templates" ADD CONSTRAINT "store_templates_products_count_check" CHECK (jsonb_array_length("store_templates"."products") <= 20);

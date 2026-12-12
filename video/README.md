@@ -73,6 +73,30 @@ bun run audio && bun run render:celular   # out/loja-pronta-prime-celular-30s.mp
 bun run docker:celular   # o mesmo, pelo Docker (nesta máquina)
 ```
 
+## Tutorial da equipe: como criar um modelo de loja (81 segundos)
+
+Gravação de tela do app de verdade, no painel admin (1600×900, sem som): abre Modelos de loja,
+preenche a loja e o logo, escolhe 5 produtos de um fornecedor da SellBridge e volta pra lista. O
+cursor, as legendas numeradas e as telas de abertura e fecho são desenhados por cima da página só
+na gravação; o app não muda.
+
+Precisa do app local rodando (`bun run dev` na raiz) e de uma conta admin de teste:
+
+```bash
+bun --env-file=.env.local scripts/create-test-staff.ts video-admin@example.test 'VideoAdmin!2026xx' --cargo=admin --nome="Equipe"
+```
+
+Cada gravação cria um modelo "Bolsa Bonita" no banco local: apague o anterior antes de gravar de
+novo. Os produtos vêm da SellBridge de verdade (só leitura).
+
+```bash
+bun run record:modelo   # grava os quadros em out/raw-store-template
+bun run docker:modelo   # monta out/como-criar-modelo-de-loja.mp4 (ffmpeg num Linux, pelo Docker)
+```
+
+Se o Playwright pedir outra versão do Chromium, aponte pra que já está instalada com
+`RECORD_CHROMIUM=<caminho do chrome.exe>`.
+
 ## Comandos
 
 Rode de dentro desta pasta (`video/`). Precisa do `bun install` da raiz também (o vídeo importa o

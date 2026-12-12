@@ -3,8 +3,32 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-12-12
+
+- Add `/admin/metricas` (admin only, `requireAdmin`), listed as "Métricas do SLL" under Painel.
+  Buyers are people with an SLL-granting Hotmart purchase (`hotmart_product_mappings` or
+  `hotmart_product_ids` with `access = 'sll'`) whose `purchased_at` falls in the chosen period,
+  bounded at midnight America/Sao_Paulo. A person is "refunded" when any of those purchases has a
+  `PURCHASE_REFUNDED` or `PURCHASE_CHARGEBACK` event; refund requests still under review never
+  reach the webhook, so they count as "stayed". "Watched" means more than 30 seconds of playback
+  or a completed lesson (completion resets `last_position_seconds` to 0). "Entered" means a
+  `user_presence` row or any lesson progress. Last place comes from `user_presence`, which keeps
+  only the latest page per account. Charts are plain HTML bars with token colors and a table view.
+
 ## 2026-12-11
 
+- Store templates accept up to 20 products (`STORE_TEMPLATE_PRODUCTS`; migration 0114 raises the
+  `store_templates_products_count_check` constraint from 5 to 20). The template picker
+  reads the SellBridge `/choices` list 100 items per page (the API maximum) and groups items
+  the supplier registered as separate products by the title before the last " - ", splitting
+  the suffix into colour and size (`template-product-groups.ts`). `readTemplatePickerPage`
+  spends up to two extra reads (the previous page's last item and the next page) so a product
+  split across pages shows whole on the page where it starts. Each chosen variation is still
+  its own SellBridge product and counts toward the 20; the SellBridge `/store-setups` contract
+  has not been checked for a product limit above five.
+
+- Add the 2026-12-09 Zé Mauro mentorship live recording to `data/mentorship/content.json`
+  with its own one-time release key (`mentorship-recording-2026-12-09`).
 - Every Loja Pronta buyer now takes the automatic store path. `readJourney` enrolls a buyer with
   Loja Pronta access and no `sellbridge_accounts` row (pre-launch Hotmart buyers and manual
   grants), using her latest in-term Hotmart purchase or a `manual-grant:<userId>` placeholder.

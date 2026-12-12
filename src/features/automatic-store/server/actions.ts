@@ -10,7 +10,6 @@ import { AUTOMATIC_STORE_PATH, SHOPEE_RETURN_PATH } from '../journey';
 import {
   acceptTermsAndAuthorization,
   beginShopeeConnection,
-  chooseNiche,
   ConsentRefusedError,
   readJourney,
 } from './flow';
@@ -51,14 +50,6 @@ export async function acceptTermsAction(formData: FormData): Promise<void> {
       redirect(`${AUTOMATIC_STORE_PATH}?erro=${outdated ? 'termos-novos' : 'indisponivel'}`);
     }
     redirect(AUTOMATIC_STORE_PATH);
-  });
-}
-
-export async function chooseNicheAction(formData: FormData): Promise<void> {
-  return runAsStudent('chooseNicheAction', async () => {
-    const userId = await requireStep('niche');
-    const saved = await chooseNiche(userId, field(formData, 'niche'));
-    redirect(saved ? AUTOMATIC_STORE_PATH : `${AUTOMATIC_STORE_PATH}?erro=nicho`);
   });
 }
 

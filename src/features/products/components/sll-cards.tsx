@@ -48,10 +48,7 @@ function RowText({ title, detail }: { title: ReactNode; detail: string }) {
 }
 
 const rowChevron = (
-  <ChevronRight
-    aria-hidden="true"
-    className="size-5 shrink-0 text-muted-foreground motion-safe:transition-transform motion-safe:duration-150 group-hover:motion-safe:translate-x-0.5"
-  />
+  <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
 );
 
 /** Barra de progresso real das boas-vindas; o texto ao lado diz o mesmo pra quem não vê a barra. */
@@ -70,9 +67,10 @@ function WelcomeProgress({ progress }: { progress: SllWelcomeProgress }) {
         aria-hidden="true"
         className="h-1.5 overflow-hidden rounded-full bg-primary/20 forced-colors:border forced-colors:border-[CanvasText]"
       >
+        {/* Desliza (transform) em vez de crescer (width): o navegador não recalcula o layout. */}
         <div
-          className="h-full rounded-full bg-primary motion-safe:transition-[width] motion-safe:duration-500 motion-safe:ease-out forced-colors:bg-[Highlight]"
-          style={{ width: `${percent}%` }}
+          className="h-full rounded-full bg-primary motion-safe:transition-transform motion-safe:duration-250 motion-safe:ease-fluid forced-colors:bg-[Highlight]"
+          style={{ transform: `translateX(${percent - 100}%)` }}
         />
       </div>
     </div>

@@ -2,13 +2,13 @@ import { ONBOARDING_QUESTIONS } from '@/config/onboarding';
 import { parseBrandDescription, parseBrandName } from '@/features/brand/fields';
 
 /**
- * Modelos de loja: uma Loja Pronta já pensada (nicho, nome, texto, estilo do logo e até cinco
+ * Modelos de loja: uma Loja Pronta já pensada (nicho, nome, texto, estilo do logo e até vinte
  * produtos de um fornecedor da SellBridge) que a equipe guarda no admin pra copiar na hora da
  * entrega. A aluna não vê os modelos: eles só poupam trabalho de quem monta.
  */
 
 export const STORE_TEMPLATES_PATH = '/admin/modelos-de-loja';
-export const STORE_TEMPLATE_PRODUCTS = 5;
+export const STORE_TEMPLATE_PRODUCTS = 20;
 export const STORE_TEMPLATE_NICHE_MAX = 60;
 /** A sensação aceita até 2 opções, como na conversa da aluna. */
 export const STORE_TEMPLATE_FEELINGS_MAX = 2;
@@ -136,7 +136,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * Os produtos marcados na tela de escolha. A lista da SellBridge vem em páginas: o que foi
  * marcado em outra página volta como `keep`, e o que está nesta página vem dos `product`
- * marcados. Repetidos contam uma vez; mais de cinco é recusado.
+ * marcados. Repetidos contam uma vez; mais de vinte é recusado.
  */
 export function parseTemplateProductIds(
   form: FormLike,
@@ -154,7 +154,7 @@ export function parseTemplateProductIds(
   return { ok: true, ids: unique };
 }
 
-/** "3 de 5 produtos", pra a lista mostrar o que falta sem abrir o modelo. */
+/** "3 de 20 produtos", pra a lista mostrar o que falta sem abrir o modelo. */
 export function storeTemplateProductsLabel(count: number): string {
   if (!count) return 'Sem produtos ainda';
   if (count === STORE_TEMPLATE_PRODUCTS) return `${STORE_TEMPLATE_PRODUCTS} produtos`;

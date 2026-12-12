@@ -397,10 +397,7 @@ function Stage({
           <span className="underline-offset-4 group-hover:underline">
             {reviewLabel(reviewHref)}
           </span>
-          <ChevronRightIcon
-            aria-hidden="true"
-            className="size-4 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5"
-          />
+          <ChevronRightIcon aria-hidden="true" className="size-4" />
         </Link>
       ) : null}
     </li>

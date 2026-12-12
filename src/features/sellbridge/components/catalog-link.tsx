@@ -32,10 +32,7 @@ export function LojaProntaStoreTools({ children }: { children?: ReactNode }) {
             Veja onde comprar os produtos para vender.
           </span>
         </span>
-        <ChevronRightIcon
-          aria-hidden="true"
-          className="size-5 shrink-0 text-muted-foreground motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5"
-        />
+        <ChevronRightIcon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
       </Link>
       {children}
     </section>

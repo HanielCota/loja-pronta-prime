@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { SllProgress } from '@/features/sll/components/sll-progress';
 import { AUTOMATIC_STORE_PATH, SETUP_FAILED_MESSAGE, type StoreProgress } from '../journey';
 
@@ -72,7 +73,8 @@ export function StoreProgressCard({
   return (
     <aside
       aria-label="Sua loja na Shopee"
-      className="fixed inset-x-4 bottom-4 z-40 mx-auto max-w-[420px] rounded-card bg-card p-5 shadow-card sm:inset-x-auto sm:right-6 sm:bottom-6 forced-colors:border forced-colors:border-[CanvasText]"
+      // Chega subindo da borda de baixo, como um aviso; com menos movimento, só esmaece.
+      className="fixed inset-x-4 bottom-4 z-40 mx-auto max-w-[420px] rounded-card bg-card p-5 shadow-card transition-[opacity,translate] duration-300 ease-fluid sm:inset-x-auto sm:right-6 sm:bottom-6 starting:opacity-0 motion-safe:starting:translate-y-4 forced-colors:border forced-colors:border-[CanvasText]"
     >
       <div aria-live="polite" className="flex flex-col gap-3">
         {building ? (
@@ -128,7 +130,13 @@ function Building({
             className="w-fit gap-2 px-2"
           >
             {open ? 'Esconder os produtos' : 'Ver os produtos'}
-            <ChevronDownIcon aria-hidden="true" className={open ? 'rotate-180' : undefined} />
+            <ChevronDownIcon
+              aria-hidden="true"
+              className={cn(
+                'motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-fluid',
+                open && 'rotate-180',
+              )}
+            />
           </Button>
           {open ? (
             <ul
@@ -172,7 +180,11 @@ function Live() {
   return (
     <>
       <p className="flex items-start gap-3 text-body font-semibold text-foreground">
-        <StoreIcon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-progress" />
+        {/* Momento raro (a loja abriu): o ícone surge crescendo de leve, uma vez só. */}
+        <StoreIcon
+          aria-hidden="true"
+          className="mt-0.5 size-5 shrink-0 text-progress transition-[opacity,scale] duration-300 ease-fluid starting:opacity-0 motion-safe:starting:scale-85"
+        />
         Sua loja está no ar
       </p>
       <Button asChild>

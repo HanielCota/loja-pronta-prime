@@ -36,7 +36,7 @@ export const storeTemplates = pgTable(
       .$onUpdate(() => new Date()),
   },
   (table) => [
-    check('store_templates_products_count_check', sql`jsonb_array_length(${table.products}) <= 5`),
+    check('store_templates_products_count_check', sql`jsonb_array_length(${table.products}) <= 20`),
     check(
       'store_templates_supplier_check',
       sql`jsonb_array_length(${table.products}) = 0 or ${table.supplierId} is not null`,

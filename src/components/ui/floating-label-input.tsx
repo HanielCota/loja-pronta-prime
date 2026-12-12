@@ -45,7 +45,7 @@ function FloatingLabelInput({
           startSlot ? 'left-[5.75rem]' : 'left-4',
           // Limite à direita: com zoom alto, um rótulo longo não passa por baixo da ação do campo.
           endSlot ? 'right-14' : 'right-4',
-          'transition-transform duration-200 ease-out motion-reduce:transition-none',
+          'transition-transform duration-200 ease-fluid motion-reduce:transition-none',
           // Rótulo flutuando: ao focar, quando preenchido e quando o navegador preenche sozinho.
           'peer-focus:-translate-y-2.5 peer-focus:scale-75',
           'peer-[:not(:placeholder-shown)]:-translate-y-2.5 peer-[:not(:placeholder-shown)]:scale-75',

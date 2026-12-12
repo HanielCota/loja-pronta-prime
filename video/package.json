@@ -17,6 +17,8 @@
     "docker:build": "docker build -t lpp-video .",
     "docker": "docker run --rm -v \"$(pwd)/..:/repo\" -v lpp-video-modules:/repo/video/node_modules lpp-video sh -c \"bun install --frozen-lockfile && bun run render\"",
     "docker:celular": "docker run --rm -v \"$(pwd)/..:/repo\" -v lpp-video-modules:/repo/video/node_modules lpp-video sh -c \"bun install --frozen-lockfile && bun run audio && bun run render:celular\"",
+    "record:modelo": "node scripts/record-store-template.mjs",
+    "docker:modelo": "docker run --rm -v \"$(pwd)/out:/out\" -w /out/raw-store-template node:26-bookworm sh -c \"apt-get update -qq && apt-get install -y -qq ffmpeg > /dev/null && ffmpeg -y -loglevel error -f concat -safe 0 -i frames.txt -vf fps=30,format=yuv420p -c:v libx264 -crf 18 -preset slow -movflags +faststart ../como-criar-modelo-de-loja.mp4\"",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

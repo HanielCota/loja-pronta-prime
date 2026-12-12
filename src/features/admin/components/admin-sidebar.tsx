@@ -9,6 +9,7 @@ import {
   Boxes,
   Bug,
   BriefcaseBusiness,
+  ChartColumn,
   ChevronDown,
   Clapperboard,
   ContactRound,
@@ -86,6 +87,13 @@ const groups: readonly NavGroup[] = [
         label: 'Online agora',
         section: 'online',
         Icon: Radio,
+        requires: 'admin',
+      },
+      {
+        href: '/admin/metricas',
+        label: 'Métricas do SLL',
+        section: 'sll-metrics',
+        Icon: ChartColumn,
         requires: 'admin',
       },
       {

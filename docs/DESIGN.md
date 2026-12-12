@@ -547,7 +547,11 @@ o tema escuro e o alto contraste.
   "Faltam N produtos" pill. A template opens as a delivery summary: "Para a Shopee" with copy
   buttons for the name and text, the products beside it, and editing in a collapsed disclosure.
   Product picking reuses the SellBridge cards as whole-card checkboxes with a sticky bar (counter,
-  save, and page buttons that save before moving); other cards lock at five.
+  save, and page buttons that save before moving); other choices lock at twenty. Variations a
+  supplier lists as separate products ("Nome - Cor Tamanho") share one card: a native
+  `<details>` with the same card border, whose summary shows the first photo, "N cores · N
+  tamanhos" and the lowest cost; opened, it spans both columns and lists one row per colour
+  (`<fieldset>` with the colour as legend) with the sizes as `Chip` checkboxes.
 - Email activity (`/admin/emails`) opens directly on the paginated send history card.
 - The nine Content screens use the existing administrator frame, panel cards and controls.
   Comece aqui, Método SLL and Cursos identify the current level, show publication status in
@@ -614,6 +618,17 @@ o tema escuro e o alto contraste.
   first times. Technical details (last path, error code, stack in a scrollable `pre`) open in a
   native disclosure. "Marcar como resolvido" and "Reabrir" are soft buttons in plain forms that
   work without JavaScript. Resolved groups sit in a closed native disclosure below.
+- SLL metrics (`/admin/metricas`, requested by the owner on 2026-12-12) sits in the "Painel" list
+  after Online agora, with the lucide `ChartColumn` icon. Period choices are links styled as
+  `Button` (`default` for the current one, `soft` for the others), as in SellBridge. Then
+  `adminCard` sections: a summary with four `bg-muted` tiles, the funnel, the refunded/stayed
+  comparison, daily columns, last place and the refund list (the divided list of Erros, with
+  lessons in a native disclosure). Charts are plain HTML with no chart library: 12px
+  `rounded-full` bars on a `bg-muted` track and daily columns with a 4px top radius and 2px gaps.
+  Refunded uses `bg-destructive` and stayed uses `bg-primary`; every bar has its number and
+  percentage written beside it in text tokens, the comparison has a legend, and the daily
+  columns are hidden from screen readers in favour of the "Ver dia a dia em tabela" table. In
+  forced colors, bars use `CanvasText`.
 - The mobile admin navigation summary uses the menu rows' 0.75rem inset so the title and icon
   align with the expanded links.
 - Admin alignment, requested by the owner on 2026-11-26. Task groups and direct links use the
