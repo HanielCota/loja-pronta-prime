@@ -13,6 +13,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-12',
     changes: [
       {
+        kind: 'Correção',
+        title: 'SellBridge: aviso de conta ligada voltou a ser aceito',
+        description:
+          'Quando a aluna já tinha conta no SellBridge, o aviso "conta ligada" chegava sem o número da organização e a plataforma recusava, fazendo o SellBridge reenviar sem parar. Agora o aviso é aceito, e o número da organização é guardado quando chega a confirmação da dona da conta. Se o aviso de conta ligada chegar atrasado, depois da confirmação, ele não apaga mais o que já foi confirmado.',
+      },
+      {
         kind: 'Novo',
         title: 'Métricas do SLL no painel',
         description:
