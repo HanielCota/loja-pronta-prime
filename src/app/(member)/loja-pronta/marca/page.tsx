@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { CardHeading } from '@/components/brand/card-heading';
 import { AutoRefresh } from '@/components/ui/auto-refresh';
 import { Button } from '@/components/ui/button';
+import { logoMessage } from '@/features/brand/logo-status';
 import { nextStepAfterBrand } from '@/features/brand/next-step';
 import { getBrand } from '@/features/brand/server/brand';
 import { BRAND_PATH, brandLogoSrc, LOGO_DOWNLOAD_PATH } from '@/features/brand/steps';
@@ -26,11 +27,7 @@ export const metadata: Metadata = {
 /** Enquanto o logo não chega, a página se atualiza sozinha (a IA leva de 15 s a 2 min). */
 const REFRESH_MS = 10_000;
 
-/**
- * A marca da loja, pronta: o nome, o logo e o texto, criados sozinhos com as respostas da
- * conversa. Só mostra: ela não escolhe nem muda nada. Sem o logo ainda, avisa que a IA está
- * desenhando e se atualiza até ele aparecer.
- */
+/** A atualização só continua enquanto o logo ainda pode ficar pronto automaticamente. */
 export default async function BrandPage() {
   const { session } = await requireProduct('loja-pronta', BRAND_PATH);
   const userId = session.user.id;
@@ -40,6 +37,7 @@ export default async function BrandPage() {
     getStorePhase(userId),
   ]);
   if (!onboarding.completedAt || !brand.completedAt || !brand.name) redirect('/loja-pronta');
+  const exhausted = brand.logoStatus === 'exhausted';
   const name = greetingName(session.user);
   const next = nextStepAfterBrand(phase);
 
@@ -63,9 +61,9 @@ export default async function BrandPage() {
             className="size-52 rounded-3xl border border-border bg-card shadow-card"
           />
         ) : (
-          <output className="grid size-52 place-items-center rounded-3xl border border-dashed border-border bg-card p-6 text-center text-body text-pretty text-muted-foreground shadow-card">
-            A IA está desenhando o seu logo…
-            <AutoRefresh everyMs={REFRESH_MS} />
+          <output className="grid min-h-52 w-52 place-items-center rounded-3xl border border-dashed border-border bg-card p-6 text-center text-body text-pretty text-muted-foreground shadow-card">
+            {logoMessage[brand.logoStatus]}
+            {exhausted ? null : <AutoRefresh everyMs={REFRESH_MS} />}
           </output>
         )}
         <CardHeading
@@ -74,9 +72,16 @@ export default async function BrandPage() {
           description={
             brand.logoImage
               ? 'A plataforma criou tudo sozinha, com as suas respostas.'
-              : 'O nome e o texto já estão prontos. O logo aparece aqui sozinho em alguns minutos.'
+              : exhausted
+                ? 'O nome e o texto estão salvos. Fale com o suporte para concluir o logo.'
+                : 'O nome e o texto já estão prontos. O logo vai aparecer aqui quando ficar pronto.'
           }
         />
+        {exhausted ? (
+          <Button asChild variant="soft">
+            <Link href="/perfil#suporte">Falar com o suporte</Link>
+          </Button>
+        ) : null}
       </div>
       <section aria-labelledby="marca-dados" className={cn(panelCard, 'gap-3')}>
         <h2 id="marca-dados" className="sr-only">

@@ -5,6 +5,9 @@ recorded separately from code integration.
 
 ## 2026-12-12
 
+- Apply migration 0117 before deploying the updated web application and logo workers.
+  It distinguishes a scheduled retry from an active generation lease so the member area
+  can stop polling after the last failed attempt without interrupting a paid generation.
 - Apply migrations 0115 and 0116 before restarting the application and workers. They add
   a per-brand logo lease and a request key for replacement purchases. Drain older workers first.
   Automatic store retries preserve setup payloads on interrupted reads, reconcile pending

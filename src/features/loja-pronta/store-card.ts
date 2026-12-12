@@ -15,18 +15,33 @@ export function storeChooserCard(
     conversation = 'nao-comecou',
     deliveryStatus,
     connectionOpen = false,
+    logoExhausted = false,
   }: {
     conversation?: ConversationStatus;
     deliveryStatus?: DeliveryStatus | undefined;
     connectionOpen?: boolean;
+    logoExhausted?: boolean;
   } = {},
 ): {
   status: ProductStatus;
   waitsOnStudent: boolean;
   inPreparation: boolean;
 } {
-  const current = STORE_PHASES[phase - 1];
   const stage = stageNumber(phase);
+  if (phase === 2 && logoExhausted) {
+    return {
+      status: {
+        caption: `Etapa ${stage} de ${STORE_STAGES.length}`,
+        label: 'Não foi possível criar o logo',
+        detail: 'O nome e o texto estão salvos. Fale com o suporte para concluir o logo.',
+        cta: 'Falar com o suporte',
+        href: '/perfil#suporte',
+      },
+      waitsOnStudent: true,
+      inPreparation: false,
+    };
+  }
+  const current = STORE_PHASES[phase - 1];
   const action = storeNextAction({
     phase,
     conversation,

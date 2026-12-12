@@ -114,6 +114,36 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Quem assistiu a uma aula sem registro da página aparece em “Página não registrada”. O detalhe do reembolso mostra os segundos assistidos quando o tempo é menor que um minuto.',
       },
+      {
+        kind: 'Correção',
+        title: 'Acompanhamento da criação do logo',
+        description:
+          'A aluna vê se o logo está na fila, em criação ou aguardando nova tentativa. Se as tentativas acabarem, a página para de atualizar e mostra como pedir ajuda. Essa mudança depende da migração do banco.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Revisão de produtos da loja anterior',
+        description:
+          'Se o preço estiver incorreto, a página mostra como corrigir e mantém o nome e a descrição digitados. Uma seta indica onde abrir as descrições, as variações e a opção de montar outra loja.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Edição do nome no perfil',
+        description:
+          'Se a conexão falhar ao salvar, o nome continua no campo para você tentar de novo.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Calculadora e navegação nas ferramentas do SLL',
+        description:
+          'A calculadora explica quando o percentual se aplica ao custo e quando se aplica ao preço de venda. A volta das ferramentas leva ao painel do curso ou à mentoria, conforme o acesso e o caminho usado.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Leitura dos campos e navegação por teclado',
+        description:
+          'Os rótulos dos campos continuam legíveis depois do preenchimento. Ao usar Tab, fica mais fácil ver qual link ou filtro está selecionado.',
+      },
     ],
   },
   {

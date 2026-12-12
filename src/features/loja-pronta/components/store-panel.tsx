@@ -11,6 +11,7 @@ import type { ReactNode } from 'react';
 import { Mascot } from '@/components/brand/mascot';
 import { Button } from '@/components/ui/button';
 import { STORE_PHASES, STORE_STAGES } from '@/config/store-phases';
+import { logoMessage, type LogoStatus } from '@/features/brand/logo-status';
 import { BRAND_PATH } from '@/features/brand/steps';
 import { AreaPage, panelCard } from '@/features/member/components/area-shell';
 import { greetingName } from '@/features/products/names';
@@ -40,7 +41,12 @@ type StorePanelProps = {
    * A marca, quando já tem: o nome vira o título e o logo aparece no destaque. `logoSrc`: a
    * imagem do logo salvo (brandLogoSrc), quando já tem.
    */
-  brand: { name: string | null; logoSrc: string | null; confirmed: boolean };
+  brand: {
+    name: string | null;
+    logoSrc: string | null;
+    logoStatus: LogoStatus;
+    confirmed: boolean;
+  };
   previousStores?: ReactNode;
   sellBridgeLink?: ReactNode;
 };
@@ -69,6 +75,10 @@ export function StorePanel({
   // Com os dois produtos, ela chega aqui pela escolha de área, que já disse "Oi": sem repetir.
   const name = hasChoice ? '' : greetingName(user);
   const stages = storeStages(phase);
+  if (brand.confirmed && !brand.logoSrc && stages[1]) {
+    stages[1].title = 'Nome e texto da loja';
+    stages[1].detail = 'O nome e o texto da sua loja estão salvos.';
+  }
   if (deliveryStatus) {
     stages[2] = {
       title: 'Prepare sua loja para a Shopee',
@@ -123,8 +133,6 @@ type Hero = {
   title: string;
   text: string;
   action?: StoreAction | undefined;
-  /** Linha menor ao lado do botão (ou no lugar dele). */
-  note?: string | undefined;
 };
 
 /** "Etapa 2 de 3": o destaque diz em que pedaço do caminho ela está. */
@@ -213,9 +221,11 @@ function NextStep({
           action: storeNextAction({ phase, conversation, deliveryStatus }),
         }
       : heroFor(phase, conversation, connectionOpen);
-  // A marca já seguiu sem o logo: a IA ainda está desenhando, sem nada pra ela fazer.
-  if (phase >= 3 && brand.confirmed && !brand.logoSrc && !hero.note) {
-    hero.note = 'A IA ainda está criando o seu logo. Ele aparece aqui sozinho.';
+  const missingLogo = brand.confirmed && !brand.logoSrc;
+  const exhausted = missingLogo && brand.logoStatus === 'exhausted';
+  if (missingLogo && phase <= 2) {
+    hero.title = exhausted ? 'Fale com o suporte sobre o logo' : 'Acompanhe sua marca';
+    hero.text = 'O nome e o texto da sua loja estão salvos.';
   }
   const showLogo = phase >= 3 && brand.logoSrc && brand.name;
 
@@ -261,14 +271,14 @@ function NextStep({
                 <ArrowRightIcon aria-hidden="true" />
               </Link>
             </Button>
-            {hero.note ? (
-              <p className="text-sm text-pretty text-muted-foreground">{hero.note}</p>
-            ) : null}
           </div>
-        ) : (
-          <p className="text-body text-pretty text-muted-foreground">{hero.note}</p>
-        )}
-        {hero.action ? null : <TalkToTeam />}
+        ) : null}
+        {missingLogo ? (
+          <p className="text-body text-pretty text-muted-foreground">
+            {logoMessage[brand.logoStatus]}
+          </p>
+        ) : null}
+        {exhausted || !hero.action ? <TalkToTeam /> : null}
       </div>
     </section>
   );

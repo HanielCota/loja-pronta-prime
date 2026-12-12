@@ -27,6 +27,7 @@ import {
   retryBrandPublication,
 } from '@/features/assistant/server/store-change-actions';
 import { brandPublicationEnabled } from '@/features/brand/server/publication-settings';
+import { logoMessage } from '@/features/brand/logo-status';
 import { getBrand } from '@/features/brand/server/brand-store';
 import { getStorePhase } from '@/features/loja-pronta/server/store';
 import { redirect } from 'next/navigation';
@@ -95,31 +96,48 @@ export default async function StoreProductsPage({
         <h2 id="store-brand-send" className="text-title font-semibold">
           Marca na Shopee
         </h2>
-        <p className="text-body text-muted-foreground">
-          O nome, o logo e a descrição confirmados são enviados automaticamente quando a conexão e o
-          envio da marca estão liberados. Os banners são aplicados por você na Shopee.
-        </p>
-        <form action={sendStoreBrand}>
-          {brandPublicationEnabled() ? (
-            <Button variant="soft">Conferir preparação do envio</Button>
-          ) : (
+        {brand.completedAt && !brand.logoImage ? (
+          <>
             <p className="text-body text-muted-foreground">
-              O envio estará disponível quando a conexão e as alterações estiverem liberadas para
-              sua loja.
+              {logoMessage[brand.logoStatus]} O envio da marca e os banners precisam do logo.
             </p>
-          )}
-        </form>
-        <Button asChild variant="soft">
-          <Link href="/loja-pronta/marca/publication">Conferir e confirmar minha marca</Link>
-        </Button>
-        <Button asChild variant="soft">
-          <Link href="/loja-pronta/marca/banners">Ver meus banners</Link>
-        </Button>
-        {!brand.publicationFingerprint ? (
-          <p className="text-body text-muted-foreground">
-            Confirme sua marca atual para autorizar o envio automático.
-          </p>
-        ) : null}
+            <Button asChild variant="soft">
+              {brand.logoStatus === 'exhausted' ? (
+                <Link href="/perfil#suporte">Falar com o suporte</Link>
+              ) : (
+                <Link href="/loja-pronta/marca">Ver minha marca</Link>
+              )}
+            </Button>
+          </>
+        ) : (
+          <>
+            <p className="text-body text-muted-foreground">
+              O nome, o logo e a descrição confirmados são enviados automaticamente quando a conexão
+              e o envio da marca estão liberados. Os banners são aplicados por você na Shopee.
+            </p>
+            <form action={sendStoreBrand}>
+              {brandPublicationEnabled() ? (
+                <Button variant="soft">Conferir preparação do envio</Button>
+              ) : (
+                <p className="text-body text-muted-foreground">
+                  O envio estará disponível quando a conexão e as alterações estiverem liberadas
+                  para sua loja.
+                </p>
+              )}
+            </form>
+            <Button asChild variant="soft">
+              <Link href="/loja-pronta/marca/publication">Conferir e confirmar minha marca</Link>
+            </Button>
+            <Button asChild variant="soft">
+              <Link href="/loja-pronta/marca/banners">Ver meus banners</Link>
+            </Button>
+            {!brand.publicationFingerprint ? (
+              <p className="text-body text-muted-foreground">
+                Confirme sua marca atual para autorizar o envio automático.
+              </p>
+            ) : null}
+          </>
+        )}
         {operations.brandJobs.length ? (
           <ul className="space-y-3">
             {operations.brandJobs.map((job) => (

@@ -19,6 +19,7 @@ import { CONVERSATION_PATH } from '@/features/loja-pronta/steps';
 import { getAssistedDeliveryStatus } from '@/features/loja-pronta/server/assisted-delivery';
 import { canUseShopee } from '@/features/shopee/authorization';
 import { getShopeeConfiguration } from '@/features/shopee/server/client';
+import { StoreSummary } from '@/features/legacy-stores/components/store-summary';
 
 export const metadata: Metadata = {
   title: PRODUCTS['loja-pronta'].title,
@@ -48,8 +49,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
           basePath="/loja-pronta/previous-stores"
           canContinue
         />
-        <details className={`${panelCard} gap-5`}>
-          <summary className="text-body font-semibold">Quero montar outra loja</summary>
+        <details className={`group/store ${panelCard} gap-5`}>
+          <StoreSummary>Quero montar outra loja</StoreSummary>
           <p className="mt-4 text-body text-muted-foreground">
             Use esta opção só para criar uma loja nova. Sua loja anterior continua salva.
           </p>
@@ -85,6 +86,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
       }
       brand={{
         name: brand.name,
+        logoStatus: brand.logoStatus,
         logoSrc: brand.logoImage ? brandLogoSrc(brand) : null,
         confirmed: Boolean(brand.completedAt),
       }}

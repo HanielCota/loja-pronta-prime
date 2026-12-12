@@ -683,3 +683,10 @@
     break-inside: avoid;
   }
 }
+
+@layer utilities {
+  /* outline-none também apaga o estilo da linha quando o foco só define largura e cor. */
+  .outline-none.focus-visible\:outline-2:focus-visible {
+    outline-style: solid;
+  }
+}

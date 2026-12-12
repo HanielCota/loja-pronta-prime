@@ -1,6 +1,7 @@
 import Image from 'next/image';
 import { recoveredProductImages } from '../catalog-import';
 import type { RestoredProduct } from '../recovery';
+import { StoreSummary } from './store-summary';
 
 export function RecoveredProductPhotos({ product }: { product: RestoredProduct }) {
   const images = recoveredProductImages(product);
@@ -26,10 +27,8 @@ export function RecoveredProductVariations({ product }: { product: RestoredProdu
     return <p className="text-body text-muted-foreground">Produto sem variações.</p>;
   const images = recoveredProductImages(product);
   return (
-    <details className="rounded-2xl bg-muted p-5">
-      <summary className="text-body font-semibold">
-        Ver variações ({product.variants.length})
-      </summary>
+    <details className="group/store rounded-2xl bg-muted p-5">
+      <StoreSummary>Ver variações ({product.variants.length})</StoreSummary>
       <div className="mt-4 flex flex-col gap-5">
         {product.axes.map((axis) => (
           <div key={axis.name}>

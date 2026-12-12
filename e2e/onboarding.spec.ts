@@ -115,7 +115,7 @@ test('conversa inicial completa: perguntas, revisão com edição, WhatsApp e lo
   await page.getByRole('link', { name: 'Ver minha marca' }).click();
   await expect(page).toHaveURL(/\/loja-pronta\/marca$/);
   await expect(page.getByText('Loja da Ana', { exact: true })).toBeVisible();
-  await expect(page.getByRole('status')).toContainText('A IA está desenhando o seu logo');
+  await expect(page.getByRole('status')).toContainText('Seu logo está na fila de criação');
   await expect(page.getByRole('textbox')).toHaveCount(0);
   await expect(page.getByRole('radio')).toHaveCount(0);
   await expectNoA11yViolations(page);

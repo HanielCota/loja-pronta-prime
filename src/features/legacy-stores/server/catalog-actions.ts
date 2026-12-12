@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { db } from '@/server/db';
 import { requireProductAction } from '@/features/products/server/access';
-import { recoveredSelectionSchema, catalogReviewSchema } from '../catalog-import';
+import { recoveredSelectionSchema, validateReview, type ReviewFailure } from '../catalog-import';
 import {
   importRecoveredProducts,
   reportCatalogWriteFailure,
@@ -42,19 +42,14 @@ export async function importRecoveredCatalog(form: FormData): Promise<void> {
   });
 }
 
-export async function saveRecoveredCatalogReview(form: FormData): Promise<void> {
+export async function saveRecoveredCatalogReview(
+  _previous: ReviewFailure | null,
+  form: FormData,
+): Promise<ReviewFailure> {
   return runAsStudent('saveRecoveredCatalogReview', async () => {
     const { userId, session } = await requireProductAction('loja-pronta');
-    const parsed = catalogReviewSchema.safeParse({
-      productId: form.get('productId'),
-      revision: form.get('revision'),
-      title: form.get('title'),
-      description: form.get('description'),
-      price: form.get('price'),
-    });
-    if (!parsed.success) {
-      redirect(`${path}?resultado=invalid`);
-    }
+    const parsed = validateReview(form);
+    if (!parsed.ok) return { draft: parsed.draft, errors: parsed.errors };
 
     const reviewPath = `${path}/${parsed.data.productId}`;
     let saved: boolean | null;
@@ -62,14 +57,16 @@ export async function saveRecoveredCatalogReview(form: FormData): Promise<void> 
       saved = await saveImportedProductReview(db.$client, userId, parsed.data, session.session.id);
     } catch (error) {
       reportCatalogWriteFailure('review', error);
-      redirect(`${reviewPath}?resultado=unavailable`);
+      saved = null;
     }
-
-    if (saved === null) {
-      redirect(`${reviewPath}?resultado=unavailable`);
+    if (!saved) {
+      const message =
+        saved === null
+          ? 'Não foi possível salvar a revisão agora. Tente novamente.'
+          : 'O produto mudou ou a edição foi bloqueada. Confira a versão salva antes de continuar.';
+      return { draft: parsed.draft, errors: { form: message }, conflict: saved === false };
     }
-
     revalidatePath(path);
-    redirect(`${reviewPath}?resultado=${saved ? 'saved' : 'conflict'}`);
+    redirect(`${reviewPath}?resultado=saved`);
   });
 }
