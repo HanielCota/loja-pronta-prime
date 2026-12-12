@@ -98,6 +98,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
       },
       {
         kind: 'Correção',
+        title: 'Visitas simultâneas às contas',
+        description:
+          'A verificação do prazo da mentoria usa a mesma conexão da visita. Assim, vários administradores podem entrar ao mesmo tempo sem travar essa consulta.',
+      },
+      {
+        kind: 'Correção',
         title: 'Fila de criação de logos',
         description:
           'Cada marca fica reservada durante a criação do logo. As marcas que aguardam nova tentativa deixam a fila avançar. Essa mudança depende da migração do banco.',
