@@ -39,6 +39,8 @@ const REASONS: Readonly<Record<string, string>> = {
 };
 
 // Cabe o tipo e alguns campos de um aviso recusado (`invalid_event:tipo:campo:...`).
+const reasonCode = (value: unknown) => (typeof value === 'string' ? value : 'sem_codigo');
+
 const MAX_CODE_LENGTH = 200;
 
 /** Motivo em português; o código do SellBridge vai junto para quem for investigar. */
@@ -84,13 +86,13 @@ export function eventFailure(
     | { type: string; data: unknown },
 ): { failure: FlowFailure; code: string } | null {
   const data = event.data as { reason?: unknown; code?: unknown } | null;
-  const text = (value: unknown) => (typeof value === 'string' ? value : 'sem_codigo');
   if (event.type === 'account.needs_support') {
-    return { failure: 'needsSupport', code: text(data?.reason) };
+    return { failure: 'needsSupport', code: reasonCode(data?.reason) };
   }
   if (event.type === 'store.connection_failed') {
-    return { failure: 'shopeeConnection', code: text(data?.reason) };
+    return { failure: 'shopeeConnection', code: reasonCode(data?.reason) };
   }
-  if (event.type === 'setup.failed') return { failure: 'setupFailed', code: text(data?.code) };
+  if (event.type === 'setup.failed')
+    return { failure: 'setupFailed', code: reasonCode(data?.code) };
   return null;
 }

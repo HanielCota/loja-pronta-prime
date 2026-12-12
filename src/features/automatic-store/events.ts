@@ -139,14 +139,15 @@ export function parseSellBridgeEvent(body: unknown, headerEventId: string): Pars
   };
 }
 
+const safeEventField = (text: string) => text.replace(/[^\w.-]/g, '').slice(0, 40);
+
 /**
  * Código que vai para /admin/erros quando um aviso é recusado: o tipo e os campos que não bateram,
  * como `invalid_event:store.connected:data.shopUrl:data.shopId`. Diz à equipe o que o SellBridge
  * mudou sem gravar nenhum valor do aviso.
  */
 export function refusedEventCode(input: { type: string | null; fields: readonly string[] }) {
-  const safe = (text: string) => text.replace(/[^\w.-]/g, '').slice(0, 40);
-  const type = input.type === null ? 'sem_tipo' : safe(input.type) || 'sem_tipo';
-  const fields = input.fields.map(safe).filter((field) => field !== '');
+  const type = input.type === null ? 'sem_tipo' : safeEventField(input.type) || 'sem_tipo';
+  const fields = input.fields.map(safeEventField).filter((field) => field !== '');
   return ['invalid_event', type, ...fields].join(':');
 }

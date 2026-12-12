@@ -23,6 +23,7 @@ const SIZE = { width: 1600, height: 900 };
 
 /** Cursor e legenda por cima da página, refeitos a cada navegação. */
 const overlay = () => {
+  const stateKey = 'rec-state';
   const mount = () => {
     if (document.getElementById('rec-overlay')) return;
     const style = document.createElement('style');
@@ -60,7 +61,7 @@ const overlay = () => {
         fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg></div>`;
     document.head.append(style);
     document.body.append(root);
-    const saved = sessionStorage.getItem('rec-state');
+    const saved = sessionStorage.getItem(stateKey);
     if (saved) {
       const { x, y, step, text, top } = JSON.parse(saved);
       document.documentElement.style.setProperty('--x', `${x}px`);
@@ -68,9 +69,9 @@ const overlay = () => {
       if (text) window.recCaption(step, text, top);
     }
   };
-  const state = () => JSON.parse(sessionStorage.getItem('rec-state') ?? '{"x":800,"y":450}');
+  const state = () => JSON.parse(sessionStorage.getItem(stateKey) ?? '{"x":800,"y":450}');
   const save = (patch) =>
-    sessionStorage.setItem('rec-state', JSON.stringify({ ...state(), ...patch }));
+    sessionStorage.setItem(stateKey, JSON.stringify({ ...state(), ...patch }));
   window.recMove = (x, y) => {
     document.documentElement.style.setProperty('--x', `${x}px`);
     document.documentElement.style.setProperty('--y', `${y}px`);
