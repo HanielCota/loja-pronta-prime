@@ -235,7 +235,7 @@ export type RefundLesson = {
   stage: string;
   lesson: string;
   completed: boolean;
-  minutes: number;
+  seconds: number;
 };
 
 export type RefundRow = {
@@ -259,3 +259,10 @@ export type RefundRow = {
   device: 'celular' | 'computador' | null;
   lessons: RefundLesson[];
 };
+
+export function describeLessonProgress(lesson: Pick<RefundLesson, 'completed' | 'seconds'>) {
+  if (lesson.completed) return 'concluiu';
+  if (lesson.seconds <= 0) return 'só abriu';
+  if (lesson.seconds < 60) return 'parou em ' + lesson.seconds + ' s';
+  return 'parou em ' + Math.floor(lesson.seconds / 60) + ' min';
+}

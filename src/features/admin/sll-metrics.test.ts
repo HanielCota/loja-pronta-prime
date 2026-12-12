@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  describeLessonProgress,
   customMetricsPeriod,
   dailyScale,
   formatMetricsDates,
@@ -154,4 +155,15 @@ describe('describeRefundDelay', () => {
     expect(describeRefundDelay(30)).toBe('30 horas');
     expect(describeRefundDelay(73)).toBe('3 dias');
   });
+});
+
+test('mostra a posição da aula mesmo antes do primeiro minuto', () => {
+  expect(describeLessonProgress({ completed: false, seconds: 0 })).toBe('só abriu');
+  for (const seconds of [30, 31, 45, 59]) {
+    expect(describeLessonProgress({ completed: false, seconds })).toBe(
+      'parou em ' + seconds + ' s',
+    );
+  }
+  expect(describeLessonProgress({ completed: false, seconds: 60 })).toBe('parou em 1 min');
+  expect(describeLessonProgress({ completed: true, seconds: 45 })).toBe('concluiu');
 });

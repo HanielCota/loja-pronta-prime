@@ -3,6 +3,12 @@ import { afterAll, expect, test } from 'bun:test';
 import { inArray } from 'drizzle-orm';
 import { db } from '@/server/db';
 import {
+  learningTracks,
+  learningStages,
+  learningModules,
+  learningLessons,
+  learningLessonProgress,
+  userPresence,
   hotmartEvents,
   hotmartProductIds,
   hotmartProductMappings,
@@ -155,6 +161,38 @@ test('SLL report reconciles transactions across offers, dates and rejected deliv
   expect(onlyRefunds.purchasesByDay[0]?.count).toBe(0);
   expect(onlyRefunds.refundsByDay[0]?.count).toBe(1);
   expect(onlyRefunds.refundsInPeriod.fromEarlierPurchases).toBe(1);
+  expect(metrics.groups.refunded.entered).toBe(0);
+  expect(metrics.lastPlaces.refunded).toEqual([{ label: 'Nunca entrou', count: 1 }]);
+  const trackId = randomUUID();
+  const stageId = randomUUID();
+  const moduleId = randomUUID();
+  const lessonId = randomUUID();
+  try {
+    await db
+      .insert(learningTracks)
+      .values({ id: trackId, kind: 'welcome', slug: trackId, title: 'Curso' });
+    await db.insert(learningStages).values({ id: stageId, trackId, slug: 'etapa', title: 'Etapa' });
+    await db
+      .insert(learningModules)
+      .values({ id: moduleId, stageId, slug: 'modulo', title: 'Módulo' });
+    await db
+      .insert(learningLessons)
+      .values({ id: lessonId, moduleId, slug: 'aula', title: 'Aula' });
+    await db
+      .insert(learningLessonProgress)
+      .values({ userId: buyer, lessonId, lastPositionSeconds: 45 });
+    const progress = await getSllMetrics(period);
+    expect(progress.groups.refunded.entered).toBe(1);
+    expect(progress.lastPlaces.refunded).toEqual([{ label: 'Página não registrada', count: 1 }]);
+    expect(progress.refunds[0]?.lessons[0]).toMatchObject({ seconds: 45, completed: false });
+    await db.insert(userPresence).values({ userId: buyer, path: '/sll' });
+    const presence = await getSllMetrics(period);
+    expect(presence.groups.refunded.entered).toBe(1);
+    expect(presence.lastPlaces.refunded).not.toEqual(progress.lastPlaces.refunded);
+    expect(presence.lastPlaces.refunded).not.toEqual(metrics.lastPlaces.refunded);
+  } finally {
+    await db.delete(learningTracks).where(inArray(learningTracks.id, [trackId]));
+  }
 });
 
 test('SLL channel report uses dated Hotmart orders without requiring access or replay', async () => {

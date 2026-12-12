@@ -185,10 +185,15 @@ async function getFunnels(period: MetricsPeriod) {
 
 /** Onde cada pessoa estava na última vez que a plataforma a viu, somado por página. */
 async function getLastPlaces(period: MetricsPeriod) {
-  const { rows } = await db.execute<{ grupo: BuyerGroup; path: string | null }>(sql`
+  const { rows } = await db.execute<{
+    grupo: BuyerGroup;
+    path: string | null;
+    entered: boolean;
+  }>(sql`
     with ${buyersCte(period)}
-    select pe.grupo, up.path
+    select pe.grupo, up.path, (up.user_id is not null or a.user_id is not null) as entered
     from pessoas pe
+    left join aulas a on a.user_id = pe.user_id
     left join user_presence up on up.user_id = pe.user_id
     where pe.grupo in ('refunded', 'stayed')
   `);
@@ -197,7 +202,12 @@ async function getLastPlaces(period: MetricsPeriod) {
     const counts = new Map<string, number>();
     for (const row of rows) {
       if (row.grupo !== grupo) continue;
-      const label = row.path === null ? 'Nunca entrou' : placeLabel(row.path);
+      const label =
+        row.path !== null
+          ? placeLabel(row.path)
+          : row.entered
+            ? 'Página não registrada'
+            : 'Nunca entrou';
       counts.set(label, (counts.get(label) ?? 0) + 1);
     }
     const sorted = [...counts].toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'));
@@ -248,7 +258,7 @@ async function getRefunds(period: MetricsPeriod): Promise<RefundRow[]> {
                'stage', s.title,
                'lesson', l.title,
                'completed', pr.completed_at is not null,
-               'minutes', pr.last_position_seconds / 60
+               'seconds', pr.last_position_seconds
              ) order by pr.last_viewed_at) as lessons
       from learning_lesson_progress pr
       join learning_lessons l on l.id = pr.lesson_id

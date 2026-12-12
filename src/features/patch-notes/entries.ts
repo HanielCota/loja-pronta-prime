@@ -108,6 +108,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Cada marca fica reservada durante a criação do logo. As marcas que aguardam nova tentativa deixam a fila avançar. Essa mudança depende da migração do banco.',
       },
+      {
+        kind: 'Correção',
+        title: 'Atividade nas Métricas do SLL',
+        description:
+          'Quem assistiu a uma aula sem registro da página aparece em “Página não registrada”. O detalhe do reembolso mostra os segundos assistidos quando o tempo é menor que um minuto.',
+      },
     ],
   },
   {
