@@ -235,3 +235,52 @@ test('account.confirmed stores the organization of an account linked without one
     await db.delete(user).where(eq(user.id, subject));
   }
 });
+
+test('a late account.linked keeps the organization and confirmation already stored', async () => {
+  const subject = randomUUID();
+  const confirmed: SellBridgeEvent = {
+    id: randomUUID(),
+    type: 'account.confirmed',
+    subject,
+    data: { organizationId: 'org_early', confirmedAt: '2026-12-11T09:25:00.000Z' },
+  };
+  // SellBridge retries an account.linked it got refused for, so it can land after the confirmation.
+  const lateLinked: SellBridgeEvent = {
+    id: randomUUID(),
+    type: 'account.linked',
+    subject,
+    data: { organizationId: null, via: 'cpf' },
+  };
+  const forStudent = eq(sellBridgeAccounts.userId, subject);
+
+  try {
+    await db
+      .insert(user)
+      .values({ id: subject, email: `${subject}@example.invalid`, name: 'Aluna' });
+    await db.insert(sellBridgeAccounts).values({
+      userId: subject,
+      transaction: `tx-${subject}`,
+      productUcode: 'loja-pronta',
+      purchasedAt: new Date('2026-12-10T12:00:00.000Z'),
+    });
+
+    await applySellBridgeEvent(confirmed);
+    await applySellBridgeEvent(lateLinked);
+
+    expect(await db.query.sellBridgeAccounts.findFirst({ where: forStudent })).toMatchObject({
+      outcome: 'linked_by_cpf',
+      organizationId: 'org_early',
+      ownerConfirmedAt: new Date('2026-12-11T09:25:00.000Z'),
+    });
+  } finally {
+    await db
+      .delete(sellBridgeEventReceipts)
+      .where(
+        or(
+          eq(sellBridgeEventReceipts.eventId, confirmed.id),
+          eq(sellBridgeEventReceipts.eventId, lateLinked.id),
+        ),
+      );
+    await db.delete(user).where(eq(user.id, subject));
+  }
+});
