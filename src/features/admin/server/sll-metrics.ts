@@ -6,6 +6,8 @@ import {
   resolveMetricsPeriod,
   type DailyCount,
   type MetricsPeriod,
+  type RefundLesson,
+  type RefundRow,
 } from '../sll-metrics';
 
 /**
@@ -30,35 +32,6 @@ export type GroupFunnel = {
 };
 
 export type LastPlace = { label: string; count: number };
-
-export type RefundLesson = {
-  stage: string;
-  lesson: string;
-  completed: boolean;
-  minutes: number;
-};
-
-export type RefundRow = {
-  transaction: string;
-  userId: string | null;
-  name: string | null;
-  product: string | null;
-  chargeback: boolean;
-  purchasedAt: Date | null;
-  refundedAt: Date | null;
-  hoursToRefund: number | null;
-  lessonsOpened: number;
-  lessonsWatched: number;
-  lessonsCompleted: number;
-  answeredPlan: boolean;
-  storePhase: number | null;
-  supportTickets: number;
-  whatsappClicks: number;
-  lastPlace: string | null;
-  lastSeenAt: Date | null;
-  device: 'celular' | 'computador' | null;
-  lessons: RefundLesson[];
-};
 
 export type SllMetrics = {
   groups: Record<BuyerGroup, GroupFunnel>;

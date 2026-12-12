@@ -13,6 +13,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-12',
     changes: [
       {
+        kind: 'Melhoria',
+        title: 'Reembolsos em tabela nas Métricas do SLL',
+        description:
+          'Em "Métricas do SLL", a parte "Cada reembolso" virou uma tabela: uma linha por pessoa, com compra, reembolso, aulas, plano inicial, último lugar, pedido de ajuda e transação lado a lado. As aulas que a pessoa abriu aparecem em "Ver aulas", dentro da linha. No celular, continua a lista de antes.',
+      },
+      {
         kind: 'Correção',
         title: 'SellBridge: aviso de conta ligada voltou a ser aceito',
         description:

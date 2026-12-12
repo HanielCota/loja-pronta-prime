@@ -109,3 +109,32 @@ export function describeRefundDelay(hours: number | null): string {
   const days = Math.round(hours / 24);
   return `${days} dias`;
 }
+
+export type RefundLesson = {
+  stage: string;
+  lesson: string;
+  completed: boolean;
+  minutes: number;
+};
+
+export type RefundRow = {
+  transaction: string;
+  userId: string | null;
+  name: string | null;
+  product: string | null;
+  chargeback: boolean;
+  purchasedAt: Date | null;
+  refundedAt: Date | null;
+  hoursToRefund: number | null;
+  lessonsOpened: number;
+  lessonsWatched: number;
+  lessonsCompleted: number;
+  answeredPlan: boolean;
+  storePhase: number | null;
+  supportTickets: number;
+  whatsappClicks: number;
+  lastPlace: string | null;
+  lastSeenAt: Date | null;
+  device: 'celular' | 'computador' | null;
+  lessons: RefundLesson[];
+};
