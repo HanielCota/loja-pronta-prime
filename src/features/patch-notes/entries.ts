@@ -126,6 +126,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Se o preço estiver incorreto, a página mostra como corrigir e mantém o nome e a descrição digitados. Uma seta indica onde abrir as descrições, as variações e a opção de montar outra loja.',
       },
+      {
+        kind: 'Correção',
+        title: 'Edição do nome no perfil',
+        description:
+          'Se a conexão falhar ao salvar, o nome continua no campo para você tentar de novo.',
+      },
     ],
   },
   {

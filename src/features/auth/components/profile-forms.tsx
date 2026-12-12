@@ -17,7 +17,8 @@ import {
   UserRoundIcon,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useActionState, useEffect, useRef, useState, type ReactNode } from 'react';
+import { unstable_rethrow } from 'next/navigation';
+import { useActionState, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Field, FieldError } from '@/components/ui/field';
@@ -43,7 +44,12 @@ import { rememberEmail } from '../email-storage';
 import { getAuthErrorCode } from '../error-codes';
 import { authHref } from '../links';
 import { changePasswordSchema, NAME_MAX_LENGTH, profileNameSchema } from '../schemas';
-import { changePassword, updateName, updateProfilePhoto } from '../server/profile';
+import {
+  changePassword,
+  updateName,
+  updateProfilePhoto,
+  type ProfileResult,
+} from '../server/profile';
 import { useAuthForm } from '../use-auth-form';
 import { AuthErrorAlert } from './auth-error-alert';
 import { FieldErrorMessage } from './field-error-message';
@@ -802,9 +808,24 @@ function ProfilePhotoForm({
 }
 
 export function ProfileNameForm({ name, onCancel, onSaved }: FormProps & { name: string }) {
+  const hydrated = useHydrated();
+  const [connectionFailed, setConnectionFailed] = useState(false);
+  // Só o envio com JavaScript precisa tratar a falha de transporte. O campo continua
+  // montado com o nome digitado e só há outra gravação quando a aluna pedir.
+  const saveName = useCallback(async (previous: ProfileResult, data: FormData) => {
+    try {
+      const result = await updateName(previous, data);
+      setConnectionFailed(false);
+      return result;
+    } catch (error) {
+      unstable_rethrow(error);
+      setConnectionFailed(true);
+      return undefined;
+    }
+  }, []);
   const { state, form, fields, pending, responseKey, formProps } = useAuthForm(
     profileNameSchema,
-    updateName,
+    hydrated ? saveName : updateName,
   );
   useOnSaved(state, onSaved);
   const errorCode = getAuthErrorCode(form.errors);
@@ -815,6 +836,11 @@ export function ProfileNameForm({ name, onCancel, onSaved }: FormProps & { name:
   return (
     <form {...formProps} className="flex flex-col gap-4">
       {errorCode ? <AuthErrorAlert key={responseKey} id={form.errorId} code={errorCode} /> : null}
+      {connectionFailed ? (
+        <FieldError>
+          Não foi possível confirmar se o nome foi salvo. Confira sua conexão e tente de novo.
+        </FieldError>
+      ) : null}
       <Field>
         <FloatingLabelInput
           key={key}
@@ -842,6 +868,7 @@ export function ProfileNameForm({ name, onCancel, onSaved }: FormProps & { name:
       ) : null}
       <FormActions
         onCancel={() => {
+          setConnectionFailed(false);
           form.reset();
           onCancel();
         }}
@@ -853,7 +880,7 @@ export function ProfileNameForm({ name, onCancel, onSaved }: FormProps & { name:
           loading={pending}
           loadingText="Salvando…"
         >
-          Salvar nome
+          {connectionFailed ? 'Tentar salvar o nome de novo' : 'Salvar nome'}
         </Button>
       </FormActions>
     </form>

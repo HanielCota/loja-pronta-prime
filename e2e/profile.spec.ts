@@ -42,7 +42,19 @@ test('o menu da conta leva ao perfil, e o nome novo aparece na hora', async ({ p
   // O nome escolhido vale inteiro na saudação (não só o primeiro).
   await name.fill('Maria Clara');
   await expect(page.getByText('Oi, Maria Clara!')).toBeVisible();
+  await page.route(
+    '**/perfil',
+    (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({ status: 503, body: 'Indisponível' })
+        : route.continue(),
+    { times: 1 },
+  );
   await page.getByRole('button', { name: 'Salvar nome' }).click();
+  await expect(page.getByText(/Não foi possível confirmar se o nome foi salvo/)).toBeVisible();
+  await expect(row).toHaveAttribute('aria-expanded', 'true');
+  await expect(name).toHaveValue('Maria Clara');
+  await page.getByRole('button', { name: 'Tentar salvar o nome de novo' }).click();
   // Salvo: a linha fecha, mostra o nome novo e o foco volta pra ela.
   await expect(row).toHaveAttribute('aria-expanded', 'false');
   await expect(row).toBeFocused();
