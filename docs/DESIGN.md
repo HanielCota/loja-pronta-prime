@@ -620,19 +620,21 @@ o tema escuro e o alto contraste.
   work without JavaScript. Resolved groups sit in a closed native disclosure below.
 - SLL metrics (`/admin/metricas`, requested by the owner on 2026-12-12) sits in the "Painel" list
   after Online agora, with the lucide `ChartColumn` icon. Period choices are links styled as
-  `Button` (`default` for the current one, `soft` for the others), as in SellBridge. Then
-  `adminCard` sections: a summary with four `bg-muted` tiles, "Reembolsos feitos no período" with four more tiles (refunds by refund date, as Hotmart counts), the funnel, the refunded/stayed
-  comparison, daily columns, last place and the refunds. At the owner's request on the same day,
-  refunds are a table from 56rem of card width, following Online agora: person (account link and
-  product), purchase, refund (date and time to refund in `text-destructive`), lessons (counts and
-  a "Ver aulas" native disclosure inside the cell), plan, last place (with time and device), help
-  and transaction in Inconsolata, under sticky headings. Narrower cards keep a labeled list with
-  the same data. Charts are plain HTML with no chart library: 12px
-  `rounded-full` bars on a `bg-muted` track and daily columns with a 4px top radius and 2px gaps.
-  Refunded uses `bg-destructive` and stayed uses `bg-primary`; every bar has its number and
-  percentage written beside it in text tokens, the comparison has a legend, and the daily
-  columns are hidden from screen readers in favour of the "Ver dia a dia em tabela" table. In
-  forced colors, bars use `CanvasText`.
+  `Button` (`default` for the current one, `soft` for the others), as in SellBridge. The date
+  disclosure holds a GET form with two `FloatingLabelInput` fields. It opens on validation errors.
+  The first card pairs the selected date range with sales, confirmed refunds and their ratio.
+  On narrow cards the rate spans both columns. A short breakdown distinguishes older orders
+  from purchases in the period and orders without a reliable date. Calculation details use
+  `AdminDisclosureSummary`.
+  At 57rem of available panel width the daily chart and buyer activity sit side by side.
+  The paired columns use a shared integer scale for sales and refunds, with an accessible
+  daily table. Purple represents sales and red represents refunds. In forced colors, the
+  second series is outlined. Activity counts people once and keeps the welcome lesson
+  details in a disclosure. The Hotmart inventory shows counts by access before the product list.
+  Refund rows use the order date filter. From 56rem of card width the table groups the
+  transaction code with the account and product under sticky headings. Narrow cards show
+  labeled rows. Group comparisons and last pages use native disclosures, labeled bars and
+  percentages calculated within each group. All sections retain `AdminPage` and `adminCard`.
 - The mobile admin navigation summary uses the menu rows' 0.75rem inset so the title and icon
   align with the expanded links.
 - Admin alignment, requested by the owner on 2026-11-26. Task groups and direct links use the

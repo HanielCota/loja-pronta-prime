@@ -1,5 +1,9 @@
 import type { Metadata } from 'next';
+import { CalendarDays, ShoppingBag, Percent, RotateCcw } from 'lucide-react';
+import { AdminDisclosureSummary } from '@/features/admin/components/admin-disclosure-summary';
 import Link from 'next/link';
+import { FloatingLabelInput } from '@/components/ui/floating-label-input';
+import { HotmartProductReport } from '@/features/admin/components/hotmart-product-report';
 import { Button } from '@/components/ui/button';
 import { adminCard } from '@/features/admin/components/admin-card';
 import { AdminPage } from '@/features/admin/components/admin-shell';
@@ -7,14 +11,14 @@ import {
   BarList,
   ComparisonBars,
   DailyColumns,
-  formatDay,
 } from '@/features/admin/components/sll-metrics-charts';
 import { RefundTable } from '@/features/admin/components/sll-refund-table';
 import { requireAdmin } from '@/features/admin/server/access';
-import { getSllMetrics } from '@/features/admin/server/sll-metrics';
+import { getSllMetrics, getMetricsSelection } from '@/features/admin/server/sll-metrics';
 import {
   METRICS_PERIODS,
   SLL_METRICS_PATH,
+  formatMetricsDates,
   formatPercent,
   percentOf,
 } from '@/features/admin/sll-metrics';
@@ -23,10 +27,6 @@ import { cn } from '@/lib/utils';
 export const metadata: Metadata = { title: 'Métricas do SLL · Administração' };
 
 const numberFormat = new Intl.NumberFormat('pt-BR');
-const metricTile =
-  'flex min-w-0 flex-col gap-1 rounded-2xl bg-muted p-3 sm:p-4 forced-colors:border forced-colors:border-[CanvasText]';
-const tableCell = 'border-b border-border px-3 py-2 text-start';
-
 function people(count: number): string {
   return count === 1 ? '1 pessoa' : `${numberFormat.format(count)} pessoas`;
 }
@@ -35,12 +35,13 @@ function people(count: number): string {
 export default async function AdminSllMetricsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ periodo?: string }>;
+  searchParams: Promise<{ periodo?: string; inicio?: string; fim?: string }>;
 }) {
   await requireAdmin(SLL_METRICS_PATH);
-  const { periodo } = await searchParams;
+  const { periodo, inicio, fim } = await searchParams;
+  const { period, invalid, today } = getMetricsSelection(periodo, inicio, fim);
   const {
-    period,
+    products,
     groups,
     total,
     purchasesByDay,
@@ -48,68 +49,35 @@ export default async function AdminSllMetricsPage({
     refundsInPeriod,
     lastPlaces,
     refunds,
-  } = await getSllMetrics(periodo);
+  } = await getSllMetrics(period);
   const refunded = groups.refunded;
   const stayed = groups.stayed;
   const sales = purchasesByDay.reduce((sum, day) => sum + day.count, 0);
 
-  const refundTiles = [
-    {
-      label: 'Reembolsos feitos',
-      value: numberFormat.format(refundsInPeriod.total),
-      note: null,
-    },
-    {
-      label: 'Sobre as vendas do período',
-      value: formatPercent(percentOf(refundsInPeriod.total, sales)),
-      note: `${numberFormat.format(refundsInPeriod.total)} de ${numberFormat.format(sales)} vendas`,
-    },
-    {
-      label: 'De compras de antes',
-      value: numberFormat.format(refundsInPeriod.fromEarlierPurchases),
-      note: `compras de antes de ${formatDay(period.days[0]!, 'long')}`,
-    },
-    {
-      label: 'De compras do período',
-      value: numberFormat.format(refundsInPeriod.fromPeriodPurchases),
-      note: null,
-    },
-  ];
-
+  const firstDay = period.days[0]!;
+  const lastDay = period.days.at(-1)!;
   const summary = [
-    { label: 'Compraram', value: numberFormat.format(total.people), note: null },
+    { label: 'Vendas', value: numberFormat.format(sales), Icon: ShoppingBag },
+    { label: 'Reembolsos', value: numberFormat.format(refundsInPeriod.total), Icon: RotateCcw },
     {
-      label: 'Entraram na área',
-      value: formatPercent(percentOf(total.entered, total.people)),
-      note: people(total.entered),
-    },
-    {
-      label: 'Assistiram a boas-vindas',
-      value: formatPercent(percentOf(total.watchedWelcome, total.people)),
-      note: people(total.watchedWelcome),
-    },
-    {
-      label: 'Compraram e já reembolsaram',
-      value: formatPercent(percentOf(refunded.people, total.people)),
-      note: people(refunded.people),
+      label: 'Taxa de reembolso',
+      value: formatPercent(percentOf(refundsInPeriod.total, sales)),
+      Icon: Percent,
     },
   ];
-
-  const funnel = [
-    { label: 'Compraram', value: total.people },
-    { label: 'Entraram na área', value: total.entered },
-    { label: 'Abriram a aula de boas-vindas', value: total.openedWelcome },
-    { label: 'Assistiram a aula de boas-vindas', value: total.watchedWelcome },
+  const activity = [
+    { label: 'Entraram na plataforma', value: total.entered },
     { label: 'Abriram alguma aula', value: total.openedAnyLesson },
-    { label: 'Assistiram alguma aula', value: total.watchedAnyLesson },
+    { label: 'Assistiram a alguma aula', value: total.watchedAnyLesson },
+    { label: 'Abriram a aula de boas-vindas', value: total.openedWelcome },
+    { label: 'Assistiram à aula de boas-vindas', value: total.watchedWelcome },
   ];
-
   const comparison = (
     [
-      ['Entraram na área', 'entered'],
-      ['Assistiram a boas-vindas', 'watchedWelcome'],
-      ['Assistiram alguma aula', 'watchedAnyLesson'],
-      ['Saíram por último em Ajustes da conta', 'lastSeenOnSettings'],
+      ['Entraram na plataforma', 'entered'],
+      ['Assistiram à aula de boas-vindas', 'watchedWelcome'],
+      ['Assistiram a alguma aula', 'watchedAnyLesson'],
+      ['Viram Ajustes da conta por último', 'lastSeenOnSettings'],
     ] as const
   ).map(([label, key]) => ({
     label,
@@ -118,253 +86,291 @@ export default async function AdminSllMetricsPage({
   }));
 
   return (
-    <AdminPage
-      title="Métricas do SLL"
-      intro="Veja quem comprou o SLL, se entrou, se assistiu às aulas e como foi o caminho de quem pediu reembolso."
-    >
-      <nav aria-label="Período" className="flex flex-wrap gap-2">
-        {METRICS_PERIODS.map(({ key, label }) => (
-          <Button
-            key={key}
-            asChild
-            className="w-auto px-4"
-            variant={period.key === key ? 'default' : 'soft'}
+    <AdminPage title="Métricas do SLL">
+      <div className="@container flex min-w-0 flex-col gap-5">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <nav
+            aria-label="Período"
+            className="grid w-full grid-cols-2 gap-2 @min-[36rem]:flex @min-[36rem]:w-auto @min-[36rem]:flex-wrap"
           >
-            <Link
-              href={key === 'mes' ? SLL_METRICS_PATH : `${SLL_METRICS_PATH}?periodo=${key}`}
-              prefetch={false}
-              aria-current={period.key === key ? 'page' : undefined}
+            {METRICS_PERIODS.map(({ key, label }) => (
+              <Button
+                key={key}
+                asChild
+                className="px-2 @min-[36rem]:w-auto @min-[36rem]:px-4"
+                variant={period.key === key ? 'default' : 'soft'}
+              >
+                <Link
+                  href={key === 'mes' ? SLL_METRICS_PATH : `${SLL_METRICS_PATH}?periodo=${key}`}
+                  prefetch={false}
+                  aria-current={period.key === key ? 'page' : undefined}
+                >
+                  {label}
+                </Link>
+              </Button>
+            ))}
+          </nav>
+          <details
+            key={`${firstDay}-${lastDay}-${invalid}`}
+            open={invalid}
+            className="group/admin-disclosure w-full open:basis-full @min-[50rem]:w-auto"
+          >
+            <AdminDisclosureSummary icon={CalendarDays}>Escolher datas</AdminDisclosureSummary>
+            <form
+              key={`${period.key}-${firstDay}-${lastDay}`}
+              action={SLL_METRICS_PATH}
+              method="get"
+              aria-label="Escolher datas"
+              className="grid gap-3 pt-3 @min-[36rem]:grid-cols-[1fr_1fr_auto] @min-[36rem]:items-center"
             >
-              {label}
-            </Link>
-          </Button>
-        ))}
-      </nav>
-
-      <section aria-labelledby="metrics-summary" className={cn(adminCard, '@container gap-4')}>
-        <h2 id="metrics-summary" className="text-headline font-semibold text-balance">
-          {period.label}: {formatDay(period.days[0]!, 'long')} a{' '}
-          {formatDay(period.days.at(-1)!, 'long')}
-        </h2>
-        <dl className="grid grid-cols-2 gap-3 @min-[44rem]:grid-cols-4">
-          {summary.map(({ label, value, note }) => (
-            <div key={label} className={metricTile}>
-              <dt className="text-sm wrap-anywhere text-muted-foreground">{label}</dt>
-              <dd className="flex flex-col">
-                <span className="text-title-lg font-semibold tabular-nums">{value}</span>
-                {note ? (
-                  <span className="text-sm text-muted-foreground tabular-nums">{note}</span>
-                ) : null}
-              </dd>
-            </div>
-          ))}
-        </dl>
-        <p className="text-sm text-pretty text-muted-foreground">
-          Conta cada pessoa uma vez, pelas compras do SLL feitas no período (combos com o SLL
-          entram). &quot;Assistiu&quot; é passar de 30 segundos no vídeo ou concluir a aula.
-          Reembolso é o que a Hotmart já confirmou: o pedido ainda em análise na Hotmart não chega
-          aqui, e a pessoa aparece em &quot;Ficaram&quot;. Porcentagens sobre quem comprou. Horários
-          de Brasília.
-        </p>
-      </section>
-
-      <section
-        aria-labelledby="metrics-refunds-period"
-        className={cn(adminCard, '@container gap-4')}
-      >
-        <div className="flex flex-col gap-1">
-          <h2 id="metrics-refunds-period" className="text-headline font-semibold">
-            Reembolsos feitos no período
-          </h2>
-          <p className="text-sm text-pretty text-muted-foreground">
-            Todo reembolso que a Hotmart confirmou nestes dias, de qualquer compra do SLL, mesmo de
-            quem comprou antes. É a conta do painel da Hotmart.
-          </p>
-        </div>
-        <dl className="grid grid-cols-2 gap-3 @min-[44rem]:grid-cols-4">
-          {refundTiles.map(({ label, value, note }) => (
-            <div key={label} className={metricTile}>
-              <dt className="text-sm wrap-anywhere text-muted-foreground">{label}</dt>
-              <dd className="flex flex-col">
-                <span className="text-title-lg font-semibold tabular-nums">{value}</span>
-                {note ? (
-                  <span className="text-sm text-muted-foreground tabular-nums">{note}</span>
-                ) : null}
-              </dd>
-            </div>
-          ))}
-        </dl>
-        <p className="text-sm text-pretty text-muted-foreground">
-          A porcentagem divide os reembolsos feitos no período pelas vendas do período, como a
-          Hotmart faz. Por isso ela costuma ser maior que a de &quot;Compraram e já
-          reembolsaram&quot;, que olha só quem comprou nestes dias. O pedido de reembolso ainda em
-          análise não chega à plataforma.
-        </p>
-      </section>
-
-      {total.people === 0 ? (
-        <p className={cn(adminCard, 'text-body text-muted-foreground')}>
-          Nenhuma compra do SLL neste período.
-        </p>
-      ) : (
-        <>
-          <section aria-labelledby="metrics-funnel" className={cn(adminCard, 'gap-5')}>
-            <div className="flex flex-col gap-1">
-              <h2 id="metrics-funnel" className="text-headline font-semibold">
-                Da compra até a aula
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                Quantas das {people(total.people)} que compraram chegaram em cada passo.
-              </p>
-            </div>
-            <BarList items={funnel} total={total.people} />
-          </section>
-
-          <section aria-labelledby="metrics-comparison" className={cn(adminCard, 'gap-5')}>
-            <div className="flex flex-col gap-1">
-              <h2 id="metrics-comparison" className="text-headline font-semibold">
-                Quem reembolsou e quem ficou
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                Cada grupo comparado com ele mesmo: {people(refunded.people)} reembolsaram e{' '}
-                {people(stayed.people)} ficaram.
-              </p>
-            </div>
-            {refunded.people === 0 ? (
-              <p className="rounded-2xl bg-muted p-4 text-body text-muted-foreground">
-                Nenhum reembolso neste período.
-              </p>
-            ) : (
-              <ComparisonBars rows={comparison} />
-            )}
-          </section>
-
-          <section aria-labelledby="metrics-daily" className={cn(adminCard, '@container gap-5')}>
-            <h2 id="metrics-daily" className="text-headline font-semibold">
-              Dia a dia
-            </h2>
-            <div className="grid gap-6 @min-[48rem]:grid-cols-2">
-              <div className="flex min-w-0 flex-col gap-2">
-                <h3 className="text-body font-semibold">
-                  Compras{' '}
-                  <span className="font-normal text-muted-foreground tabular-nums">
-                    ({numberFormat.format(purchasesByDay.reduce((sum, d) => sum + d.count, 0))})
-                  </span>
-                </h3>
-                <DailyColumns days={purchasesByDay} tone="primary" unit={['compra', 'compras']} />
-              </div>
-              <div className="flex min-w-0 flex-col gap-2">
-                <h3 className="text-body font-semibold">
-                  Reembolsos{' '}
-                  <span className="font-normal text-muted-foreground tabular-nums">
-                    ({numberFormat.format(refundsByDay.reduce((sum, d) => sum + d.count, 0))})
-                  </span>
-                </h3>
-                <DailyColumns
-                  days={refundsByDay}
-                  tone="destructive"
-                  unit={['reembolso', 'reembolsos']}
+              <div className="min-w-0">
+                <FloatingLabelInput
+                  id="inicio"
+                  name="inicio"
+                  label="Data inicial"
+                  type="date"
+                  required
+                  max={today}
+                  defaultValue={typeof inicio === 'string' ? inicio : firstDay}
+                  aria-invalid={invalid}
+                  aria-describedby="dates-help"
                 />
               </div>
-            </div>
-            <details className="group/details rounded-2xl bg-muted p-3 sm:p-4 forced-colors:border forced-colors:border-[CanvasText]">
-              <summary className="flex min-h-11 cursor-pointer items-center rounded-xl text-body font-semibold outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-                Ver dia a dia em tabela
-              </summary>
-              <div className="mt-3 max-h-96 overflow-auto rounded-xl bg-card">
-                <table className="w-full text-body tabular-nums">
-                  <thead>
-                    <tr>
-                      <th scope="col" className={cn(tableCell, 'sticky top-0 bg-card')}>
-                        Dia
-                      </th>
-                      <th scope="col" className={cn(tableCell, 'sticky top-0 bg-card text-end')}>
-                        Compras
-                      </th>
-                      <th scope="col" className={cn(tableCell, 'sticky top-0 bg-card text-end')}>
-                        Reembolsos
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {purchasesByDay.map(({ day, count }, index) => (
-                      <tr key={day}>
-                        <th scope="row" className={cn(tableCell, 'font-normal')}>
-                          {formatDay(day, 'long')}
-                        </th>
-                        <td className={cn(tableCell, 'text-end')}>{numberFormat.format(count)}</td>
-                        <td className={cn(tableCell, 'text-end')}>
-                          {numberFormat.format(refundsByDay[index]?.count ?? 0)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="min-w-0">
+                <FloatingLabelInput
+                  id="fim"
+                  name="fim"
+                  label="Data final"
+                  type="date"
+                  required
+                  max={today}
+                  defaultValue={typeof fim === 'string' ? fim : lastDay}
+                  aria-invalid={invalid}
+                  aria-describedby="dates-help"
+                />
               </div>
-            </details>
-            <p className="text-sm text-muted-foreground">
-              Reembolsos contados no dia em que a Hotmart confirmou, de qualquer compra do SLL.
+              <Button type="submit" variant="default" className="w-auto">
+                Aplicar datas
+              </Button>
+              <p
+                id="dates-help"
+                className={cn(
+                  'text-sm @min-[36rem]:col-span-3',
+                  invalid ? 'text-destructive' : 'text-muted-foreground',
+                )}
+              >
+                {invalid
+                  ? 'Confira a ordem das datas e escolha até 92 dias, sem passar de hoje. O resumo mostra o intervalo indicado abaixo.'
+                  : 'Escolha até 92 dias, incluindo a data inicial e a final. Horário de Brasília.'}
+              </p>
+            </form>
+          </details>
+        </div>
+        <section aria-labelledby="metrics-summary" className={cn(adminCard, '@container gap-4')}>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <h2 id="metrics-summary" className="text-headline font-semibold">
+              Resumo do período
+            </h2>
+            <p className="text-sm text-muted-foreground">{formatMetricsDates(firstDay, lastDay)}</p>
+          </div>
+          <dl className="grid grid-cols-2 gap-3 @min-[39rem]:grid-cols-3">
+            {summary.map(({ label, value, Icon }) => (
+              <div
+                key={label}
+                className="flex min-w-0 flex-col justify-between gap-2 rounded-2xl bg-muted p-3 last:col-span-2 @min-[39rem]:p-5 @min-[39rem]:last:col-span-1 forced-colors:border forced-colors:border-[CanvasText]"
+              >
+                <dt className="flex items-center gap-2 text-sm font-medium wrap-anywhere text-muted-foreground">
+                  <Icon aria-hidden="true" className="hidden size-5 shrink-0 @min-[25rem]:block" />
+                  {label}
+                </dt>
+                <dd className="text-title-lg font-semibold wrap-anywhere tabular-nums @min-[39rem]:text-title-xl">
+                  {value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {refundsInPeriod.total > 0 && (
+            <div className="flex flex-col gap-2">
+              <h3 className="text-body font-semibold">Origem dos reembolsos</h3>
+              <dl className="grid gap-x-8 gap-y-2 text-body @min-[34rem]:flex @min-[34rem]:flex-wrap">
+                {[
+                  { label: 'Compras do período', count: refundsInPeriod.fromPeriodPurchases },
+                  { label: 'Compras anteriores', count: refundsInPeriod.fromEarlierPurchases },
+                  ...(refundsInPeriod.unknown
+                    ? [{ label: 'Sem data válida', count: refundsInPeriod.unknown }]
+                    : []),
+                ].map(({ label, count }) => (
+                  <div key={label} className="flex items-baseline justify-between gap-2">
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd className="font-semibold tabular-nums">{numberFormat.format(count)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          )}
+          {sales === 0 && (
+            <p className="text-body text-muted-foreground">
+              {refundsInPeriod.total
+                ? 'Não houve vendas para calcular a taxa. Os reembolsos confirmados continuam no total.'
+                : 'Nenhuma venda ou reembolso do SLL nesses dias. Escolha outro período para consultar.'}
             </p>
-          </section>
-
-          <section
-            aria-labelledby="metrics-last-place"
-            className={cn(adminCard, '@container gap-5')}
-          >
-            <div className="flex flex-col gap-1">
-              <h2 id="metrics-last-place" className="text-headline font-semibold">
-                Onde estavam na última vez
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                A última página em que a plataforma viu cada pessoa.
-              </p>
-            </div>
-            <div className="grid gap-8 @min-[48rem]:grid-cols-2">
-              <div className="flex min-w-0 flex-col gap-4">
-                <h3 className="text-body font-semibold">Reembolsaram</h3>
-                {lastPlaces.refunded.length ? (
-                  <BarList
-                    items={lastPlaces.refunded.map(({ label, count }) => ({ label, value: count }))}
-                    total={refunded.people}
-                    tone="destructive"
-                  />
-                ) : (
-                  <p className="text-body text-muted-foreground">Ninguém neste período.</p>
-                )}
-              </div>
-              <div className="flex min-w-0 flex-col gap-4">
-                <h3 className="text-body font-semibold">Ficaram</h3>
-                {lastPlaces.stayed.length ? (
-                  <BarList
-                    items={lastPlaces.stayed.map(({ label, count }) => ({ label, value: count }))}
-                    total={stayed.people}
-                  />
-                ) : (
-                  <p className="text-body text-muted-foreground">Ninguém neste período.</p>
-                )}
-              </div>
-            </div>
-          </section>
-
-          <section aria-labelledby="metrics-refunds" className={cn(adminCard, '@container gap-4')}>
-            <div className="flex flex-col gap-1">
-              <h2 id="metrics-refunds" className="text-headline font-semibold">
-                Cada reembolso
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                Do mais recente para o mais antigo, com o que a pessoa fez antes de pedir.
-              </p>
-            </div>
-            {refunds.length ? (
-              <RefundTable refunds={refunds} />
-            ) : (
-              <p className="rounded-2xl bg-muted p-4 text-body text-muted-foreground">
-                Nenhum reembolso neste período.
+          )}
+          <details className="group/admin-disclosure border-t border-border pt-1">
+            <AdminDisclosureSummary>Como a taxa é calculada?</AdminDisclosureSummary>
+            {sales > 0 && (
+              <p className="mb-2 text-body font-semibold tabular-nums">
+                {numberFormat.format(refundsInPeriod.total)}{' '}
+                {refundsInPeriod.total === 1 ? 'reembolso' : 'reembolsos'} ÷{' '}
+                {numberFormat.format(sales)} {sales === 1 ? 'venda' : 'vendas'} ={' '}
+                {formatPercent(percentOf(refundsInPeriod.total, sales))}
               </p>
             )}
-          </section>
-        </>
-      )}
+            <p className="max-w-[75ch] text-body text-pretty text-muted-foreground">
+              Dividimos os reembolsos confirmados pelas vendas do mesmo período. A compra pode ter
+              ocorrido antes. Por isso, a taxa pode passar de 100%.
+            </p>
+            <p className="mt-2 max-w-[75ch] text-body text-pretty text-muted-foreground">
+              Cada transação conta uma vez, na primeira confirmação de reembolso ou contestação do
+              pagamento. Pedidos em análise ficam de fora. As datas seguem o horário de Brasília.
+            </p>
+          </details>
+        </section>
+
+        {(sales > 0 || refundsInPeriod.total > 0) && (
+          <div
+            className={cn(
+              'grid gap-5 has-[[open]]:items-start',
+              total.people > 0 && '@min-[57rem]:grid-cols-2',
+            )}
+          >
+            <section aria-labelledby="metrics-daily" className={cn(adminCard, 'gap-4')}>
+              <h2 id="metrics-daily" className="text-headline font-semibold text-balance">
+                Vendas e reembolsos por dia
+              </h2>
+              <DailyColumns sales={purchasesByDay} refunds={refundsByDay} />
+            </section>
+            {total.people > 0 && (
+              <section aria-labelledby="metrics-activity" className={cn(adminCard, 'gap-4')}>
+                <h2 id="metrics-activity" className="text-headline font-semibold">
+                  Quem comprou no período
+                </h2>
+                <dl className="grid grid-cols-2 gap-3">
+                  <div>
+                    <dt className="text-sm text-muted-foreground">Pessoas</dt>
+                    <dd className="text-title font-semibold tabular-nums">
+                      {numberFormat.format(total.people)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-sm text-muted-foreground">Com reembolso</dt>
+                    <dd className="flex flex-wrap items-baseline gap-x-2 text-title font-semibold tabular-nums">
+                      {numberFormat.format(refunded.people)}{' '}
+                      <span className="text-sm font-medium text-muted-foreground">
+                        ({formatPercent(percentOf(refunded.people, total.people))})
+                      </span>
+                    </dd>
+                  </div>
+                </dl>
+                <p className="text-sm text-pretty text-muted-foreground">
+                  Cada pessoa conta uma vez. Aqui entram os reembolsos dessas compras, mesmo os
+                  confirmados depois do período.
+                </p>
+                <BarList items={activity.slice(0, 3)} total={total.people} />
+                <details className="group/admin-disclosure">
+                  <AdminDisclosureSummary>Ver detalhes das aulas</AdminDisclosureSummary>
+                  <div className="flex flex-col gap-3 pt-2">
+                    <BarList items={activity.slice(3)} total={total.people} />
+                    <p className="text-sm text-muted-foreground">
+                      A aula conta como assistida quando a pessoa passa de 30 segundos de vídeo ou
+                      conclui a aula. A atividade inclui todo o histórico disponível.
+                    </p>
+                  </div>
+                </details>
+              </section>
+            )}
+          </div>
+        )}
+        <HotmartProductReport products={products} />
+        {total.people > 0 && (
+          <>
+            <section
+              aria-labelledby="metrics-refunds"
+              className={cn(adminCard, '@container gap-4')}
+            >
+              <div className="flex flex-col gap-1">
+                <h2 id="metrics-refunds" className="text-headline font-semibold text-balance">
+                  Compras do período já reembolsadas ({numberFormat.format(refunds.length)})
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  A lista considera a data da compra. O resumo no topo considera a data do
+                  reembolso.
+                </p>
+              </div>
+              {refunds.length ? (
+                <RefundTable refunds={refunds} />
+              ) : (
+                <p className="text-body text-muted-foreground">
+                  Nenhuma dessas compras teve reembolso confirmado.
+                </p>
+              )}
+            </section>
+            <section
+              aria-labelledby="metrics-comparison"
+              className={cn(adminCard, '@container gap-3')}
+            >
+              <h2 id="metrics-comparison" className="text-headline font-semibold">
+                Atividade por grupo
+              </h2>
+              <div className="flex flex-wrap gap-x-6 gap-y-2 text-body">
+                <span>
+                  Com reembolso · <strong>{people(refunded.people)}</strong>
+                </span>
+                <span>
+                  Sem reembolso · <strong>{people(stayed.people)}</strong>
+                </span>
+                {groups.other.people > 0 && (
+                  <span>Apenas compras inativas · {people(groups.other.people)}</span>
+                )}
+              </div>
+              {refunded.people > 0 && stayed.people > 0 && (
+                <details className="group/admin-disclosure border-t border-border">
+                  <AdminDisclosureSummary>Comparar acessos e aulas</AdminDisclosureSummary>
+                  <p className="mb-4 text-sm text-muted-foreground">
+                    As porcentagens usam o total de pessoas de cada grupo.
+                  </p>
+                  <ComparisonBars rows={comparison} />
+                </details>
+              )}
+              <details className="group/admin-disclosure border-t border-border">
+                <AdminDisclosureSummary>Ver a última página acessada</AdminDisclosureSummary>
+                <div className="grid gap-8 pt-3 @min-[44rem]:grid-cols-2">
+                  {(['refunded', 'stayed'] as const).map((group) => (
+                    <div className="flex min-w-0 flex-col gap-4" key={group}>
+                      <h3 className="text-body font-semibold">
+                        {group === 'refunded' ? 'Com reembolso' : 'Sem reembolso'}
+                      </h3>
+                      {lastPlaces[group].length ? (
+                        <BarList
+                          items={lastPlaces[group].map(({ label, count }) => ({
+                            label,
+                            value: count,
+                          }))}
+                          total={groups[group].people}
+                          tone={group === 'refunded' ? 'destructive' : 'primary'}
+                        />
+                      ) : (
+                        <p className="text-body text-muted-foreground">
+                          Nenhuma pessoa neste grupo.
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </details>
+            </section>
+          </>
+        )}
+      </div>
     </AdminPage>
   );
 }

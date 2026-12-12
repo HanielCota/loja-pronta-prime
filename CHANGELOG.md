@@ -5,6 +5,18 @@ recorded separately from code integration.
 
 ## 2026-12-12
 
+- Reorganize SLL metrics around a period summary, paired daily bars and a separate buyer
+  breakdown. Native disclosures keep date selection, daily counts, lesson activity and
+  comparison details available without JavaScript. The metrics queries are unchanged by this layout update.
+
+- Add an administrator-only Hotmart reconciliation section to `/admin/metricas`. The inclusive
+  Brasília date filter supports up to 92 days. Inventory combines configured numeric IDs, codes,
+  stored purchases and observed webhooks. Approvals without a dated purchase are
+  reported separately using order time or, if missing, approval time. Historical deliveries cannot verify current provider subscriptions.
+- Exclude incompatible refund identities, keep undated orders separate, and show daily
+  refunds even with zero sales. Product totals and daily counts use the same transactions.
+  Entitlements and webhook processing are unchanged. Production reconciliation remains pending.
+
 - `/admin/metricas` adds "Reembolsos feitos no período": SLL refunds and chargebacks whose
   Hotmart event time falls in the period, from any purchase, split by whether the purchase
   (`hotmart_purchases.purchased_at`, else the earliest event `ordered_at`) came before the

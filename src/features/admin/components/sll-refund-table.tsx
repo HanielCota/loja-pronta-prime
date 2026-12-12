@@ -12,14 +12,17 @@ import { cn } from '@/lib/utils';
 const numberFormat = new Intl.NumberFormat('pt-BR');
 const dateFormat = new Intl.DateTimeFormat('pt-BR', {
   dateStyle: 'short',
+  timeZone: 'America/Sao_Paulo',
+});
+const timeFormat = new Intl.DateTimeFormat('pt-BR', {
   timeStyle: 'short',
   timeZone: 'America/Sao_Paulo',
 });
 
-const headerCell = 'border-b border-border py-3 pe-4 text-start font-semibold';
-const rowCell = 'border-b border-border py-4 pe-4 align-top';
+const headerCell = 'border-b border-border py-3 pe-3 text-start font-semibold wrap-anywhere';
+const rowCell = 'border-b border-border py-4 pe-3 align-top wrap-anywhere';
 const nameLink =
-  'rounded-sm font-semibold text-link outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
+  '-my-2 inline-flex min-h-11 max-w-full items-center rounded-sm font-semibold text-link outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
 const disclosureSummary =
   'flex min-h-11 cursor-pointer items-center rounded-xl text-sm font-semibold text-link outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
 
@@ -31,7 +34,8 @@ function Timestamp({ date }: { date: Date | null }) {
   if (!date) return <>sem data</>;
   return (
     <time dateTime={date.toISOString()} className="tabular-nums">
-      {dateFormat.format(date)}
+      {dateFormat.format(date)}{' '}
+      <span className="text-sm text-muted-foreground">{timeFormat.format(date)}</span>
     </time>
   );
 }
@@ -46,7 +50,9 @@ function PersonName({ refund }: { refund: RefundRow }) {
 }
 
 function refundDelay(refund: RefundRow): string {
-  return `${refund.chargeback ? 'Chargeback' : 'Reembolso'} em ${describeRefundDelay(refund.hoursToRefund)}`;
+  if (refund.hoursToRefund === null || refund.hoursToRefund < 0)
+    return refund.chargeback ? 'Contestação' : 'Reembolso';
+  return `${refund.chargeback ? 'Contestação' : 'Reembolso'} em ${describeRefundDelay(refund.hoursToRefund)}`;
 }
 
 function lessonDetail(refund: RefundRow): string {
@@ -128,22 +134,21 @@ function RefundsTable({ refunds }: { refunds: readonly RefundRow[] }) {
   return (
     <table className="w-full table-fixed border-separate border-spacing-0 text-start text-body">
       <caption className="sr-only">
-        Reembolsos do período, do mais recente para o mais antigo
+        Reembolsos das compras do período, do mais recente para o mais antigo
       </caption>
       <colgroup>
-        <col className="w-[17%]" />
-        <col className="w-[11%]" />
+        <col className="w-[21%]" />
         <col className="w-[13%]" />
-        <col className="w-[18%]" />
-        <col className="w-[8%]" />
+        <col className="w-[15%]" />
+        <col className="w-[16%]" />
+        <col className="w-[9%]" />
         <col className="w-[17%]" />
-        <col className="w-[7%]" />
         <col className="w-[9%]" />
       </colgroup>
-      <thead className="sticky top-10 z-10 bg-card text-sm text-muted-foreground">
+      <thead className="sticky top-0 z-10 bg-card text-sm text-muted-foreground">
         <tr>
           <th className={headerCell} scope="col">
-            Pessoa
+            Pessoa e compra
           </th>
           <th className={headerCell} scope="col">
             Comprou
@@ -155,16 +160,13 @@ function RefundsTable({ refunds }: { refunds: readonly RefundRow[] }) {
             Aulas
           </th>
           <th className={headerCell} scope="col">
-            Plano inicial
+            Fez o plano
           </th>
           <th className={headerCell} scope="col">
-            Último lugar
-          </th>
-          <th className={headerCell} scope="col">
-            Pediu ajuda
+            Última página
           </th>
           <th className={cn(headerCell, 'pe-0')} scope="col">
-            Transação
+            Pediu ajuda
           </th>
         </tr>
       </thead>
@@ -176,6 +178,10 @@ function RefundsTable({ refunds }: { refunds: readonly RefundRow[] }) {
               {refund.product ? (
                 <span className="block text-sm text-muted-foreground">{refund.product}</span>
               ) : null}
+              <span className="mt-1 block font-mono text-sm text-muted-foreground">
+                <span className="sr-only">Transação </span>
+                {refund.transaction}
+              </span>
             </th>
             <td className={rowCell}>
               <Timestamp date={refund.purchasedAt} />
@@ -183,7 +189,7 @@ function RefundsTable({ refunds }: { refunds: readonly RefundRow[] }) {
             <td className={rowCell}>
               <div className="flex flex-col">
                 <Timestamp date={refund.refundedAt} />
-                <span className="text-sm text-destructive">{refundDelay(refund)}</span>
+                <span className="text-sm text-pretty text-destructive">{refundDelay(refund)}</span>
               </div>
             </td>
             <td className={rowCell}>
@@ -193,10 +199,7 @@ function RefundsTable({ refunds }: { refunds: readonly RefundRow[] }) {
             <td className={rowCell}>
               <LastPlaceCell refund={refund} />
             </td>
-            <td className={cn(rowCell, 'wrap-anywhere')}>{supportText(refund)}</td>
-            <td className={cn(rowCell, 'pe-0 font-mono text-sm wrap-anywhere')}>
-              {refund.transaction}
-            </td>
+            <td className={cn(rowCell, 'pe-0')}>{supportText(refund)}</td>
           </tr>
         ))}
       </tbody>
@@ -205,7 +208,6 @@ function RefundsTable({ refunds }: { refunds: readonly RefundRow[] }) {
 }
 
 function RefundCard({ refund }: { refund: RefundRow }) {
-  const device = deviceText(refund);
   return (
     <li className="flex min-w-0 flex-col gap-3 py-4">
       <div className="flex flex-col gap-2">
@@ -213,7 +215,11 @@ function RefundCard({ refund }: { refund: RefundRow }) {
           <PersonName refund={refund} />
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          {refund.product ? <span className={statusBadge}>{refund.product}</span> : null}
+          {refund.product ? (
+            <span className={cn(statusBadge, 'max-w-full wrap-anywhere whitespace-normal')}>
+              {refund.product}
+            </span>
+          ) : null}
           <span
             className={cn(statusBadge, 'border-transparent bg-destructive-soft text-destructive')}
           >
@@ -221,7 +227,7 @@ function RefundCard({ refund }: { refund: RefundRow }) {
           </span>
         </div>
       </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-body">
+      <dl className="grid grid-cols-[minmax(0,40%)_minmax(0,1fr)] gap-x-3 gap-y-2 text-body wrap-anywhere">
         <dt className="text-muted-foreground">Comprou</dt>
         <dd>
           <Timestamp date={refund.purchasedAt} />
@@ -236,19 +242,25 @@ function RefundCard({ refund }: { refund: RefundRow }) {
             ? 'Nenhuma aula'
             : `${count(refund.lessonsOpened, 'aberta', 'abertas')} · ${lessonDetail(refund)}`}
         </dd>
-        <dt className="text-muted-foreground">Plano inicial</dt>
+        <dt className="text-muted-foreground">Fez o plano</dt>
         <dd>{refund.answeredPlan ? 'Sim' : 'Não'}</dd>
-        <dt className="text-muted-foreground">Último lugar</dt>
+        <dt className="text-muted-foreground">Última página</dt>
         <dd className="wrap-anywhere">
-          {refund.lastPlace ?? 'Nunca entrou'}
-          {device ? <span className="text-muted-foreground"> · {device}</span> : null}
+          <LastPlaceCell refund={refund} />
         </dd>
         <dt className="text-muted-foreground">Pediu ajuda</dt>
         <dd>{supportText(refund)}</dd>
         <dt className="text-muted-foreground">Transação</dt>
         <dd className="font-mono text-sm wrap-anywhere">{refund.transaction}</dd>
       </dl>
-      <LessonsDisclosure refund={refund} label={`Ver as ${refund.lessons.length} aulas`} />
+      <LessonsDisclosure
+        refund={refund}
+        label={
+          refund.lessons.length === 1
+            ? 'Ver aula'
+            : `Ver as ${numberFormat.format(refund.lessons.length)} aulas`
+        }
+      />
     </li>
   );
 }

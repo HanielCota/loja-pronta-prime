@@ -1,9 +1,12 @@
 import { sql } from 'drizzle-orm';
+import { getHotmartReport, consistentIdentity, matchingEvents } from './hotmart-report';
 import { db } from '@/server/db';
 import { describePresence } from '@/features/presence/presence';
 import {
-  fillDays,
+  customMetricsPeriod,
   resolveMetricsPeriod,
+  saoPauloDate,
+  type HotmartProductRow,
   type DailyCount,
   type MetricsPeriod,
   type RefundLesson,
@@ -14,8 +17,7 @@ import {
  * Métricas do SLL para os donos: quem comprou no período, se entrou, se viu a aula de
  * boas-vindas e outras aulas, e como foi o caminho de quem pediu reembolso.
  *
- * "Reembolsou" é a compra com reembolso ou chargeback já avisado pela Hotmart. O pedido ainda
- * em análise na Hotmart não chega à plataforma, então essa pessoa aparece em "Ficou".
+ * "Reembolsou" exige reembolso ou contestação confirmada. Um pedido em análise não basta.
  * "Assistiu" é passar de 30 segundos no vídeo ou concluir a aula.
  */
 
@@ -33,14 +35,16 @@ export type GroupFunnel = {
 
 export type LastPlace = { label: string; count: number };
 
-/** Reembolsos feitos dentro do período, de qualquer compra do SLL (a conta da Hotmart). */
+/** Reembolsos feitos dentro do período, de qualquer compra do SLL. */
 export type RefundsInPeriod = {
   total: number;
   fromEarlierPurchases: number;
   fromPeriodPurchases: number;
+  unknown: number;
 };
 
 export type SllMetrics = {
+  products: HotmartProductRow[];
   groups: Record<BuyerGroup, GroupFunnel>;
   total: GroupFunnel;
   purchasesByDay: DailyCount[];
@@ -63,10 +67,6 @@ const EMPTY_FUNNEL: GroupFunnel = {
 
 const LAST_PLACES_SHOWN = 6;
 
-function sumCounts(list: readonly { count: number }[]): number {
-  return list.reduce((total, row) => total + row.count, 0);
-}
-
 /** O `db.execute` devolve as datas como texto; a consulta já manda no formato ISO, em UTC. */
 function toDate(value: string | null): Date | null {
   return value === null ? null : new Date(value);
@@ -78,6 +78,7 @@ function toDate(value: string | null): Date | null {
  */
 function buyersCte(period: MetricsPeriod) {
   return sql`
+    ${matchingEvents},
     compras as (
       select p.transaction, p.user_id, p.active, p.purchased_at
       from hotmart_purchases p
@@ -86,17 +87,18 @@ function buyersCte(period: MetricsPeriod) {
         and (exists (select 1 from hotmart_product_mappings m
                      where m.product_ucode = p.product_ucode and m.access = 'sll')
              or exists (select 1 from hotmart_product_ids i
-                        where i.product_id = p.product_id and i.access = 'sll'))
+                        where (i.product_id = p.product_id or i.product_ucode = p.product_ucode) and i.access = 'sll'))
     ),
     reembolsos as (
       select e.transaction,
-             min(coalesce(e.event_created_at, e.received_at at time zone 'UTC')) as refunded_at,
-             bool_or(e.event = 'PURCHASE_CHARGEBACK') as chargeback,
+             min(e.occurred_at) filter (where e.event in ('PURCHASE_REFUNDED', 'PURCHASE_CHARGEBACK')) as refunded_at,
+             (array_agg(e.event order by e.occurred_at, e.id)
+               filter (where e.event in ('PURCHASE_REFUNDED', 'PURCHASE_CHARGEBACK')))[1] = 'PURCHASE_CHARGEBACK' as chargeback,
              min(e.product_name) as product
-      from hotmart_events e
+      from avisos e
       where e.transaction in (select transaction from compras)
-        and e.event in ('PURCHASE_REFUNDED', 'PURCHASE_CHARGEBACK')
       group by e.transaction
+      having ${consistentIdentity} and bool_or(e.event in ('PURCHASE_REFUNDED', 'PURCHASE_CHARGEBACK'))
     ),
     pessoas as (
       select coalesce(c.user_id, c.transaction) as pessoa,
@@ -179,81 +181,6 @@ async function getFunnels(period: MetricsPeriod) {
     for (const key of Object.keys(total) as (keyof GroupFunnel)[]) total[key] += funnel[key];
   }
   return { groups, total };
-}
-
-/**
- * Compras do período por dia e reembolsos pela data em que a Hotmart confirmou, de qualquer
- * compra do SLL. É a conta do painel da Hotmart: um reembolso de dezembro de quem comprou em
- * novembro entra em dezembro.
- */
-async function getDailyCounts(period: MetricsPeriod) {
-  const { rows } = await db.execute<{
-    kind: 'purchase' | 'refund';
-    day: string;
-    earlier: boolean;
-    count: number;
-  }>(sql`
-    with ${buyersCte(period)},
-    reembolsos_no_periodo as (
-      select e.transaction,
-             min(coalesce(e.event_created_at, e.received_at at time zone 'UTC')) as refunded_at
-      from hotmart_events e
-      where e.event in ('PURCHASE_REFUNDED', 'PURCHASE_CHARGEBACK')
-        and (exists (select 1 from hotmart_product_mappings m
-                     where m.product_ucode = e.product_ucode and m.access = 'sll')
-             or exists (select 1 from hotmart_product_ids i
-                        where i.product_id = e.product_id and i.access = 'sll'))
-      group by e.transaction
-      having min(coalesce(e.event_created_at, e.received_at at time zone 'UTC'))
-               >= ${period.start.toISOString()}::timestamptz
-         and min(coalesce(e.event_created_at, e.received_at at time zone 'UTC'))
-               < ${period.end.toISOString()}::timestamptz
-    ),
-    com_data_da_compra as (
-      select r.refunded_at,
-             coalesce(
-               (select p.purchased_at from hotmart_purchases p where p.transaction = r.transaction),
-               (select min(coalesce(e.ordered_at, e.event_created_at)) from hotmart_events e
-                where e.transaction = r.transaction)
-             ) as purchased_at
-      from reembolsos_no_periodo r
-    )
-    select 'purchase' as kind,
-           to_char(purchased_at at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as day,
-           false as earlier,
-           count(*)::int as count
-    from compras
-    group by 2
-    union all
-    select 'refund',
-           to_char(refunded_at at time zone 'America/Sao_Paulo', 'YYYY-MM-DD'),
-           coalesce(purchased_at < ${period.start.toISOString()}::timestamptz, false),
-           count(*)::int
-    from com_data_da_compra
-    group by 2, 3
-  `);
-
-  const refundRows = rows.filter((row) => row.kind === 'refund');
-  const refundsByDayMap = new Map<string, number>();
-  for (const row of refundRows) {
-    refundsByDayMap.set(row.day, (refundsByDayMap.get(row.day) ?? 0) + row.count);
-  }
-
-  return {
-    purchasesByDay: fillDays(
-      period.days,
-      rows.filter((row) => row.kind === 'purchase'),
-    ),
-    refundsByDay: fillDays(
-      period.days,
-      [...refundsByDayMap].map(([day, count]) => ({ day, count })),
-    ),
-    refundsInPeriod: {
-      total: sumCounts(refundRows),
-      fromEarlierPurchases: sumCounts(refundRows.filter((row) => row.earlier)),
-      fromPeriodPurchases: sumCounts(refundRows.filter((row) => !row.earlier)),
-    },
-  };
 }
 
 /** Onde cada pessoa estava na última vez que a plataforma a viu, somado por página. */
@@ -383,16 +310,22 @@ async function getRefunds(period: MetricsPeriod): Promise<RefundRow[]> {
   }));
 }
 
-/** O período pedido no endereço (`?periodo=`), contado a partir de agora, e as métricas dele. */
-export async function getSllMetrics(
-  periodParam: unknown,
-): Promise<SllMetrics & { period: MetricsPeriod }> {
-  const period = resolveMetricsPeriod(periodParam, new Date());
+export function getMetricsSelection(periodo: unknown, inicio: unknown, fim: unknown) {
+  const now = new Date();
+  const custom = customMetricsPeriod(inicio, fim, now);
+  return {
+    period: custom ?? resolveMetricsPeriod(periodo, now),
+    invalid: (inicio !== undefined || fim !== undefined) && !custom,
+    today: saoPauloDate(now),
+  };
+}
+
+export async function getSllMetrics(period: MetricsPeriod): Promise<SllMetrics> {
   const [{ groups, total }, daily, lastPlaces, refunds] = await Promise.all([
     getFunnels(period),
-    getDailyCounts(period),
+    getHotmartReport(period),
     getLastPlaces(period),
     getRefunds(period),
   ]);
-  return { period, groups, total, ...daily, lastPlaces, refunds };
+  return { groups, total, ...daily, lastPlaces, refunds };
 }
