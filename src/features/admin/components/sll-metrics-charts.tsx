@@ -96,16 +96,16 @@ function ComparisonLine({
 }) {
   const percent = percentOf(value, total);
   return (
-    <div className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] items-center gap-x-3 gap-y-1 @min-[34rem]:grid-cols-[10rem_minmax(0,1fr)_10rem]">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 @min-[34rem]:grid @min-[34rem]:grid-cols-[10rem_minmax(0,1fr)_10rem]">
       <span className="text-sm text-muted-foreground">{name}</span>
-      <Bar percent={percent} tone={tone} />
-      <span className="col-start-2 text-sm tabular-nums @min-[34rem]:col-start-3 @min-[34rem]:text-end">
+      <span className="text-sm tabular-nums @min-[34rem]:order-last @min-[34rem]:text-end">
         <span className="font-semibold text-foreground">{formatPercent(percent)}</span>
         <span className="text-muted-foreground">
           {' '}
           ({numberFormat.format(value)} de {numberFormat.format(total)})
         </span>
       </span>
+      <Bar percent={percent} tone={tone} />
     </div>
   );
 }
@@ -134,10 +134,11 @@ const shortDay = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'UTC',
 });
 
-const dailyCell = 'border-b border-border py-3 text-end wrap-anywhere';
+const dailyCell = 'border-b border-border py-3 text-end whitespace-nowrap even:px-2';
 const salesBar = 'bg-primary forced-colors:bg-[CanvasText]';
+// Em intervalos longos, uma borda ocuparia mais espaço que a própria coluna.
 const refundsBar =
-  'bg-destructive forced-colors:border-2 forced-colors:border-[CanvasText] forced-colors:bg-[Canvas]';
+  'bg-destructive forced-colors:bg-[Canvas] forced-colors:outline-1 forced-colors:-outline-offset-1 forced-colors:outline-dashed forced-colors:outline-[CanvasText]';
 
 /** A altura das colunas tem o mesmo significado nos dois grupos, mesmo em dias sem vendas. */
 export function DailyColumns({
@@ -169,7 +170,7 @@ export function DailyColumns({
       </div>
       <figure
         aria-hidden="true"
-        className="my-2 grid min-h-48 grow grid-cols-[auto_minmax(0,1fr)] grid-rows-[1fr_auto] gap-x-3 gap-y-4 text-sm text-muted-foreground tabular-nums"
+        className="grid min-h-48 grow grid-cols-[auto_minmax(0,1fr)] grid-rows-[1fr_auto] gap-x-3 gap-y-4 text-sm text-muted-foreground tabular-nums"
       >
         <div className="flex flex-col justify-between text-end leading-none">
           {ticks.map((tick) => (
@@ -227,7 +228,7 @@ export function DailyColumns({
           // O foco permite rolar os dias pelo teclado sem depender do mouse.
           // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
           tabIndex={0}
-          className="max-h-80 overflow-auto rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="@container max-h-80 overflow-auto rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           <table className="w-full text-sm tabular-nums">
             <caption className="sr-only">Vendas e reembolsos confirmados por dia</caption>
@@ -240,7 +241,10 @@ export function DailyColumns({
                   Vendas
                 </th>
                 <th scope="col" className={dailyCell}>
-                  Reembolsos
+                  <span className="@max-[14rem]:sr-only">Reembolsos</span>
+                  <span aria-hidden="true" className="@min-[14rem]:hidden">
+                    Reemb.
+                  </span>
                 </th>
               </tr>
             </thead>

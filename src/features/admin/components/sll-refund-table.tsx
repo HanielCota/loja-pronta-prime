@@ -22,7 +22,7 @@ const timeFormat = new Intl.DateTimeFormat('pt-BR', {
 const headerCell = 'border-b border-border py-3 pe-3 text-start font-semibold wrap-anywhere';
 const rowCell = 'border-b border-border py-4 pe-3 align-top wrap-anywhere';
 const nameLink =
-  '-my-2 inline-flex min-h-11 max-w-full items-center rounded-sm font-semibold text-link outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
+  '-mt-2 inline-flex min-h-11 max-w-full items-center rounded-sm font-semibold text-link outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
 const disclosureSummary =
   'flex min-h-11 cursor-pointer items-center rounded-xl text-sm font-semibold text-link outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
 
@@ -227,7 +227,7 @@ function RefundCard({ refund }: { refund: RefundRow }) {
           </span>
         </div>
       </div>
-      <dl className="grid grid-cols-[minmax(0,40%)_minmax(0,1fr)] gap-x-3 gap-y-2 text-body wrap-anywhere">
+      <dl className="grid gap-x-3 gap-y-1 text-body wrap-anywhere @min-[16rem]:grid-cols-[minmax(0,40%)_minmax(0,1fr)] @min-[16rem]:gap-y-2 @max-[16rem]:[&>dt:not(:first-child)]:mt-2">
         <dt className="text-muted-foreground">Comprou</dt>
         <dd>
           <Timestamp date={refund.purchasedAt} />

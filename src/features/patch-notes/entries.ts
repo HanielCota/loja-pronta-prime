@@ -13,6 +13,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-12',
     changes: [
       {
+        kind: 'Correção',
+        title: 'Leitura das Métricas do SLL no celular e no computador',
+        description:
+          'Os totais ficam alinhados mesmo com letras maiores. No celular, as datas da tabela ficam inteiras e as barras de comparação usam toda a largura do cartão. No computador, o link da aluna não cobre mais o nome do produto.',
+      },
+      {
         kind: 'Melhoria',
         title: 'Resumo das vendas e dos reembolsos do SLL',
         description:
