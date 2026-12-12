@@ -36,6 +36,13 @@ jobs:
       - run: bun run lint
       - run: bun test src
       - run: bun test tests/isolated/logo-failures.test.ts
+      - name: Check the presentation and its shared application imports
+        working-directory: video
+        run: |
+          bun install --frozen-lockfile
+          bun run typecheck
+          bun run test
+          bun run bundle
 
   integration:
     name: PostgreSQL ${{ matrix.suite }}
