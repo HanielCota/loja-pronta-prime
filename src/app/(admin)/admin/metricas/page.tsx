@@ -39,10 +39,42 @@ export default async function AdminSllMetricsPage({
 }) {
   await requireAdmin(SLL_METRICS_PATH);
   const { periodo } = await searchParams;
-  const { period, groups, total, purchasesByDay, refundsByDay, lastPlaces, refunds } =
-    await getSllMetrics(periodo);
+  const {
+    period,
+    groups,
+    total,
+    purchasesByDay,
+    refundsByDay,
+    refundsInPeriod,
+    lastPlaces,
+    refunds,
+  } = await getSllMetrics(periodo);
   const refunded = groups.refunded;
   const stayed = groups.stayed;
+  const sales = purchasesByDay.reduce((sum, day) => sum + day.count, 0);
+
+  const refundTiles = [
+    {
+      label: 'Reembolsos feitos',
+      value: numberFormat.format(refundsInPeriod.total),
+      note: null,
+    },
+    {
+      label: 'Sobre as vendas do período',
+      value: formatPercent(percentOf(refundsInPeriod.total, sales)),
+      note: `${numberFormat.format(refundsInPeriod.total)} de ${numberFormat.format(sales)} vendas`,
+    },
+    {
+      label: 'De compras de antes',
+      value: numberFormat.format(refundsInPeriod.fromEarlierPurchases),
+      note: `compras de antes de ${formatDay(period.days[0]!, 'long')}`,
+    },
+    {
+      label: 'De compras do período',
+      value: numberFormat.format(refundsInPeriod.fromPeriodPurchases),
+      note: null,
+    },
+  ];
 
   const summary = [
     { label: 'Compraram', value: numberFormat.format(total.people), note: null },
@@ -57,7 +89,7 @@ export default async function AdminSllMetricsPage({
       note: people(total.watchedWelcome),
     },
     {
-      label: 'Reembolsaram',
+      label: 'Compraram e já reembolsaram',
       value: formatPercent(percentOf(refunded.people, total.people)),
       note: people(refunded.people),
     },
@@ -133,6 +165,40 @@ export default async function AdminSllMetricsPage({
           Reembolso é o que a Hotmart já confirmou: o pedido ainda em análise na Hotmart não chega
           aqui, e a pessoa aparece em &quot;Ficaram&quot;. Porcentagens sobre quem comprou. Horários
           de Brasília.
+        </p>
+      </section>
+
+      <section
+        aria-labelledby="metrics-refunds-period"
+        className={cn(adminCard, '@container gap-4')}
+      >
+        <div className="flex flex-col gap-1">
+          <h2 id="metrics-refunds-period" className="text-headline font-semibold">
+            Reembolsos feitos no período
+          </h2>
+          <p className="text-sm text-pretty text-muted-foreground">
+            Todo reembolso que a Hotmart confirmou nestes dias, de qualquer compra do SLL, mesmo de
+            quem comprou antes. É a conta do painel da Hotmart.
+          </p>
+        </div>
+        <dl className="grid grid-cols-2 gap-3 @min-[44rem]:grid-cols-4">
+          {refundTiles.map(({ label, value, note }) => (
+            <div key={label} className={metricTile}>
+              <dt className="text-sm wrap-anywhere text-muted-foreground">{label}</dt>
+              <dd className="flex flex-col">
+                <span className="text-title-lg font-semibold tabular-nums">{value}</span>
+                {note ? (
+                  <span className="text-sm text-muted-foreground tabular-nums">{note}</span>
+                ) : null}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p className="text-sm text-pretty text-muted-foreground">
+          A porcentagem divide os reembolsos feitos no período pelas vendas do período, como a
+          Hotmart faz. Por isso ela costuma ser maior que a de &quot;Compraram e já
+          reembolsaram&quot;, que olha só quem comprou nestes dias. O pedido de reembolso ainda em
+          análise não chega à plataforma.
         </p>
       </section>
 
@@ -237,7 +303,7 @@ export default async function AdminSllMetricsPage({
               </div>
             </details>
             <p className="text-sm text-muted-foreground">
-              Reembolsos contados no dia em que a Hotmart confirmou, só das compras deste período.
+              Reembolsos contados no dia em que a Hotmart confirmou, de qualquer compra do SLL.
             </p>
           </section>
 
