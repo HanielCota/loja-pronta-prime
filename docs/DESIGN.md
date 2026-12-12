@@ -111,6 +111,8 @@ o tema escuro e o alto contraste.
 - Botões, chips e controles segmentados: `rounded-full`.
 - Peças dentro de cartões (miniaturas, opções grandes): `rounded-2xl` / `rounded-3xl`.
 - Campos: `rounded-field` (12px), com rótulo flutuante (`FloatingLabelInput`).
+  Floating labels keep a visual size of at least 16px in every state, including autofill.
+  The raised label uses a separate line above the input value.
 - Sombra: só `shadow-card`. Nada de `shadow-lg` ou sombras inventadas.
 - No tema escuro, `shadow-card` é uma sombra curta (`0 8px 24px -12px`, preto a 18%) pra não
   fazer halo escuro no grafite. O contorno fino separa os cartões; em "Mais contraste" o
@@ -777,7 +779,7 @@ o tema escuro e o alto contraste.
 
 ## Acessibilidade (obrigatória, não opcional)
 
-- Tudo pelo teclado, com foco visível (`focus-visible:outline-2 outline-ring outline-offset-2`).
+- Tudo pelo teclado, com foco visível (`focus-visible:outline-2 focus-visible:outline-solid outline-ring outline-offset-2`).
 - Alvos de toque com pelo menos 44px (`min-h-11`).
 - Menos movimento: o pedido do aparelho ou a chave do perfil. No CSS, use `motion-reduce:` e
   `motion-safe:` (as duas obedecem às duas fontes). No JavaScript, `prefersReducedMotion()` de

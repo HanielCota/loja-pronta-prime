@@ -138,6 +138,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'A calculadora explica quando o percentual se aplica ao custo e quando se aplica ao preço de venda. A volta das ferramentas leva ao painel do curso ou à mentoria, conforme o acesso e o caminho usado.',
       },
+      {
+        kind: 'Correção',
+        title: 'Leitura dos campos e navegação por teclado',
+        description:
+          'Os rótulos dos campos continuam legíveis depois do preenchimento. Ao usar Tab, fica mais fácil ver qual link ou filtro está selecionado.',
+      },
     ],
   },
   {
