@@ -14,16 +14,10 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useId } from 'react';
-import { draftOf, mixColor, nameLines } from '@/features/brand/logo-studio/draft';
+import { draftOf, mixColor, nameLines } from './draft';
 import type { LogoPicks } from '@/features/brand/logo-studio/model';
 import type { LogoSymbolId } from '@/features/brand/logo-studio/options';
 import { brandFamily } from '../fonts';
-
-/**
- * O rascunho do logo, igual ao do estúdio (src/features/brand/logo-studio/components/
- * draft-logo.tsx): as cores, a letra e o desenho vêm das mesmas funções puras do app (draftOf).
- * Só a parte de desenhar foi copiada, porque a do app carrega as letras por uma rota do Next.
- */
 
 /** Os desenhos que aparecem no vídeo (os mesmos ícones do app). */
 const ICONS: Partial<Record<LogoSymbolId, LucideIcon>> = {

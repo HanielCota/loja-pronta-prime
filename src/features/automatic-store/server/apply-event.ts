@@ -70,7 +70,16 @@ async function applyChange(tx: Transaction, event: SellBridgeEvent) {
           lastError: null,
         })
         .where(
-          and(eq(sellBridgeAccounts.userId, subject), eq(sellBridgeAccounts.outcome, 'pending')),
+          and(
+            eq(sellBridgeAccounts.userId, subject),
+            eq(sellBridgeAccounts.outcome, 'pending'),
+            event.data.organizationId == null
+              ? undefined
+              : or(
+                  isNull(sellBridgeAccounts.organizationId),
+                  eq(sellBridgeAccounts.organizationId, event.data.organizationId),
+                ),
+          ),
         );
       return;
     }

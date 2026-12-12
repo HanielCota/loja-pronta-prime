@@ -37,6 +37,8 @@ export const sellBridgeAccounts = pgTable(
     productUcode: text('product_ucode').notNull(),
     purchasedAt: timestamp('purchased_at', { withTimezone: true }).notNull(),
     pendingCpf: text('pending_cpf'),
+    // Uma recompra muda o corpo do envio. As repetições da mesma compra mantêm a chave.
+    requestKey: text('request_key'),
     lastError: text('last_error'),
     attempts: integer('attempts').notNull().default(0),
     nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).notNull().defaultNow(),

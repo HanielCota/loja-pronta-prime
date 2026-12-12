@@ -72,6 +72,48 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Quando a Shopee recusar a loja porque a aluna ainda não terminou o cadastro de vendedor, ela verá "A Shopee ainda não liberou sua loja" com o que fazer. Se a loja estiver bloqueada pela Shopee, verá que precisa usar outra loja. A linha em "Erros" também mostra esses dois motivos em português. Só passa a aparecer quando o SellBridge começar a mandar esses motivos; até lá continua a mensagem geral.',
       },
+      {
+        kind: 'Correção',
+        title: 'Retomada da montagem da loja',
+        description:
+          'Se a conexão cair depois do envio, a plataforma usa o mesmo pedido ao tentar de novo. Ao parar, a rotina termina o envio em andamento antes de fechar.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Recompras e confirmação da conta',
+        description:
+          'Ao comprar de novo depois de um reembolso, a aluna segue com os dados da compra válida. Uma resposta atrasada deixa a confirmação da titular intacta. A atualização da fila depende da migração do banco.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Ligação da loja com a Shopee',
+        description:
+          'A aluna pode abrir a autorização e conferir a ligação mesmo com o JavaScript desligado. Se a resposta demorar, o botão de conferência aparece após um minuto.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Fotos da comunidade',
+        description:
+          'Se a confirmação de uma publicação falhar, a plataforma confere o que ficou salvo antes de apagar a foto. Reenviar a mesma publicação mantém a foto original.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Visitas simultâneas às contas',
+        description:
+          'A verificação do prazo da mentoria usa a mesma conexão da visita. Assim, vários administradores podem entrar ao mesmo tempo sem travar essa consulta.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Fila de criação de logos',
+        description:
+          'Cada marca fica reservada durante a criação do logo. As marcas que aguardam nova tentativa deixam a fila avançar. Essa mudança depende da migração do banco.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Atividade nas Métricas do SLL',
+        description:
+          'Quem assistiu a uma aula sem registro da página aparece em “Página não registrada”. O detalhe do reembolso mostra os segundos assistidos quando o tempo é menor que um minuto.',
+      },
     ],
   },
   {

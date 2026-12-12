@@ -345,11 +345,8 @@ async function applyPurchaseEvent(
       mapping.some(({ access }) => access === 'loja-pronta') &&
       automaticStoreEnabled()
     ) {
-      await queueSellBridgeAccount(tx, {
-        userId: linkedUserId,
+      await queueSellBridgeAccount(tx, linkedUserId, {
         transaction,
-        productUcode,
-        purchasedAt,
         cpf: mismatch === 'email' ? null : buyerCpf,
       });
     }

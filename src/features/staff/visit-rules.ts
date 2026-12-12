@@ -69,6 +69,7 @@ export const BLOCKED_DURING_VISIT: Readonly<Record<string, BlockedAction>> = {
   // Publica ou muda a loja pública dela (e o consentimento da publicação é dela).
   acceptTermsAction: { what: 'aceitar os termos e autorizar a publicação por ela' },
   connectShopeeAction: SHOPEE_LINK,
+  checkShopeeConnectionAction: SHOPEE_LINK,
   startRecoveredPublication: SHOPEE_PUBLISH,
   confirmRecoveredPublicationAction: SHOPEE_PUBLISH,
   submitPublicationBatch: SHOPEE_STORE,

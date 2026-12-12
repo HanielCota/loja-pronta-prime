@@ -47,7 +47,7 @@ test('as demais rotas preservam a política geral e formulários só para o pró
   }
 });
 
-test('only the member supplier catalogs allow form redirects to SellBridge', async () => {
+test('the member supplier catalogs allow form redirects to SellBridge', async () => {
   for (const path of ['/loja-pronta/fornecedores', '/sll/recursos/fornecedores']) {
     const response = await responseFor(`${path}?fornecedor=example`);
     expect(response.headers.get('Content-Security-Policy')).toEndWith(
@@ -57,4 +57,14 @@ test('only the member supplier catalogs allow form redirects to SellBridge', asy
 
   const resources = await responseFor('/sll/recursos');
   expect(resources.headers.get('Content-Security-Policy')).toEndWith("form-action 'self'");
+});
+
+test('a loja automática permite a autorização no envio sem JavaScript', async () => {
+  const policy = (await responseFor('/minha-loja')).headers.get('Content-Security-Policy');
+  expect(policy).toEndWith(
+    "form-action 'self' https://open.shopee.com https://open.sandbox.test-stable.shopee.com https://app.sellbridge.com.br https://sellbridge.com.br",
+  );
+  expect(
+    (await responseFor('/minha-loja/shopee/retorno')).headers.get('Content-Security-Policy'),
+  ).toEndWith("form-action 'self'");
 });

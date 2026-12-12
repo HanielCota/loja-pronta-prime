@@ -1,0 +1,1 @@
+ALTER TABLE "store_brand" ADD COLUMN "logo_next_attempt_at" timestamp with time zone;

@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
+import {
+  AUTOMATIC_STORE_PATH,
+  STORE_AUTHORIZATION_ORIGINS,
+} from './src/features/automatic-store/journey';
 import type { NextConfig } from 'next';
 import { PHASE_PRODUCTION_BUILD, PHASE_PRODUCTION_SERVER } from 'next/constants';
 import {
@@ -137,6 +141,15 @@ const nextConfig: NextConfig = {
           },
         ],
       })),
+      {
+        source: AUTOMATIC_STORE_PATH,
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            value: `${contentPolicy}; form-action 'self' ${STORE_AUTHORIZATION_ORIGINS.join(' ')}`,
+          },
+        ],
+      },
       // Allow the 303 from a native selection form to the partner's one-time URL.
       ...[LOJA_PRONTA_SUPPLIERS_PATH, SLL_SUPPLIERS_PATH].map((source) => ({
         source,

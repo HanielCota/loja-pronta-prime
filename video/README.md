@@ -19,8 +19,8 @@ React). Sai em dois formatos, com as mesmas cenas: **16:9** (1920×1080, página
   suaves, whoosh nas trocas de tela e um zoom leve em cada toque.
 - **O app de verdade:** as telas são redesenhadas com as mesmas classes e tokens do app (o
   `globals.css` é importado direto), e os dados vêm das funções do próprio app: as ideias de nome
-  (`nameSuggestions`), as sugestões e o rascunho do logo (`studioSuggestions`, `draftOf`), as
-  barras do caminho (`storeStages`) e o rosto do mascote (`face.ts`). Mudou o app, o vídeo acompanha.
+  (`nameSuggestions`), as barras do caminho (`storeStages`) e o rosto do mascote (`face.ts`).
+  A cena do estúdio preserva o rascunho da época em `src/components/draft.ts`.
 - **Trilha e efeitos próprios:** sintetizados em `scripts/`. Sem banco de sons, sem licença pra
   conferir.
 - **Honesto com o produto:** as aulas e as ferramentas do SLL aparecem disponíveis, como na

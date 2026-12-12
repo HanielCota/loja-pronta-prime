@@ -37,7 +37,11 @@ describe('regras da visita', () => {
   });
 
   test('termos e ligar a Shopee na loja automática são atos da aluna', () => {
-    for (const name of ['acceptTermsAction', 'connectShopeeAction']) {
+    for (const name of [
+      'acceptTermsAction',
+      'connectShopeeAction',
+      'checkShopeeConnectionAction',
+    ]) {
       expect(visitRuleFor(name).kind).toBe('blocked');
     }
   });

@@ -24,6 +24,14 @@ function json(status: number, payload: unknown) {
   });
 }
 
+const pending: PartnerFetch = async () =>
+  json(409, { code: 'owner_confirmation_required', title: 'Conta não confirmada' });
+
+const linkedAccount: PartnerFetch = async () =>
+  json(200, {
+    data: { outcome: 'linked_by_email', organizationId: 'org-9', ownerConfirmed: false },
+  });
+
 const offline: PartnerFetch = async () => {
   throw new TypeError('fetch failed');
 };
@@ -184,21 +192,13 @@ describe('partner api', () => {
   });
 
   test('a linked account not yet confirmed refuses the Shopee connection with 409', async () => {
-    const pending: PartnerFetch = async () =>
-      json(409, { code: 'owner_confirmation_required', title: 'Conta não confirmada' });
-
     const refused = startShopeeConnection('user-1', 'https://loja.test/volta', options(pending));
 
     expect(refused).rejects.toMatchObject({ code: OWNER_CONFIRMATION_REQUIRED, status: 409 });
   });
 
   test('reads ownerConfirmed from the account answer', async () => {
-    const linked: PartnerFetch = async () =>
-      json(200, {
-        data: { outcome: 'linked_by_email', organizationId: 'org-9', ownerConfirmed: false },
-      });
-
-    const account = await readPartnerAccount('user-1', options(linked));
+    const account = await readPartnerAccount('user-1', options(linkedAccount));
 
     expect(account.ownerConfirmed).toBe(false);
   });

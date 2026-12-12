@@ -52,10 +52,9 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
         className="w-fit shrink-0 px-4"
         aria-label={`Copiar ${label}`}
         onClick={() => {
-          const done = () => setStatus('copied');
           const fallback = () => setStatus(copyWithSelection(text) ? 'copied' : 'failed');
           if (navigator.clipboard?.writeText)
-            navigator.clipboard.writeText(text).then(done, fallback);
+            navigator.clipboard.writeText(text).then(() => setStatus('copied'), fallback);
           else fallback();
         }}
       >

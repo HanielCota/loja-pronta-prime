@@ -94,11 +94,19 @@ export async function publishCommunityPost(
       photo = { ...normalized, id: crypto.randomUUID() };
     }
 
-    try {
-      if (photo) {
+    const failed = { ...draft, error: `Não foi possível publicar agora. Tente de novo.${again}` };
+    if (photo) {
+      try {
         await storage().put(communityPhotoKey(authorId, photo.id), photo.bytes, 'image/webp');
+      } catch {
+        await removePhotoFile(authorId, photo.id);
+        return failed;
       }
-      const [created] = await db
+    }
+
+    let saved;
+    try {
+      [saved] = await db
         .insert(communityPosts)
         .values({
           authorId,
@@ -109,36 +117,34 @@ export async function publishCommunityPost(
           photoHeight: photo?.height ?? null,
         })
         .onConflictDoNothing({ target: [communityPosts.authorId, communityPosts.submissionId] })
-        .returning({ id: communityPosts.id });
-
-      if (!created) {
-        // Reenvio da mesma publicação (duplo clique): a foto desta tentativa não foi usada.
-        if (photo) await removePhotoFile(authorId, photo.id);
-        const [previous] = await db
-          .select({ body: communityPosts.body })
-          .from(communityPosts)
-          .where(
-            and(
-              eq(communityPosts.authorId, authorId),
-              eq(communityPosts.submissionId, request.data),
-            ),
-          );
-
-        if (previous?.body !== body.data) {
-          return {
-            ...draft,
-            submissionId: crypto.randomUUID(),
-            error: `O texto está salvo no campo. Toque em Publicar para tentar de novo.${again}`,
-          };
-        }
-      }
+        .returning({ body: communityPosts.body, photoId: communityPosts.photoId });
     } catch (error) {
       console.error('[community] Post creation failed', {
         error: error instanceof Error ? error.name : 'Unknown error',
       });
-      if (photo) await removePhotoFile(authorId, photo.id);
+    }
 
-      return { ...draft, error: `Não foi possível publicar agora. Tente de novo.${again}` };
+    if (!saved) {
+      // Uma queda depois do commit e um reenvio têm a mesma prova: a publicação dessa autora.
+      // Se a consulta também falhar, preservar o arquivo até conseguir conferir a referência.
+      const previous = await db
+        .select({ body: communityPosts.body, photoId: communityPosts.photoId })
+        .from(communityPosts)
+        .where(
+          and(eq(communityPosts.authorId, authorId), eq(communityPosts.submissionId, request.data)),
+        )
+        .catch(() => null);
+      if (!previous) return failed;
+      [saved] = previous;
+      if (photo && saved?.photoId !== photo.id) await removePhotoFile(authorId, photo.id);
+      if (!saved) return failed;
+      if (saved.body !== body.data || Boolean(saved.photoId) !== Boolean(photo)) {
+        return {
+          ...draft,
+          submissionId: crypto.randomUUID(),
+          error: `O texto está salvo no campo. Toque em Publicar para tentar de novo.${again}`,
+        };
+      }
     }
 
     refreshFeeds();

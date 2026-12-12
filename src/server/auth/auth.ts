@@ -28,7 +28,7 @@ const ONE_DAY = 24 * ONE_HOUR;
 const IMPERSONATE_PATH = '/admin/impersonate-user';
 const STOP_IMPERSONATING_PATH = '/admin/stop-impersonating';
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
-const visitAdapter = new AsyncLocalStorage<DBAdapter>();
+const visitContext = new AsyncLocalStorage<{ adapter: DBAdapter; tx: Transaction }>();
 
 // As ações da visita gravam os cookies só depois das próprias conferências de banco e de acesso:
 // nessas duas rotas o `nextCookies` não grava nada sozinho.
@@ -51,7 +51,7 @@ const serverCookies = {
  */
 export function createStaffVisitSession(tx: Transaction, studentId: string, headers: Headers) {
   const adapter = drizzleAdapter(tx, { provider: 'pg', schema })(auth.options);
-  return visitAdapter.run(adapter, () =>
+  return visitContext.run({ adapter, tx }, () =>
     runWithAdapter(adapter, () =>
       auth.api.impersonateUser({ body: { userId: studentId }, headers, returnHeaders: true }),
     ),
@@ -160,7 +160,7 @@ export const auth = betterAuth({
     before: createAuthMiddleware(async (ctx) => {
       if (ctx.path === IMPERSONATE_PATH) {
         // Visita só pelo `createStaffVisitSession`: uma chamada direta à rota fica sem registro.
-        const adapter = visitAdapter.getStore();
+        const adapter = visitContext.getStore()?.adapter;
         if (!adapter || (await getCurrentAdapter(ctx.context.adapter)) !== adapter) {
           throw APIError.fromStatus('FORBIDDEN');
         }
@@ -192,7 +192,11 @@ export const auth = betterAuth({
     session: {
       create: {
         before: async (session) => {
-          const reviewExpiry = await getMentorshipReviewExpiry(session.userId);
+          // A visita já ocupa uma conexão. Pedir outra aqui esgota o pool nas entradas simultâneas.
+          const reviewExpiry = await getMentorshipReviewExpiry(
+            session.userId,
+            visitContext.getStore()?.tx,
+          );
           if (!reviewExpiry) {
             return undefined;
           }

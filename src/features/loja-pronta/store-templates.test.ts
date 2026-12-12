@@ -27,6 +27,8 @@ function formWith(entries: [string, string][]) {
   return form;
 }
 
+const wide = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
 describe('modelos de loja', () => {
   test('usa as opções da conversa da aluna, sem "Outra cor" nem "Escolho depois"', () => {
     expect(STORE_TEMPLATE_STYLES).toContain('Delicado');
@@ -93,7 +95,6 @@ describe('modelos de loja', () => {
   });
 
   test('recusa mais de vinte produtos e IDs que não são da lista', () => {
-    const wide = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
     const twenty = Array.from({ length: 20 }, (_, n): [string, string] => ['product', wide(n + 1)]);
     expect(parseTemplateProductIds(formWith(twenty))).toMatchObject({ ok: true });
     const tooMany = formWith([...twenty, ['keep', wide(21)]]);

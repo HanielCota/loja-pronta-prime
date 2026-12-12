@@ -952,21 +952,22 @@ test('a token the Shopee rejects asks for a new authorization, but only while it
   }
 });
 
+const setExpiry = (id: string, at: Date, revokedAt: Date | null = null) =>
+  db
+    .update(shopeeConnections)
+    .set({ refreshTokenExpiresAt: at, revokedAt })
+    .where(eq(shopeeConnections.userId, id));
+const readConnectionRow = async (id: string) =>
+  (await db.select().from(shopeeConnections).where(eq(shopeeConnections.userId, id)))[0]!;
+
 test('the scheduled renewal refreshes only active connections close to the 30-day limit', async () => {
   const due = await connectedStudent(987123472);
   const fresh = await connectedStudent(987123473);
   const revoked = await connectedStudent(987123474);
   const day = 24 * 60 * 60_000;
-  const setExpiry = (id: string, at: Date, revokedAt: Date | null = null) =>
-    db
-      .update(shopeeConnections)
-      .set({ refreshTokenExpiresAt: at, revokedAt })
-      .where(eq(shopeeConnections.userId, id));
-  const read = async (id: string) =>
-    (await db.select().from(shopeeConnections).where(eq(shopeeConnections.userId, id)))[0]!;
   try {
     // A autorização já grava a validade de 30 dias.
-    expect((await read(fresh)).refreshTokenExpiresAt.getTime()).toBeGreaterThan(
+    expect((await readConnectionRow(fresh)).refreshTokenExpiresAt.getTime()).toBeGreaterThan(
       Date.now() + 29 * day,
     );
     await setExpiry(due, new Date(Date.now() + 2 * day));
@@ -981,8 +982,10 @@ test('the scheduled renewal refreshes only active connections close to the 30-da
     // Shopee fora do ar: nada é revogado e a conexão segue na fila.
     expect(await renewExpiringShopeeConnections(config, offline)).toBe(1);
     expect(calls).toBe(1);
-    expect((await read(due)).revokedAt).toBeNull();
-    expect((await read(due)).refreshTokenExpiresAt.getTime()).toBeLessThan(Date.now() + 3 * day);
+    expect((await readConnectionRow(due)).revokedAt).toBeNull();
+    expect((await readConnectionRow(due)).refreshTokenExpiresAt.getTime()).toBeLessThan(
+      Date.now() + 3 * day,
+    );
 
     const api = transport(() => {
       calls++;
@@ -990,14 +993,16 @@ test('the scheduled renewal refreshes only active connections close to the 30-da
     });
     expect(await renewExpiringShopeeConnections(config, api)).toBe(1);
     expect(calls).toBe(2);
-    const renewed = await read(due);
+    const renewed = await readConnectionRow(due);
     expect(renewed.refreshTokenExpiresAt.getTime()).toBeGreaterThan(Date.now() + 29 * day);
     expect((await readShopeeAccess(due, config, accepted)).accessToken).toBe('renewed');
 
     // Na rodada seguinte ninguém está perto de vencer.
     expect(await renewExpiringShopeeConnections(config, api)).toBe(0);
     expect(calls).toBe(2);
-    expect((await read(fresh)).refreshTokenExpiresAt.getTime()).toBeLessThan(Date.now() + 21 * day);
+    expect((await readConnectionRow(fresh)).refreshTokenExpiresAt.getTime()).toBeLessThan(
+      Date.now() + 21 * day,
+    );
   } finally {
     for (const id of [due, fresh, revoked]) await db.delete(user).where(eq(user.id, id));
   }

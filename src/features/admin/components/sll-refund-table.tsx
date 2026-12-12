@@ -1,5 +1,9 @@
 import Link from 'next/link';
-import { describeRefundDelay, type RefundRow } from '@/features/admin/sll-metrics';
+import {
+  describeLessonProgress,
+  describeRefundDelay,
+  type RefundRow,
+} from '@/features/admin/sll-metrics';
 import { statusBadge } from '@/features/member/components/area-shell';
 import { cn } from '@/lib/utils';
 
@@ -87,15 +91,7 @@ function LessonsDisclosure({ refund, label }: { refund: RefundRow; label: string
         {refund.lessons.map((lesson, index) => (
           <li key={`${index}-${lesson.lesson}`} className="wrap-anywhere">
             {lesson.lesson}{' '}
-            <span className="text-muted-foreground">
-              (
-              {lesson.completed
-                ? 'concluiu'
-                : lesson.minutes > 0
-                  ? `parou em ${lesson.minutes} min`
-                  : 'só abriu'}
-              )
-            </span>
+            <span className="text-muted-foreground">({describeLessonProgress(lesson)})</span>
             <span className="block text-muted-foreground">{lesson.stage}</span>
           </li>
         ))}

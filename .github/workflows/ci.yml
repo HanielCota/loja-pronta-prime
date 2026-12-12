@@ -36,6 +36,13 @@ jobs:
       - run: bun run lint
       - run: bun test src
       - run: bun test tests/isolated/logo-failures.test.ts
+      - name: Check the presentation and its shared application imports
+        working-directory: video
+        run: |
+          bun install --frozen-lockfile
+          bun run typecheck
+          bun run test
+          bun run bundle
 
   integration:
     name: PostgreSQL ${{ matrix.suite }}
@@ -50,6 +57,8 @@ jobs:
         include:
           - suite: integration
             command: bun run test:integration
+          - suite: e2e automatic store
+            command: bun run build && bun run test:e2e --config=playwright.automatic-store.config.ts
           - suite: e2e support
             command: bun run test:e2e --config=playwright.support.config.ts
           - suite: e2e sll-mentorship
