@@ -1,6 +1,6 @@
 import { afterAll, expect, spyOn, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, or } from 'drizzle-orm';
 import {
   applySellBridgeEvent,
   SetupReceiptPendingError,
@@ -184,6 +184,54 @@ test('a buyer without a SellBridge account is enrolled on her first visit', asyn
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }
+    await db.delete(user).where(eq(user.id, subject));
+  }
+});
+
+test('account.confirmed stores the organization of an account linked without one', async () => {
+  const subject = randomUUID();
+  const linked: SellBridgeEvent = {
+    id: randomUUID(),
+    type: 'account.linked',
+    subject,
+    data: { organizationId: null, via: 'email' },
+  };
+  const confirmed: SellBridgeEvent = {
+    id: randomUUID(),
+    type: 'account.confirmed',
+    subject,
+    data: { organizationId: 'org_linked', confirmedAt: '2026-12-11T09:25:00.000Z' },
+  };
+  const forStudent = eq(sellBridgeAccounts.userId, subject);
+
+  try {
+    await db
+      .insert(user)
+      .values({ id: subject, email: `${subject}@example.invalid`, name: 'Aluna' });
+    await db.insert(sellBridgeAccounts).values({
+      userId: subject,
+      transaction: `tx-${subject}`,
+      productUcode: 'loja-pronta',
+      purchasedAt: new Date('2026-12-10T12:00:00.000Z'),
+    });
+
+    await applySellBridgeEvent(linked);
+    await applySellBridgeEvent(confirmed);
+
+    expect(await db.query.sellBridgeAccounts.findFirst({ where: forStudent })).toMatchObject({
+      outcome: 'linked_by_email',
+      organizationId: 'org_linked',
+      ownerConfirmedAt: new Date('2026-12-11T09:25:00.000Z'),
+    });
+  } finally {
+    await db
+      .delete(sellBridgeEventReceipts)
+      .where(
+        or(
+          eq(sellBridgeEventReceipts.eventId, linked.id),
+          eq(sellBridgeEventReceipts.eventId, confirmed.id),
+        ),
+      );
     await db.delete(user).where(eq(user.id, subject));
   }
 });
