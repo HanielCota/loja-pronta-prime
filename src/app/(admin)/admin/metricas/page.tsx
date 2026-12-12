@@ -9,161 +9,26 @@ import {
   DailyColumns,
   formatDay,
 } from '@/features/admin/components/sll-metrics-charts';
+import { RefundTable } from '@/features/admin/components/sll-refund-table';
 import { requireAdmin } from '@/features/admin/server/access';
-import { getSllMetrics, type RefundRow } from '@/features/admin/server/sll-metrics';
+import { getSllMetrics } from '@/features/admin/server/sll-metrics';
 import {
   METRICS_PERIODS,
   SLL_METRICS_PATH,
-  describeRefundDelay,
   formatPercent,
   percentOf,
 } from '@/features/admin/sll-metrics';
-import { statusBadge } from '@/features/member/components/area-shell';
 import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Métricas do SLL · Administração' };
 
 const numberFormat = new Intl.NumberFormat('pt-BR');
-const dateFormat = new Intl.DateTimeFormat('pt-BR', {
-  dateStyle: 'short',
-  timeStyle: 'short',
-  timeZone: 'America/Sao_Paulo',
-});
 const metricTile =
   'flex min-w-0 flex-col gap-1 rounded-2xl bg-muted p-3 sm:p-4 forced-colors:border forced-colors:border-[CanvasText]';
 const tableCell = 'border-b border-border px-3 py-2 text-start';
 
 function people(count: number): string {
   return count === 1 ? '1 pessoa' : `${numberFormat.format(count)} pessoas`;
-}
-
-function lessonCount(count: number, singular: string, plural: string): string {
-  return `${numberFormat.format(count)} ${count === 1 ? singular : plural}`;
-}
-
-function Timestamp({ date }: { date: Date | null }) {
-  if (!date) return <>sem data</>;
-  return (
-    <time dateTime={date.toISOString()} className="tabular-nums">
-      {dateFormat.format(date)}
-    </time>
-  );
-}
-
-function RefundEntry({ refund }: { refund: RefundRow }) {
-  const support = [
-    refund.supportTickets > 0 &&
-      (refund.supportTickets === 1 ? '1 chamado' : `${refund.supportTickets} chamados`),
-    refund.whatsappClicks > 0 &&
-      (refund.whatsappClicks === 1
-        ? '1 clique no WhatsApp'
-        : `${refund.whatsappClicks} cliques no WhatsApp`),
-  ].filter(Boolean);
-
-  return (
-    <li className="flex min-w-0 flex-col gap-3 py-4 first:pt-0 last:pb-0">
-      <div className="flex flex-col gap-2">
-        <p className="text-body font-semibold wrap-anywhere">
-          {refund.userId ? (
-            <Link
-              href={`/admin/contas/${refund.userId}`}
-              className="rounded-sm text-link underline-offset-4 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            >
-              {refund.name || 'Conta sem nome'}
-            </Link>
-          ) : (
-            'Compra sem conta na plataforma'
-          )}
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          {refund.product ? <span className={statusBadge}>{refund.product}</span> : null}
-          <span
-            className={cn(statusBadge, 'border-transparent bg-destructive-soft text-destructive')}
-          >
-            {refund.chargeback ? 'Chargeback' : 'Reembolso'} em{' '}
-            {describeRefundDelay(refund.hoursToRefund)}
-          </span>
-        </div>
-      </div>
-
-      <dl className="grid gap-x-6 gap-y-1 text-body sm:grid-cols-[auto_1fr]">
-        <dt className="text-muted-foreground">Comprou</dt>
-        <dd>
-          <Timestamp date={refund.purchasedAt} />
-        </dd>
-        <dt className="text-muted-foreground">Reembolso</dt>
-        <dd>
-          <Timestamp date={refund.refundedAt} />
-        </dd>
-        <dt className="text-muted-foreground">Aulas</dt>
-        <dd className="tabular-nums">
-          {refund.lessonsOpened === 0
-            ? 'Não abriu nenhuma aula'
-            : [
-                lessonCount(refund.lessonsOpened, 'aberta', 'abertas'),
-                lessonCount(refund.lessonsWatched, 'assistida', 'assistidas'),
-                lessonCount(refund.lessonsCompleted, 'concluída', 'concluídas'),
-              ].join(' · ')}
-        </dd>
-        <dt className="text-muted-foreground">Plano inicial</dt>
-        <dd>{refund.answeredPlan ? 'Respondeu' : 'Não respondeu'}</dd>
-        <dt className="text-muted-foreground">Último lugar</dt>
-        <dd className="wrap-anywhere">
-          {refund.lastPlace ? (
-            <>
-              {refund.lastPlace}
-              {refund.lastSeenAt ? (
-                <span className="text-muted-foreground">
-                  {' '}
-                  · <Timestamp date={refund.lastSeenAt} />
-                </span>
-              ) : null}
-            </>
-          ) : (
-            'Nunca entrou na plataforma'
-          )}
-        </dd>
-        {refund.device ? (
-          <>
-            <dt className="text-muted-foreground">Aparelho</dt>
-            <dd className="first-letter:uppercase">{refund.device}</dd>
-          </>
-        ) : null}
-        <dt className="text-muted-foreground">Pediu ajuda</dt>
-        <dd>{support.length ? support.join(' · ') : 'Não'}</dd>
-        <dt className="text-muted-foreground">Transação</dt>
-        <dd className="font-mono wrap-anywhere">{refund.transaction}</dd>
-      </dl>
-
-      {refund.lessons.length ? (
-        <details className="group/details rounded-2xl bg-muted p-3 sm:p-4 forced-colors:border forced-colors:border-[CanvasText]">
-          <summary className="flex min-h-11 cursor-pointer items-center rounded-xl text-body font-semibold outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-            Aulas que abriu ({refund.lessons.length})
-          </summary>
-          <ol className="mt-3 flex list-decimal flex-col gap-2 ps-6 text-body">
-            {refund.lessons.map((lesson, index) => (
-              <li key={`${index}-${lesson.lesson}`} className="wrap-anywhere">
-                <span className="text-muted-foreground">{lesson.stage} · </span>
-                {lesson.lesson}{' '}
-                <span className="text-muted-foreground">
-                  (
-                  {lesson.completed
-                    ? 'concluiu'
-                    : lesson.minutes > 0
-                      ? `parou em ${lesson.minutes} min`
-                      : 'só abriu'}
-                  )
-                </span>
-              </li>
-            ))}
-          </ol>
-          <p className="mt-3 text-sm text-muted-foreground">
-            Da aula aberta há mais tempo para a mais recente.
-          </p>
-        </details>
-      ) : null}
-    </li>
-  );
 }
 
 /** Quem comprou o SLL, se entrou, se viu as aulas e como foi o caminho de quem reembolsou. */
@@ -415,7 +280,7 @@ export default async function AdminSllMetricsPage({
             </div>
           </section>
 
-          <section aria-labelledby="metrics-refunds" className={cn(adminCard, 'gap-4')}>
+          <section aria-labelledby="metrics-refunds" className={cn(adminCard, '@container gap-4')}>
             <div className="flex flex-col gap-1">
               <h2 id="metrics-refunds" className="text-headline font-semibold">
                 Cada reembolso
@@ -425,13 +290,7 @@ export default async function AdminSllMetricsPage({
               </p>
             </div>
             {refunds.length ? (
-              // Safari drops the list semantics when the list markers are hidden.
-              // oxlint-disable-next-line jsx-a11y/no-redundant-roles
-              <ol role="list" className="divide-y divide-border">
-                {refunds.map((refund) => (
-                  <RefundEntry key={refund.transaction} refund={refund} />
-                ))}
-              </ol>
+              <RefundTable refunds={refunds} />
             ) : (
               <p className="rounded-2xl bg-muted p-4 text-body text-muted-foreground">
                 Nenhum reembolso neste período.

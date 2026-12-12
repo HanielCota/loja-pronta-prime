@@ -622,8 +622,12 @@ o tema escuro e o alto contraste.
   after Online agora, with the lucide `ChartColumn` icon. Period choices are links styled as
   `Button` (`default` for the current one, `soft` for the others), as in SellBridge. Then
   `adminCard` sections: a summary with four `bg-muted` tiles, the funnel, the refunded/stayed
-  comparison, daily columns, last place and the refund list (the divided list of Erros, with
-  lessons in a native disclosure). Charts are plain HTML with no chart library: 12px
+  comparison, daily columns, last place and the refunds. At the owner's request on the same day,
+  refunds are a table from 56rem of card width, following Online agora: person (account link and
+  product), purchase, refund (date and time to refund in `text-destructive`), lessons (counts and
+  a "Ver aulas" native disclosure inside the cell), plan, last place (with time and device), help
+  and transaction in Inconsolata, under sticky headings. Narrower cards keep a labeled list with
+  the same data. Charts are plain HTML with no chart library: 12px
   `rounded-full` bars on a `bg-muted` track and daily columns with a 4px top radius and 2px gaps.
   Refunded uses `bg-destructive` and stayed uses `bg-primary`; every bar has its number and
   percentage written beside it in text tokens, the comparison has a legend, and the daily
