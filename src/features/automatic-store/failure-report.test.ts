@@ -29,6 +29,15 @@ describe('flowFailureMessage', () => {
     expect(flowFailureReason('')).toBe('O SellBridge recusou o pedido (código sem_codigo)');
   });
 
+  test('explains the Shopee refusals for an unfinished seller registration and a banned shop', () => {
+    expect(flowFailureReason('seller_registration')).toBe(
+      'A Shopee ainda não liberou a loja: falta terminar o cadastro de vendedor (código seller_registration)',
+    );
+    expect(flowFailureReason('shop_banned')).toBe(
+      'A loja está bloqueada (banida) pela Shopee (código shop_banned)',
+    );
+  });
+
   test('a refused event keeps the known reason and shows its type and fields', () => {
     expect(flowFailureReason('invalid_event:store.connected:data.shopUrl')).toBe(
       'O aviso veio num formato inválido (código invalid_event:store.connected:data.shopUrl)',

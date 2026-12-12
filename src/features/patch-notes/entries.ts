@@ -66,6 +66,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'A taxa considera as compras do período nos canais principal e comercial. Pedidos em aberto, devoluções e contestações aparecem separados. Cada compra conta uma vez. O histórico depende dos avisos recebidos da Hotmart. A correção não altera o acesso das alunas.',
       },
+      {
+        kind: 'Melhoria',
+        title: 'Motivo certo quando a Shopee recusa ligar a loja',
+        description:
+          'Quando a Shopee recusar a loja porque a aluna ainda não terminou o cadastro de vendedor, ela verá "A Shopee ainda não liberou sua loja" com o que fazer. Se a loja estiver bloqueada pela Shopee, verá que precisa usar outra loja. A linha em "Erros" também mostra esses dois motivos em português. Só passa a aparecer quando o SellBridge começar a mandar esses motivos; até lá continua a mensagem geral.',
+      },
     ],
   },
   {

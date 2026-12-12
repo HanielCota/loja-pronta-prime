@@ -45,6 +45,11 @@ recorded separately from code integration.
   or a completed lesson (completion resets `last_position_seconds` to 0). "Entered" means a
   `user_presence` row or any lesson progress. Last place comes from `user_presence`, which keeps
   only the latest page per account. Charts are plain HTML bars with token colors and a table view.
+- `store.connection_failed` accepts two more SellBridge reasons: `seller_registration` (Shopee
+  has not cleared the shop because the seller registration is unfinished) and `shop_banned`.
+  The student sees a specific next step for each, and the admin error list names them. Before
+  this, an unknown reason made the whole event invalid. SellBridge only starts sending them
+  after this change is live.
 
 ## 2026-12-11
 

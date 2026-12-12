@@ -93,6 +93,10 @@ const shopeeFailures: Record<string, string> = {
   shop_in_other_account:
     'Essa loja da Shopee já está ligada a outra conta. Use a loja aberta no seu nome ou fale com o suporte.',
   not_brazil: 'Essa loja não é da Shopee Brasil. Use uma loja aberta na Shopee Brasil.',
+  seller_registration:
+    'A Shopee ainda não liberou sua loja. Termine seu cadastro de vendedor na Central do Vendedor da Shopee e depois toque em "Ligar minha loja" de novo.',
+  shop_banned:
+    'Essa loja está bloqueada pela Shopee e não pode ser ligada. Use outra loja aberta no seu nome ou fale com o suporte da Shopee.',
 };
 
 export function shopeeFailureMessage(reason: string | null): string {

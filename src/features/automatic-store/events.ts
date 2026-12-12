@@ -7,7 +7,15 @@ const httpsOrLocalUrl = z
   .max(2048)
   .refine((value) => URL.canParse(value) && /^https?:$/.test(new URL(value).protocol));
 
-const shopeeFailure = z.enum(['denied', 'expired', 'shop_in_other_account', 'not_brazil', 'error']);
+const shopeeFailure = z.enum([
+  'denied',
+  'expired',
+  'shop_in_other_account',
+  'not_brazil',
+  'seller_registration',
+  'shop_banned',
+  'error',
+]);
 
 /** Os avisos que a Loja Pronta entende (contrato, seção 3). Outros tipos são aceitos e ignorados. */
 const eventData = {
