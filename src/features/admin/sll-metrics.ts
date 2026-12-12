@@ -132,7 +132,75 @@ export function formatPercent(value: number | null): string {
   return value === null ? '—' : `${percentFormat.format(value)}%`;
 }
 
+export type PurchaseCounts = {
+  purchases: number;
+  pending: number;
+  returned: number;
+  chargebacks: number;
+};
+
+export type ProductCohort = PurchaseCounts & { id: string | null; hasRequests: boolean };
+
+// Referência para o relatório de vendas. Nunca define acesso, especialista ou recebimento de avisos.
+export const SLL_CHANNELS = [
+  { id: '8286737', label: 'Principal' },
+  { id: '8383832', label: 'Comercial' },
+] as const;
+
+const reportProducts = new Map([
+  ['8286737', 'Sistema Loja Lucrativa'],
+  ['8383832', 'Sistema Loja Lucrativa · Comercial'],
+  ['7243352', 'Loja Lucrativa + Bônus Exclusivos'],
+  ['7243982', 'Loja Lucrativa + Bônus Exclusivos · Comercial'],
+  ['4072309', 'Loja Pronta'],
+  ['6102550', 'Loja Pronta 2.0'],
+  ['5067486', 'Produto Venda Inteligente'],
+  ['8885750', 'Mentoria Escala na Shopee'],
+  ['8895636', 'Mentoria Escala na Shopee · Comercial'],
+  ['3454404', 'MSL 2.0'],
+  ['5398231', 'MSL 2.0 · Comercial'],
+]);
+
+export function reportProductName(id: string | null, fallback: string | null) {
+  return (id && reportProducts.get(id)) || fallback || 'Nome não informado';
+}
+
+export function summarizePurchases(rows: readonly PurchaseCounts[]) {
+  let purchases = 0;
+  let pending = 0;
+  let returned = 0;
+  let chargebacks = 0;
+  for (const row of rows) {
+    purchases += row.purchases;
+    pending += row.pending;
+    returned += row.returned;
+    chargebacks += row.chargebacks;
+  }
+  const affected = pending + returned + chargebacks;
+  return {
+    purchases,
+    pending,
+    returned,
+    chargebacks,
+    affected,
+    rate: percentOf(affected, purchases),
+  };
+}
+
+export function sllChannelReport(rows: readonly ProductCohort[]) {
+  const channels = SLL_CHANNELS.map((channel) => {
+    const orders = rows.filter((row) => row.id === channel.id);
+    return {
+      ...channel,
+      ...summarizePurchases(orders),
+      hasRequests: orders.some((row) => row.hasRequests),
+    };
+  });
+  return { channels, total: summarizePurchases(channels) };
+}
+
 export type HotmartProductRow = {
+  cohorts: ProductCohort[];
   code: string | null;
   ids: string[];
   name: string | null;

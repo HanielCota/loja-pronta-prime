@@ -5,6 +5,12 @@ recorded separately from code integration.
 
 ## 2026-12-12
 
+- Report dated Sistema Loja Lucrativa orders for Hotmart IDs `8286737` and `8383832` together
+  and by sales channel. Count each transaction once across open requests, refunds and
+  chargebacks. Keep the existing confirmation-date and student activity views separate.
+  This read-only report depends on retained Hotmart notifications. Verify delivery of
+  `PURCHASE_PROTEST` for both products before comparing historical totals.
+
 - Reorganize SLL metrics around a period summary, paired daily bars and a separate buyer
   breakdown. Native disclosures keep date selection, daily counts, lesson activity and
   comparison details available without JavaScript. The metrics queries are unchanged by this layout update.

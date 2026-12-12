@@ -120,7 +120,7 @@ export function ComparisonBars({ rows }: { rows: readonly ComparisonRow[] }) {
           <li key={row.label} className="flex min-w-0 flex-col gap-2">
             <span className="text-body font-semibold">{row.label}</span>
             <ComparisonLine name="Com reembolso" tone="destructive" {...row.refunded} />
-            <ComparisonLine name="Sem reembolso" tone="primary" {...row.stayed} />
+            <ComparisonLine name="Sem reembolso confirmado" tone="primary" {...row.stayed} />
           </li>
         ))}
       </ol>

@@ -32,9 +32,9 @@ export const patchNotes: readonly PatchNoteDay[] = [
       },
       {
         kind: 'Melhoria',
-        title: 'Métricas do SLL contam os reembolsos como a Hotmart',
+        title: 'Reembolsos confirmados por dia',
         description:
-          'Em "Métricas do SLL", o novo bloco "Reembolsos feitos no período" mostra todo reembolso que a Hotmart confirmou nos dias escolhidos, mesmo de quem comprou antes, separando os de compras de antes e os de compras do período, e a porcentagem sobre as vendas do período, que é a conta do painel da Hotmart. O gráfico de reembolsos dia a dia passou a usar essa mesma conta. O antigo "Reembolsaram" virou "Compraram e já reembolsaram", que olha só quem comprou nos dias escolhidos.',
+          'O gráfico diário considera a data de confirmação da devolução ou da contestação. Assim você pode ver quantas vieram de compras anteriores ao período.',
       },
       {
         kind: 'Melhoria',
@@ -52,7 +52,13 @@ export const patchNotes: readonly PatchNoteDay[] = [
         kind: 'Novo',
         title: 'Métricas do SLL no painel',
         description:
-          'Em "Painel", a nova tela "Métricas do SLL" mostra, para quem comprou o SLL no período escolhido (este mês, últimos 7 ou 30 dias, mês passado): quantas pessoas entraram na área, abriram e assistiram à aula de boas-vindas e a outras aulas, as compras e reembolsos dia a dia, onde cada pessoa estava na última vez e a comparação entre quem reembolsou e quem ficou. No fim, cada reembolso aparece com as aulas que a pessoa viu, quanto tempo levou para pedir, se pediu ajuda e o código da transação. Só entram reembolsos que a Hotmart já confirmou; os pedidos ainda em análise aparecem como "Ficaram".',
+          'Em “Métricas do SLL”, você pode comparar os acessos e as aulas de quem teve reembolso confirmado e de quem ainda não teve. A lista de confirmações também mostra a transação, as aulas e os pedidos de ajuda.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Pedidos em aberto na taxa do Sistema Loja Lucrativa',
+        description:
+          'A taxa considera as compras do período nos canais principal e comercial. Pedidos em aberto, devoluções e contestações aparecem separados. Cada compra conta uma vez. O histórico depende dos avisos recebidos da Hotmart. A correção não altera o acesso das alunas.',
       },
     ],
   },
