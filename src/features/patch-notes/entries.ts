@@ -92,6 +92,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
       },
       {
         kind: 'Correção',
+        title: 'Fotos da comunidade',
+        description:
+          'Se a confirmação de uma publicação falhar, a plataforma confere o que ficou salvo antes de apagar a foto. Reenviar a mesma publicação mantém a foto original.',
+      },
+      {
+        kind: 'Correção',
         title: 'Fila de criação de logos',
         description:
           'Cada marca fica reservada durante a criação do logo. As marcas que aguardam nova tentativa deixam a fila avançar. Essa mudança depende da migração do banco.',
