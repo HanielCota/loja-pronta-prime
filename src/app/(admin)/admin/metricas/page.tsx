@@ -89,7 +89,7 @@ export default async function AdminSllMetricsPage({
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <nav
             aria-label="Período"
-            className="grid w-full grid-cols-2 gap-2 @min-[36rem]:flex @min-[36rem]:w-auto @min-[36rem]:flex-wrap"
+            className="grid w-full auto-rows-fr grid-cols-2 gap-2 @min-[36rem]:flex @min-[36rem]:w-auto @min-[36rem]:flex-wrap"
           >
             {METRICS_PERIODS.map(({ key, label }) => (
               <Button
@@ -318,14 +318,14 @@ export default async function AdminSllMetricsPage({
                 <h2 id="metrics-activity" className="text-headline font-semibold">
                   Quem comprou no período
                 </h2>
-                <dl className="grid grid-cols-2 gap-3">
-                  <div>
+                <dl className="grid grid-cols-2 gap-x-3">
+                  <div className="row-span-2 grid grid-rows-subgrid">
                     <dt className="text-sm text-muted-foreground">Pessoas</dt>
                     <dd className="text-title font-semibold tabular-nums">
                       {numberFormat.format(total.people)}
                     </dd>
                   </div>
-                  <div>
+                  <div className="row-span-2 grid grid-rows-subgrid">
                     <dt className="text-sm text-muted-foreground">Com reembolso</dt>
                     <dd className="flex flex-wrap items-baseline gap-x-2 text-title font-semibold tabular-nums">
                       {numberFormat.format(refunded.people)}{' '}
