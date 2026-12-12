@@ -14,6 +14,7 @@ const emails = [
   `e2e-pri-${run}@example.invalid`,
   `e2e-admin-${run}@example.invalid`,
   `e2e-ze-publication-${run}@example.invalid`,
+  `e2e-ze-cache-${run}@example.invalid`,
 ];
 const userIds: string[] = [];
 // Local cache/IP test headers trigger CORS preflights inside the external Panda player.
@@ -48,7 +49,7 @@ test.beforeAll(async () => {
       "insert into manual_product_grants (user_id, product) values ($1, 'sll')",
       [user.id],
     );
-    if (index === 0 || index === 3) {
+    if (index === 0 || index === 3 || index === 4) {
       await database().query(
         "insert into student_experiences (user_id, expert, manual_expert) values ($1, 'ze', 'ze')",
         [user.id],
@@ -488,7 +489,14 @@ test('published course cache survives private completion and publication invalid
   browser,
 }) => {
   test.setTimeout(120_000);
-  await signIn(page, emails[0]!, PASSWORD, `/ze-mauro/aula/${lessonId}`);
+  // A conta do cenário tem seu próprio limite de login e já começa com a aula concluída.
+  const cacheStudent = userIds[4]!;
+  await database().query(
+    'insert into learning_lesson_progress (user_id,lesson_id,completed_at) values ($1,$2,now())',
+    [cacheStudent, lessonId],
+  );
+  await signIn(page, emails[4]!, PASSWORD, `/ze-mauro/aula/${lessonId}`);
+  await expect(page).toHaveURL(`/ze-mauro/aula/${lessonId}`);
   await page.setExtraHTTPHeaders({});
   const {
     rows: [original],
@@ -525,7 +533,7 @@ test('published course cache survives private completion and publication invalid
       .filter({ has: operator.locator('input[name="groupIndex"][value="0"]') });
     await group.locator('summary').click();
     await group
-      .getByLabel('Texto de boas-vindas', { exact: true })
+      .getByLabel('Texto de boas-vindas (opcional)', { exact: true })
       .fill(`Course cache invalidation ${run}`);
     await group.getByRole('button', { name: 'Salvar rascunho', exact: true }).click();
     await group.getByRole('button', { name: 'Publicar para alunas', exact: true }).click();
@@ -540,7 +548,7 @@ test('published course cache survives private completion and publication invalid
     await expect(operator.getByRole('button', { name: 'Marcar como concluída' })).toHaveCount(0);
 
     await database().query("delete from manual_product_grants where user_id=$1 and product='sll'", [
-      userIds[0],
+      cacheStudent,
     ]);
     await page.goto(`/ze-mauro/aula/${lessonId}`);
     await expect(page).toHaveURL('/');
