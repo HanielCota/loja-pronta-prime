@@ -72,6 +72,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Quando a Shopee recusar a loja porque a aluna ainda não terminou o cadastro de vendedor, ela verá "A Shopee ainda não liberou sua loja" com o que fazer. Se a loja estiver bloqueada pela Shopee, verá que precisa usar outra loja. A linha em "Erros" também mostra esses dois motivos em português. Só passa a aparecer quando o SellBridge começar a mandar esses motivos; até lá continua a mensagem geral.',
       },
+      {
+        kind: 'Correção',
+        title: 'Fila de criação de logos',
+        description:
+          'Cada marca fica reservada durante a criação do logo. As marcas que aguardam nova tentativa deixam a fila avançar. Essa mudança depende da migração do banco.',
+      },
     ],
   },
   {

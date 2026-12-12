@@ -137,3 +137,47 @@ test('a drawn logo goes into the confirmed brand', async () => {
   expect(brand.logoImage).toBe(key);
   expect(brand.publicationFingerprint).toBe(brandFingerprint(brand));
 });
+
+test('overlapping workers reserve one logo and a crashed claim expires', async () => {
+  const id = await student(3);
+  await db.transaction((tx) => confirmAutomaticBrand(tx, id, ANSWERS, 'Ana Souza'));
+  const started = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  const draw = async (): Promise<CreateLogoResult> => {
+    started.resolve();
+    await finish.promise;
+    return { ok: false, reason: 'unavailable' };
+  };
+  const first = processAutomaticBrands(() => true, draw);
+  try {
+    await started.promise;
+    const other = fakeDrawer(() => ({ ok: false, reason: 'failed' }));
+    await processAutomaticBrands(() => true, other.draw);
+    expect(other.calls).not.toContain(id);
+  } finally {
+    finish.resolve();
+    await first;
+  }
+  await db
+    .update(storeBrand)
+    .set({ logoNextAttemptAt: new Date(0) })
+    .where(eq(storeBrand.userId, id));
+  const retry = fakeDrawer(() => ({ ok: true, key: 'logos/test-recovered.png' }));
+  await processAutomaticBrands(() => true, retry.draw);
+  expect(retry.calls).toContain(id);
+  expect((await brandOf(id)).brand.logoNextAttemptAt).toBeNull();
+});
+
+test('a full batch waiting to retry does not block the next eligible brand', async () => {
+  const queue = [];
+  for (let index = 0; index < 21; index++) {
+    const id = await student(3);
+    await db.transaction((tx) => confirmAutomaticBrand(tx, id, ANSWERS, 'Ana Souza'));
+    queue.push(id);
+  }
+  const failing = fakeDrawer(() => ({ ok: false, reason: 'unavailable' }));
+  expect(await processAutomaticBrands(() => true, failing.draw)).toBe(20);
+  const next = fakeDrawer(() => ({ ok: true, key: 'logos/test-next.png' }));
+  expect(await processAutomaticBrands(() => true, next.draw)).toBe(1);
+  expect(new Set([...failing.calls, ...next.calls])).toEqual(new Set(queue));
+});

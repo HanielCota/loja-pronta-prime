@@ -23,6 +23,8 @@ export const storeBrand = pgTable(
     description: text('description'),
     completedAt: timestamp('completed_at'),
     publicationFingerprint: text('publication_fingerprint'),
+    // Prazo da reserva ou da espera após uma falha, compartilhado por todos os workers.
+    logoNextAttemptAt: timestamp('logo_next_attempt_at', { withTimezone: true }),
     updatedAt: timestamp('updated_at')
       .defaultNow()
       .$onUpdate(() => new Date())

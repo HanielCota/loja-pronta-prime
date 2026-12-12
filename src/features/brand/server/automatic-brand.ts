@@ -113,24 +113,32 @@ function toRecord(value: unknown): Record<string, unknown> {
 
 /** Uma falha espera um pouco antes de tentar de novo (a IA fora do ar não vira um laço). */
 const RETRY_AFTER_MS = 5 * 60_000;
-const retryAt = new Map<string, number>();
+// A geração pode levar dois minutos. Se o processo cair, outro recupera a marca após o prazo.
+const CLAIM_MS = 10 * 60_000;
 
 /**
  * Põe o logo na marca, sem trocar um logo que já esteja lá, e confirma de novo (a marca com o
  * logo é a que vai pra Shopee).
  */
-async function setBrandLogo(userId: string, key: string) {
+async function setBrandLogo(userId: string, key: string, claim: Date) {
   await db.transaction(async (tx) => {
     const [brand] = await tx
       .select({ name: storeBrand.name, description: storeBrand.description })
       .from(storeBrand)
-      .where(and(eq(storeBrand.userId, userId), isNull(storeBrand.logoImage)))
+      .where(
+        and(
+          eq(storeBrand.userId, userId),
+          isNull(storeBrand.logoImage),
+          eq(storeBrand.logoNextAttemptAt, claim),
+        ),
+      )
       .for('update');
     if (!brand) return;
     await tx
       .update(storeBrand)
       .set({
         logoImage: key,
+        logoNextAttemptAt: null,
         publicationFingerprint: brandFingerprint({ ...brand, logoImage: key }),
       })
       .where(eq(storeBrand.userId, userId));
@@ -145,46 +153,60 @@ async function createBrandLogo(
   userId: string,
   storeName: string,
   answers: unknown,
+  claim: Date,
   createLogo: typeof createStudioLogo,
 ) {
   const studio = await getLogoStudio(userId);
   const existing = studio.logos.at(-1);
   if (existing) {
-    await setBrandLogo(userId, existing.key);
+    await setBrandLogo(userId, existing.key, claim);
     return;
   }
   const created = await createLogo(userId, storeName, cleanAnswers(toRecord(answers)));
   if (created.ok) {
-    retryAt.delete(userId);
-    await setBrandLogo(userId, created.key);
+    await setBrandLogo(userId, created.key, claim);
     return;
   }
-  retryAt.set(userId, Date.now() + RETRY_AFTER_MS);
+  await db
+    .update(storeBrand)
+    .set({ logoNextAttemptAt: new Date(Date.now() + RETRY_AFTER_MS) })
+    .where(and(eq(storeBrand.userId, userId), eq(storeBrand.logoNextAttemptAt, claim)));
 }
 
-/** Marcas confirmadas sem logo, com criação sobrando, que não estão esperando pra tentar de novo. */
-async function brandsWithoutLogo() {
-  return db
-    .select({ userId: user.id, name: storeBrand.name, answers: storeOnboarding.answers })
-    .from(storeBrand)
-    .innerJoin(user, eq(user.id, storeBrand.userId))
-    .innerJoin(storeOnboarding, eq(storeOnboarding.userId, user.id))
-    .leftJoin(logoStudio, eq(logoStudio.userId, user.id))
-    .where(
-      and(
-        activeStudent(),
-        sql`${storeBrand.completedAt} is not null`,
-        isNull(storeBrand.logoImage),
-        sql`${storeBrand.name} is not null`,
-        // Sem logo guardado, só enquanto houver criação sobrando (o limite segura o custo).
-        or(
-          sql`jsonb_array_length(coalesce(${logoStudio.logos}, '[]'::jsonb)) > 0`,
-          sql`coalesce(${logoStudio.generations}, 0) < ${MAX_GENERATIONS}`,
+/** Reserva uma por vez para não segurar a fila enquanto a IA desenha a primeira marca. */
+async function claimBrandWithoutLogo() {
+  return db.transaction(async (tx) => {
+    const [brand] = await tx
+      .select({ userId: user.id, name: storeBrand.name, answers: storeOnboarding.answers })
+      .from(storeBrand)
+      .innerJoin(user, eq(user.id, storeBrand.userId))
+      .innerJoin(storeOnboarding, eq(storeOnboarding.userId, user.id))
+      .leftJoin(logoStudio, eq(logoStudio.userId, user.id))
+      .where(
+        and(
+          activeStudent(),
+          sql`${storeBrand.completedAt} is not null`,
+          isNull(storeBrand.logoImage),
+          sql`${storeBrand.name} is not null`,
+          or(isNull(storeBrand.logoNextAttemptAt), lte(storeBrand.logoNextAttemptAt, new Date())),
+          // Sem logo guardado, só enquanto houver criação sobrando (o limite segura o custo).
+          or(
+            sql`jsonb_array_length(coalesce(${logoStudio.logos}, '[]'::jsonb)) > 0`,
+            sql`coalesce(${logoStudio.generations}, 0) < ${MAX_GENERATIONS}`,
+          ),
         ),
-      ),
-    )
-    .orderBy(asc(storeBrand.updatedAt))
-    .limit(BATCH);
+      )
+      .orderBy(asc(storeBrand.updatedAt), asc(storeBrand.userId))
+      .limit(1)
+      .for('update', { of: storeBrand, skipLocked: true });
+    if (!brand?.name) return null;
+    const claim = new Date(Date.now() + CLAIM_MS);
+    await tx
+      .update(storeBrand)
+      .set({ logoNextAttemptAt: claim })
+      .where(eq(storeBrand.userId, brand.userId));
+    return { ...brand, name: brand.name, claim };
+  });
 }
 
 /**
@@ -198,11 +220,11 @@ export async function processAutomaticBrands(
 ) {
   await confirmPendingBrands(shouldContinue);
   let tried = 0;
-  for (const brand of await brandsWithoutLogo()) {
-    if (!shouldContinue()) break;
-    if ((retryAt.get(brand.userId) ?? 0) > Date.now() || !brand.name) continue;
+  while (tried < BATCH && shouldContinue()) {
+    const brand = await claimBrandWithoutLogo();
+    if (!brand) break;
     tried += 1;
-    await createBrandLogo(brand.userId, brand.name, brand.answers, createLogo);
+    await createBrandLogo(brand.userId, brand.name, brand.answers, brand.claim, createLogo);
   }
   return tried;
 }
