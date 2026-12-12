@@ -29,6 +29,8 @@ const REASONS: Readonly<Record<string, string>> = {
   expired: 'A autorização da Shopee expirou antes de terminar',
   shop_in_other_account: 'Essa loja da Shopee já está ligada a outra conta',
   not_brazil: 'A loja da Shopee não é do Brasil',
+  seller_registration: 'A Shopee ainda não liberou a loja: falta terminar o cadastro de vendedor',
+  shop_banned: 'A loja está bloqueada (banida) pela Shopee',
   error: 'A Shopee devolveu um erro',
   signature: 'A assinatura do aviso não confere',
   invalid_event: 'O aviso veio num formato inválido',

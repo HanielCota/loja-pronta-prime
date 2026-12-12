@@ -126,6 +126,14 @@ describe('shopeeFailureMessage', () => {
     expect(shopeeFailureMessage('weird')).toContain('tentar de novo');
     expect(shopeeFailureMessage(null)).toContain('tentar de novo');
   });
+
+  test('tells the student to finish the Shopee seller registration', () => {
+    expect(shopeeFailureMessage('seller_registration')).toContain('cadastro de vendedor');
+  });
+
+  test('tells the student that a banned shop cannot be linked', () => {
+    expect(shopeeFailureMessage('shop_banned')).toContain('bloqueada pela Shopee');
+  });
 });
 
 describe('compra reembolsada ou revogada', () => {

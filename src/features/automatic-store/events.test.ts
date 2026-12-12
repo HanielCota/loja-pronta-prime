@@ -91,6 +91,23 @@ describe('parseSellBridgeEvent', () => {
     });
   });
 
+  test.each(['seller_registration', 'shop_banned'])(
+    'reads store.connection_failed with the Shopee reason %s',
+    (reason) => {
+      const body = envelope('store.connection_failed', {
+        connectionId: '0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+        reason,
+      });
+
+      const parsed = parseSellBridgeEvent(body, id);
+
+      expect(parsed.kind).toBe('known');
+      if (parsed.kind === 'known' && parsed.event.type === 'store.connection_failed') {
+        expect(parsed.event.data.reason).toBe(reason);
+      }
+    },
+  );
+
   test('never puts the values of the event in the code, only type and field names', () => {
     const body = envelope('store.connection_failed', {
       connectionId: '0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',

@@ -3,6 +3,14 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-12-12
+
+- `store.connection_failed` accepts two more SellBridge reasons: `seller_registration` (Shopee
+  has not cleared the shop because the seller registration is unfinished) and `shop_banned`.
+  The student sees a specific next step for each, and the admin error list names them. Before
+  this, an unknown reason made the whole event invalid. SellBridge only starts sending them
+  after this change is live.
+
 ## 2026-12-11
 
 - Store templates accept up to 20 products (`STORE_TEMPLATE_PRODUCTS`; migration 0114 raises the
