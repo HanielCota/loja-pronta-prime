@@ -5,6 +5,46 @@ recorded separately from code integration.
 
 ## 2026-12-12
 
+- Report dated Sistema Loja Lucrativa orders for Hotmart IDs `8286737` and `8383832` together
+  and by sales channel. Count each transaction once across open requests, refunds and
+  chargebacks. Keep the existing confirmation-date and student activity views separate.
+  This read-only report depends on retained Hotmart notifications. Verify delivery of
+  `PURCHASE_PROTEST` for both products before comparing historical totals.
+
+- Reorganize SLL metrics around a period summary, paired daily bars and a separate buyer
+  breakdown. Native disclosures keep date selection, daily counts, lesson activity and
+  comparison details available without JavaScript. The metrics queries are unchanged by this layout update.
+
+- Add an administrator-only Hotmart reconciliation section to `/admin/metricas`. The inclusive
+  Brasília date filter supports up to 92 days. Inventory combines configured numeric IDs, codes,
+  stored purchases and observed webhooks. Approvals without a dated purchase are
+  reported separately using order time or, if missing, approval time. Historical deliveries cannot verify current provider subscriptions.
+- Exclude incompatible refund identities, keep undated orders separate, and show daily
+  refunds even with zero sales. Product totals and daily counts use the same transactions.
+  Entitlements and webhook processing are unchanged. Production reconciliation remains pending.
+
+- `/admin/metricas` adds "Reembolsos feitos no período": SLL refunds and chargebacks whose
+  Hotmart event time falls in the period, from any purchase, split by whether the purchase
+  (`hotmart_purchases.purchased_at`, else the earliest event `ordered_at`) came before the
+  period. The rate divides them by the period's SLL sales, matching the Hotmart dashboard. The
+  daily refunds chart now uses the same count. The cohort tile is relabelled "Compraram e já
+  reembolsaram".
+
+- SellBridge `account.linked` accepts `organizationId: null` (sent while a linked account waits
+  for its owner to sign in), so the webhook stops answering 400 and SellBridge stops retrying.
+  `account.confirmed` now stores its `organizationId` when the account has none. A late
+  `account.linked` (a retry landing after `account.confirmed`) keeps the stored organization
+  and `ownerConfirmedAt` instead of clearing them.
+
+- Add `/admin/metricas` (admin only, `requireAdmin`), listed as "Métricas do SLL" under Painel.
+  Buyers are people with an SLL-granting Hotmart purchase (`hotmart_product_mappings` or
+  `hotmart_product_ids` with `access = 'sll'`) whose `purchased_at` falls in the chosen period,
+  bounded at midnight America/Sao_Paulo. A person is "refunded" when any of those purchases has a
+  `PURCHASE_REFUNDED` or `PURCHASE_CHARGEBACK` event; refund requests still under review never
+  reach the webhook, so they count as "stayed". "Watched" means more than 30 seconds of playback
+  or a completed lesson (completion resets `last_position_seconds` to 0). "Entered" means a
+  `user_presence` row or any lesson progress. Last place comes from `user_presence`, which keeps
+  only the latest page per account. Charts are plain HTML bars with token colors and a table view.
 - `store.connection_failed` accepts two more SellBridge reasons: `seller_registration` (Shopee
   has not cleared the shop because the seller registration is unfinished) and `shop_banned`.
   The student sees a specific next step for each, and the admin error list names them. Before

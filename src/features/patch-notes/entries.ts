@@ -13,6 +13,60 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-12',
     changes: [
       {
+        kind: 'Correção',
+        title: 'Leitura das Métricas do SLL no celular e no computador',
+        description:
+          'Os totais ficam alinhados mesmo com letras maiores. No celular, as datas da tabela ficam inteiras e as barras de comparação usam toda a largura do cartão. No computador, o link da aluna não cobre mais o nome do produto.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Resumo das vendas e dos reembolsos do SLL',
+        description:
+          'O resumo mostra as vendas, os reembolsos confirmados e a taxa do período. Você pode comparar os números por dia no mesmo gráfico. A atividade de quem comprou aparece à parte, com cada pessoa contada uma vez.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Conferência dos produtos da Hotmart',
+        description:
+          'Em Métricas do SLL, escolha as datas e confira o nome, o ID, a área liberada, as vendas e os reembolsos de cada produto. A lista também mostra produtos sem vínculo, cadastros sem avisos e aprovações sem compra registrada. A configuração de acesso continua igual.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Reembolsos separados por produto e pela data da compra',
+        description:
+          'Avisos de outro produto com a mesma transação ficam fora da conta. Reembolsos sem data de compra válida aparecem separados. O gráfico diário também aparece quando só há reembolsos de vendas antigas.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Reembolsos confirmados por dia',
+        description:
+          'O gráfico diário considera a data de confirmação da devolução ou da contestação. Assim você pode ver quantas vieram de compras anteriores ao período.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Reembolsos em tabela nas Métricas do SLL',
+        description:
+          'Em "Métricas do SLL", a parte "Cada reembolso" virou uma tabela: uma linha por pessoa, com compra, reembolso, aulas, plano inicial, último lugar, pedido de ajuda e transação lado a lado. As aulas que a pessoa abriu aparecem em "Ver aulas", dentro da linha. No celular, continua a lista de antes.',
+      },
+      {
+        kind: 'Correção',
+        title: 'SellBridge: aviso de conta ligada voltou a ser aceito',
+        description:
+          'Quando a aluna já tinha conta no SellBridge, o aviso "conta ligada" chegava sem o número da organização e a plataforma recusava, fazendo o SellBridge reenviar sem parar. Agora o aviso é aceito, e o número da organização é guardado quando chega a confirmação da dona da conta. Se o aviso de conta ligada chegar atrasado, depois da confirmação, ele não apaga mais o que já foi confirmado.',
+      },
+      {
+        kind: 'Novo',
+        title: 'Métricas do SLL no painel',
+        description:
+          'Em “Métricas do SLL”, você pode comparar os acessos e as aulas de quem teve reembolso confirmado e de quem ainda não teve. A lista de confirmações também mostra a transação, as aulas e os pedidos de ajuda.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Pedidos em aberto na taxa do Sistema Loja Lucrativa',
+        description:
+          'A taxa considera as compras do período nos canais principal e comercial. Pedidos em aberto, devoluções e contestações aparecem separados. Cada compra conta uma vez. O histórico depende dos avisos recebidos da Hotmart. A correção não altera o acesso das alunas.',
+      },
+      {
         kind: 'Melhoria',
         title: 'Motivo certo quando a Shopee recusa ligar a loja',
         description:

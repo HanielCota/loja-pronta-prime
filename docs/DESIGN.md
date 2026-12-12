@@ -618,6 +618,32 @@ o tema escuro e o alto contraste.
   first times. Technical details (last path, error code, stack in a scrollable `pre`) open in a
   native disclosure. "Marcar como resolvido" and "Reabrir" are soft buttons in plain forms that
   work without JavaScript. Resolved groups sit in a closed native disclosure below.
+- SLL metrics (`/admin/metricas`, requested by the owner on 2026-12-12) sits in the "Painel" list
+  after Online agora, with the lucide `ChartColumn` icon. Period choices are links styled as
+  `Button` (`default` for the current one, `soft` for the others), as in SellBridge. The date
+  disclosure holds a GET form with two `FloatingLabelInput` fields. It opens on validation errors.
+  The first card shows the share of purchases with open requests, refunds or chargebacks
+  across the two Sistema Loja Lucrativa product IDs. The numerator and denominator sit beside
+  the breakdown on wide screens and above it on phones. Each channel shows its ID and rate.
+  A separate card covers confirmed movements by event date for all products granting SLL,
+  including earlier orders or unknown order dates. Calculation details use `AdminDisclosureSummary`.
+  At 57rem of available panel width the daily chart and buyer activity sit side by side.
+  The paired columns use a shared integer scale for sales and refunds, with an accessible
+  daily table. Purple represents sales and red represents refunds. In forced colors, the
+  second series has a dashed inset outline so it fits even in a 92-day view. The chart uses the
+  card's 1rem gap above and below. Below 14rem the daily table shortens the refunds heading
+  visually and keeps its full accessible name. Activity counts people once, aligns both counts
+  even when a label wraps, and keeps the welcome lesson details in a disclosure.
+  The Hotmart inventory shows the combined purchase rate and counts by
+  access before the product list. Each product separates open requests from confirmed outcomes.
+  Refund rows use the order date filter. From 56rem of card width the table groups the
+  transaction code with the account and product under sticky headings. Narrow cards show
+  labeled rows, with values below their labels under 16rem. Group comparisons and last pages
+  use native disclosures, labeled bars and percentages calculated within each group. Below
+  34rem the comparison bars span the available width under their labels and values.
+  All sections retain `AdminPage` and `adminCard`.
+- The shared top bar lets the brand name wrap within its column when enlarged text would
+  otherwise overlap the theme button.
 - The mobile admin navigation summary uses the menu rows' 0.75rem inset so the title and icon
   align with the expanded links.
 - Admin alignment, requested by the owner on 2026-11-26. Task groups and direct links use the

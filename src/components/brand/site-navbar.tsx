@@ -55,7 +55,7 @@ export function SiteNavbar({
             : 'max-w-[1040px]',
         )}
       >
-        <BrandLink className="justify-self-start" />
+        <BrandLink className="max-w-full justify-self-start whitespace-normal" />
         {children ? (
           <div className="col-start-2 row-start-1 justify-self-end">{children}</div>
         ) : null}
