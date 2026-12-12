@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import { db } from '@/server/db';
 import {
   sellBridgeAccounts,
@@ -57,12 +57,15 @@ async function applyChange(tx: Transaction, event: SellBridgeEvent) {
           : event.data.via === 'cpf'
             ? 'linked_by_cpf'
             : 'linked_by_email';
+      // Webhooks can arrive out of order (a refused account.linked is retried later): a linked
+      // event without an organization must not erase what account.confirmed already saved.
       await tx
         .update(sellBridgeAccounts)
         .set({
           outcome,
-          organizationId: event.data.organizationId,
-          ownerConfirmedAt: outcome === 'created' ? new Date() : null,
+          organizationId: event.data.organizationId ?? sql`${sellBridgeAccounts.organizationId}`,
+          ownerConfirmedAt:
+            outcome === 'created' ? new Date() : sql`${sellBridgeAccounts.ownerConfirmedAt}`,
           pendingCpf: null,
           lastError: null,
         })
@@ -76,12 +79,17 @@ async function applyChange(tx: Transaction, event: SellBridgeEvent) {
       await tx
         .update(sellBridgeAccounts)
         .set({
+          organizationId: event.data.organizationId,
           ownerConfirmedAt: Number.isNaN(confirmedAt.getTime()) ? new Date() : confirmedAt,
         })
         .where(
           and(
             eq(sellBridgeAccounts.userId, subject),
-            eq(sellBridgeAccounts.organizationId, event.data.organizationId),
+            // A linked account has no organization yet: this event is the first to carry it.
+            or(
+              isNull(sellBridgeAccounts.organizationId),
+              eq(sellBridgeAccounts.organizationId, event.data.organizationId),
+            ),
           ),
         );
       return;

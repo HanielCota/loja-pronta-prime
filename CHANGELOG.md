@@ -5,6 +5,12 @@ recorded separately from code integration.
 
 ## 2026-12-12
 
+- SellBridge `account.linked` accepts `organizationId: null` (sent while a linked account waits
+  for its owner to sign in), so the webhook stops answering 400 and SellBridge stops retrying.
+  `account.confirmed` now stores its `organizationId` when the account has none. A late
+  `account.linked` (a retry landing after `account.confirmed`) keeps the stored organization
+  and `ownerConfirmedAt` instead of clearing them.
+
 - Add `/admin/metricas` (admin only, `requireAdmin`), listed as "Métricas do SLL" under Painel.
   Buyers are people with an SLL-granting Hotmart purchase (`hotmart_product_mappings` or
   `hotmart_product_ids` with `access = 'sll'`) whose `purchased_at` falls in the chosen period,
