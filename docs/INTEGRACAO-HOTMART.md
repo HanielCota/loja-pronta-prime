@@ -4,6 +4,20 @@ After deployment, new Hotmart student accounts start with the owner-requested te
 
 # Integração com a Hotmart
 
+## Admin refund reporting
+
+The order-date summary on `/admin/metricas` uses the main Sistema Loja Lucrativa ID
+(`8286737`) and its commercial ID (`8383832`). These labels are for reporting only.
+The product list also includes other offers, including those without access mappings.
+No access rules, webhooks or payment records are changed by viewing this report.
+
+For each dated order the first refund or chargeback takes precedence. Otherwise a
+`PURCHASE_PROTEST` is treated as open until a subsequent approval, completion or cancellation.
+Delivery order does not determine the outcome. A missing request notification cannot be
+reconstructed from an approval. Verify the webhook subscription and delivery history for
+each product and compare transaction IDs against a Hotmart export before relying on historical
+counts. The separate daily chart still uses confirmation dates and products granting SLL.
+
 ## Zé Mauro mentorship offers
 
 The Pri main and commercial products (`8885750`, `8895636`) and the Thiago account product

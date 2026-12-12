@@ -9,7 +9,7 @@ import {
   hotmartPurchases,
   user,
 } from '@/server/db/schema';
-import { customMetricsPeriod } from '@/features/admin/sll-metrics';
+import { customMetricsPeriod, sllChannelReport } from '@/features/admin/sll-metrics';
 import { getSllMetrics } from '@/features/admin/server/sll-metrics';
 import { productIdentityConflict } from '@/features/hotmart/server/product-identity';
 
@@ -131,6 +131,7 @@ test('SLL report reconciles transactions across offers, dates and rejected deliv
     conflicts: 2,
   });
   expect(metrics.products.find((row) => row.code === second)).toMatchObject({
+    cohorts: [{ id: String(id), purchases: 1, pending: 1, returned: 0, chargebacks: 0 }],
     areas: ['sll'],
     sales: 1,
     refunds: 1,
@@ -154,4 +155,54 @@ test('SLL report reconciles transactions across offers, dates and rejected deliv
   expect(onlyRefunds.purchasesByDay[0]?.count).toBe(0);
   expect(onlyRefunds.refundsByDay[0]?.count).toBe(1);
   expect(onlyRefunds.refundsInPeriod.fromEarlierPurchases).toBe(1);
+});
+
+test('SLL channel report uses dated Hotmart orders without requiring access or replay', async () => {
+  const code = randomUUID();
+  codes.push(code);
+  const event = (transaction: string, kind: string, when: Date, productId = 8383832) => ({
+    id: randomUUID(),
+    transaction,
+    event: kind,
+    productUcode: code,
+    productId,
+    orderedAt: first,
+    eventCreatedAt: when,
+    buyerEmail: email,
+    result: 'Produto sem acesso configurado.',
+  });
+  await db
+    .insert(hotmartEvents)
+    .values([
+      event('sll-pending', 'PURCHASE_PROTEST', last),
+      event('sll-pending', 'PURCHASE_PROTEST', last),
+      event('sll-pending', 'PURCHASE_APPROVED', first),
+      event('sll-returned', 'PURCHASE_PROTEST', last),
+      event('sll-returned', 'PURCHASE_REFUNDED', after),
+      event('sll-returned', 'PURCHASE_PROTEST', new Date(after.getTime() + 1)),
+      event('sll-card', 'PURCHASE_CHARGEBACK', last),
+      event('sll-card', 'PURCHASE_REFUNDED', after),
+      event('sll-closed', 'PURCHASE_PROTEST', last),
+      event('sll-closed', 'PURCHASE_COMPLETE', after),
+      event('sll-unpaid', 'PURCHASE_BILLET_PRINTED', first),
+      event('sll-rejected', 'PURCHASE_PROTEST', last, 8286737),
+      event('sll-rejected', 'PURCHASE_APPROVED', first),
+      { ...event('sll-undated', 'PURCHASE_PROTEST', last), orderedAt: null },
+      { ...event('sll-older', 'PURCHASE_PROTEST', first), orderedAt: earlier },
+      { ...event('sll-outside', 'PURCHASE_APPROVED', after), orderedAt: after },
+    ]);
+  const metrics = await getSllMetrics(customMetricsPeriod('2024-12-01', '2024-12-12', after)!);
+  const product = metrics.products.find((row) => row.code === code)!;
+  expect(product.areas).toEqual([]);
+  expect(product.sales).toBe(0);
+  expect(product.cohorts[0]?.hasRequests).toBe(true);
+  expect(sllChannelReport(product.cohorts).total).toEqual({
+    purchases: 4,
+    pending: 1,
+    returned: 1,
+    chargebacks: 1,
+    affected: 3,
+    rate: 75,
+  });
+  expect(metrics.refunds.some((row) => row.transaction.startsWith('sll-'))).toBe(false);
 });

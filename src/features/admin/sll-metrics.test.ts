@@ -7,11 +7,42 @@ import {
   fillDays,
   formatPercent,
   percentOf,
+  sllChannelReport,
+  reportProductName,
+  summarizePurchases,
   resolveMetricsPeriod,
 } from './sll-metrics';
 
 // 12/12/2026 às 13h em Brasília.
 const now = new Date('2026-12-12T16:00:00Z');
+
+test('combines the two SLL channels by transaction count and keeps other offers separate', () => {
+  const rows = [
+    { id: '8286737', purchases: 127, returned: 16, pending: 26, chargebacks: 1 },
+    { id: '8383832', purchases: 16, returned: 1, pending: 1, chargebacks: 0 },
+    { id: '7243352', purchases: 15, returned: 2, pending: 2, chargebacks: 0 },
+    { id: null, purchases: 1, returned: 0, pending: 1, chargebacks: 0 },
+  ].map((row) => ({ ...row, hasRequests: true }));
+  const { channels, total } = sllChannelReport(rows);
+  expect(channels.map(({ affected, rate }) => [affected, rate])).toEqual([
+    [43, 33.9],
+    [2, 12.5],
+  ]);
+  expect(total).toEqual({
+    purchases: 143,
+    affected: 45,
+    pending: 27,
+    returned: 17,
+    chargebacks: 1,
+    rate: 31.5,
+  });
+  expect(summarizePurchases(rows).purchases).toBe(159);
+  expect(sllChannelReport([]).total.rate).toBeNull();
+  expect(sllChannelReport([]).channels[0]?.hasRequests).toBe(false);
+  expect(reportProductName('8383832', null)).toBe('Sistema Loja Lucrativa · Comercial');
+  expect(reportProductName('7243982', null)).toBe('Loja Lucrativa + Bônus Exclusivos · Comercial');
+  expect(reportProductName(null, '| SLL')).toBe('| SLL');
+});
 
 test('shows a single date once and includes both years across December', () => {
   expect(formatMetricsDates('2026-12-01', '2026-12-01')).toBe('1 de dezembro de 2026');

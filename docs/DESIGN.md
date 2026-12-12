@@ -622,15 +622,17 @@ o tema escuro e o alto contraste.
   after Online agora, with the lucide `ChartColumn` icon. Period choices are links styled as
   `Button` (`default` for the current one, `soft` for the others), as in SellBridge. The date
   disclosure holds a GET form with two `FloatingLabelInput` fields. It opens on validation errors.
-  The first card pairs the selected date range with sales, confirmed refunds and their ratio.
-  On narrow cards the rate spans both columns. A short breakdown distinguishes older orders
-  from purchases in the period and orders without a reliable date. Calculation details use
-  `AdminDisclosureSummary`.
+  The first card shows the share of purchases with open requests, refunds or chargebacks
+  across the two Sistema Loja Lucrativa product IDs. The numerator and denominator sit beside
+  the breakdown on wide screens and above it on phones. Each channel shows its ID and rate.
+  A separate card covers confirmed movements by event date for all products granting SLL,
+  including earlier orders or unknown order dates. Calculation details use `AdminDisclosureSummary`.
   At 57rem of available panel width the daily chart and buyer activity sit side by side.
   The paired columns use a shared integer scale for sales and refunds, with an accessible
   daily table. Purple represents sales and red represents refunds. In forced colors, the
   second series is outlined. Activity counts people once and keeps the welcome lesson
-  details in a disclosure. The Hotmart inventory shows counts by access before the product list.
+  details in a disclosure. The Hotmart inventory shows the combined purchase rate and counts by
+  access before the product list. Each product separates open requests from confirmed outcomes.
   Refund rows use the order date filter. From 56rem of card width the table groups the
   transaction code with the account and product under sticky headings. Narrow cards show
   labeled rows. Group comparisons and last pages use native disclosures, labeled bars and

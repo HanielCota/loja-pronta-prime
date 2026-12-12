@@ -47,7 +47,11 @@ export async function getHotmartReport(period: MetricsPeriod) {
       select transaction, min(product_ucode) as code, min(product_id) as product_id,
              min(ordered_at) as ordered_at,
              min(occurred_at) filter (where event in ('PURCHASE_APPROVED','PURCHASE_COMPLETE')) as approved_at,
-             min(occurred_at) filter (where event in ('PURCHASE_REFUNDED','PURCHASE_CHARGEBACK')) as refunded_at
+             min(occurred_at) filter (where event in ('PURCHASE_REFUNDED','PURCHASE_CHARGEBACK')) as refunded_at,
+             (array_agg(event order by occurred_at, id)
+               filter (where event in ('PURCHASE_REFUNDED','PURCHASE_CHARGEBACK')))[1] = 'PURCHASE_CHARGEBACK' as chargeback,
+             max(occurred_at) filter (where event = 'PURCHASE_PROTEST') as requested_at,
+             max(occurred_at) filter (where event in ('PURCHASE_APPROVED','PURCHASE_COMPLETE','PURCHASE_CANCELED')) as resolved_at
       from avisos
       group by transaction
       having ${consistentIdentity}
@@ -64,10 +68,32 @@ export async function getHotmartReport(period: MetricsPeriod) {
     transacoes as (
       select coalesce(p.product_ucode, e.code) as code, coalesce(p.product_id, e.product_id) as product_id,
              p.purchased_at, e.refunded_at, coalesce(p.purchased_at, e.ordered_at) as purchase_date,
+             e.approved_at, e.requested_at, e.resolved_at, e.chargeback,
              p.purchased_at is null and e.approved_at is not null
                and coalesce(e.ordered_at, e.approved_at) >= ${start}
                and coalesce(e.ordered_at, e.approved_at) < ${end} as unrecorded
       from hotmart_purchases p full join eventos_por_compra e using (transaction)
+    ),
+    -- A data seleciona a compra. O desfecho pode ter chegado depois, inclusive fora do período.
+    -- Um pedido encerrado não volta a ficar aberto por uma entrega atrasada do mesmo aviso.
+    compras_por_id as (
+      select t.code, coalesce(t.product_id, i.product_id)::text as id,
+             count(*)::int as purchases,
+             bool_or(t.requested_at is not null) as "hasRequests",
+             count(*) filter (where t.refunded_at is null and t.requested_at is not null
+               and (t.resolved_at is null or t.requested_at > t.resolved_at))::int as pending,
+             count(*) filter (where t.refunded_at is not null and not t.chargeback)::int as returned,
+             count(*) filter (where t.chargeback)::int as chargebacks
+      from transacoes t
+      left join hotmart_product_ids i on i.product_ucode = t.code
+      where t.purchase_date >= ${start} and t.purchase_date < ${end}
+        and (t.purchased_at is not null or t.approved_at is not null
+          or t.refunded_at is not null or t.requested_at is not null)
+      group by 1, 2
+    ),
+    compras_por_produto as (
+      select code, json_agg(c order by purchases desc, id) as cohorts
+      from compras_por_id c group by code
     ),
     vinculos as (
       select product_ucode as code, access from hotmart_product_mappings
@@ -116,14 +142,15 @@ export async function getHotmartReport(period: MetricsPeriod) {
            coalesce(d.sales,0) as sales, coalesce(d.refunds,0) as refunds,
            coalesce(d.earlier,0) as earlier, coalesce(d.unknown,0) as unknown,
            coalesce(t.unrecorded,0) as unrecorded,
-           d.sales_days as "salesDays", d.refund_days as "refundDays"
+           d.sales_days as "salesDays", d.refund_days as "refundDays", coalesce(c.cohorts, '[]'::json) as cohorts
     from produtos p
     left join historico h using (code)
     left join totais d using (code)
     left join identificadores t using (code)
+    left join compras_por_produto c using (code)
     left join hotmart_product_ids i on i.product_ucode = p.code
     union all
-    select null, array[i.product_id::text], null, array[i.access], false, 0, 0, 0, 0, 0, 0, null, null
+    select null, array[i.product_id::text], null, array[i.access], false, 0, 0, 0, 0, 0, 0, null, null, '[]'::json
     from hotmart_product_ids i where i.product_ucode is null
       and not exists (select 1 from transacoes t where t.product_id = i.product_id)
     order by sales desc, refunds desc, name, code
