@@ -1,5 +1,11 @@
+import { AdminDisclosureSummary } from './admin-disclosure-summary';
 import { cn } from '@/lib/utils';
-import { formatPercent, percentOf, type DailyCount } from '@/features/admin/sll-metrics';
+import {
+  dailyScale,
+  formatPercent,
+  percentOf,
+  type DailyCount,
+} from '@/features/admin/sll-metrics';
 
 /**
  * Gráficos da tela de métricas, feitos só com HTML e os tokens da marca, sem biblioteca e sem
@@ -90,7 +96,7 @@ function ComparisonLine({
 }) {
   const percent = percentOf(value, total);
   return (
-    <div className="grid grid-cols-[minmax(0,7.5rem)_1fr] items-center gap-x-3 gap-y-1 @min-[34rem]:grid-cols-[9rem_1fr_9rem]">
+    <div className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] items-center gap-x-3 gap-y-1 @min-[34rem]:grid-cols-[10rem_minmax(0,1fr)_10rem]">
       <span className="text-sm text-muted-foreground">{name}</span>
       <Bar percent={percent} tone={tone} />
       <span className="col-start-2 text-sm tabular-nums @min-[34rem]:col-start-3 @min-[34rem]:text-end">
@@ -108,29 +114,13 @@ function ComparisonLine({
 export function ComparisonBars({ rows }: { rows: readonly ComparisonRow[] }) {
   return (
     <div className="@container flex flex-col gap-5">
-      <ul aria-label="Legenda" className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-        <li className="flex items-center gap-2">
-          <span
-            aria-hidden="true"
-            className="size-3 rounded-full bg-destructive forced-colors:bg-[CanvasText]"
-          />
-          Reembolsaram
-        </li>
-        <li className="flex items-center gap-2">
-          <span
-            aria-hidden="true"
-            className="size-3 rounded-full bg-primary forced-colors:bg-[CanvasText]"
-          />
-          Ficaram
-        </li>
-      </ul>
       {/* oxlint-disable-next-line jsx-a11y/no-redundant-roles */}
       <ol role="list" className="flex flex-col gap-5">
         {rows.map((row) => (
           <li key={row.label} className="flex min-w-0 flex-col gap-2">
             <span className="text-body font-semibold">{row.label}</span>
-            <ComparisonLine name="Reembolsaram" tone="destructive" {...row.refunded} />
-            <ComparisonLine name="Ficaram" tone="primary" {...row.stayed} />
+            <ComparisonLine name="Com reembolso" tone="destructive" {...row.refunded} />
+            <ComparisonLine name="Sem reembolso" tone="primary" {...row.stayed} />
           </li>
         ))}
       </ol>
@@ -139,68 +129,135 @@ export function ComparisonBars({ rows }: { rows: readonly ComparisonRow[] }) {
 }
 
 const shortDay = new Intl.DateTimeFormat('pt-BR', {
-  day: 'numeric',
-  month: 'numeric',
-  timeZone: 'UTC',
-});
-const longDay = new Intl.DateTimeFormat('pt-BR', {
-  day: 'numeric',
-  month: 'long',
+  day: '2-digit',
+  month: '2-digit',
   timeZone: 'UTC',
 });
 
-export function formatDay(day: string, style: 'short' | 'long' = 'short'): string {
-  const date = new Date(`${day}T12:00:00Z`);
-  return (style === 'short' ? shortDay : longDay).format(date);
-}
+const dailyCell = 'border-b border-border py-3 text-end wrap-anywhere';
+const salesBar = 'bg-primary forced-colors:bg-[CanvasText]';
+const refundsBar =
+  'bg-destructive forced-colors:border-2 forced-colors:border-[CanvasText] forced-colors:bg-[Canvas]';
 
-/**
- * Colunas por dia. O desenho é só visual (fica fora do leitor de tela): os números exatos
- * estão na tabela "Ver dia a dia", logo abaixo dos gráficos.
- */
+/** A altura das colunas tem o mesmo significado nos dois grupos, mesmo em dias sem vendas. */
 export function DailyColumns({
-  days,
-  tone,
-  unit,
+  sales,
+  refunds,
 }: {
-  days: readonly DailyCount[];
-  tone: ChartTone;
-  unit: [singular: string, plural: string];
+  sales: readonly DailyCount[];
+  refunds: readonly DailyCount[];
 }) {
-  const max = Math.max(0, ...days.map((day) => day.count));
-  const first = days[0];
-  const last = days.at(-1);
-
+  const dates = sales.map(({ day, count }, index) => ({
+    day,
+    label: shortDay.format(new Date(day + 'T12:00:00Z')),
+    sold: count,
+    refunded: refunds[index]?.count ?? 0,
+  }));
+  const ticks = dailyScale(Math.max(0, ...dates.map((row) => Math.max(row.sold, row.refunded))));
+  const ceiling = ticks[0]!;
   return (
-    <figure aria-hidden="true" className="flex flex-col gap-2">
-      <div className="relative flex h-36 items-end gap-0.5 border-b border-border pt-6">
-        <span className="absolute top-0 left-0 text-sm text-muted-foreground tabular-nums">
-          {max > 0 ? `Maior dia: ${numberFormat.format(max)}` : 'Nenhum no período'}
+    <>
+      <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+        <span className="flex items-center gap-2">
+          <span aria-hidden="true" className={cn('size-3 shrink-0 rounded-sm', salesBar)} />
+          Vendas
         </span>
-        {days.map(({ day, count }) => (
-          <div
-            key={day}
-            className="flex h-full min-w-0 flex-1 items-end"
-            title={`${formatDay(day, 'long')}: ${numberFormat.format(count)} ${count === 1 ? unit[0] : unit[1]}`}
-          >
-            {count > 0 ? (
-              <div
-                className={cn(
-                  'min-h-1 w-full rounded-t-[4px] forced-colors:bg-[CanvasText]',
-                  fillTone[tone],
-                )}
-                style={{ height: `${(count / max) * 100}%` }}
-              />
-            ) : null}
-          </div>
-        ))}
+        <span className="flex items-center gap-2">
+          <span aria-hidden="true" className={cn('size-3 shrink-0 rounded-sm', refundsBar)} />
+          Reembolsos
+        </span>
       </div>
-      {first && last ? (
-        <div className="flex justify-between text-sm text-muted-foreground tabular-nums">
-          <span>{formatDay(first.day)}</span>
-          {first.day !== last.day ? <span>{formatDay(last.day)}</span> : null}
+      <figure
+        aria-hidden="true"
+        className="my-2 grid min-h-48 grow grid-cols-[auto_minmax(0,1fr)] grid-rows-[1fr_auto] gap-x-3 gap-y-4 text-sm text-muted-foreground tabular-nums"
+      >
+        <div className="flex flex-col justify-between text-end leading-none">
+          {ticks.map((tick) => (
+            <span key={tick}>{numberFormat.format(tick)}</span>
+          ))}
         </div>
-      ) : null}
-    </figure>
+        <div className="relative my-2">
+          <div className="absolute inset-0 flex flex-col justify-between">
+            {ticks.map((tick) => (
+              <div key={tick} className="border-t border-border" />
+            ))}
+          </div>
+          <div className="absolute inset-0 flex">
+            {dates.map(({ day, label, sold, refunded }) => (
+              <div
+                key={day}
+                className={cn(
+                  'flex min-w-0 flex-1 items-end justify-center',
+                  dates.length <= 30 && 'gap-px px-px',
+                )}
+                title={`${label} · Vendas ${numberFormat.format(sold)} · Reembolsos ${numberFormat.format(refunded)}`}
+              >
+                {[sold, refunded].map((count, index) => (
+                  <div
+                    key={index === 0 ? 'sales' : 'refunds'}
+                    className={cn(
+                      'w-2/5 max-w-6',
+                      dates.length <= 30 && 'rounded-t-sm',
+                      count > 0 && 'min-h-0.5',
+                      index === 0 ? salesBar : refundsBar,
+                      count === 0 && 'invisible',
+                    )}
+                    style={{ height: `${(count / ceiling) * 100}%` }}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+        <div
+          className={cn(
+            'col-start-2 flex flex-wrap gap-1 leading-none',
+            dates.length === 1 ? 'justify-center' : 'justify-between',
+          )}
+        >
+          <span>{dates[0]?.label}</span>
+          {dates.length >= 5 && <span>{dates[Math.floor(dates.length / 2)]?.label}</span>}
+          {dates.length > 1 && <span>{dates.at(-1)?.label}</span>}
+        </div>
+      </figure>
+      <details className="group/admin-disclosure">
+        <AdminDisclosureSummary>Ver números por dia</AdminDisclosureSummary>
+        <section
+          aria-label="Tabela de vendas e reembolsos por dia"
+          // O foco permite rolar os dias pelo teclado sem depender do mouse.
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+          tabIndex={0}
+          className="max-h-80 overflow-auto rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          <table className="w-full text-sm tabular-nums">
+            <caption className="sr-only">Vendas e reembolsos confirmados por dia</caption>
+            <thead className="sticky top-0 bg-card">
+              <tr>
+                <th scope="col" className={cn(dailyCell, 'text-start')}>
+                  Dia
+                </th>
+                <th scope="col" className={dailyCell}>
+                  Vendas
+                </th>
+                <th scope="col" className={dailyCell}>
+                  Reembolsos
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {dates.map(({ day, label, sold, refunded }) => (
+                <tr key={day}>
+                  <th scope="row" className={cn(dailyCell, 'text-start font-normal')}>
+                    <time dateTime={day}>{label}</time>
+                  </th>
+                  <td className={dailyCell}>{numberFormat.format(sold)}</td>
+                  <td className={dailyCell}>{numberFormat.format(refunded)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      </details>
+    </>
   );
 }

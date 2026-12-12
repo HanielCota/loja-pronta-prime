@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  customMetricsPeriod,
+  dailyScale,
+  formatMetricsDates,
   describeRefundDelay,
   fillDays,
   formatPercent,
@@ -9,6 +12,34 @@ import {
 
 // 12/12/2026 às 13h em Brasília.
 const now = new Date('2026-12-12T16:00:00Z');
+
+test('shows a single date once and includes both years across December', () => {
+  expect(formatMetricsDates('2026-12-01', '2026-12-01')).toBe('1 de dezembro de 2026');
+  const span = formatMetricsDates('2025-12-31', '2026-01-01');
+  expect(span).toContain('2025');
+  expect(span).toContain('2026');
+});
+
+test('daily chart uses whole transactions and a nonzero scale', () => {
+  expect(dailyScale(0)).toEqual([1, 0]);
+  expect(dailyScale(3)).toEqual([3, 2, 1, 0]);
+  expect(dailyScale(11)).toEqual([12, 9, 6, 3, 0]);
+});
+
+test('includes the last calendar day in Brasília and caps today at now', () => {
+  const period = customMetricsPeriod('2026-12-01', '2026-12-12', new Date('2027-01-01'));
+  expect(period?.start.toISOString()).toBe('2026-12-01T03:00:00.000Z');
+  expect(period?.end.toISOString()).toBe('2026-12-13T03:00:00.000Z');
+  expect(period?.days).toHaveLength(12);
+  expect(customMetricsPeriod('2026-12-12', '2026-12-12', now)?.end).toBe(now);
+});
+
+test('rejects invalid, reversed, future and oversized ranges before creating days', () => {
+  for (const first of [undefined, ['2026-12-01'], '2026-02-30', '2026-12-12', '2020-01-01']) {
+    expect(customMetricsPeriod(first, '2026-12-11', now)).toBeNull();
+  }
+  expect(customMetricsPeriod('2026-12-01', '2026-12-13', now)).toBeNull();
+});
 
 describe('resolveMetricsPeriod', () => {
   test('starts this month at midnight in Brasília by default', () => {

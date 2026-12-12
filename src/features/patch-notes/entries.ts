@@ -14,6 +14,24 @@ export const patchNotes: readonly PatchNoteDay[] = [
     changes: [
       {
         kind: 'Melhoria',
+        title: 'Resumo das vendas e dos reembolsos do SLL',
+        description:
+          'O resumo mostra as vendas, os reembolsos confirmados e a taxa do período. Você pode comparar os números por dia no mesmo gráfico. A atividade de quem comprou aparece à parte, com cada pessoa contada uma vez.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Conferência dos produtos da Hotmart',
+        description:
+          'Em Métricas do SLL, escolha as datas e confira o nome, o ID, a área liberada, as vendas e os reembolsos de cada produto. A lista também mostra produtos sem vínculo, cadastros sem avisos e aprovações sem compra registrada. A configuração de acesso continua igual.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Reembolsos separados por produto e pela data da compra',
+        description:
+          'Avisos de outro produto com a mesma transação ficam fora da conta. Reembolsos sem data de compra válida aparecem separados. O gráfico diário também aparece quando só há reembolsos de vendas antigas.',
+      },
+      {
+        kind: 'Melhoria',
         title: 'Métricas do SLL contam os reembolsos como a Hotmart',
         description:
           'Em "Métricas do SLL", o novo bloco "Reembolsos feitos no período" mostra todo reembolso que a Hotmart confirmou nos dias escolhidos, mesmo de quem comprou antes, separando os de compras de antes e os de compras do período, e a porcentagem sobre as vendas do período, que é a conta do painel da Hotmart. O gráfico de reembolsos dia a dia passou a usar essa mesma conta. O antigo "Reembolsaram" virou "Compraram e já reembolsaram", que olha só quem comprou nos dias escolhidos.',

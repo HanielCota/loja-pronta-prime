@@ -17,7 +17,7 @@ export const METRICS_PERIODS = [
   { key: 'mes-passado', label: 'Mês passado' },
 ] as const;
 
-export type MetricsPeriodKey = (typeof METRICS_PERIODS)[number]['key'];
+export type MetricsPeriodKey = (typeof METRICS_PERIODS)[number]['key'] | 'datas';
 
 export type MetricsPeriod = {
   key: MetricsPeriodKey;
@@ -30,7 +30,7 @@ export type MetricsPeriod = {
   days: string[];
 };
 
-function saoPauloDate(date: Date): string {
+export function saoPauloDate(date: Date): string {
   // en-CA escreve a data como AAAA-MM-DD.
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: TIME_ZONE,
@@ -54,8 +54,34 @@ function daysBetween(first: string, last: string): string[] {
   return days;
 }
 
-export function isMetricsPeriodKey(value: unknown): value is MetricsPeriodKey {
+export function isMetricsPeriodKey(value: unknown): value is Exclude<MetricsPeriodKey, 'datas'> {
   return METRICS_PERIODS.some((period) => period.key === value);
+}
+
+function validDay(day: unknown): day is string {
+  if (typeof day !== 'string' || !/^20(?:19|[2-9]\d)-\d{2}-\d{2}$/.test(day)) return false;
+  const date = midnight(day);
+  return Number.isFinite(date.getTime()) && saoPauloDate(date) === day;
+}
+
+/** As datas do formulário incluem o último dia. O SQL usa o início do dia seguinte. */
+export function customMetricsPeriod(
+  first: unknown,
+  last: unknown,
+  now: Date,
+): MetricsPeriod | null {
+  if (!validDay(first) || !validDay(last) || last < first || last > saoPauloDate(now)) return null;
+  const start = midnight(first);
+  const until = midnight(addDays(last, 1));
+  // Limita a consulta detalhada e o número de colunas do gráfico diário.
+  if (until.getTime() - start.getTime() > 92 * DAY_MS) return null;
+  return {
+    key: 'datas',
+    label: 'Período escolhido',
+    start,
+    end: until > now ? now : until,
+    days: daysBetween(first, last),
+  };
 }
 
 /** O período pedido no endereço (`?periodo=`), ou "Este mês" quando vier vazio ou estranho. */
@@ -89,9 +115,36 @@ export function percentOf(part: number, total: number): number | null {
 
 const percentFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
 
+const dateRange = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long', timeZone: TIME_ZONE });
+
+export function formatMetricsDates(first: string, last: string): string {
+  return dateRange.formatRange(midnight(first), midnight(last));
+}
+
+/** Escala comum em números inteiros para comparar as duas séries sem distorcer a altura. */
+export function dailyScale(maximum: number) {
+  const intervals = Math.min(4, Math.max(1, maximum));
+  const step = Math.max(1, Math.ceil(maximum / intervals));
+  return Array.from({ length: intervals + 1 }, (_, index) => (intervals - index) * step);
+}
+
 export function formatPercent(value: number | null): string {
   return value === null ? '—' : `${percentFormat.format(value)}%`;
 }
+
+export type HotmartProductRow = {
+  code: string | null;
+  ids: string[];
+  name: string | null;
+  areas: string[];
+  received: boolean;
+  conflicts: number;
+  sales: number;
+  refunds: number;
+  earlier: number;
+  unknown: number;
+  unrecorded: number;
+};
 
 export type DailyCount = { day: string; count: number };
 
