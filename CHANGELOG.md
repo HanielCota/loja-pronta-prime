@@ -3,6 +3,18 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-12-12
+
+- Add `/admin/metricas` (admin only, `requireAdmin`), listed as "Métricas do SLL" under Painel.
+  Buyers are people with an SLL-granting Hotmart purchase (`hotmart_product_mappings` or
+  `hotmart_product_ids` with `access = 'sll'`) whose `purchased_at` falls in the chosen period,
+  bounded at midnight America/Sao_Paulo. A person is "refunded" when any of those purchases has a
+  `PURCHASE_REFUNDED` or `PURCHASE_CHARGEBACK` event; refund requests still under review never
+  reach the webhook, so they count as "stayed". "Watched" means more than 30 seconds of playback
+  or a completed lesson (completion resets `last_position_seconds` to 0). "Entered" means a
+  `user_presence` row or any lesson progress. Last place comes from `user_presence`, which keeps
+  only the latest page per account. Charts are plain HTML bars with token colors and a table view.
+
 ## 2026-12-11
 
 - Store templates accept up to 20 products (`STORE_TEMPLATE_PRODUCTS`; migration 0114 raises the

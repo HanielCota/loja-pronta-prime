@@ -5,6 +5,7 @@ export type AdminSection =
   | 'errors'
   | 'leads'
   | 'online'
+  | 'sll-metrics'
   | 'welcome'
   | 'method'
   | 'courses'
@@ -33,6 +34,7 @@ const SECTION_BY_SEGMENT: Readonly<Record<string, AdminSection>> = {
   emails: 'emails',
   erros: 'errors',
   online: 'online',
+  metricas: 'sll-metrics',
   contas: 'accounts',
   acessos: 'access',
   hotmart: 'hotmart',

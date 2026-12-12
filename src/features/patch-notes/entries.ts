@@ -10,6 +10,17 @@ export type PatchNoteDay = {
 /** Curated daily notes, newest first. Dates follow America/Sao_Paulo. */
 export const patchNotes: readonly PatchNoteDay[] = [
   {
+    date: '2026-12-12',
+    changes: [
+      {
+        kind: 'Novo',
+        title: 'Métricas do SLL no painel',
+        description:
+          'Em "Painel", a nova tela "Métricas do SLL" mostra, para quem comprou o SLL no período escolhido (este mês, últimos 7 ou 30 dias, mês passado): quantas pessoas entraram na área, abriram e assistiram à aula de boas-vindas e a outras aulas, as compras e reembolsos dia a dia, onde cada pessoa estava na última vez e a comparação entre quem reembolsou e quem ficou. No fim, cada reembolso aparece com as aulas que a pessoa viu, quanto tempo levou para pedir, se pediu ajuda e o código da transação. Só entram reembolsos que a Hotmart já confirmou; os pedidos ainda em análise aparecem como "Ficaram".',
+      },
+    ],
+  },
+  {
     date: '2026-12-11',
     changes: [
       {
