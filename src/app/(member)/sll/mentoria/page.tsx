@@ -115,7 +115,7 @@ export default async function MentorshipPage() {
     >
       {hasResources ? (
         <Button asChild variant="soft" size="inline" className="w-fit">
-          <Link href="/sll/recursos">
+          <Link href="/sll/recursos?origem=mentoria">
             Acessar recursos <ArrowRight aria-hidden="true" />
           </Link>
         </Button>

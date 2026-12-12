@@ -7,6 +7,8 @@ import { panelCard, statusBadge } from '@/features/member/components/area-shell'
 import { SllPage } from '@/features/sll/sll-area-shell';
 import { getSllPublishedResources } from '@/features/sll/server/catalog';
 import { getSllCopy } from '@/features/sll/server/copy';
+import { getStudentExperience } from '@/features/sll/server/experience';
+import { getMentorshipAccess } from '@/features/sll/server/mentorship';
 import { MENTORSHIP_PATH } from '@/features/sll/mentorship';
 import { requireSllResourceAccess } from '@/features/sll/server/resource-access';
 import { SLL_SUPPLIERS_PATH } from '@/features/sellbridge/catalog-links';
@@ -29,8 +31,22 @@ const recordedToolArt = new Set([
 
 type PublishedResource = Awaited<ReturnType<typeof getSllPublishedResources>>[number];
 
-export default async function SllResourcesPage() {
-  const { products } = await requireSllResourceAccess();
+export default async function SllResourcesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ origem?: string }>;
+}) {
+  const { products, session } = await requireSllResourceAccess();
+  const fromMentorship = (await searchParams).origem === 'mentoria';
+  const returnToMentorship =
+    !products.includes('sll') ||
+    (fromMentorship && (await getMentorshipAccess('/sll/recursos')).mentorshipAccess);
+  const backLink = returnToMentorship
+    ? { href: MENTORSHIP_PATH, label: 'Voltar à mentoria' }
+    : {
+        href: (await getStudentExperience(session.user.id)).expert === 'ze' ? '/ze-mauro' : '/sll',
+        label: 'Voltar ao painel',
+      };
   const [resources, copy] = await Promise.all([getSllPublishedResources(), getSllCopy()]);
   const groups = resources.reduce<Array<{ key: string; title: string; items: typeof resources }>>(
     (result, resource) => {
@@ -51,7 +67,7 @@ export default async function SllResourcesPage() {
       hasChoice={products.length > 1}
       title={copy.resourcesTitle}
       intro={copy.resourcesIntro}
-      backLink={{ href: MENTORSHIP_PATH, label: 'Voltar à mentoria' }}
+      backLink={backLink}
     >
       <SllPlatforms showUpcoming={false} />
       {groups.length ? (

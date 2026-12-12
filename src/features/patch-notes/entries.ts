@@ -132,6 +132,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Se a conexão falhar ao salvar, o nome continua no campo para você tentar de novo.',
       },
+      {
+        kind: 'Melhoria',
+        title: 'Calculadora e navegação nas ferramentas do SLL',
+        description:
+          'A calculadora explica quando o percentual se aplica ao custo e quando se aplica ao preço de venda. A volta das ferramentas leva ao painel do curso ou à mentoria, conforme o acesso e o caminho usado.',
+      },
     ],
   },
   {

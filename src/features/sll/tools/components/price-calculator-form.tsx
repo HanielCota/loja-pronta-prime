@@ -344,7 +344,7 @@ export function PriceCalculatorForm({ permalink }: { permalink: string }) {
 
           <section className={cn(card, 'gap-2')} aria-labelledby="price-margin-title">
             <h2 id="price-margin-title" className={title}>
-              Sua margem de lucro
+              Quanto quer ganhar sobre o custo?
             </h2>
             <p className="text-base/normal text-muted-foreground" id="price-markup-hint">
               Arraste para escolher quanto quer ganhar em cima do custo. Em 0%, o objetivo é cobrir
@@ -353,7 +353,7 @@ export function PriceCalculatorForm({ permalink }: { permalink: string }) {
             <div className="mt-2">
               <div className="flex items-baseline justify-between gap-2">
                 <span aria-hidden="true" className="text-base text-muted-foreground">
-                  Margem
+                  Lucro sobre o custo
                 </span>
                 <span
                   aria-hidden="true"

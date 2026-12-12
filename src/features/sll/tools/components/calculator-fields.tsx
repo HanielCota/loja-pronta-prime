@@ -149,11 +149,11 @@ export function CalculatorFields({
         ) : (
           <NumberField
             name="margin"
-            label="Margem de lucro desejada (%)"
+            label="Margem da venda (%)"
             state={state}
             defaultValue="20"
             required
-            help="É a parte do preço final que deve sobrar depois dos custos. Não é um acréscimo sobre o custo."
+            help="A margem é a porcentagem do preço de venda que sobra depois de pagar os custos e as taxas."
           />
         )}
         {kind === 'discount' ? (

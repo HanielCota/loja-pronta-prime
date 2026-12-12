@@ -236,6 +236,13 @@ test('SLL students without the mentorship purchase use the tools but not the men
   ]) {
     await page.goto(path);
     await expect(page).toHaveURL(path);
+    if (path === '/sll/recursos') {
+      await expect(page.getByRole('link', { name: 'Voltar ao painel' })).toHaveAttribute(
+        'href',
+        '/sll',
+      );
+      await expect(page.getByRole('link', { name: 'Voltar à mentoria' })).toHaveCount(0);
+    }
   }
 
   const download = await page.request.get('/api/sll/ferramentas/material/planilha-custos', {
@@ -306,7 +313,7 @@ test('mentorship buyers reach published content on desktop and mobile', async ({
       await expectNoA11yViolations(page);
 
       await page.getByRole('link', { name: 'Acessar recursos' }).click();
-      await expect(page).toHaveURL('/sll/recursos');
+      await expect(page).toHaveURL('/sll/recursos?origem=mentoria');
       await expect(page.locator('html')).toHaveClass(new RegExp(theme));
       await expect(page.getByRole('heading', { name: 'Recursos', exact: true })).toBeVisible();
       const platforms = page.getByRole('list', { name: 'Plataformas do SLL' });
@@ -387,7 +394,7 @@ test('the webhook unlocks the mentorship alone and a refund removes access', asy
   await page.goto('/');
   await expect(page).toHaveURL('/sll/mentoria');
   await page.getByRole('link', { name: 'Acessar recursos' }).click();
-  await expect(page).toHaveURL('/sll/recursos');
+  await expect(page).toHaveURL('/sll/recursos?origem=mentoria');
   await page.goto('/sll/recursos/calculadora-shopee');
   await page.getByText('Pessoa física (CPF)', { exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Quanto você paga pelo produto?' })).toBeHidden();
@@ -399,15 +406,17 @@ test('the webhook unlocks the mentorship alone and a refund removes access', asy
     'R$ 36,50',
   );
   await expect(page.getByText(/R\$\s9,13 de desconto/)).toBeVisible();
-  await page.getByRole('slider', { name: 'Sua margem de lucro' }).press('End');
+  await page.getByRole('slider', { name: 'Quanto quer ganhar sobre o custo?' }).press('End');
   await expect(page.getByText('R$ 24,70', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Calcular outro produto' }).click();
   await expect(page.getByLabel('Custo do produto', { exact: true })).toBeEmpty();
-  await expect(page.getByRole('slider', { name: 'Sua margem de lucro' })).toHaveValue('0');
+  await expect(page.getByRole('slider', { name: 'Quanto quer ganhar sobre o custo?' })).toHaveValue(
+    '0',
+  );
 
   await page.getByText('Custos e taxas adicionais', { exact: true }).click();
   await page.getByLabel('Custo do produto (R$)').fill('20,00');
-  await page.getByLabel('Margem de lucro desejada (%)').fill('20');
+  await page.getByLabel('Margem da venda (%)').fill('20');
   await page.getByRole('button', { name: 'Calcular meu preço' }).click();
   await expect(page.getByText('Cálculo concluído. Seu resultado está disponível.')).toBeAttached();
   await page.goto('/sll/mentoria');
