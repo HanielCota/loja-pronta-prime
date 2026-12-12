@@ -5,6 +5,16 @@ recorded separately from code integration.
 
 ## 2026-12-12
 
+- Apply migrations 0115 and 0116 before restarting the application and workers. They add
+  a per-brand logo lease and a request key for replacement purchases. Drain older workers first.
+  Automatic store retries preserve setup payloads on interrupted reads, reconcile pending
+  accounts with SellBridge and protect ownership confirmations. Shutdown drains active work.
+  Verify the configured authorization origins before enabling the automatic flow.
+- Protect community photos after uncertain writes, reuse the visit transaction for mentorship
+  checks and reconcile lesson progress with SLL activity and refund details.
+- Check the presentation bundle independently of the retired logo preview, isolate course
+  scenarios and keep local scratch files out of the application type check.
+
 - Report dated Sistema Loja Lucrativa orders for Hotmart IDs `8286737` and `8383832` together
   and by sales channel. Count each transaction once across open requests, refunds and
   chargebacks. Keep the existing confirmation-date and student activity views separate.
