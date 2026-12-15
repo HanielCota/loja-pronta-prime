@@ -173,7 +173,7 @@ test('the admin move buttons keep the welcome order separate from the method', a
     .toEqual(dragHandleLabels([...welcomeTitles, firstTitle, secondTitle]));
 
   await page.getByLabel(`Mais opções para ${firstTitle}`, { exact: true }).click();
-  await page.getByRole('button', { name: `Mover ${firstTitle} para baixo`, exact: true }).click();
+  await page.getByRole('button', { name: `Descer ${firstTitle}`, exact: true }).click();
   await expect
     .poll(currentLabels)
     .toEqual(dragHandleLabels([...welcomeTitles, secondTitle, firstTitle]));
@@ -184,7 +184,7 @@ test('the admin move buttons keep the welcome order separate from the method', a
     .poll(currentLabels)
     .toEqual(dragHandleLabels([...welcomeTitles, secondTitle, firstTitle]));
   await page.getByLabel(`Mais opções para ${firstTitle}`, { exact: true }).click();
-  await page.getByRole('button', { name: `Mover ${firstTitle} para cima`, exact: true }).click();
+  await page.getByRole('button', { name: `Subir ${firstTitle}`, exact: true }).click();
   await expect
     .poll(currentLabels)
     .toEqual(dragHandleLabels([...welcomeTitles, firstTitle, secondTitle]));

@@ -10,6 +10,29 @@ export type PatchNoteDay = {
 /** Curated daily notes, newest first. Dates follow America/Sao_Paulo. */
 export const patchNotes: readonly PatchNoteDay[] = [
   {
+    date: '2026-12-15',
+    changes: [
+      {
+        kind: 'Correção',
+        title: 'Custos e taxas na calculadora da Shopee',
+        description:
+          'O cálculo detalhado aproveita o custo do produto e a conta que você escolheu. Se ainda não souber a faixa de pedidos, confirme a opção antes de calcular. Ao escolher “Calcular outro produto”, os custos e resultados anteriores são apagados nas duas seções.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Iniciais no perfil',
+        description:
+          'Quando o nome começa com um emoji ou uma letra com acento, o perfil mostra a inicial inteira, inclusive ao abrir a página de novo.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Navegação nos formulários e nos cursos',
+        description:
+          'Quando faltam várias escolhas em um formulário, o foco vai para a primeira. No painel, o leitor de tela anuncia os botões de ordenar e destacar cursos com o mesmo texto que aparece na tela.',
+      },
+    ],
+  },
+  {
     date: '2026-12-12',
     changes: [
       {

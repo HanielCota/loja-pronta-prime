@@ -12,7 +12,7 @@ import { parseDecimalInput, formatMoney, formatRoas } from './number-input';
 import { readCalculatorInput } from './form-input';
 import { ASSISTANT_GUIDES, ORIGINAL_MATERIALS, resourceHref } from './catalog';
 import { initialSllContent } from '../initial-content';
-import { calculateTeachingPrice, readTeachingPriceInput } from './teaching-price';
+import { calculateTeachingPrice, priceDefaults, readTeachingPriceInput } from './teaching-price';
 
 const policy: FeePolicy = { mode: 'shopee', seller: 'cnpj', moreThan450Orders: false };
 const costs: SaleCosts = {
@@ -28,6 +28,15 @@ const costs: SaleCosts = {
 
 describe('calculadora da aula da Pri', () => {
   const cpf = { seller: 'cpf', volume: 'no', product: '24,70', markup: 0 } as const;
+
+  test('leva só a conta confirmada e o custo para o cálculo detalhado', () => {
+    expect(priceDefaults({ ...cpf, markup: 37 })).toEqual({ policy: 'cpf', product: '24,70' });
+    expect(priceDefaults({ ...cpf, seller: 'cnpj', volume: 'yes' }).policy).toBe('cnpj');
+    expect(priceDefaults({ ...cpf, volume: 'yes' }).policy).toBe('cpf-volume');
+    expect(priceDefaults({ ...cpf, volume: 'unknown' }).policy).toBe('');
+    expect(priceDefaults({ ...cpf, volume: '' }).policy).toBe('');
+    expect(priceDefaults({ ...cpf, seller: '' }).policy).toBe('');
+  });
 
   test('reproduz a sequência da aula com a taxa configurada e concilia o desconto em reais', () => {
     const { result } = calculateTeachingPrice(cpf);

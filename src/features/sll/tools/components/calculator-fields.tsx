@@ -67,9 +67,14 @@ export function CalculatorFields({
           <SelectMenu
             id="calculator-policy"
             name="policy"
+            key={state.values.policy}
+            required={kind === 'price'}
             defaultValue={state.values.policy ?? 'cnpj'}
             aria-describedby="calculator-policy-help"
           >
+            {kind === 'price' ? (
+              <option value="">Confirme o tipo de conta e a faixa de pedidos</option>
+            ) : null}
             <option value="cnpj">Empresa (CNPJ)</option>
             <option value="cpf">Pessoa física (CPF): até 450 pedidos em 90 dias</option>
             <option value="cpf-volume">Pessoa física (CPF): mais de 450 pedidos em 90 dias</option>

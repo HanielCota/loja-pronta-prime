@@ -4,7 +4,7 @@ import { runAsStudent } from '@/features/staff/server/impersonation';
 import { requireSllResourceAccess } from '@/features/sll/server/resource-access';
 import { suggestPrice, simulateDiscount, advertisingLimits } from '../calculations';
 import { readCalculatorInput, type CalculatorKind } from '../form-input';
-import type { CalculatorResult, CalculatorState } from '../state';
+import { EMPTY_CALCULATOR, type CalculatorResult, type CalculatorState } from '../state';
 import { readTeachingPriceInput, type TeachingPriceInput } from '../teaching-price';
 
 // Cada calculadora usa só os campos dela; o erro de cálculo sobe pra mensagem da tela.
@@ -48,6 +48,19 @@ async function calculate(kind: CalculatorKind, form: FormData): Promise<Calculat
 
 export async function calculatePrice(_previous: CalculatorState, form: FormData) {
   return runAsStudent('calculatePrice', async () => {
+    // Sem JavaScript, o envio detalhado volta só com os campos desta simulação.
+    if (form.get('intent') === 'reset') {
+      await requireSllResourceAccess();
+      const selected = form.get('policy');
+      const policy =
+        selected === 'cnpj' ||
+        selected === 'cpf' ||
+        selected === 'cpf-volume' ||
+        selected === 'custom'
+          ? selected
+          : '';
+      return { ...EMPTY_CALCULATOR, values: { policy } };
+    }
     return calculate('price', form);
   });
 }

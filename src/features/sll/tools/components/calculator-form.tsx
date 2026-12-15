@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { useActionState, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { LiveRegion } from '@/components/ui/live-region';
 import { panelCard } from '@/features/member/components/area-shell';
@@ -13,8 +13,25 @@ import { CalculatorResult } from './calculator-result';
 
 const ACTIONS = { price: calculatePrice, discount: calculateDiscount, ads: calculateAds };
 
-export function CalculatorForm({ kind, permalink }: { kind: CalculatorKind; permalink: string }) {
+type PriceDefaults = { product: string; policy: string };
+
+export function CalculatorForm({
+  kind,
+  permalink,
+  defaults,
+  resetButton,
+}: {
+  kind: CalculatorKind;
+  permalink: string;
+  defaults?: PriceDefaults;
+  resetButton?: ReactNode;
+}) {
   const [state, action, pending] = useActionState(ACTIONS[kind], EMPTY_CALCULATOR, permalink);
+  // A partir da primeira edição, a simulação detalhada tem seus próprios valores.
+  const [draft, setDraft] = useState<PriceDefaults>();
+  const fields = defaults
+    ? { ...state, values: { ...(draft ?? defaults), ...state.values } }
+    : state;
   const [dirty, setDirty] = useState(false);
   const [seen, setSeen] = useState(state);
   if (seen !== state) {
@@ -25,11 +42,14 @@ export function CalculatorForm({ kind, permalink }: { kind: CalculatorKind; perm
     <div className="grid items-start gap-6 xl:grid-cols-2">
       <form
         action={action}
-        onChange={() => setDirty(true)}
+        onChange={() => {
+          if (defaults && !draft) setDraft(defaults);
+          setDirty(true);
+        }}
         className={cn(panelCard, 'gap-6 p-5 sm:p-6')}
       >
         <fieldset disabled={pending} className="contents">
-          <CalculatorFields kind={kind} state={state} />
+          <CalculatorFields kind={kind} state={fields} />
         </fieldset>
         {state.message ? (
           <p role="alert" className="text-body text-destructive">
@@ -43,6 +63,7 @@ export function CalculatorForm({ kind, permalink }: { kind: CalculatorKind; perm
               ? 'Simular promoção'
               : 'Calcular limite de anúncios'}
         </Button>
+        {resetButton}
       </form>
       <div className="flex min-w-0 flex-col gap-4" aria-live="polite" aria-atomic="true">
         {dirty && state.result ? (

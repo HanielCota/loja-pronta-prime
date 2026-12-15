@@ -30,6 +30,14 @@ export function readTeachingPriceInput(form: Pick<FormData, 'get'>): TeachingPri
   };
 }
 
+// A estimativa da aula inclui a taxa por precaução. No detalhe, a aluna confirma a faixa.
+export function priceDefaults({ seller, volume, product }: TeachingPriceInput) {
+  if (seller === 'cnpj') return { policy: 'cnpj', product };
+  if (seller === 'cpf' && volume === 'yes') return { policy: 'cpf-volume', product };
+  if (seller === 'cpf' && volume === 'no') return { policy: 'cpf', product };
+  return { policy: '', product };
+}
+
 export function calculateTeachingPrice({ seller, volume, product, markup }: TeachingPriceInput) {
   if (!seller || (seller === 'cpf' && !volume)) {
     return {};

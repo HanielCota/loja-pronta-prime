@@ -565,7 +565,7 @@ export function LearningNodeControls({
         <div className="flex flex-col gap-2 border-t border-border py-3 sm:flex-row sm:flex-wrap">
           <div className="grid grid-cols-2 gap-2 sm:flex">
             <Button
-              aria-label={`Mover ${node.title} para cima`}
+              aria-label={`Subir ${node.title}`}
               className="!w-full !px-3 sm:!w-fit"
               disabled={first || pending}
               onClick={() =>
@@ -583,7 +583,7 @@ export function LearningNodeControls({
               Subir
             </Button>
             <Button
-              aria-label={`Mover ${node.title} para baixo`}
+              aria-label={`Descer ${node.title}`}
               className="!w-full !px-3 sm:!w-fit"
               disabled={last || pending}
               onClick={() =>
@@ -640,7 +640,7 @@ export function LearningNodeControls({
           {kind === 'track' && trackKind === 'complementary_course' ? (
             <Button
               aria-label={
-                node.featured ? `Remover ${node.title} do destaque` : `Destacar ${node.title}`
+                node.featured ? `Remover destaque de ${node.title}` : `Destacar curso ${node.title}`
               }
               className="!w-full !px-3 sm:!w-fit"
               disabled={pending}
