@@ -273,4 +273,20 @@ test('admin configura roteiros e experts com os componentes acessíveis existent
   await page.goto('/admin/experts');
   await expect(page.getByRole('heading', { name: 'Origem das compras' })).toBeVisible();
   await expectNoA11yViolations(page);
+
+  const submit = page.getByRole('button', { name: 'Cadastrar origem' });
+  await submit.click();
+  await expect(page.locator('#expert-offer-code')).toBeFocused();
+  await page.locator('#expert-offer-code').fill('Teste de validação');
+  await submit.click();
+  const product = page.locator('#expert-access-1');
+  const expert = page.locator('#expert-expert-1');
+  await expect(product).toBeFocused();
+  await expect(product).toHaveAttribute('aria-invalid', 'true');
+  await expect(expert).toHaveAttribute('aria-invalid', 'true');
+  await product.press('Enter');
+  await page.getByRole('option', { name: 'SLL', exact: true }).click();
+  await submit.click();
+  await expect(expert).toBeFocused();
+  await expect(product).not.toHaveAttribute('aria-invalid', 'true');
 });

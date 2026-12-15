@@ -52,13 +52,28 @@ export function SelectMenu({
     // Lê também escolhas feitas antes da hidratação e o reset automático dos formulários.
     setSelected(native.value);
     setReady(true);
-    const reset = () => queueMicrotask(() => setSelected(native.value));
+    const form = native.form;
+    const reset = () =>
+      queueMicrotask(() => {
+        setSelected(native.value);
+        setMissing(false);
+      });
     const invalid = (event: Event) => {
       event.preventDefault();
       setMissing(true);
-      triggerRef.current?.focus();
+      // Cada campo inválido recebe o evento. Só o primeiro deve mover o foco.
+      const first =
+        form &&
+        Array.from(form.elements).find((field) =>
+          field.matches('input:invalid, select:invalid, textarea:invalid'),
+        );
+      if (!first || first === native) {
+        // O navegador ainda pode focar um campo de texto inválido depois deste evento.
+        requestAnimationFrame(() => {
+          if (native.matches(':invalid')) triggerRef.current?.focus();
+        });
+      }
     };
-    const form = native.form;
     form?.addEventListener('reset', reset);
     native.addEventListener('invalid', invalid);
     return () => {

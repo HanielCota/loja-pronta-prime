@@ -24,6 +24,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'Quando o nome começa com um emoji ou uma letra com acento, o perfil mostra a inicial inteira, inclusive ao abrir a página de novo.',
       },
+      {
+        kind: 'Correção',
+        title: 'Navegação nos formulários e nos cursos',
+        description:
+          'Quando faltam várias escolhas em um formulário, o foco vai para a primeira. No painel, o leitor de tela anuncia os botões de ordenar e destacar cursos com o mesmo texto que aparece na tela.',
+      },
     ],
   },
   {

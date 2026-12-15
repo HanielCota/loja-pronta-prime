@@ -23,6 +23,25 @@ test.afterAll(async () => {
   await closeDatabase();
 });
 
+test('ao começar pelos detalhes, pede a conta antes do custo e preserva a escolha', async ({
+  page,
+}) => {
+  await signIn(page, studentEmail('sosll'), PASSWORD, path);
+  await page.getByText('Custos e taxas adicionais', { exact: true }).click();
+  const policy = page.locator('button#calculator-policy');
+  await expect(policy).toBeVisible();
+  await page.getByRole('button', { name: 'Calcular meu preço' }).click();
+  await expect(policy).toBeFocused();
+  await policy.press('Enter');
+  await page.getByRole('option', { name: 'Empresa (CNPJ)' }).click();
+  const product = page.locator('#calculator-product');
+  await product.fill('30');
+  await page.getByRole('button', { name: 'Calcular outro produto' }).click();
+  await expect(product).toBeFocused();
+  await expect(product).toHaveValue('');
+  await expect(page.locator('select[name="policy"]')).toHaveValue('cnpj');
+});
+
 for (const javaScriptEnabled of [true, false]) {
   test.describe(javaScriptEnabled ? 'com JavaScript' : 'sem JavaScript', () => {
     test.use({ javaScriptEnabled });
