@@ -5,12 +5,16 @@ import { useState } from 'react';
 import { profilePhotoSrc } from '@/features/auth/profile-photo';
 import { cn } from '@/lib/utils';
 
+const graphemes = new Intl.Segmenter('pt-BR', { granularity: 'grapheme' });
+
 /** "Ana Souza Lima" → "AL"; "Ana" → "A"; sem nome, vazio (o círculo fica com o ícone de pessoa). */
 export function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
-  const first = words[0]?.[0] ?? '';
-  const last = words.length > 1 ? (words.at(-1)?.[0] ?? '') : '';
-  return (first + last).toLocaleUpperCase('pt-BR');
+  // Uma inicial pode reunir vários caracteres, como uma letra com acento ou um emoji.
+  return [words[0], words.length > 1 ? words.at(-1) : undefined]
+    .map((word) => (word ? graphemes.segment(word).containing(0)?.segment : ''))
+    .join('')
+    .toLocaleUpperCase('pt-BR');
 }
 
 type AvatarProps = {

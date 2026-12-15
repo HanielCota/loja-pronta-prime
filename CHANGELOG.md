@@ -7,6 +7,7 @@ recorded separately from code integration.
 
 - Carry confirmed account and product costs into the detailed SLL price calculator. Reset both
   simulations together and keep markup and sale margin independent.
+- Preserve grapheme clusters in avatar initials.
 
 ## 2026-12-12
 

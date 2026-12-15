@@ -18,6 +18,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'O cálculo detalhado aproveita o custo do produto e a conta que você escolheu. Se ainda não souber a faixa de pedidos, confirme a opção antes de calcular. Ao escolher “Calcular outro produto”, os custos e resultados anteriores são apagados nas duas seções.',
       },
+      {
+        kind: 'Correção',
+        title: 'Iniciais no perfil',
+        description:
+          'Quando o nome começa com um emoji ou uma letra com acento, o perfil mostra a inicial inteira, inclusive ao abrir a página de novo.',
+      },
     ],
   },
   {
