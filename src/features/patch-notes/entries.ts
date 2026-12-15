@@ -10,6 +10,17 @@ export type PatchNoteDay = {
 /** Curated daily notes, newest first. Dates follow America/Sao_Paulo. */
 export const patchNotes: readonly PatchNoteDay[] = [
   {
+    date: '2026-12-15',
+    changes: [
+      {
+        kind: 'Correção',
+        title: 'Custos e taxas na calculadora da Shopee',
+        description:
+          'O cálculo detalhado aproveita o custo do produto e a conta que você escolheu. Se ainda não souber a faixa de pedidos, confirme a opção antes de calcular. Ao escolher “Calcular outro produto”, os custos e resultados anteriores são apagados nas duas seções.',
+      },
+    ],
+  },
+  {
     date: '2026-12-12',
     changes: [
       {

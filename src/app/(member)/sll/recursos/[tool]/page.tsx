@@ -2,7 +2,6 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import { panelCard } from '@/features/member/components/area-shell';
 import { SllPage } from '@/features/sll/sll-area-shell';
 import { getSllPublishedResources } from '@/features/sll/server/catalog';
 import { requireSllResourceAccess } from '@/features/sll/server/resource-access';
@@ -10,7 +9,6 @@ import { CalculatorForm } from '@/features/sll/tools/components/calculator-form'
 import { PriceCalculatorForm } from '@/features/sll/tools/components/price-calculator-form';
 import { CALCULATORS } from '@/features/sll/tools/catalog';
 import { SHOPEE_FEES } from '@/features/sll/tools/fees';
-import { cn } from '@/lib/utils';
 
 export async function generateMetadata({
   params,
@@ -57,19 +55,7 @@ export default async function CalculatorPage({
     >
       <div className="flex flex-col gap-6">
         {calculator.kind === 'price' ? (
-          <>
-            <PriceCalculatorForm permalink={permalink} />
-            <details open={avancado === '1' || undefined} className={cn(panelCard, 'p-5 sm:p-6')}>
-              <summary className="min-h-11 w-fit cursor-pointer rounded-sm py-2 text-body font-semibold text-link focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-                Custos e taxas adicionais
-              </summary>
-              <p className="mt-2 mb-4 text-body text-muted-foreground">
-                Inclua embalagem, frete, impostos, anúncios ou taxas próprias. Neste cálculo, a
-                margem é um percentual do preço de venda.
-              </p>
-              <CalculatorForm kind="price" permalink={`${permalink}?avancado=1`} />
-            </details>
-          </>
+          <PriceCalculatorForm permalink={permalink} advancedOpen={avancado === '1'} />
         ) : (
           <CalculatorForm kind={calculator.kind} permalink={permalink} />
         )}

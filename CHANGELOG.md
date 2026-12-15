@@ -3,6 +3,11 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-12-15
+
+- Carry confirmed account and product costs into the detailed SLL price calculator. Reset both
+  simulations together and keep markup and sale margin independent.
+
 ## 2026-12-12
 
 - Apply migration 0117 before deploying the updated web application and logo workers.

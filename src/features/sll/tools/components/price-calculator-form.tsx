@@ -7,6 +7,7 @@ import {
   useSyncExternalStore,
   type ChangeEvent,
   type CSSProperties,
+  type MouseEvent,
 } from 'react';
 import {
   BriefcaseBusiness,
@@ -20,6 +21,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { LiveRegion } from '@/components/ui/live-region';
+import { panelCard } from '@/features/member/components/area-shell';
 import { cn } from '@/lib/utils';
 import { TEACHING_DISCOUNT_PERCENT } from '../calculations';
 import { formatMoney } from '../number-input';
@@ -27,9 +29,11 @@ import { calculateTeachingPriceAction } from '../server/actions';
 import {
   calculateTeachingPrice,
   EMPTY_TEACHING_PRICE,
+  priceDefaults,
   readTeachingPriceInput,
   type TeachingPriceInput,
 } from '../teaching-price';
+import { CalculatorForm } from './calculator-form';
 import styles from './price-calculator-form.module.css';
 
 const preferenceKey = 'sll-price-calculator-account';
@@ -157,7 +161,14 @@ function PriceResult({ result, markup }: { result: TeachingResult; markup: numbe
   );
 }
 
-export function PriceCalculatorForm({ permalink }: { permalink: string }) {
+export function PriceCalculatorForm({
+  permalink,
+  advancedOpen,
+}: {
+  permalink: string;
+  advancedOpen: boolean;
+}) {
+  const [simulation, setSimulation] = useState({ index: 0, policy: '' });
   const [submitted, action] = useActionState(
     calculateTeachingPriceAction,
     EMPTY_TEACHING_PRICE,
@@ -175,6 +186,9 @@ export function PriceCalculatorForm({ permalink }: { permalink: string }) {
   const hydrated = saved !== null;
   const preference = readTeachingPriceInput(new URLSearchParams(saved ?? ''));
   const values = edits ?? (submitted.seller ? submitted : preference);
+  const showBasic = values.seller === 'cnpj' || Boolean(values.volume);
+  const defaults = priceDefaults(values);
+  if (!showBasic) defaults.policy = simulation.policy;
   const { result, productError, calculationError } = calculateTeachingPrice(values);
 
   function update(event: ChangeEvent<HTMLInputElement>) {
@@ -211,14 +225,36 @@ export function PriceCalculatorForm({ permalink }: { permalink: string }) {
     );
   }
 
-  function reset() {
+  function reset(event: MouseEvent<HTMLButtonElement>) {
+    // Quem começou pelos detalhes pode ter escolhido a conta apenas nessa seção.
+    const policy = event.currentTarget.form?.elements.namedItem('policy');
     setEdits({ ...values, product: '', markup: 0 });
+    setSimulation({
+      index: simulation.index + 1,
+      policy: policy instanceof HTMLSelectElement ? policy.value : '',
+    });
     setValidated(false);
     setAnnouncement('Valores limpos. Informe o custo do próximo produto.');
-    costField.current?.focus();
+    if (showBasic) costField.current?.focus();
+    else requestAnimationFrame(() => document.getElementById('calculator-product')?.focus());
   }
 
-  return (
+  const resetButton = (
+    <Button
+      type={hydrated ? 'button' : 'submit'}
+      formNoValidate
+      name="intent"
+      value="reset"
+      onClick={hydrated ? reset : undefined}
+      variant="ghost"
+      className="min-h-11 rounded-xl border border-border bg-card py-2 text-base/normal font-semibold text-foreground"
+    >
+      <RotateCcw aria-hidden="true" className="size-4" />
+      Calcular outro produto
+    </Button>
+  );
+
+  const basicForm = (
     <form
       action={action}
       onSubmit={(event) => event.preventDefault()}
@@ -413,20 +449,32 @@ export function PriceCalculatorForm({ permalink }: { permalink: string }) {
               ) : null}
             </section>
           )}
-          <Button
-            type={hydrated ? 'button' : 'submit'}
-            name="intent"
-            value="reset"
-            onClick={hydrated ? reset : undefined}
-            variant="ghost"
-            className="min-h-11 rounded-xl border border-border bg-card py-2 text-base/normal font-semibold text-foreground"
-          >
-            <RotateCcw aria-hidden="true" className="size-4" />
-            Calcular outro produto
-          </Button>
+          {resetButton}
         </div>
       </div>
       <LiveRegion>{announcement}</LiveRegion>
     </form>
+  );
+
+  return (
+    <>
+      {basicForm}
+      <details open={advancedOpen || undefined} className={cn(panelCard, 'p-5 sm:p-6')}>
+        <summary className="min-h-11 w-fit cursor-pointer rounded-sm py-2 text-body font-semibold text-link focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          Custos e taxas adicionais
+        </summary>
+        <p className="mt-2 mb-4 text-body text-muted-foreground">
+          Inclua embalagem, frete, impostos, anúncios ou taxas próprias. Neste cálculo, a margem é
+          um percentual do preço de venda.
+        </p>
+        <CalculatorForm
+          key={simulation.index}
+          kind="price"
+          defaults={defaults}
+          resetButton={!showBasic && (advancedOpen || hydrated) ? resetButton : null}
+          permalink={`${permalink}?avancado=1`}
+        />
+      </details>
+    </>
   );
 }
