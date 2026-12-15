@@ -44,6 +44,8 @@ export default async function AssistantAdminPage({
   searchParams: Promise<SearchParams>;
 }) {
   await requireAdmin('/admin/assistente');
+  // Os roteiros iniciais são os mesmos para as três estratégias: monta a lista uma vez só.
+  const starters = starterPlaybooks();
   const [books, jobs, uncertain, lessons, params] = await Promise.all([
     // Só a revisão mais recente de cada estratégia: o histórico cresce a cada publicação.
     db
@@ -98,7 +100,7 @@ export default async function AssistantAdminPage({
         ) : null}
         {STRATEGIES.map((strategy) => {
           const current = books.find((book) => book.strategy === strategy);
-          const initial = starterPlaybooks().find((book) => book.strategy === strategy)!;
+          const initial = starters.find((book) => book.strategy === strategy)!;
           const actions = current?.actions ?? initial.actions;
           return (
             <details

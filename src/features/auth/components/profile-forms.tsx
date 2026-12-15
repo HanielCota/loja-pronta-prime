@@ -283,6 +283,7 @@ function ResetAppearanceRow({ changed, onReset }: { changed: boolean; onReset: (
   const [done, setDone] = useState(false);
 
   if (!changed && !done) return null;
+
   return (
     <li>
       <Button

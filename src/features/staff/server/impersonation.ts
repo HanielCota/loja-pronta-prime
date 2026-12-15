@@ -10,7 +10,7 @@ import { session } from '@/server/db/schema';
 import { invalidateSessionRead, getVisit, type Visit } from '@/features/auth/server/session';
 import { hasCurrentAdminSession } from '@/features/admin/server/current-session';
 import { redirectTargetOf, VISIT_BLOCKED_PATH, visitRuleFor } from '../visit-rules';
-import { STAFF_HOME, VISIT_OVER_MESSAGE, VISIT_OVER_PATH } from '../visit-window';
+import { STAFF_HOME, VISIT_OVER_MESSAGE, VISIT_OVER_PATH } from '@/lib/visit-window';
 import { recordVisitStep } from './visit-log';
 
 /**

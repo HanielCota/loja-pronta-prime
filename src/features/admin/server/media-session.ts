@@ -1,4 +1,4 @@
-import { hasAdminRole } from '@/features/admin/access';
+import { hasAdminRole } from '@/lib/account-roles';
 import { getSessionState, needsFirstPassword } from '@/features/auth/server/session';
 import type { db } from '@/server/db';
 import { hasCurrentAdminSession, type AdminSessionActor } from './current-session';

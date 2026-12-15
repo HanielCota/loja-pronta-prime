@@ -3,14 +3,14 @@
     ["boas-vindas", "Boas-vindas ao SLL"],
     ["a-tribo-das-soberanas", "A tribo das soberanas"],
     ["a-decisao-para-se-tornar-uma-soberana", "A decisão para se tornar uma soberana"],
-    ["de-clt-a-2-milhoes", "Como eu saí de CLT para faturar mais de 2 milhões"],
+    ["de-clt-a-2-milhoes", "Como a Pri começou: do CLT à própria loja"],
     ["entrevista-lari-e-leo", "Entrevista Lari e Leo"],
     ["agir-por-decisao", "Você vai agir por decisão e não por condição"]
   ],
   "stage1Steps": [
     {
       "slug": "passo-1",
-      "title": "Ativando Sua Conta de Vendedora em 10 minutos",
+      "title": "Ative sua conta de vendedora",
       "lessons": [
         {
           "slug": "comece-por-aqui",
@@ -30,7 +30,7 @@
     },
     {
       "slug": "passo-2",
-      "title": "Resgate Seus Produtos Validados Pra Vender",
+      "title": "Conecte o fornecedor e escolha os produtos",
       "lessons": [
         {
           "slug": "se-ambientando-envio-velox",
@@ -57,7 +57,7 @@
     },
     {
       "slug": "passo-3",
-      "title": "Colocando Seus Produtos no Ar Com Poucos Cliques",
+      "title": "Coloque seus produtos no ar com poucos cliques",
       "lessons": [
         {
           "slug": "anuncios-automaticos-fotos",
@@ -98,7 +98,7 @@
     },
     {
       "slug": "passo-4",
-      "title": "Bora Comemorar Sua Primeira Venda?",
+      "title": "Prepare a loja para vender",
       "lessons": [
         {
           "slug": "ativar-uma-promocao",
@@ -131,7 +131,7 @@
         {
           "slug": "proximos-passos-o-que-fazer-agora",
           "title": "Próximos passos — o que fazer agora",
-          "description": "Concluiu a Etapa 1 com a loja no ar e vendendo. Esta aula aponta os próximos passos: o que priorizar agora pra manter a loja crescendo e onde continuar a jornada.",
+          "description": "Concluiu a Etapa 1 com a loja no ar. Esta aula aponta os próximos passos: o que priorizar agora pra manter a loja crescendo e onde continuar a jornada.",
           "duration": 5,
           "video": ""
         }
@@ -210,7 +210,7 @@
     [
       "primeiras-avaliacoes",
       "Conseguir suas primeiras avaliações",
-      "Inclua cartão de agradecimento com QR. Envie mensagem 3 dias após a entrega, peça avaliação honesta sem pedir 5 estrelas, ofereça cupom de 10% para a próxima compra e mire 5 a 10 avaliações reais nas primeiras duas semanas."
+      "Inclua cartão de agradecimento com QR. Envie mensagem 3 dias após a entrega, peça uma avaliação honesta, sem pedir 5 estrelas nem oferecer desconto em troca, e mire 5 a 10 avaliações reais nas primeiras duas semanas."
     ]
   ],
   "stage3Categories": [
@@ -385,7 +385,7 @@
       "groupKey": "calculadora",
       "groupTitle": "Calculadora de preço",
       "title": "Calculadora de preço Shopee",
-      "description": "Pra entrar sem prejuízo ou pra lucrar o quanto você escolher.",
+      "description": "Pra definir um preço sem prejuízo e com a margem que você quer.",
       "buttonLabel": "Abrir calculadora",
       "destination": "/sll/recursos/calculadora-shopee",
       "position": 0,
@@ -396,7 +396,7 @@
       "groupKey": "assistentes",
       "groupTitle": "Ajuda para sua loja",
       "title": "Mentora Pri",
-      "description": "Tua mentora 24/7: tira dúvidas, entrega diagnósticos e recomenda aulas.",
+      "description": "Assistente de IA no ChatGPT: tira dúvidas a qualquer hora e indica aulas.",
       "buttonLabel": "Conversar com a Pri",
       "destination": "https://chatgpt.com/g/g-6a21eb8f921c819192b57ce24cd11c63-sll-mentora-pri-sua-pri-24-7",
       "position": 0,
@@ -407,7 +407,7 @@
       "groupKey": "assistentes",
       "groupTitle": "Ajuda para sua loja",
       "title": "Artista de Loja",
-      "description": "Logo em 5 minutos: cria logo estratégica e descrição da loja.",
+      "description": "Assistente de IA no ChatGPT: cria logo e descrição da loja.",
       "buttonLabel": "Criar logo e descrição",
       "destination": "https://chatgpt.com/g/g-6a21dc4f4d7c819196e2589bbd751976-sll-logo-e-descricao-da-sua-loja-shopee",
       "position": 1,

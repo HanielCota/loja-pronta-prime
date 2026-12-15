@@ -55,6 +55,14 @@ import type { LessonEditState } from '../server/actions';
 import { SelectMenu as Select } from '@/components/ui/select-menu';
 import { Textarea } from '@/components/ui/textarea';
 import { FileField } from '@/components/ui/file-field';
+import { isTimeout } from '@/lib/abort';
+import { responseMessage } from '@/lib/response-message';
+
+/**
+ * Prazo do envio de material (até 20 MB). Folgado para internet lenta, mas sem deixar o botão
+ * ocupado para sempre quando a conexão trava no meio.
+ */
+const MEDIA_UPLOAD_TIMEOUT_MS = 10 * 60_000;
 
 const initialLessonEditState: LessonEditState = { message: '', saved: false };
 
@@ -798,18 +806,23 @@ function MediaUpload({
       const response = await fetch('/api/admin/learning-content/media', {
         method: 'POST',
         body: form,
+        signal: AbortSignal.timeout(MEDIA_UPLOAD_TIMEOUT_MS),
       });
-      const result = (await response.json().catch(() => null)) as { message?: string } | null;
+      const result: unknown = await response.json().catch(() => null);
       if (!response.ok) {
-        setMessage(result?.message ?? 'Não consegui guardar o material. Tente de novo.');
+        setMessage(responseMessage(result) ?? 'Não consegui guardar o material. Tente de novo.');
         return;
       }
       setFile(null);
       if (inputRef.current) inputRef.current.value = '';
       setMessage(blockId ? 'O material foi atualizado.' : 'O material foi adicionado à aula.');
       onUploaded();
-    } catch {
-      setMessage('Não consegui guardar o material. Confira a internet e tente de novo.');
+    } catch (error) {
+      setMessage(
+        isTimeout(error)
+          ? 'O envio demorou demais. Confira a internet e tente de novo.'
+          : 'Não consegui guardar o material. Confira a internet e tente de novo.',
+      );
     } finally {
       setBusy(false);
     }

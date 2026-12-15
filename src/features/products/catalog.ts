@@ -32,10 +32,9 @@ export const PRODUCTS: Record<ProductId, Product> = {
     title: 'Loja Pronta',
     welcome: 'Boas-vindas à Loja Pronta',
     path: '/loja-pronta',
-    summary:
-      'Crie sua marca e prepare sua conta. A conexão e a publicação na Shopee estão em breve.',
+    summary: 'Crie sua marca e prepare sua loja na Shopee, com a plataforma guiando cada passo.',
     tag: 'Sua loja na Shopee, passo a passo',
-    pitch: 'Crie sua marca e prepare sua conta. A conexão e a publicação na Shopee estão em breve.',
+    pitch: 'Crie sua marca e prepare sua loja na Shopee, com a plataforma guiando cada passo.',
   },
 };
 

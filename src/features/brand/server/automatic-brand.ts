@@ -1,4 +1,5 @@
 import { and, asc, eq, isNull, lte, or, sql } from 'drizzle-orm';
+import { asRecord } from '@/lib/as-record';
 import { SHOPEE_STORE } from '@/config/onboarding';
 import { cleanAnswers, legacyStoreName } from '@/features/loja-pronta/answers';
 import { effectiveProductAccess } from '@/features/products/server/eligibility';
@@ -101,14 +102,18 @@ async function confirmPendingBrands(shouldContinue: () => boolean) {
     .limit(BATCH);
   for (const student of pending) {
     if (!shouldContinue()) return;
-    await db.transaction((tx) =>
-      confirmAutomaticBrand(tx, student.userId, toRecord(student.answers), student.name),
-    );
+    await db.transaction(async (tx) => {
+      // Acesso revogado ou conta bloqueada depois da leitura do lote: não confirma a marca.
+      const [still] = await tx
+        .select({ id: user.id })
+        .from(user)
+        .innerJoin(storeOnboarding, eq(storeOnboarding.userId, user.id))
+        .where(and(eq(user.id, student.userId), activeStudent()))
+        .for('share', { of: user });
+      if (!still) return;
+      await confirmAutomaticBrand(tx, student.userId, asRecord(student.answers), student.name);
+    });
   }
-}
-
-function toRecord(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
 }
 
 /** Uma falha espera um pouco antes de tentar de novo (a IA fora do ar não vira um laço). */
@@ -163,7 +168,7 @@ async function createBrandLogo(
     await setBrandLogo(userId, existing.key, claim);
     return;
   }
-  const created = await createLogo(userId, storeName, cleanAnswers(toRecord(answers)));
+  const created = await createLogo(userId, storeName, cleanAnswers(asRecord(answers)));
   if (created.ok) {
     await setBrandLogo(userId, created.key, claim);
     return;

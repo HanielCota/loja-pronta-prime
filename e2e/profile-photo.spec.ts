@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import sharp from 'sharp';
 import { PROFILE_PHOTO_MAX_BYTES } from '@/config/profile-photo';
-import { profilePhotoId, profilePhotoKey } from '@/features/auth/profile-photo';
+import { profilePhotoId, profilePhotoKey } from '@/lib/profile-photo';
 import { storage } from '@/server/storage';
 import { expectNoA11yViolations, signIn } from './support/auth';
 import { database, PASSWORD, studentEmail } from './support/students';

@@ -4,7 +4,7 @@ import {
   InvalidResetLink,
   ResetPasswordForm,
 } from '@/features/auth/components/reset-password-form';
-import { sanitizeRedirect } from '@/features/auth/redirect';
+import { sanitizeRedirect } from '@/lib/redirect';
 import { getParam, type SearchParams } from '@/lib/search-params';
 
 export const metadata: Metadata = {

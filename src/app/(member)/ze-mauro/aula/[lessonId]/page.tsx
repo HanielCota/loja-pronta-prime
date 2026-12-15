@@ -1,3 +1,4 @@
+import { readBlockData } from '@/lib/learning-block-data';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -59,9 +60,9 @@ export default async function ZeLessonPage({
     ? sllCoursePlatformHref(location.stage.slug)
     : `/ze-mauro#${location.module.anchor}`;
   const links = lesson.blocks.flatMap((block) => {
-    const data = block.data as { url?: unknown; label?: unknown };
-    return block.kind === 'link' && typeof data.url === 'string' && data.url.startsWith('https://')
-      ? [{ id: block.id, url: data.url, label: typeof data.label === 'string' ? data.label : '' }]
+    const data = readBlockData(block.kind, block.data);
+    return data?.kind === 'link' && data.url !== undefined && data.url.startsWith('https://')
+      ? [{ id: block.id, url: data.url, label: data.label ?? '' }]
       : [];
   });
   return (
@@ -106,7 +107,8 @@ export default async function ZeLessonPage({
           {lesson.blocks
             .filter((block) => block.kind === 'text')
             .map((block) => {
-              const text = (block.data as { text?: unknown }).text;
+              const data = readBlockData(block.kind, block.data);
+              const text = data?.kind === 'text' ? data.text : undefined;
               return typeof text === 'string' ? (
                 <p key={block.id} className="text-body whitespace-pre-wrap">
                   {text}

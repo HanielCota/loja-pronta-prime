@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { hasAdminRole } from '@/features/admin/access';
+import { hasAdminRole } from '@/lib/account-roles';
 import { requireAdmin } from '@/features/admin/server/access';
 import { readStaffFrameSession } from '@/features/staff/server/staff-guard';
 import { LearningContentTree } from '@/features/admin/components/learning-content-tree';

@@ -1,4 +1,5 @@
 import { STORE_PHASES, STORE_STAGES } from '@/config/store-phases';
+import { AUTOMATIC_STORE_PATH, type JourneyStep } from '@/features/automatic-store/journey';
 import type { ProductStatus } from '@/features/products/chooser';
 import { DELIVERY_NEXT_STEP, storeNextAction, type DeliveryStatus } from './next-step';
 import type { ConversationStatus } from './store-phase';
@@ -94,3 +95,74 @@ export function storeChooserCard(
     inPreparation: !action,
   };
 }
+
+/**
+ * Com o caminho automático ligado, a Loja Pronta é só `/minha-loja`. O cartão do menu mostra o
+ * passo de lá (não as fases antigas) para a promessa do cartão bater com a tela que abre.
+ */
+export function automaticStoreChooserCard(step: JourneyStep): {
+  status: ProductStatus;
+  waitsOnStudent: boolean;
+  inPreparation: boolean;
+} {
+  const card = AUTOMATIC_CARD[step];
+  return {
+    status: { label: card.label, detail: card.detail, cta: card.cta, href: AUTOMATIC_STORE_PATH },
+    waitsOnStudent: card.waitsOnStudent,
+    inPreparation: step === 'preparing' || step === 'building',
+  };
+}
+
+const AUTOMATIC_CARD: Record<
+  JourneyStep,
+  { label: string; detail: string; cta: string; waitsOnStudent: boolean }
+> = {
+  preparing: {
+    label: 'Estamos criando sua conta de vendas',
+    detail: 'Volte aqui daqui a pouco.',
+    cta: 'Ver minha loja',
+    waitsOnStudent: false,
+  },
+  needs_support: {
+    label: 'Sua conta precisa de uma conferência',
+    detail: 'Abra um chamado em “Falar com o suporte” para continuar.',
+    cta: 'Ver o que fazer',
+    waitsOnStudent: true,
+  },
+  confirm_owner: {
+    label: 'Confirme sua conta no SellBridge',
+    detail: 'Entre uma vez no SellBridge com a sua senha para liberar a loja.',
+    cta: 'Confirmar minha conta',
+    waitsOnStudent: true,
+  },
+  terms: {
+    label: 'Autorize a montagem da sua loja',
+    detail: 'Leia e aceite os termos para a plataforma publicar seus produtos.',
+    cta: 'Continuar',
+    waitsOnStudent: true,
+  },
+  shopee: {
+    label: 'Ligue sua conta da Shopee',
+    detail: 'Depois de ligar, a plataforma publica os produtos da sua loja.',
+    cta: 'Ligar minha loja',
+    waitsOnStudent: true,
+  },
+  building: {
+    label: 'Estamos montando sua loja',
+    detail: 'Os produtos vão aparecendo na Shopee um por um.',
+    cta: 'Acompanhar',
+    waitsOnStudent: false,
+  },
+  live: {
+    label: 'Sua loja está no ar',
+    detail: 'Divulgue sua loja e acompanhe os pedidos.',
+    cta: 'Ver minha loja',
+    waitsOnStudent: false,
+  },
+  failed: {
+    label: 'Sua loja ainda não foi publicada',
+    detail: 'Abra um chamado em “Falar com o suporte” para resolver.',
+    cta: 'Ver o que aconteceu',
+    waitsOnStudent: true,
+  },
+};

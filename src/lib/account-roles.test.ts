@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { hasAdminRole, isStudentRole } from './access';
+import { hasAdminRole, isStudentRole } from './account-roles';
 
 describe('hasAdminRole', () => {
   test('permite somente a função admin', () => {

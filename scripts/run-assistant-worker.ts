@@ -42,6 +42,8 @@ import {
  * outages before signaling a persistent failure.
  */
 const MAX_CONSECUTIVE_FAILURES = 5;
+/** Menor que os 30 s que o supervisor (start-production.mjs) espera antes do SIGKILL. */
+const SHUTDOWN_WAIT_MS = 20_000;
 
 /** Report the error type and code because raw messages can contain SQL, tokens or student data. */
 function describeError(error: unknown) {
@@ -333,7 +335,10 @@ export async function runAssistantWorker(shutdown: AbortController, once: boolea
         );
       }
 
-      await Promise.all([
+      // O supervisor mata o processo 30 s depois do SIGTERM. Algumas tarefas (download de
+      // fornecedor, limpeza do bucket) não recebem o sinal de parada: espera no máximo 20 s para
+      // ainda fechar o banco direito. O que ficar pela metade roda de novo no próximo ciclo.
+      const background = Promise.all([
         feedSync,
         firstAccessEmail,
         accountEmail,
@@ -343,6 +348,17 @@ export async function runAssistantWorker(shutdown: AbortController, once: boolea
         automaticStore,
         rateLimitCleanup,
       ]);
+      let deadline: ReturnType<typeof setTimeout> | undefined;
+      const finished = await Promise.race([
+        background.then(() => true),
+        new Promise<false>((resolve) => {
+          deadline = setTimeout(() => resolve(false), SHUTDOWN_WAIT_MS);
+        }),
+      ]);
+      clearTimeout(deadline);
+      if (!finished) {
+        console.warn('[assistant] Background tasks still running at shutdown; closing anyway.');
+      }
     } finally {
       await db.$client.end();
     }

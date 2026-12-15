@@ -1,4 +1,4 @@
-import { sanitizeRedirect } from '@/features/auth/redirect';
+import { sanitizeRedirect } from './redirect';
 import { hasControlCharacters } from './text';
 
 /** Links de conteúdo podem abrir páginas web, mas nunca executar código ou embutir credenciais. */

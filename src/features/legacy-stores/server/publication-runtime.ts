@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from '@/config/feature-flags';
 import { db } from '@/server/db';
 import { readStorageObject } from '@/server/storage/read-object';
 import { assertAssistantAccess } from '@/features/assistant/server/metrics';
@@ -6,7 +7,7 @@ import { claimRecoveredPublication } from './publication-data';
 import { executeRecoveredPublication } from './publication-worker';
 
 export const recoveredPublicationEnabled = () =>
-  process.env.SHOPEE_RECOVERED_PUBLICATION_ENABLED === 'true';
+  isFeatureEnabled('SHOPEE_RECOVERED_PUBLICATION_ENABLED');
 export async function processRecoveredPublication() {
   if (!recoveredPublicationEnabled()) return false;
   const row = await claimRecoveredPublication(db.$client);

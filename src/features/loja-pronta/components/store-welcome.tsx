@@ -62,7 +62,7 @@ export function StoreWelcome({
             Vamos montar sua <span className="text-link">loja juntas.</span>
           </h1>
           <p className="max-w-[45ch] text-body text-pretty text-muted-foreground">
-            Veja o caminho antes de começar. Vamos te orientar em cada passo.
+            Veja o caminho antes de começar. Cada passo mostra o que fazer.
           </p>
           <Button asChild className="mt-2">
             {/* Âncora de verdade: mostra o plano e leva o foco ao título também sem JavaScript. */}

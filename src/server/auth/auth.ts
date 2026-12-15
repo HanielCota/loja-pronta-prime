@@ -16,9 +16,9 @@ import {
   AUTH_ADMIN_ROLES,
   authAccessControl,
   authRoles,
-} from '@/features/auth/auth-roles';
-import { VISIT_SESSION_SECONDS } from '@/features/staff/visit-window';
-import { getMentorshipReviewExpiry } from '@/features/sll/server/mentorship-review-access';
+} from '@/lib/auth-roles';
+import { VISIT_SESSION_SECONDS } from '@/lib/visit-window';
+import { getMentorshipReviewExpiry } from './mentorship-review-expiry';
 import { enqueueEmailVerification } from './account-email-queue';
 import { logAuthLibraryError, reportAuthApiError, reportAuthError } from './report-error';
 import { verifyAccountPassword } from './verify-password';

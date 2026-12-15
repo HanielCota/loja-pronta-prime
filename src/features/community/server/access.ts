@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { hasAdminRole } from '@/features/admin/access';
+import { hasAdminRole } from '@/lib/account-roles';
 import { requireStudent } from '@/features/products/server/access';
 import { COMMUNITY_PATH } from '../model';
 

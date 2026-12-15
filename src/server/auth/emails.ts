@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 import { env } from '@/config/env';
-import { authEmailMessage } from '@/features/auth/email-message';
-import type { AuthEmailKind } from '@/features/auth/email-message';
+import { authEmailMessage } from '@/lib/auth-email-message';
+import type { AuthEmailKind } from '@/lib/auth-email-message';
 
 type AuthEmail = {
   to: string;

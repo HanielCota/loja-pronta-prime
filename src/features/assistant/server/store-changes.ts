@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from '@/config/feature-flags';
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, isNull, lt, notExists, sql, inArray, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
@@ -110,13 +111,11 @@ async function enqueueStoreChanges(
     sessionId?: string | undefined;
   },
 ) {
-  if (kind === 'clone' && process.env.SHOPEE_DUPLICATION_ENABLED !== 'true')
+  if (kind === 'clone' && !isFeatureEnabled('SHOPEE_DUPLICATION_ENABLED'))
     throw new Error('Experimentos com novos anúncios indisponíveis.');
   const config = await assertAssistantAccess(userId, kind === 'brand' ? 'loja-pronta' : 'sll');
   if (
-    kind === 'brand'
-      ? !brandPublicationEnabled()
-      : process.env.SHOPEE_PUBLICATION_ENABLED !== 'true'
+    kind === 'brand' ? !brandPublicationEnabled() : !isFeatureEnabled('SHOPEE_PUBLICATION_ENABLED')
   )
     throw new Error('Alterações indisponíveis.');
   const applicationId = shopeeApplicationId(config);
@@ -337,7 +336,7 @@ export async function retryStoreBrand(userId: string, id: string, sessionId?: st
 
 export async function retryStoreListing(userId: string, id: string, sessionId: string) {
   const config = getShopeeConfiguration();
-  if (!config || process.env.SHOPEE_PUBLICATION_ENABLED !== 'true') {
+  if (!config || !isFeatureEnabled('SHOPEE_PUBLICATION_ENABLED')) {
     return false;
   }
 
@@ -370,7 +369,7 @@ export async function retryStoreListing(userId: string, id: string, sessionId: s
           eq(storeAutomationJobs.shopId, String(active.shopId)),
           eq(storeAutomationJobs.applicationId, applicationId),
           eq(storeAutomationJobs.authorizationId, active.authorizationId),
-          process.env.SHOPEE_DUPLICATION_ENABLED === 'true'
+          isFeatureEnabled('SHOPEE_DUPLICATION_ENABLED')
             ? inArray(storeAutomationJobs.kind, ['edit', 'clone'])
             : eq(storeAutomationJobs.kind, 'edit'),
           eq(storeAutomationJobs.status, 'blocked'),
@@ -862,7 +861,7 @@ export async function processStoreChange(fetcher: typeof fetch = fetch) {
       access.authorizationId !== job.authorizationId ||
       (job.kind === 'brand'
         ? !brandPublicationEnabled()
-        : process.env.SHOPEE_PUBLICATION_ENABLED !== 'true')
+        : !isFeatureEnabled('SHOPEE_PUBLICATION_ENABLED'))
     )
       throw new Error('Conexão alterada.');
     const payload =
@@ -871,7 +870,7 @@ export async function processStoreChange(fetcher: typeof fetch = fetch) {
         : job.kind === 'clone'
           ? listingCloneSchema.parse(job.payload)
           : listingChangeSchema.parse(job.payload);
-    if (job.kind === 'clone' && process.env.SHOPEE_DUPLICATION_ENABLED !== 'true')
+    if (job.kind === 'clone' && !isFeatureEnabled('SHOPEE_DUPLICATION_ENABLED'))
       throw new Error('Experimentos indisponíveis.');
     const baseline: Record<string, unknown> =
       job.kind === 'brand'
@@ -898,8 +897,8 @@ export async function processStoreChange(fetcher: typeof fetch = fetch) {
         connection.authorizationId !== access.authorizationId ||
         (job.kind === 'brand'
           ? !brandPublicationEnabled()
-          : process.env.SHOPEE_PUBLICATION_ENABLED !== 'true') ||
-        (job.kind === 'clone' && process.env.SHOPEE_DUPLICATION_ENABLED !== 'true')
+          : !isFeatureEnabled('SHOPEE_PUBLICATION_ENABLED')) ||
+        (job.kind === 'clone' && !isFeatureEnabled('SHOPEE_DUPLICATION_ENABLED'))
       ) {
         return false;
       }
@@ -963,12 +962,12 @@ export async function processStoreChange(fetcher: typeof fetch = fetch) {
         if (
           job.kind === 'brand'
             ? !brandPublicationEnabled()
-            : process.env.SHOPEE_PUBLICATION_ENABLED !== 'true'
+            : !isFeatureEnabled('SHOPEE_PUBLICATION_ENABLED')
         ) {
           return false;
         }
 
-        if (job.kind === 'clone' && process.env.SHOPEE_DUPLICATION_ENABLED !== 'true') {
+        if (job.kind === 'clone' && !isFeatureEnabled('SHOPEE_DUPLICATION_ENABLED')) {
           return false;
         }
 
@@ -1151,8 +1150,8 @@ export async function finishClonedVariations(
   if (
     !job ||
     job.failure === ACTIVATION_UNCERTAIN ||
-    process.env.SHOPEE_PUBLICATION_ENABLED !== 'true' ||
-    process.env.SHOPEE_DUPLICATION_ENABLED !== 'true'
+    !isFeatureEnabled('SHOPEE_PUBLICATION_ENABLED') ||
+    !isFeatureEnabled('SHOPEE_DUPLICATION_ENABLED')
   )
     return false;
   const config = await assertAssistantAccess(userId, 'sll');
@@ -1198,8 +1197,8 @@ export async function finishClonedVariations(
           if (
             !account ||
             !canUseShopee(config, userId, account.role) ||
-            process.env.SHOPEE_PUBLICATION_ENABLED !== 'true' ||
-            process.env.SHOPEE_DUPLICATION_ENABLED !== 'true'
+            !isFeatureEnabled('SHOPEE_PUBLICATION_ENABLED') ||
+            !isFeatureEnabled('SHOPEE_DUPLICATION_ENABLED')
           ) {
             return false;
           }

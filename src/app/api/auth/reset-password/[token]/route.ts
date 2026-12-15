@@ -1,5 +1,5 @@
 import { env } from '@/config/env';
-import { MAX_REDIRECT_LENGTH, sanitizeRedirect } from '@/features/auth/redirect';
+import { MAX_REDIRECT_LENGTH, sanitizeRedirect } from '@/lib/redirect';
 import { hasPasswordRecoveryLink } from '@/server/auth/password-recovery';
 import { consumeAttempt } from '@/server/auth/rate-limit';
 import { reportAuthError } from '@/server/auth/report-error';

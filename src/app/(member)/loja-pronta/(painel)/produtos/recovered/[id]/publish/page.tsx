@@ -84,7 +84,8 @@ export default async function PublishRecoveredProductPage({
     row.intent?.revision !== imported.revision;
   const needsPreparation = row?.status === 'editing' && authorizationChanged;
   const context = needsPreparation ? undefined : row?.context;
-  const valueFor = (name: string) => context?.values?.[name]?.[0] ?? '';
+  const savedValue = (name: string) => context?.values?.[name]?.[0];
+  const valueFor = (name: string) => savedValue(name) ?? '';
   const reviewAttributes = context
     ? activeRecoveredAttributes(context, (attributeId) => valueFor(`attribute-${attributeId}`))
     : [];
@@ -243,7 +244,8 @@ export default async function PublishRecoveredProductPage({
                         id={`price-${index}`}
                         name={`price-${index}`}
                         label="Preço de venda (R$)"
-                        defaultValue={valueFor(`price-${index}`) || money(product.priceCents)}
+                        // Preço apagado pela aluna volta vazio, não com o preço original.
+                        defaultValue={savedValue(`price-${index}`) ?? money(product.priceCents)}
                         inputMode="decimal"
                         required
                       />

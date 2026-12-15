@@ -18,7 +18,7 @@ import {
   visitDestination,
   visitRefusalReason,
 } from '@/features/staff/visit-target';
-import { STAFF_HOME } from '@/features/staff/visit-window';
+import { STAFF_HOME } from '@/lib/visit-window';
 
 export type VisitStartResult = { ok: true; redirectTo: string } | { ok: false; message: string };
 

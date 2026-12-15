@@ -26,6 +26,7 @@ import { LiveRegion } from '@/components/ui/live-region';
 import { FloatingLabelInput } from '@/components/ui/floating-label-input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
+import { responseMessage } from '@/lib/response-message';
 import {
   archiveLearningNode,
   moveLearningNode,
@@ -308,8 +309,8 @@ function CourseCoverUpload({ course }: { course: EditableLearningNode }) {
         method: remove ? 'DELETE' : 'POST',
         ...(remove ? {} : { body: data }),
       });
-      const result = (await response.json().catch(() => null)) as { message?: string } | null;
-      setMessage(result?.message ?? 'Não consegui alterar a capa.');
+      const result: unknown = await response.json().catch(() => null);
+      setMessage(responseMessage(result) ?? 'Não consegui alterar a capa.');
       if (response.ok) {
         setHasCover(!remove);
         setFile(null);

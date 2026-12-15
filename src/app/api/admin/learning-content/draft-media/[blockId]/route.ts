@@ -1,3 +1,4 @@
+import { readBlockData } from '@/lib/learning-block-data';
 import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '@/server/db';
@@ -38,8 +39,8 @@ async function readDraftMedia(viewer: MediaViewer, blockId: string) {
         return null;
       }
 
-      const data = block.data as Record<string, unknown> | null;
-      if (!data || typeof data.storageKey !== 'string') {
+      const data = readBlockData(block.kind, block.data);
+      if ((data?.kind !== 'file' && data?.kind !== 'image') || data.storageKey === undefined) {
         return null;
       }
 
@@ -47,7 +48,8 @@ async function readDraftMedia(viewer: MediaViewer, blockId: string) {
         kind: block.kind,
         key: data.storageKey,
         contentType: data.contentType,
-        fileName: data.fileName,
+        // Só o arquivo tem nome para baixar; a imagem é sempre mostrada na página.
+        fileName: data.kind === 'file' ? data.fileName : undefined,
       };
     },
     { isolationLevel: 'repeatable read', accessMode: 'read only' },

@@ -17,7 +17,7 @@ import {
 } from '@/server/db/schema';
 import { shopeeEntryProduct, type ShopeeEntry } from '../entry';
 import { readStudentExperience } from '@/features/sll/server/experience';
-import { isVisitOver } from '@/features/staff/visit-window';
+import { isVisitOver } from '@/lib/visit-window';
 import {
   decryptShopeeToken,
   encryptShopeeToken,

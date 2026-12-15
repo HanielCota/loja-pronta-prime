@@ -2,7 +2,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { RESET_LINK_TTL_HOURS, VERIFICATION_LINK_TTL_HOURS } from '@/config/auth';
 import { env } from '@/config/env';
-import { sanitizeRedirect } from '@/features/auth/redirect';
+import { sanitizeRedirect } from '@/lib/redirect';
 import { db } from '@/server/db';
 import { accountEmailJobs, user, verification } from '@/server/db/schema';
 import { emailVerificationIdentifier } from './email-verification-token';

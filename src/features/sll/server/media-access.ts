@@ -1,8 +1,8 @@
 import { and, eq, exists, sql } from 'drizzle-orm';
-import { hasAdminRole } from '@/features/admin/access';
+import { hasAdminRole } from '@/lib/account-roles';
 import { getSessionState, needsFirstPassword } from '@/features/auth/server/session';
 import { effectiveProductAccess } from '@/features/products/server/eligibility';
-import { isVisitOver } from '@/features/staff/visit-window';
+import { isVisitOver } from '@/lib/visit-window';
 import { db } from '@/server/db';
 import { session, studentProducts, user } from '@/server/db/schema';
 import { readStudentExperience } from './experience';

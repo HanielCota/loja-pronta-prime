@@ -1,6 +1,7 @@
 'use server';
 
 import { runAsStudent } from '@/features/staff/server/impersonation';
+import { asRecord } from '@/lib/as-record';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
 import { getVideo } from '@/features/videos/server/videos';
@@ -99,14 +100,10 @@ export async function finishConversation(
         .where(and(eq(storeOnboarding.userId, userId), isNull(storeOnboarding.completedAt)))
         .returning({ answers: storeOnboarding.answers });
       // Enviada agora (não numa aba ao mesmo tempo): a marca sai pronta com as respostas salvas.
-      if (sent) await confirmAutomaticBrand(tx, userId, toRecord(sent.answers), studentName);
+      if (sent) await confirmAutomaticBrand(tx, userId, asRecord(sent.answers), studentName);
     });
 
     // Com o vídeo de orientação enviado, ele vem antes do "pronto".
     redirect((await getVideo('orientacao')) ? VIDEO_PATH : DONE_PATH);
   });
-}
-
-function toRecord(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
 }

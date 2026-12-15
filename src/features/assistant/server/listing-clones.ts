@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from '@/config/feature-flags';
 import { z } from 'zod';
 import { shopeeApplicationId, type ShopeeConfiguration } from '@/features/shopee/authorization';
 import { reportedShopeePriceCents, shopeeReportedPriceSchema } from '@/features/shopee/price';
@@ -122,7 +123,7 @@ export function newCloneTemplate(
 }
 
 export async function userCloneOffers(userId: string, itemIds: number[]) {
-  if (process.env.SHOPEE_DUPLICATION_ENABLED !== 'true') {
+  if (!isFeatureEnabled('SHOPEE_DUPLICATION_ENABLED')) {
     return [];
   }
 

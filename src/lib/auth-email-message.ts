@@ -15,10 +15,20 @@ export function authEmailMessage(kind: AuthEmailKind, url: string, legacyInvitat
     const expiration = `Este link vale por ${hours} ${hours === 1 ? 'hora' : 'horas'}. Só pode ser usado uma vez.`;
     const help =
       'Se o link vencer, peça outro na tela de entrada. Se você não fez essa compra, pode ignorar este email.';
+    // Diz o que vem depois da senha: quem comprou não sabe o que vai encontrar ao entrar.
+    const next =
+      'Depois de criar a senha, você entra direto na sua área. Toque no produto que comprou: a tela mostra o primeiro passo.';
     const href = url.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
     return {
       subject: 'Crie sua primeira senha — Escala Shop',
-      text: ['Escala Shop', intro, `Criar minha senha:\n${url}`, expiration, help].join('\n\n'),
+      text: [
+        'Escala Shop',
+        intro,
+        `Criar minha senha:\n${url}`,
+        ...(legacyInvitation ? [] : [next]),
+        expiration,
+        help,
+      ].join('\n\n'),
       ...(legacyInvitation
         ? {}
         : {
@@ -27,6 +37,7 @@ export function authEmailMessage(kind: AuthEmailKind, url: string, legacyInvitat
               '<h1>Crie sua primeira senha</h1>',
               `<p>${intro}</p>`,
               `<p><a href="${href}" style="display:inline-block;padding:12px 16px;font-size:16px;line-height:20px;font-weight:bold">Criar minha senha</a></p>`,
+              `<p>${next}</p>`,
               `<p>${expiration}</p>`,
               `<p>${help}</p>`,
               '</body></html>',

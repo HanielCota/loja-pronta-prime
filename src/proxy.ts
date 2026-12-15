@@ -13,14 +13,14 @@ export function proxy(request: NextRequest) {
   const authentication = pathname === '/api/auth' || pathname.startsWith('/api/auth/');
   const callback = OAUTH_CALLBACKS.has(pathname);
   const api = pathname === '/api' || pathname.startsWith('/api/');
-  // Hotmart and other machine clients continue using their existing endpoints directly.
+  // A Hotmart e outros clientes automáticos seguem chamando os endereços que já usam.
   if (api && !authentication && !callback) return NextResponse.next();
 
   const destination = new URL('https://membros.escalashop.com.br');
   destination.pathname = pathname;
   destination.search = search;
   const response = NextResponse.redirect(destination, authentication || callback ? 307 : 308);
-  // Attach these to the actual response: next.config redirects can omit configured headers.
+  // Cabeçalhos na própria resposta: o redirecionamento do next.config pode deixá-los de fora.
   response.headers.set('Cache-Control', 'no-store');
   response.headers.set('Referrer-Policy', 'no-referrer');
   return response;

@@ -8,7 +8,7 @@ import { getVisit } from '@/features/auth/server/session';
 import { LeaveVisitButton } from '@/features/staff/components/leave-visit-button';
 import { blockedMessage } from '@/features/staff/visit-rules';
 import { visitDestination } from '@/features/staff/visit-target';
-import { VISIT_OVER_PATH } from '@/features/staff/visit-window';
+import { VISIT_OVER_PATH } from '@/lib/visit-window';
 
 export const metadata: Metadata = { title: 'Ação bloqueada no acesso à conta da aluna' };
 

@@ -5,7 +5,7 @@ import { CardHeading } from '@/components/brand/card-heading';
 import { AuthErrorAlert } from '@/features/auth/components/auth-error-alert';
 import { ConfirmEmailButton } from '@/features/auth/components/confirm-email-button';
 import { emailVerificationResultHref } from '@/features/auth/links';
-import { sanitizeRedirect } from '@/features/auth/redirect';
+import { sanitizeRedirect } from '@/lib/redirect';
 import { submitEmailConfirmation } from '@/features/auth/server/confirm-email';
 import { getParam, type SearchParams } from '@/lib/search-params';
 import { EMAIL_VERIFICATION_TOKEN_PATTERN } from '@/server/auth/email-verification-token';

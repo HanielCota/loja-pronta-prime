@@ -11,7 +11,7 @@ import { db } from '@/server/db';
 import {
   issueStudentTemporaryPassword,
   resetStudentForEmailRecovery,
-} from '@/server/auth/reset-student-password';
+} from './reset-student-password';
 import {
   revokeAccountAccess,
   revokeEmailVerificationLinks,
@@ -30,9 +30,12 @@ import {
 } from '@/server/db/schema';
 import { parseAccountEdit, withAdminRole } from '../account-edit';
 import { parseNewAccount, type NewAccountErrors } from '../new-account';
-import { hasAdminRole, isStudentRole } from '../access';
+import { hasAdminRole, isStudentRole } from '@/lib/account-roles';
 import { progressResetMessage } from '../progress-reset';
 import { requireAdmin } from './access';
+import { env } from '@/config/env';
+import { parsePlatformOwners } from '@/features/staff/staff-access';
+import { OWNER_ONLY_STAFF_CHANGE, mustReverifyEmail, staffChangeRefusal } from '../staff-guard';
 import { hasCurrentAdminSession, lockAdminAccountTarget } from './current-session';
 import { deleteStudentProgress } from './student-progress-reset';
 
@@ -117,6 +120,17 @@ export async function createAccount(
         return 'admin_changed';
       }
 
+      // Só um dono cria uma conta já com a função de admin.
+      if (account.admin) {
+        const creator = await tx.query.user.findFirst({
+          columns: { email: true, emailVerified: true, role: true },
+          where: eq(user.id, actor.userId),
+        });
+        const owners = parsePlatformOwners(env.PLATFORM_OWNER_EMAILS);
+        if (!creator || staffChangeRefusal(creator, { role: 'user' }, owners, { promoting: true }))
+          return 'owner_only';
+      }
+
       const [inserted] = await tx
         .insert(user)
         .values({
@@ -163,6 +177,10 @@ export async function createAccount(
     });
     if (created === 'admin_changed') {
       return fail({ form: ADMIN_ACCESS_CHANGED });
+    }
+
+    if (created === 'owner_only') {
+      return fail({ form: OWNER_ONLY_STAFF_CHANGE });
     }
 
     if (created === 'duplicate') {
@@ -230,6 +248,11 @@ export async function saveAccount(
       }
 
       const { target } = locked;
+      const owners = parsePlatformOwners(env.PLATFORM_OWNER_EMAILS);
+      const refusal = staffChangeRefusal(locked.actor, target, owners, {
+        promoting: edit.admin && !hasAdminRole(target.role),
+      });
+      if (refusal) return { message: refusal, saved: false };
       if (
         data.has('credentialVersion') &&
         data.get('credentialVersion') !== (target.credentialVersion ?? '')
@@ -262,6 +285,7 @@ export async function saveAccount(
           email: edit.email,
           role: withAdminRole(target.role, edit.admin),
           mustChangePassword: edit.mustChangePassword,
+          ...(mustReverifyEmail(target, emailChanged) ? { emailVerified: false } : {}),
           ...(emailChanged && edit.admin === wasAdmin ? { credentialVersion: randomUUID() } : {}),
         })
         .where(eq(user.id, id));
@@ -273,6 +297,17 @@ export async function saveAccount(
 
       if (emailChanged) {
         await revokeEmailVerificationLinks(tx, id);
+      }
+
+      // Mudanças de e-mail e de função ficam registradas (sem o e-mail em si).
+      if (emailChanged || edit.admin !== wasAdmin) {
+        await tx.insert(staffAuditLog).values({
+          area: 'account',
+          action: 'account-edit',
+          actorId: actor.userId,
+          targetId: id,
+          detail: { emailChanged, adminBefore: wasAdmin, adminAfter: edit.admin },
+        });
       }
 
       return {
@@ -332,6 +367,19 @@ export async function setAccountBlocked(
       return locked.status;
     }
 
+    const refusal = staffChangeRefusal(
+      locked.actor,
+      locked.target,
+      parsePlatformOwners(env.PLATFORM_OWNER_EMAILS),
+    );
+    if (refusal) return { refusal };
+
+    await tx.insert(staffAuditLog).values({
+      area: 'account',
+      action: block ? 'account-blocked' : 'account-unblocked',
+      actorId: actor.userId,
+      targetId: id,
+    });
     await tx
       .update(user)
       .set({
@@ -347,6 +395,10 @@ export async function setAccountBlocked(
 
     return 'updated';
   });
+  if (typeof updated === 'object') {
+    return { message: updated.refusal, saved: false };
+  }
+
   if (updated === 'admin_changed') {
     return { message: ADMIN_ACCESS_CHANGED, saved: false };
   }
@@ -380,6 +432,19 @@ export async function endAccountSessions(
       return locked.status;
     }
 
+    const refusal = staffChangeRefusal(
+      locked.actor,
+      locked.target,
+      parsePlatformOwners(env.PLATFORM_OWNER_EMAILS),
+    );
+    if (refusal) return { refusal };
+
+    await tx.insert(staffAuditLog).values({
+      area: 'account',
+      action: 'sessions-ended',
+      actorId: actor.userId,
+      targetId: id,
+    });
     // Invalida logins que já conferiram a senha e ainda estão criando a sessão.
     await tx
       .update(user)
@@ -387,6 +452,10 @@ export async function endAccountSessions(
       .where(eq(user.id, id));
     return revokeAccountSessions(tx, id, 'disconnected', true);
   });
+  if (typeof removed === 'object' && removed !== null) {
+    return { message: removed.refusal, saved: false };
+  }
+
   if (removed === 'admin_changed') {
     return { message: ADMIN_ACCESS_CHANGED, saved: false };
   }

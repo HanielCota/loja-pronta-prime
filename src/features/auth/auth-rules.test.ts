@@ -8,7 +8,7 @@ import { authHref } from './links';
 import { EMAIL_CONFIRMED_REASON, parseLoginReason } from './login-reason';
 import { AUTH_ERROR_MESSAGES, formatHours } from './messages';
 import { personalInputs, toStrength } from './password-strength';
-import { MAX_REDIRECT_LENGTH, sanitizeRedirect } from './redirect';
+import { MAX_REDIRECT_LENGTH, sanitizeRedirect } from '@/lib/redirect';
 import { EMAIL_MAX_LENGTH, emailSchema, loginSchema } from './schemas';
 
 /** Resultado do zxcvbn só com o que toStrength lê. */

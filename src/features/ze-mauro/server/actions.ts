@@ -18,7 +18,7 @@ import {
 } from '@/server/db/schema';
 import { currentProgressAccount } from '@/features/sll/server/progress-access';
 import { getStudentExperience } from '@/features/sll/server/experience';
-import { hasAdminRole } from '@/features/admin/access';
+import { hasAdminRole } from '@/lib/account-roles';
 import { ZE_COURSE_SLUG, zeLessonHref, zeLessonVideo } from '../course';
 
 export async function setZeLessonCompletion(form: FormData): Promise<void> {

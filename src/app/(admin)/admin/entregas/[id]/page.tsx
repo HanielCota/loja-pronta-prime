@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { FloatingLabelInput } from '@/components/ui/floating-label-input';
 import { AdminPage } from '@/features/admin/components/admin-shell';
-import { hasAdminRole } from '@/features/admin/access';
+import { hasAdminRole } from '@/lib/account-roles';
 import { shopeeDeliveryShopUrl } from '@/features/loja-pronta/assisted-delivery';
 import { DeliveryAccessForm } from '@/features/loja-pronta/components/delivery-access-form';
 import { DELIVERY_QUEUE_PATH } from '@/features/loja-pronta/delivery-paths';

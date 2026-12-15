@@ -1,14 +1,11 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { hashPassword } from 'better-auth/crypto';
-import { isStudentRole } from '@/features/admin/access';
-import {
-  lockAdminAccountTarget,
-  type AdminSessionActor,
-} from '@/features/admin/server/current-session';
+import { isStudentRole } from '@/lib/account-roles';
+import { lockAdminAccountTarget, type AdminSessionActor } from './current-session';
 import { db } from '@/server/db';
 import { account, user } from '@/server/db/schema';
-import { revokeAccountAccess } from './credential-lifecycle';
+import { revokeAccountAccess } from '@/server/auth/credential-lifecycle';
 
 type ResetStatus =
   'admin_changed' | 'missing' | 'not_student' | 'unavailable' | 'changed' | 'reset';

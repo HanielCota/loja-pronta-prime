@@ -68,6 +68,10 @@ export default async function AssistantPlanPage({
     readAssistantAdvice(session.user.id),
   ]);
   const result = getParam(params.resultado) ?? '';
+  // Vindo do Plano de vendas: a escolha “loja nova” ou “com histórico” já chega marcada.
+  const storeChoice = getParam(params.loja);
+  const presetStoreAge =
+    storeChoice === 'nova' ? 'under_7_days' : storeChoice === 'historico' ? 'over_7_days' : null;
   const message =
     messages[result] ??
     (result.startsWith('advice-')
@@ -160,6 +164,7 @@ export default async function AssistantPlanPage({
                         type="radio"
                         name="storeAge"
                         value={value}
+                        defaultChecked={value === presetStoreAge}
                         required
                         className="size-5 shrink-0"
                       />

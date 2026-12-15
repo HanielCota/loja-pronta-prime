@@ -2,7 +2,7 @@ import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import { cache } from 'react';
 import { CAPTIONS_MAX_BYTES, VIDEO_MAX_BYTES, VIDEO_TYPES, type VideoSlot } from '@/config/videos';
 import { effectiveProductAccess } from '@/features/products/server/eligibility';
-import { VISIT_MINUTES } from '@/features/staff/visit-window';
+import { VISIT_MINUTES } from '@/lib/visit-window';
 import { db } from '@/server/db';
 import { session, studentProducts, user, videos } from '@/server/db/schema';
 import { storage } from '@/server/storage';

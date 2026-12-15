@@ -1,5 +1,5 @@
 import { and, eq, isNotNull } from 'drizzle-orm';
-import { hasAdminRole } from '@/features/admin/access';
+import { hasAdminRole } from '@/lib/account-roles';
 import { getActiveSession, needsFirstPassword } from '@/features/auth/server/session';
 import { COMMUNITY_PHOTO_MAX_BYTES, communityPhotoKey } from '@/features/community/photo';
 import { rowParam } from '@/features/community/model';

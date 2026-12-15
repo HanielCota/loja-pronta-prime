@@ -14,6 +14,10 @@ import { requireProduct } from '@/features/products/server/access';
 import { getSllCopy } from '@/features/sll/server/copy';
 import { hasSllResourceAccess } from '@/features/sll/server/resource-access';
 import { sllLessonHref } from '@/features/sll/lesson-navigation';
+import { redirect } from 'next/navigation';
+import { hasSllNewArea } from '@/features/sll/server/new-area';
+import { getSllJourney } from '@/features/sll/server/journey';
+import { SLL_JOURNEY_PATH, sllJourneyLessonHref } from '@/features/sll/journey';
 
 export const metadata: Metadata = {
   title: PRODUCTS['sll'].title,
@@ -23,6 +27,11 @@ export const metadata: Metadata = {
 export default async function Page() {
   const { session, products, firstVisit } = await requireProduct('sll');
   const hasLojaPronta = products.includes('loja-pronta');
+  // Área nova: na primeira entrada, a aluna cai direto na aula “Comece por aqui”.
+  const journey = (await hasSllNewArea()) ? (await getSllJourney()).journey : null;
+  if (journey && !journey.started && journey.firstLessonId) {
+    redirect(sllJourneyLessonHref(journey.firstLessonId));
+  }
   const resourceAccess = hasSllResourceAccess(session.user.id);
   const [welcome, method, courses, publishedBanners, copy, hasResources, resources, storeSummary] =
     await Promise.all([
@@ -57,15 +66,36 @@ export default async function Page() {
     : null;
   const methodHref = method ? '/sll/metodo' : null;
   const coursesHref = courses ? '/sll/cursos' : null;
+  // Na área nova, o “Seu caminho” do painel segue a jornada e o Plano de vendas.
+  const path = journey
+    ? {
+        welcomeHref: journey.currentLessonId
+          ? sllJourneyLessonHref(journey.currentLessonId)
+          : SLL_JOURNEY_PATH,
+        welcomeProgress: {
+          completed: journey.completedLessons,
+          total: journey.totalLessons,
+          started: journey.started,
+        },
+        methodHref: method ? '/sll/plano-de-vendas' : null,
+        copy: {
+          ...copy,
+          dashboardWelcomeTitle: 'Minha jornada',
+          dashboardWelcomeDetail: 'Sua loja no ar em 4 passos.',
+          dashboardMethodTitle: 'Plano de vendas',
+          dashboardMethodDetail: 'O que fazer depois da loja pronta.',
+        },
+      }
+    : { welcomeHref, welcomeProgress, methodHref, copy };
   return (
     <SllArea
       user={session.user}
       firstVisit={firstVisit}
       hasChoice={products.length > 1}
-      welcomeHref={welcomeHref}
-      methodHref={methodHref}
+      welcomeHref={path.welcomeHref}
+      methodHref={path.methodHref}
       coursesHref={coursesHref}
-      welcomeProgress={welcomeProgress}
+      welcomeProgress={path.welcomeProgress}
       storeSummary={storeSummary}
       hasLojaPronta={hasLojaPronta}
       resources={resources.map((resource) => ({
@@ -76,7 +106,7 @@ export default async function Page() {
         href: resourceHref(resource),
       }))}
       banners={banners}
-      copy={copy}
+      copy={path.copy}
     />
   );
 }

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { BookOpen, Check, ChevronRight, Circle, LockKeyhole } from 'lucide-react';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { panelCard } from '@/features/member/components/area-shell';
 import { SllPage } from '@/features/sll/sll-area-shell';
@@ -18,6 +18,14 @@ import { sllLessonHref } from '@/features/sll/lesson-navigation';
 import { getSllPlanIntake } from '@/features/sll/server/plan';
 import { libraryMaterialLabel } from '@/features/sll/material-format';
 import { splitPlanModules } from '@/features/sll/plan-modules';
+import { hasSllNewArea } from '@/features/sll/server/new-area';
+
+/** Na área nova, cada etapa antiga abre a tela que ficou no lugar dela. */
+const NEW_AREA_STAGE_PATHS: Partial<Record<string, string>> = {
+  'etapa-1': '/sll/jornada',
+  'etapa-2': '/sll/plano-de-vendas',
+  'etapa-3': '/sll/biblioteca',
+};
 
 export const metadata: Metadata = { title: 'Etapa do Método SLL' };
 
@@ -38,6 +46,14 @@ export default async function MethodStagePage({
   ]);
   const stage = track?.stages.find((item) => item.id === stageId);
   if (!track || !stage) notFound();
+  const newAreaPath = NEW_AREA_STAGE_PATHS[stage.slug];
+  if (newAreaPath && (await hasSllNewArea())) {
+    redirect(
+      stage.slug === 'etapa-3' && libraryQuery
+        ? `${newAreaPath}?q=${encodeURIComponent(libraryQuery)}`
+        : newAreaPath,
+    );
+  }
   const completedCount = stage.access?.completedCount ?? 0;
   const totalCount = stage.access?.totalCount ?? 0;
   const publishedLessonCount = stage.modules.reduce(

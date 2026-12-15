@@ -6,7 +6,8 @@ import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { FieldError } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
-import { COMMUNITY_COMMENT_MAX_LENGTH, type CommunityPath } from '../model';
+import { COMMUNITY_COMMENT_MAX_LENGTH } from '@/lib/community-limits';
+import { type CommunityPath } from '../model';
 import { publishCommunityComment } from '../server/actions';
 
 /** O campo de comentário no pé de cada publicação. O id é o alvo do botão “Comentar”. */

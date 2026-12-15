@@ -5,6 +5,8 @@ import { getSllCopy } from './server/copy';
 import { getSllPlanIntake } from './server/plan';
 import { getStudentExperience } from './server/experience';
 import { hasSllResourceAccess } from './server/resource-access';
+import { hasSllNewArea } from './server/new-area';
+import { SllNewSidebarLinks } from './components/sll-new-sidebar-links';
 
 const stageSidebarNames = new Map([
   ['etapa-1', 'Sua Loja No Ar'],
@@ -14,6 +16,20 @@ const stageSidebarNames = new Map([
 
 export async function SllSidebar({ variant }: { variant: 'rail' | 'disclosure' }) {
   const { session, products } = await requireProduct('sll');
+  if (await hasSllNewArea()) {
+    const [experience, hasResources] = await Promise.all([
+      getStudentExperience(session.user.id),
+      hasSllResourceAccess(session.user.id),
+    ]);
+    return (
+      <SllNewSidebarLinks
+        variant={variant}
+        hasZeCourse={experience.allowed.includes('ze')}
+        hasStore={products.includes('loja-pronta')}
+        hasResources={hasResources}
+      />
+    );
+  }
   const [stages, copy, experience, method, hasResources, planIntake] = await Promise.all([
     getSllSidebarStages(),
     getSllCopy(),

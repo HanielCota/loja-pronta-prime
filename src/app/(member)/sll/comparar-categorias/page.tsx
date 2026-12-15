@@ -152,15 +152,11 @@ export default async function CategoryPage({
                 <p className="mt-2 text-body text-muted-foreground">{experiment.result.message}</p>
                 {experiment.result.source ? (
                   <p className="mt-2 text-body text-muted-foreground">
-                    Fonte: {experiment.result.source}. Período:{' '}
-                    {new Date(experiment.result.start!).toLocaleString('pt-BR', {
-                      timeZone: 'America/Sao_Paulo',
-                    })}{' '}
-                    a{' '}
-                    {new Date(experiment.result.end!).toLocaleString('pt-BR', {
-                      timeZone: 'America/Sao_Paulo',
-                    })}
-                    .
+                    Fonte: {experiment.result.source}.
+                    {/* Resultado salvo sem período não mostra "Invalid Date". */}
+                    {experiment.result.start && experiment.result.end
+                      ? ` Período: ${periodDate(experiment.result.start)} a ${periodDate(experiment.result.end)}.`
+                      : null}
                   </p>
                 ) : null}
                 {experiment.result.leftCtr != null && experiment.result.rightCtr != null ? (
@@ -207,4 +203,11 @@ export default async function CategoryPage({
       )}
     </SllPage>
   );
+}
+
+function periodDate(value: string | Date) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? 'data não informada'
+    : date.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 }

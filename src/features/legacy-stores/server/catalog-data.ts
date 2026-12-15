@@ -22,7 +22,7 @@ import {
   user,
 } from '@/server/db/schema';
 import { databaseErrorMetadata } from '@/server/db/error';
-import { VISIT_MINUTES } from '@/features/staff/visit-window';
+import { VISIT_MINUTES } from '@/lib/visit-window';
 
 type Client = Pick<PoolClient, 'query'>;
 

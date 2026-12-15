@@ -8,7 +8,7 @@ import {
   hasCurrentAdminSession,
   type AdminSessionActor,
 } from '@/features/admin/server/current-session';
-import { hasAdminRole } from '@/features/admin/access';
+import { hasAdminRole } from '@/lib/account-roles';
 import { errorMetadata } from '@/lib/error-metadata';
 import { db } from '@/server/db';
 import { leadActivities, leads, user } from '@/server/db/schema';

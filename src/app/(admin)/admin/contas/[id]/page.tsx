@@ -17,7 +17,7 @@ import {
   AccountTemporaryPasswordForm,
 } from '@/features/admin/components/account-forms';
 import { ProductAccessManager } from '@/features/admin/components/product-access-manager';
-import { hasAdminRole, isStudentRole } from '@/features/admin/access';
+import { hasAdminRole, isStudentRole } from '@/lib/account-roles';
 import { productLabel } from '@/features/admin/account-labels';
 import { requireAdmin } from '@/features/admin/server/access';
 import { ImpersonateButton } from '@/features/staff/components/impersonate-button';

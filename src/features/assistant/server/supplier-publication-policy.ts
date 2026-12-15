@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from '@/config/feature-flags';
 import { z } from 'zod';
 
 const pilotSchema = z.strictObject({
@@ -34,6 +35,6 @@ export function canPrepareSupplierFeed(userId: string, shopId?: number) {
 export function canPublishSupplierOffers(userId: string, shopId?: number) {
   const pilot = supplierPublicationPilot();
   return pilot === undefined
-    ? process.env.SHOPEE_PUBLICATION_ENABLED === 'true'
+    ? isFeatureEnabled('SHOPEE_PUBLICATION_ENABLED')
     : matchesPilot(pilot, userId, shopId);
 }

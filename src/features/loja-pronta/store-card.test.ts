@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { STORE_PHASES } from '@/config/store-phases';
-import { storeChooserCard } from './store-card';
+import { automaticStoreChooserCard, storeChooserCard } from './store-card';
 
 describe('storeChooserCard', () => {
   test('a stopped logo points to support instead of promising automatic creation', () => {
@@ -57,5 +57,35 @@ describe('storeChooserCard', () => {
     expect(storeChooserCard(4, { deliveryStatus: 'available' }).status.href).toBe(
       '/loja-pronta/entrega',
     );
+  });
+});
+
+describe('automaticStoreChooserCard', () => {
+  test('aponta para /minha-loja e segue o passo de lá', () => {
+    expect(automaticStoreChooserCard('shopee')).toMatchObject({
+      status: { label: 'Ligue sua conta da Shopee', href: '/minha-loja' },
+      waitsOnStudent: true,
+      inPreparation: false,
+    });
+    expect(automaticStoreChooserCard('building')).toMatchObject({
+      waitsOnStudent: false,
+      inPreparation: true,
+    });
+  });
+
+  test('não fala de “em breve” nem de contato do suporte', () => {
+    for (const step of [
+      'preparing',
+      'needs_support',
+      'confirm_owner',
+      'terms',
+      'shopee',
+      'building',
+      'live',
+      'failed',
+    ] as const) {
+      const { status } = automaticStoreChooserCard(step);
+      expect(`${status.label} ${status.detail}`).not.toMatch(/em breve|vai falar com você/);
+    }
   });
 });

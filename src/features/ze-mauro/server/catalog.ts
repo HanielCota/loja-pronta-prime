@@ -9,7 +9,7 @@ import {
   requireProduct,
   requireStudent,
 } from '@/features/products/server/access';
-import { hasAdminRole } from '@/features/admin/access';
+import { hasAdminRole } from '@/lib/account-roles';
 import { getStudentExperience } from '@/features/sll/server/experience';
 import { isZeComplementaryPlatform } from '@/features/sll/course-platform';
 import { db } from '@/server/db';

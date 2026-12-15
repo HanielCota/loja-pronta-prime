@@ -3,7 +3,7 @@
 import { useState, useTransition, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { leaveVisit, leaveVisitForm } from '@/features/staff/server/visit-actions';
-import { STAFF_HOME } from '../visit-window';
+import { STAFF_HOME } from '@/lib/visit-window';
 
 /**
  * "Voltar ao painel": encerra a visita e recarrega a página inteira no painel do suporte. Se a

@@ -7,6 +7,9 @@ import { getSllPublishedResources } from '@/features/sll/server/catalog';
 import { getSllLessonViewer } from '@/features/sll/server/lesson-viewer';
 import { safeSllReturnHref, sllLessonHref } from '@/features/sll/lesson-navigation';
 import { SellBridgeAccessLink } from '@/features/sellbridge/server/access-link';
+import { hasSllNewArea } from '@/features/sll/server/new-area';
+import { getSllJourney } from '@/features/sll/server/journey';
+import { findSllJourneyPlace, sllJourneyLessonHref } from '@/features/sll/journey';
 
 export const metadata: Metadata = { title: 'Aula do SLL' };
 
@@ -25,6 +28,14 @@ export default async function SllLessonPage({
   if (!data) notFound();
   // Links antigos continuam abrindo a mesma aula, agora dentro da trilha de boas-vindas.
   if (data.track.kind === 'welcome') redirect(sllLessonHref('welcome', data.lesson.id));
+  // Área nova: as aulas da jornada (incluindo as 2 de envio) abrem na tela nova.
+  if (
+    data.track.kind === 'method' &&
+    (await hasSllNewArea()) &&
+    findSllJourneyPlace((await getSllJourney()).journey, data.lesson.id)
+  ) {
+    redirect(sllJourneyLessonHref(data.lesson.id));
+  }
   const isMethodLesson = data.track.kind === 'method';
   const isSupplierLesson =
     isMethodLesson && data.stage.slug === 'etapa-1' && data.module.slug === 'passo-2';

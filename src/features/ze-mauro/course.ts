@@ -1,3 +1,4 @@
+import { readBlockData } from '@/lib/learning-block-data';
 import inventory from '../../../data/ze-mauro/course.json';
 import { pandaVideoId } from '@/features/sll/panda-video';
 import { lessonPublicationIssue } from '@/features/admin/publication-rules';
@@ -67,9 +68,9 @@ export function zeCourseModuleAnchors(
 
 export function zeLessonVideo(blocks: Array<{ kind: string; data: unknown }>) {
   for (const block of blocks) {
-    if (block.kind !== 'video' || !block.data || typeof block.data !== 'object') continue;
-    const data = block.data as Record<string, unknown>;
-    if (data.provider === 'pandavideo' && typeof data.videoId === 'string') {
+    const data = readBlockData(block.kind, block.data);
+    if (data?.kind !== 'video') continue;
+    if (data.provider === 'pandavideo' && data.videoId !== undefined) {
       const videoId = pandaVideoId(data.videoId);
       if (videoId) return { provider: 'pandavideo', videoId };
     }

@@ -103,8 +103,9 @@ export function setupClaimAllowed(input: {
 }
 
 export const NEEDS_SUPPORT_MESSAGE =
-  'Estamos preparando sua conta. Nosso suporte vai falar com você.';
-export const SETUP_FAILED_MESSAGE = 'Não conseguimos publicar agora. Nosso suporte já foi avisado.';
+  'Sua conta precisa de uma conferência antes de continuar. Toque em "Falar com o suporte" e conte o que aconteceu.';
+export const SETUP_FAILED_MESSAGE =
+  'Não conseguimos publicar agora. Abra um chamado em "Falar com o suporte" para resolver.';
 
 const shopeeFailures: Record<string, string> = {
   denied:

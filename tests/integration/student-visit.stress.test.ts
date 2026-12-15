@@ -76,7 +76,7 @@ const { getSessionState, getVisit } = await import('@/features/auth/server/sessi
 const { runAsStudent } = await import('@/features/staff/server/impersonation');
 const { leaveVisit, startVisit } = await import('@/features/staff/server/visit-actions');
 const { POST: presence } = await import('@/app/api/presence/route');
-const { ADMIN_PLUGIN_PATHS } = await import('@/features/auth/auth-roles');
+const { ADMIN_PLUGIN_PATHS } = await import('@/lib/auth-roles');
 
 const password = 'senha de estresse da equipe';
 const users: string[] = [];

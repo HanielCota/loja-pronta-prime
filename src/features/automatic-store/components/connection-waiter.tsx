@@ -6,10 +6,13 @@ import { useEffect, useState } from 'react';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { checkShopeeConnectionAction } from '../server/actions';
 import { PendingSubmit } from './pending-submit';
-import { AUTOMATIC_STORE_PATH, type StoreProgress } from '../journey';
+import { AUTOMATIC_STORE_PATH } from '../journey';
+import { asRecord } from '@/lib/as-record';
 
 const POLL_EVERY_IN_MS = 3_000;
 const WAIT_LIMIT_IN_MS = 60_000;
+/** A última conferência, depois do prazo, não pode deixar a tela esperando para sempre. */
+const RECOVERY_TIMEOUT_IN_MS = 15_000;
 
 /**
  * "Ligando sua loja...": pergunta à Loja Pronta a cada 3 s se o aviso da loja ligada chegou. Depois
@@ -25,14 +28,20 @@ export function ConnectionWaiter() {
     const recovery = new AbortController();
     let pending = false;
     async function check(recover: boolean) {
-      const signal = recover ? recovery.signal : controller.signal;
+      // Na recuperação, o prazo próprio vale junto com a saída da tela; estourar o prazo cai no
+      // mesmo `catch` de uma rede fora do ar.
+      const signal = recover
+        ? AbortSignal.any([recovery.signal, AbortSignal.timeout(RECOVERY_TIMEOUT_IN_MS)])
+        : controller.signal;
       try {
         const response = await fetch('/api/sellbridge/progress' + (recover ? '?recuperar=1' : ''), {
           cache: 'no-store',
           signal,
         });
         if (!response.ok) return;
-        const progress = (await response.json()) as StoreProgress | null;
+        const body: unknown = await response.json();
+        // Qualquer valor preenchido conta como andamento; os campos que faltam ficam indefinidos.
+        const progress = body ? asRecord(body) : null;
         if (
           !signal.aborted &&
           progress &&

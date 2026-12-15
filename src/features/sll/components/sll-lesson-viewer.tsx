@@ -1,5 +1,7 @@
 'use client';
 
+import { asRecord } from '@/lib/as-record';
+import { responseMessage } from '@/lib/response-message';
 import { useActionState, useEffect, useRef, useState, type MouseEvent } from 'react';
 import Link from 'next/link';
 import {
@@ -195,12 +197,12 @@ export function SllLessonViewer({
       cache: 'no-store',
     })
       .then(async (response) => {
-        const result = await response.json();
-        if (active && (!response.ok || !result.saved))
+        const result: unknown = await response.json();
+        // Sem objeto na resposta, cai no mesmo aviso de falha do `catch` abaixo.
+        if (typeof result !== 'object' || result === null) throw new Error('Resposta inválida.');
+        if (active && (!response.ok || !asRecord(result).saved))
           setViewMessage(
-            typeof result.message === 'string'
-              ? result.message
-              : 'Não foi possível registrar a abertura da aula.',
+            responseMessage(result) ?? 'Não foi possível registrar a abertura da aula.',
           );
       })
       .catch(() => {

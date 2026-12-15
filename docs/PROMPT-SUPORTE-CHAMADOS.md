@@ -42,7 +42,7 @@
   do painel da Loja Pronta (`src/features/loja-pronta/components/store-panel.tsx`) e no aviso de
   acesso vencendo (`TEAM_WHATSAPP` em `src/config/support.ts`).
 - **Papéis:** só `admin` e aluna. `user.role` é texto separado por vírgula (`hasAdminRole` em
-  `src/features/admin/access.ts`). `requireAdmin(path)` devolve 404
+  `src/lib/account-roles.ts`). `requireAdmin(path)` devolve 404
   (`src/features/admin/server/access.ts`). Sem matriz de permissões. Cadastro público fechado
   (`disableSignUp: true`); contas vêm da Hotmart ou do admin.
 - **E-mail:** Resend por `fetch` em `src/server/auth/emails.ts`, só de autenticação
@@ -94,7 +94,7 @@
 | todo o resto do admin de hoje                                  |           |            | ✓             |
 
 - Papéis novos em `user.role`: `support_agent` e `support_supervisor` (o `admin` continua). Leia e
-  escreva só pelas funções de `src/features/admin/access.ts` (o campo aceita vários papéis). Equipe
+  escreva só pelas funções de `src/lib/account-roles.ts` (o campo aceita vários papéis). Equipe
   que também tem produto continua sendo aluna desse produto.
 - Matriz como função pura testada: `src/features/support/staff-access.ts` (`hasStaffPermission`,
   `isStaffRole`, `staffRoleLabel`).

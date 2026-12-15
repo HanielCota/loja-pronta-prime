@@ -1,8 +1,9 @@
+import { isFeatureEnabled } from '@/config/feature-flags';
 import { and, asc, eq, exists, gt, gte, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { createHash, randomUUID } from 'node:crypto';
 import { getTableColumns } from 'drizzle-orm';
 import type { SelectedFields } from 'drizzle-orm/pg-core';
-import { hasAdminRole } from '@/features/admin/access';
+import { hasAdminRole } from '@/lib/account-roles';
 import { db } from '@/server/db';
 import {
   assistedDeliveries,
@@ -89,9 +90,9 @@ export function deliveryConfiguration() {
 
 export function newAssistedDeliveryPilot() {
   if (
-    process.env.SHOPEE_ASSISTED_DELIVERY_ENABLED !== 'true' ||
-    process.env.SHOPEE_PUBLICATION_ENABLED === 'true' ||
-    process.env.SHOPEE_BRAND_PUBLICATION_ENABLED === 'true'
+    !isFeatureEnabled('SHOPEE_ASSISTED_DELIVERY_ENABLED') ||
+    isFeatureEnabled('SHOPEE_PUBLICATION_ENABLED') ||
+    isFeatureEnabled('SHOPEE_BRAND_PUBLICATION_ENABLED')
   )
     return null;
   const config = deliveryConfiguration();

@@ -1,7 +1,7 @@
 import { headers } from 'next/headers';
 import { cache } from 'react';
 import { auth } from '@/server/auth/auth';
-import { isVisitOver } from '@/features/staff/visit-window';
+import { isVisitOver } from '@/lib/visit-window';
 
 export { needsFirstPassword } from '../first-password';
 

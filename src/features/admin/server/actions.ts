@@ -1,5 +1,6 @@
 'use server';
 
+import { readBlockData } from '@/lib/learning-block-data';
 import { parseManualAccessTerm } from '@/features/products/manual-access-term';
 import { grantProductAccess, revokeProductAccess } from '@/features/products/server/manual-access';
 
@@ -271,15 +272,7 @@ export async function changeStudentProductAccess(
   revalidatePath('/perfil');
   revalidatePath('/');
   return {
-    message: outcome.changed
-      ? action === 'granted'
-        ? expiresAt! <= new Date()
-          ? 'Prazo vencido registrado. Esta liberação não dá acesso. Outras compras válidas continuam sendo respeitadas.'
-          : 'Prazo do acesso salvo e alteração registrada. Outras compras válidas continuam sendo respeitadas.'
-        : 'Acesso removido e alteração registrada.'
-      : action === 'granted'
-        ? 'Essa conta já tinha esse acesso. Nenhuma alteração foi feita.'
-        : 'Essa conta já não tinha esse acesso. Nenhuma alteração foi feita.',
+    message: productAccessMessage(outcome.changed, action, expiresAt),
     saved: outcome.changed,
     currentAccess: outcome.currentAccess,
   };
@@ -437,9 +430,10 @@ export async function saveLearningLesson(
           if (!edited.id) return false;
           const original = editableBlocks.find((block) => block.id === edited.id);
           if (!original || original.kind !== edited.kind) return true;
+          const data = readBlockData(original.kind, original.data);
           return (
             (edited.kind === 'file' || edited.kind === 'image') &&
-            typeof (original.data as Record<string, unknown>).storageKey !== 'string'
+            ((data?.kind !== 'file' && data?.kind !== 'image') || data.storageKey === undefined)
           );
         });
         if (materialChanged)
@@ -848,4 +842,22 @@ export async function getAdminDashboard() {
 
 export async function changeStudentPresenceVisibility(form: FormData): Promise<void> {
   return changePresenceVisibility(form);
+}
+
+/** A frase que o admin lê depois de liberar ou remover um acesso. */
+function productAccessMessage(
+  changed: boolean,
+  action: string,
+  expiresAt: Date | null | undefined,
+) {
+  if (!changed) {
+    return action === 'granted'
+      ? 'Essa conta já tinha esse acesso. Nenhuma alteração foi feita.'
+      : 'Essa conta já não tinha esse acesso. Nenhuma alteração foi feita.';
+  }
+  if (action !== 'granted') return 'Acesso removido e alteração registrada.';
+  if (expiresAt && expiresAt <= new Date()) {
+    return 'Prazo vencido registrado. Esta liberação não dá acesso. Outras compras válidas continuam sendo respeitadas.';
+  }
+  return 'Prazo do acesso salvo e alteração registrada. Outras compras válidas continuam sendo respeitadas.';
 }

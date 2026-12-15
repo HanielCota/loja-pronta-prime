@@ -1,3 +1,4 @@
+import { readBlockData } from '@/lib/learning-block-data';
 import { storageKeyVersion } from '@/lib/storage-version';
 import { toSafeWebUrl } from '@/lib/urls';
 
@@ -8,7 +9,8 @@ export function contentPreviewData(
   kind: ContentPreviewKind,
   data: unknown,
 ): Record<string, string> {
-  if (typeof data !== 'object' || data === null) return {};
+  const block = readBlockData(kind, data);
+  if (!block) return {};
 
   const fields = {
     text: ['text'],
@@ -18,7 +20,7 @@ export function contentPreviewData(
     image: ['alt'],
   } satisfies Record<ContentPreviewKind, string[]>;
 
-  const values = data as Record<string, unknown>;
+  const values: Record<string, unknown> = block;
   const preview: Record<string, string> = {};
 
   for (const field of fields[kind]) {

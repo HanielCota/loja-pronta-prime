@@ -179,8 +179,8 @@ function StorePathStep({
             O que você quer fazer?
           </h2>
           <p className="text-body text-pretty text-muted-foreground">
-            Conectar usa uma conta que você já tem. Começar montagem leva para a jornada automática
-            da Loja Pronta, feita por você passo a passo.
+            Conectar usa uma conta que você já tem. Começar montagem abre a Loja Pronta: a
+            plataforma cria a marca da sua loja e guia cada passo na Shopee.
           </p>
         </div>
       </section>
@@ -244,7 +244,7 @@ function StorePathStep({
                 ? 'Não foi possível verificar se já existe uma montagem nesta conta. Tente novamente antes de começar.'
                 : assembly
                   ? `Sua loja ${assembly.name} está em ${assembly.phaseTitle}. A Loja Pronta guarda onde você parou.`
-                  : 'Você monta sua loja na Shopee com nome, marca e próximos passos guiados.'}
+                  : 'A plataforma cria o nome e a marca da sua loja e guia os próximos passos na Shopee.'}
             </p>
           </div>
           {hasLoadFailure ? (
@@ -267,7 +267,7 @@ function StorePathStep({
               </p>
               <Button asChild className="mt-auto" variant="soft">
                 <a href={checkoutUrl} target="_blank" rel="noreferrer">
-                  Conhecer a Loja Pronta<span className="sr-only"> (abre em outra aba)</span>
+                  Ver a oferta da Loja Pronta<span className="sr-only"> (abre em outra aba)</span>
                 </a>
               </Button>
             </>

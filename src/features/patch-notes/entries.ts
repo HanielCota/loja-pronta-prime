@@ -13,6 +13,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-15',
     changes: [
       {
+        kind: 'Novo',
+        title: 'Nova área do SLL em prévia',
+        description:
+          'A área do SLL ganhou um novo caminho: “Minha jornada” com a loja no ar em 4 passos, Plano de vendas, Mentalidade Soberana, Biblioteca com busca, Cursos complementares e Ferramentas separadas pelo que você quer fazer. Todas as aulas ficam abertas. Por enquanto, só administradores e os e-mails liberados para revisão veem a área nova. As alunas continuam na área atual até a aprovação.',
+      },
+      {
         kind: 'Correção',
         title: 'Custos e taxas na calculadora da Shopee',
         description:
@@ -29,6 +35,54 @@ export const patchNotes: readonly PatchNoteDay[] = [
         title: 'Navegação nos formulários e nos cursos',
         description:
           'Quando faltam várias escolhas em um formulário, o foco vai para a primeira. No painel, o leitor de tela anuncia os botões de ordenar e destacar cursos com o mesmo texto que aparece na tela.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Só o dono da plataforma muda contas da equipe',
+        description:
+          'Após a atualização, um administrador comum não consegue mais trocar o e-mail, a função, o bloqueio ou as sessões de outra pessoa da equipe, nem criar uma conta já como admin. Só os donos da plataforma fazem isso, e a conta de um dono só é mudada por ele mesmo. Ao trocar o e-mail de alguém da equipe, o novo e-mail precisa ser confirmado. Essas mudanças ficam registradas no histórico da equipe. Contas de alunas continuam com os administradores.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Textos do SLL sem promessa de prazo ou de ganho',
+        description:
+          'Após a atualização, a área do SLL deixa de prometer a loja “no ar em 7 dias”, “em 10 minutos” ou “vendendo”, e o vídeo da Pri passa a se chamar “Como a Pri começou: do CLT à própria loja”, sem o valor de faturamento. Títulos editados no painel continuam como estão. A Mentora Pri aparece como assistente de IA no ChatGPT, e os caminhos de navegação da área nova mostram só o nome da tela.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Avisos da Loja Pronta sem contato que não acontece',
+        description:
+          'Após a atualização, quando a conta precisar de conferência ou a publicação falhar, a tela pede para abrir um chamado em “Falar com o suporte”, em vez de dizer que o suporte vai entrar em contato. O cartão da Loja Pronta no menu e a oferta dentro do SLL descrevem a jornada atual, em que a plataforma cria a marca e guia cada passo.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Anúncios para comparar ficam prontos mais rápido',
+        description:
+          'Após a atualização, ao criar anúncios para comparar, a plataforma confere até cinco produtos da Shopee ao mesmo tempo, em vez de um por vez. Com muitos produtos, o envio termina bem antes. Se um preço tiver mudado, nada é gravado e o aviso pede para conferir de novo.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Cartão da Loja Pronta no menu segue a loja automática',
+        description:
+          'Após a atualização, quem está no caminho automático da Loja Pronta vê no menu o passo real da loja (ligar a Shopee, montando, no ar ou com problema), o mesmo de “Minha loja”, em vez das fases antigas.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Textos sem prazo nem promessa que a plataforma não garante',
+        description:
+          'Após a atualização, “Minha loja” não diz mais que algo “leva só alguns minutos” e avisa que as vendas não chegam na hora. O e-mail de primeira senha diz o que a aluna encontra ao entrar. A dica de avaliações do Plano de vendas não sugere mais desconto em troca de avaliação, o que a Shopee proíbe. A comunidade, as boas-vindas da Loja Pronta e a oferta dentro do SLL também foram ajustadas.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Preço apagado e período de comparação',
+        description:
+          'Após a atualização, se a aluna apagar o preço ao publicar um produto recuperado e voltar à tela, o campo continua vazio em vez de mostrar o preço antigo. Em “Comparar categorias”, um resultado sem período não mostra mais “Invalid Date”.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Mais proteção e estabilidade',
+        description:
+          'Após a atualização, o site só roda scripts do próprio endereço. Consultas presas ao banco são encerradas depois de 2 minutos, e o processo de tarefas em segundo plano fecha a conexão com o banco direito ao reiniciar. No painel, um envio de vídeo ou imagem que trava por mais de 10 minutos para e mostra “O envio demorou demais. Confira a internet e tente de novo.”, em vez de deixar o botão ocupado para sempre.',
       },
     ],
   },

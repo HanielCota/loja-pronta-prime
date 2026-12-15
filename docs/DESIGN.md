@@ -541,6 +541,34 @@ o tema escuro e o alto contraste.
   eligible buyers when the lesson is unlocked. Existing course and dashboard actions keep
   their visual priority.
 
+#### New SLL area (December 2026 preview)
+
+- On December 15, 2026, the owner approved a new SLL layout from Pri's review deck to cut
+  refunds (35% in SLL). It runs beside the current area: `SLL_NEW_AREA=preview` shows it only to
+  admins and the emails in `SLL_NEW_AREA_PREVIEW_EMAILS`; `on` shows it to every buyer and `off`
+  hides it. The warm SLL theme, cards and tokens stay the same.
+- The rail has text-only links in four groups: Sua jornada (Minha jornada, Plano de vendas), Sua
+  loja (Painel, Minhas lojas), Aprender mais (Mentalidade Soberana, Biblioteca, Cursos
+  complementares, Ferramentas) and Apoio (Comunidade, Mentoria ao vivo). Comece aqui leaves the
+  rail; Loja Pronta and the Zé Mauro course stay in "Outras áreas" at the end.
+- Minha jornada (`/sll/jornada`) is Missão 1: the 13 lessons of the old Etapa 1 in four steps, a
+  purple breadcrumb, one progress bar, step cards with "Concluído" and "Você está aqui" badges,
+  and a "Momento Soberana" strip (amber start border, `border-warning`) after each step. The
+  right column holds the first-order card and "Depois do Passo 4". The two shipping lessons
+  live there and in Biblioteca > Pedido.
+- Journey lessons (`/sll/jornada/aula/<id>`) keep the video and "Sobre a aula" card. The right
+  column changes with the place: the whole mission and "Travou em alguma coisa?" on the first
+  lesson; the step's lessons and "Para usar nesta aula" (lesson tools, Mentora Pri, support) in
+  the middle; the last Momento, "Para onde ir agora" and the first-order card on the last
+  lesson. "Marcar como concluída e seguir" is a plain form, so it works without JavaScript.
+  First access to the dashboard opens "Comece por aqui". Every lesson is open.
+- Plano de vendas, Mentalidade Soberana, Biblioteca, Cursos complementares and Ferramentas reuse
+  the same header and cards. Biblioteca drops the required-lesson counter, Ferramentas hides
+  Fornecedores and "em breve" materials, and Cursos lists only ready TikTok and Mercado Livre
+  lessons. The Blindada course moves to Mentalidade Soberana.
+- Old routes (Comece aqui, Método, Etapas 1 to 3, journey lessons under `/sll/aula`) redirect to
+  the new screens for members who see the new area.
+
 ### Painel admin
 
 - Store templates (`/admin/modelos-de-loja`, added at the owner's request on 2026-12-09) reuse the

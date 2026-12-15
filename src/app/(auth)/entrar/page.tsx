@@ -6,7 +6,7 @@ import { BrandCard } from '@/components/brand/brand-card';
 import { CardHeading } from '@/components/brand/card-heading';
 import { LoginForm } from '@/features/auth/components/login-form';
 import { EMAIL_CONFIRMED_REASON, parseLoginReason } from '@/features/auth/login-reason';
-import { sanitizeRedirect } from '@/features/auth/redirect';
+import { sanitizeRedirect } from '@/lib/redirect';
 import { resolvePostLoginPath } from '@/features/auth/server/post-login';
 import { getActiveSession, needsFirstPassword } from '@/features/auth/server/session';
 import { reportAuthError } from '@/server/auth/report-error';
