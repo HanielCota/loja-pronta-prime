@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from '@/config/feature-flags';
 import { z } from 'zod';
 import { readLimitedBody } from '@/lib/request-body';
 import { BLING_API_URL, blingConfigurationSchema, type BlingConfiguration } from '../model';
@@ -13,7 +14,7 @@ export function getBlingConfiguration() {
   }
 
   // Only name invalid settings because their values may contain credentials.
-  if (process.env.BLING_ENABLED === 'true' && !reportedIncompleteConfiguration) {
+  if (isFeatureEnabled('BLING_ENABLED') && !reportedIncompleteConfiguration) {
     reportedIncompleteConfiguration = true;
     const invalid = result.error.issues.map((issue) => issue.path.join('.')).join(', ');
     console.error(`[bling] Enabled with incomplete configuration: ${invalid}`);

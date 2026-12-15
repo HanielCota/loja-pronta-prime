@@ -8,7 +8,7 @@ import { consumeAttempt } from '@/server/auth/rate-limit';
 import { reportAuthError } from '@/server/auth/report-error';
 import { getClientRateLimitIdentity } from '@/server/request/client-ip';
 import { emailVerificationResultHref } from '../links';
-import { sanitizeRedirect } from '../redirect';
+import { sanitizeRedirect } from '@/lib/redirect';
 
 export async function submitEmailConfirmation(formData: FormData): Promise<void> {
   return runAsStudent('submitEmailConfirmation', async () => {

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { SHOPEE_CALLBACK_PATH } from '@/config/shopee';
 import { hasControlCharacters } from '@/lib/text';
-import { hasAdminRole } from '@/features/admin/access';
+import { hasAdminRole } from '@/lib/account-roles';
 
 // Zod can run this refinement on invalid URLs, so check before constructing one.
 const redirectUriSchema = z.url().refine((value) => {

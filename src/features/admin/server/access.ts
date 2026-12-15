@@ -1,8 +1,8 @@
 import { notFound, redirect } from 'next/navigation';
 import { authHref } from '@/features/auth/links';
 import { getSessionState, needsFirstPassword } from '@/features/auth/server/session';
-import { VISIT_OVER_PATH } from '@/features/staff/visit-window';
-import { hasAdminRole } from '../access';
+import { VISIT_OVER_PATH } from '@/lib/visit-window';
+import { hasAdminRole } from '@/lib/account-roles';
 
 /** Confere a permissão no servidor; páginas e futuras ações administrativas devem usar esta guarda. */
 export async function requireAdmin(path = '/admin') {

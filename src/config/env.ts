@@ -43,6 +43,13 @@ const envSchema = z
      * convidam, mudam o cargo ou bloqueiam pessoas da equipe. Vazio: ninguém mexe na equipe.
      */
     PLATFORM_OWNER_EMAILS: z.string().default(''),
+    /**
+     * Área nova do SLL (Minha jornada). `preview`: só admins e os e-mails da lista abaixo olham
+     * antes de trocar; `on`: todas as alunas; `off`: só a área antiga.
+     */
+    SLL_NEW_AREA: z.enum(['off', 'preview', 'on']).default('preview'),
+    /** E-mails separados por vírgula que veem a área nova durante a prévia. */
+    SLL_NEW_AREA_PREVIEW_EMAILS: z.string().max(4000).default(''),
     /** Os arquivos (o logo gerado) ficam sempre no bucket S3, em dev e em produção. */
     S3_ENDPOINT: z.url().optional(),
     S3_REGION: z.string().min(1).default('us-east-1'),
@@ -80,6 +87,8 @@ const BUILD_PLACEHOLDERS: Env = {
   S3_REGION: 'us-east-1',
   S3_FORCE_PATH_STYLE: 'false',
   PLATFORM_OWNER_EMAILS: '',
+  SLL_NEW_AREA: 'preview',
+  SLL_NEW_AREA_PREVIEW_EMAILS: '',
 };
 
 function loadEnv(): Env {

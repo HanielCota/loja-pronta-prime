@@ -17,6 +17,7 @@ import { getSllTrackProgress, readSllTrackProgress } from './progress';
 import { storageKeyVersion } from '@/lib/storage-version';
 import { isSafeContentDestination } from '@/lib/urls';
 import { isProgressId } from '../progress-rules';
+import { LEARNING_TRACK_KINDS } from '@/features/admin/structure-types';
 import { SLL_CONTENT_SECONDS, SLL_CONTENT_TAG } from './content-cache';
 import { requireSllResourceAccess } from './resource-access';
 
@@ -70,7 +71,7 @@ export async function* walkSllCourseProgress() {
     return;
   }
 
-  for (const kind of ['welcome', 'method', 'complementary_course'] as const) {
+  for (const kind of LEARNING_TRACK_KINDS) {
     const published = await readTrackIndex(kind);
     // The welcome player only opens the first published welcome track.
     const tracks = kind === 'welcome' ? published.slice(0, 1) : published;

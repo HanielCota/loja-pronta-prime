@@ -1,7 +1,11 @@
 import type { EditorIntent } from './editor-intent';
 
-export type LearningNodeKind = 'track' | 'stage' | 'module' | 'lesson';
-export type LearningTrackKind = 'welcome' | 'method' | 'complementary_course';
+/** Níveis do conteúdo, do mais alto ao mais baixo. Esta lista é a única fonte dos tipos abaixo. */
+export const LEARNING_NODE_KINDS = ['track', 'stage', 'module', 'lesson'] as const;
+export type LearningNodeKind = (typeof LEARNING_NODE_KINDS)[number];
+/** Áreas onde uma trilha aparece, na ordem em que o catálogo as percorre. */
+export const LEARNING_TRACK_KINDS = ['welcome', 'method', 'complementary_course'] as const;
+export type LearningTrackKind = (typeof LEARNING_TRACK_KINDS)[number];
 /** `field` diz qual campo causou o erro, para ligar a mensagem a ele (aria-describedby). */
 export type StructureActionState = {
   message: string;

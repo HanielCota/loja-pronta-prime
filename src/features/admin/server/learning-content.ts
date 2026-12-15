@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { zeLessonVideo } from '@/features/ze-mauro/course';
 import { contentPreviewData } from '../content-preview';
+import { LEARNING_NODE_KINDS } from '../structure-types';
 import {
   learningContentBlocks,
   learningLessons,
@@ -68,83 +69,93 @@ export async function getAdminLearningContent() {
     }),
     db.query.learningNodeDrafts.findMany({
       columns: { kind: true, nodeId: true, data: true },
-      where: inArray(learningNodeDrafts.kind, ['track', 'stage', 'module', 'lesson']),
+      where: inArray(learningNodeDrafts.kind, LEARNING_NODE_KINDS),
     }),
     db.query.learningNodeHistory.findMany({
       columns: { kind: true, nodeId: true },
-      where: inArray(learningNodeHistory.kind, ['track', 'stage', 'module', 'lesson']),
+      where: inArray(learningNodeHistory.kind, LEARNING_NODE_KINDS),
     }),
   ]);
 
   const byKey = new Map(drafts.map((draft) => [`${draft.kind}:${draft.nodeId}`, draft.data]));
   const historyKeys = new Set(history.map((item) => `${item.kind}:${item.nodeId}`));
 
-  return tracks.map((track) => ({
-    ...track,
-    title: byKey.get(`track:${track.id}`)?.title ?? track.title,
-    description:
-      byKey.get(`track:${track.id}`)?.description === undefined
-        ? track.description
-        : byKey.get(`track:${track.id}`)!.description!,
-    coverStorageKey:
-      byKey.get(`track:${track.id}`)?.coverStorageKey === undefined
-        ? track.coverStorageKey
-        : byKey.get(`track:${track.id}`)!.coverStorageKey!,
-    coverAlt:
-      byKey.get(`track:${track.id}`)?.coverAlt === undefined
-        ? track.coverAlt
-        : byKey.get(`track:${track.id}`)!.coverAlt!,
-    hasDraft: byKey.has(`track:${track.id}`),
-    hasHistory: historyKeys.has(`track:${track.id}`),
-    stages: track.stages.map((stage) => ({
-      ...stage,
-      title: byKey.get(`stage:${stage.id}`)?.title ?? stage.title,
+  // Um campo presente no rascunho vale mesmo quando é `null` (a administradora apagou o valor);
+  // só a ausência (`undefined`) volta para a versão publicada.
+  return tracks.map((track) => {
+    const trackDraft = byKey.get(`track:${track.id}`);
+    return {
+      ...track,
+      title: trackDraft?.title ?? track.title,
       description:
-        byKey.get(`stage:${stage.id}`)?.description === undefined
-          ? stage.description
-          : byKey.get(`stage:${stage.id}`)!.description!,
-      hasDraft: byKey.has(`stage:${stage.id}`),
-      hasHistory: historyKeys.has(`stage:${stage.id}`),
-      modules: stage.modules.map((group) => ({
-        ...group,
-        title: byKey.get(`module:${group.id}`)?.title ?? group.title,
-        publishedTitle: track.expert === 'ze' && group.status === 'published' ? group.title : null,
-        description:
-          byKey.get(`module:${group.id}`)?.description === undefined
-            ? group.description
-            : byKey.get(`module:${group.id}`)!.description!,
-        hasDraft: byKey.has(`module:${group.id}`),
-        hasHistory: historyKeys.has(`module:${group.id}`),
-        lessons: group.lessons.map((lesson) => ({
-          ...lesson,
-          title: byKey.get(`lesson:${lesson.id}`)?.title ?? lesson.title,
+        trackDraft?.description === undefined ? track.description : trackDraft.description,
+      coverStorageKey:
+        trackDraft?.coverStorageKey === undefined
+          ? track.coverStorageKey
+          : trackDraft.coverStorageKey,
+      coverAlt: trackDraft?.coverAlt === undefined ? track.coverAlt : trackDraft.coverAlt,
+      hasDraft: byKey.has(`track:${track.id}`),
+      hasHistory: historyKeys.has(`track:${track.id}`),
+      stages: track.stages.map((stage) => {
+        const stageDraft = byKey.get(`stage:${stage.id}`);
+        return {
+          ...stage,
+          title: stageDraft?.title ?? stage.title,
           description:
-            byKey.get(`lesson:${lesson.id}`)?.description === undefined
-              ? lesson.description
-              : byKey.get(`lesson:${lesson.id}`)!.description!,
-          durationMinutes:
-            byKey.get(`lesson:${lesson.id}`)?.durationMinutes === undefined
-              ? lesson.durationMinutes
-              : byKey.get(`lesson:${lesson.id}`)!.durationMinutes!,
-          countsTowardProgress:
-            byKey.get(`lesson:${lesson.id}`)?.countsTowardProgress ?? lesson.countsTowardProgress,
-          relatedLessonId:
-            byKey.get(`lesson:${lesson.id}`)?.relatedLessonId === undefined
-              ? lesson.relatedLessonId
-              : byKey.get(`lesson:${lesson.id}`)!.relatedLessonId!,
-          hasDraft: byKey.has(`lesson:${lesson.id}`),
-          videoComingSoon:
-            track.expert === 'ze' && lesson.status === 'published' && !zeLessonVideo(lesson.blocks),
-          hasHistory: historyKeys.has(`lesson:${lesson.id}`),
-          blocks: (byKey.get(`lesson:${lesson.id}`)?.blocks ?? lesson.blocks).map((block) => ({
-            id: block.id,
-            kind: block.kind,
-            data: contentPreviewData(block.kind, block.data),
-          })),
-        })),
-      })),
-    })),
-  }));
+            stageDraft?.description === undefined ? stage.description : stageDraft.description,
+          hasDraft: byKey.has(`stage:${stage.id}`),
+          hasHistory: historyKeys.has(`stage:${stage.id}`),
+          modules: stage.modules.map((group) => {
+            const moduleDraft = byKey.get(`module:${group.id}`);
+            return {
+              ...group,
+              title: moduleDraft?.title ?? group.title,
+              publishedTitle:
+                track.expert === 'ze' && group.status === 'published' ? group.title : null,
+              description:
+                moduleDraft?.description === undefined
+                  ? group.description
+                  : moduleDraft.description,
+              hasDraft: byKey.has(`module:${group.id}`),
+              hasHistory: historyKeys.has(`module:${group.id}`),
+              lessons: group.lessons.map((lesson) => {
+                const lessonDraft = byKey.get(`lesson:${lesson.id}`);
+                return {
+                  ...lesson,
+                  title: lessonDraft?.title ?? lesson.title,
+                  description:
+                    lessonDraft?.description === undefined
+                      ? lesson.description
+                      : lessonDraft.description,
+                  durationMinutes:
+                    lessonDraft?.durationMinutes === undefined
+                      ? lesson.durationMinutes
+                      : lessonDraft.durationMinutes,
+                  countsTowardProgress:
+                    lessonDraft?.countsTowardProgress ?? lesson.countsTowardProgress,
+                  relatedLessonId:
+                    lessonDraft?.relatedLessonId === undefined
+                      ? lesson.relatedLessonId
+                      : lessonDraft.relatedLessonId,
+                  hasDraft: byKey.has(`lesson:${lesson.id}`),
+                  videoComingSoon:
+                    track.expert === 'ze' &&
+                    lesson.status === 'published' &&
+                    !zeLessonVideo(lesson.blocks),
+                  hasHistory: historyKeys.has(`lesson:${lesson.id}`),
+                  blocks: (lessonDraft?.blocks ?? lesson.blocks).map((block) => ({
+                    id: block.id,
+                    kind: block.kind,
+                    data: contentPreviewData(block.kind, block.data),
+                  })),
+                };
+              }),
+            };
+          }),
+        };
+      }),
+    };
+  });
 }
 
 /** Load the lesson, its navigation and drafts in the same module for administrative preview. */

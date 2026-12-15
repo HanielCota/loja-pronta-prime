@@ -9,10 +9,9 @@ import { runAsStudent } from '@/features/staff/server/impersonation';
 import { consumeAttempt } from '@/server/auth/rate-limit';
 import { db } from '@/server/db';
 import { communityComments, communityPostLikes, communityPosts } from '@/server/db/schema';
+import { COMMUNITY_COMMENT_MAX_LENGTH, COMMUNITY_POST_MAX_LENGTH } from '@/lib/community-limits';
 import {
-  COMMUNITY_COMMENT_MAX_LENGTH,
   COMMUNITY_PATHS,
-  COMMUNITY_POST_MAX_LENGTH,
   communityPath,
   type CommunityCommentState,
   type CommunityPostState,

@@ -1,4 +1,4 @@
-import { hasAdminRole } from './access';
+import { hasAdminRole } from '@/lib/account-roles';
 
 export function canManagePresenceVisibility(account: {
   email: string;

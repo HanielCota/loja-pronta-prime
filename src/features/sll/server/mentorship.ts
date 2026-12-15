@@ -1,5 +1,5 @@
 import { asc, inArray } from 'drizzle-orm';
-import { hasAdminRole } from '@/features/admin/access';
+import { hasAdminRole } from '@/lib/account-roles';
 import { readProductAccess, requireStudent } from '@/features/products/server/access';
 import { db } from '@/server/db';
 import { mentorshipLessons, mentorshipLives } from '@/server/db/schema';

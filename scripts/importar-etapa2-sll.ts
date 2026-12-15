@@ -87,7 +87,7 @@ const optionalActions = [
   [
     'primeiras-avaliacoes',
     'Conseguir suas primeiras avaliações',
-    'Inclua cartão de agradecimento com QR. Envie mensagem 3 dias após a entrega, peça avaliação honesta sem pedir 5 estrelas, ofereça cupom de 10% para a próxima compra e mire 5 a 10 avaliações reais nas primeiras duas semanas.',
+    'Inclua cartão de agradecimento com QR. Envie mensagem 3 dias após a entrega, peça uma avaliação honesta, sem pedir 5 estrelas nem oferecer desconto em troca, e mire 5 a 10 avaliações reais nas primeiras duas semanas.',
   ],
 ] as const;
 

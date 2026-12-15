@@ -13,7 +13,7 @@ import {
 } from 'drizzle-orm';
 import { requireAdmin } from '@/features/admin/server/access';
 import { hasCurrentAdminSession } from '@/features/admin/server/current-session';
-import { hasAdminRole } from '@/features/admin/access';
+import { hasAdminRole } from '@/lib/account-roles';
 import { parseWhatsapp } from '@/features/loja-pronta/whatsapp';
 import { db } from '@/server/db';
 import { leadActivities, leads, user } from '@/server/db/schema';

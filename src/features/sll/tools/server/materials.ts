@@ -1,3 +1,4 @@
+import { readBlockData } from '@/lib/learning-block-data';
 import { DATABASE_CACHE_SCOPE } from '@/server/cache-context';
 import { unstable_cache } from 'next/cache';
 import { SLL_CONTENT_SECONDS, SLL_CONTENT_TAG } from '@/features/sll/server/content-cache';
@@ -78,12 +79,13 @@ export async function getLessonMaterials() {
       const files = lesson.blocks.flatMap((block) => {
         // jsonb NOT NULL ainda aceita o valor JSON null: sem a guarda, ler data.fileName derrubaria
         // a página inteira de materiais por causa de um bloco só.
-        const data = block.data as Record<string, unknown> | null;
+        // A consulta só traz blocos de arquivo.
+        const data = readBlockData('file', block.data);
         if (
-          !data ||
-          typeof data.fileName !== 'string' ||
+          data?.kind !== 'file' ||
+          data.fileName === undefined ||
           !data.fileName.trim() ||
-          typeof data.storageKey !== 'string'
+          data.storageKey === undefined
         )
           return [];
         return [

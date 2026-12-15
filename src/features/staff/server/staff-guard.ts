@@ -2,7 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import { authHref } from '@/features/auth/links';
 import { getSessionState, needsFirstPassword } from '@/features/auth/server/session';
 import { hasStaffPermission, isStaffRole, type StaffPermission } from '../staff-access';
-import { VISIT_OVER_PATH } from '../visit-window';
+import { VISIT_OVER_PATH } from '@/lib/visit-window';
 
 /**
  * Guardas da equipe de suporte. Como o `requireAdmin`: conta bloqueada sai, sem sessão vai pro

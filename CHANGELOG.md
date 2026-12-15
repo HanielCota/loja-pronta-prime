@@ -5,10 +5,33 @@ recorded separately from code integration.
 
 ## 2026-12-15
 
+- Add the redesigned SLL member area behind `SLL_NEW_AREA` (`off` | `preview` | `on`, default
+  `preview`). Preview shows it to admins and `SLL_NEW_AREA_PREVIEW_EMAILS` only; the current area
+  stays unchanged for everyone else. Set `on` after the owner approves to switch all buyers.
+  No migration. Content still comes from the published SLL tracks.
 - Carry confirmed account and product costs into the detailed SLL price calculator. Reset both
   simulations together and keep markup and sale margin independent.
 - Preserve grapheme clusters in avatar initials, align course action names with their labels
   and focus the first invalid field when multiple required menus are empty.
+- Restrict staff account changes to platform owners: editing email, role, block status or
+  sessions of a staff account, or creating an admin, now requires `isPlatformOwner`, and an
+  owner account can only be changed by itself. Changing a staff email clears `emailVerified`.
+  Account edits, blocks and session revocations are written to `staff_audit_log`. With an empty
+  `PLATFORM_OWNER_EMAILS`, no one can change staff email, role or unblock staff from the panel.
+  Self edits skip the owner check (self-demotion stays refused), and any admin can block or end
+  the sessions of a non-owner staff account so a compromised account can be contained.
+- Apply migration 0118 to replace the SLL seed copy that promised delivery times and income.
+  It only updates rows that still hold the original text, so admin edits are preserved.
+- Read clone offers from Shopee with a concurrency limit of 5 instead of sequentially.
+- Add `script-src 'self' 'unsafe-inline'` to the CSP (`'unsafe-eval'` only outside production).
+  Inline stays allowed because Next and the theme script are inline; nonces would force dynamic
+  rendering. Panda video is an iframe and is unaffected.
+- Set `statement_timeout` and `idle_in_transaction_session_timeout` to 2 minutes on the app pool.
+  Confirm no worker query legitimately runs longer before deploying.
+- Bound the worker shutdown wait for background tasks to 20 s (supervisor kills at 30 s) so the
+  database pool always closes.
+- The /menu Loja Pronta card reads the automatic journey step without side effects
+  (`peekJourneyStep`) when the automatic path is on.
 
 ## 2026-12-12
 

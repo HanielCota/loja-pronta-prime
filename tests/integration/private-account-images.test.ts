@@ -1,7 +1,7 @@
 import { afterAll, expect, mock, spyOn, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
-import { profilePhotoId, profilePhotoKey } from '@/features/auth/profile-photo';
+import { profilePhotoId, profilePhotoKey } from '@/lib/profile-photo';
 import { needsFirstPassword } from '@/features/auth/first-password';
 import * as authErrorReporting from '@/server/auth/report-error';
 import { db } from '@/server/db';

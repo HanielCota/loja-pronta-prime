@@ -2,7 +2,7 @@
 
 import { UserIcon } from 'lucide-react';
 import { useState } from 'react';
-import { profilePhotoSrc } from '@/features/auth/profile-photo';
+import { profilePhotoSrc } from '@/lib/profile-photo';
 import { cn } from '@/lib/utils';
 
 const graphemes = new Intl.Segmenter('pt-BR', { granularity: 'grapheme' });

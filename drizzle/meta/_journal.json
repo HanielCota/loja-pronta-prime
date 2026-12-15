@@ -827,6 +827,13 @@
       "when": 1797104386626,
       "tag": "0117_logo-retry-status",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1797375355203,
+      "tag": "0118_sll-copy-without-promises",
+      "breakpoints": true
     }
   ]
 }

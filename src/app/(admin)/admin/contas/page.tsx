@@ -7,7 +7,7 @@ import { AdminPage } from '@/features/admin/components/admin-shell';
 import { AccountsList } from '@/features/admin/components/accounts-list';
 import { Button } from '@/components/ui/button';
 import { FloatingLabelInput } from '@/components/ui/floating-label-input';
-import { hasAdminRole } from '@/features/admin/access';
+import { hasAdminRole } from '@/lib/account-roles';
 import { requireAdmin } from '@/features/admin/server/access';
 import {
   ACCOUNTS_PAGE_SIZE,

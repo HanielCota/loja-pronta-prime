@@ -4,7 +4,7 @@ import {
   RESET_LINK_TTL_HOURS,
   VERIFICATION_LINK_TTL_HOURS,
 } from '@/config/auth';
-import { authEmailMessage } from './email-message';
+import { authEmailMessage } from './auth-email-message';
 
 const url =
   'https://app.example.invalid/api/auth/reset-password/token?callbackURL=%2Fredefinir-senha';

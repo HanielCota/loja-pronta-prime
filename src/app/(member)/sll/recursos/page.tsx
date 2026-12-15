@@ -17,6 +17,8 @@ import { SllGroupTitle, SllRowIcon } from '@/features/sll/components/sll-grouped
 import { cn } from '@/lib/utils';
 import { SllPlatforms } from '@/features/sll/components/sll-platforms';
 import { SllResourceIcon } from '@/features/sll/components/sll-resource-icon';
+import { hasSllNewArea } from '@/features/sll/server/new-area';
+import { SllNewTools } from '@/features/sll/sll-new-tools';
 
 export const metadata: Metadata = { title: 'Recursos · SLL' };
 
@@ -38,6 +40,10 @@ export default async function SllResourcesPage({
 }) {
   const { products, session } = await requireSllResourceAccess();
   const fromMentorship = (await searchParams).origem === 'mentoria';
+  // Área nova: as mesmas ferramentas em 3 grupos (quem veio só pela Mentoria segue na tela de hoje).
+  if (products.includes('sll') && !fromMentorship && (await hasSllNewArea())) {
+    return <SllNewTools />;
+  }
   const returnToMentorship =
     !products.includes('sll') ||
     (fromMentorship && (await getMentorshipAccess('/sll/recursos')).mentorshipAccess);

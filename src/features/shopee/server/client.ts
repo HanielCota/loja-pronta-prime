@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from '@/config/feature-flags';
 import { z } from 'zod';
 import { readLimitedBody } from '@/lib/request-body';
 import { signShopeeRequest } from '@/lib/shopee-protocol';
@@ -15,7 +16,7 @@ export function getShopeeConfiguration() {
   if (configured.success) return configured.data;
   // Desligada é normal; ligada e incompleta é erro de configuração que precisa aparecer no log,
   // e não só virar "em breve" na tela. Só os nomes: os valores são segredos.
-  if (process.env.SHOPEE_ENABLED === 'true' && !reportedIncompleteConfiguration) {
+  if (isFeatureEnabled('SHOPEE_ENABLED') && !reportedIncompleteConfiguration) {
     reportedIncompleteConfiguration = true;
     const invalid = configured.error.issues.map((issue) => issue.path.join('.')).join(', ');
     console.error(`[shopee] SHOPEE_ENABLED=true, mas a configuração está incompleta: ${invalid}`);

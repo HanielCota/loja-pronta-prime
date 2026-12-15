@@ -1,5 +1,6 @@
 'use server';
 
+import { isFeatureEnabled } from '@/config/feature-flags';
 import { runAsStudent } from '@/features/staff/server/impersonation';
 import { z } from 'zod';
 import { redirect } from 'next/navigation';
@@ -29,6 +30,9 @@ import {
   retryStoreListing,
 } from './store-changes';
 import { readCloneOffer, newCloneTemplate } from './listing-clones';
+import { mapLimited } from '@/lib/map-limited';
+
+const CLONE_READ_CONCURRENCY = 5;
 
 export async function sendStoreBrand(): Promise<void> {
   return runAsStudent('sendStoreBrand', async () => {
@@ -65,14 +69,14 @@ export async function submitListingChanges(form: FormData): Promise<void> {
     let saved = false;
     try {
       const config = await assertAssistantAccess(userId, 'sll');
-      if (process.env.SHOPEE_PUBLICATION_ENABLED !== 'true')
+      if (!isFeatureEnabled('SHOPEE_PUBLICATION_ENABLED'))
         throw new Error('Alterações indisponíveis.');
       const access = await readShopeeAccess(userId, config);
       const cloneMode = form.get('mode') === 'clone';
       const offers = new Map<number, Awaited<ReturnType<typeof readCloneOffer>>>();
       const intentId = cloneMode ? z.uuid().parse(form.get('cloneIntent')) : '';
       if (cloneMode) {
-        if (process.env.SHOPEE_DUPLICATION_ENABLED !== 'true')
+        if (!isFeatureEnabled('SHOPEE_DUPLICATION_ENABLED'))
           throw new Error('Experimentos indisponíveis.');
         const expected = new Map(
           form
@@ -83,12 +87,14 @@ export async function submitListingChanges(form: FormData): Promise<void> {
                 .parse(JSON.parse(String(value))),
             ),
         );
-        for (const itemId of selected.data) {
+        // Até 5 leituras da Shopee ao mesmo tempo: 50 itens em sequência levavam de 30 a 50 s.
+        // Uma oferta que mudou ainda cancela tudo antes de gravar.
+        await mapLimited(selected.data, CLONE_READ_CONCURRENCY, async (itemId) => {
           const offer = await readCloneOffer(config, access, userId, itemId);
           if (expected.get(itemId) !== offer.fingerprint)
             throw new Error('A oferta mudou. Confira os valores novamente.');
           offers.set(itemId, offer);
-        }
+        });
       }
       const title = z
         .string()
@@ -153,8 +159,8 @@ export async function submitListingChanges(form: FormData): Promise<void> {
               return Boolean(
                 account &&
                 canUseShopee(config, userId, account.role) &&
-                process.env.SHOPEE_PUBLICATION_ENABLED === 'true' &&
-                (!cloneMode || process.env.SHOPEE_DUPLICATION_ENABLED === 'true'),
+                isFeatureEnabled('SHOPEE_PUBLICATION_ENABLED') &&
+                (!cloneMode || isFeatureEnabled('SHOPEE_DUPLICATION_ENABLED')),
               );
             }),
           ),

@@ -37,7 +37,12 @@ import {
   readLearningNodeParent,
   writeLearningOrder,
 } from './structure-order';
-import type { LearningNodeKind, LearningTrackKind, StructureActionState } from '../structure-types';
+import {
+  LEARNING_NODE_KINDS,
+  LEARNING_TRACK_KINDS,
+  type LearningNodeKind,
+  type StructureActionState,
+} from '../structure-types';
 
 const uuidSchema = z.string().uuid();
 const titleSchema = z
@@ -52,8 +57,9 @@ function stringField(data: FormData, key: string): string | null {
   return typeof value === 'string' ? value : null;
 }
 
-const nodeKindSchema = z.enum(['track', 'stage', 'module', 'lesson']);
-const trackKindSchema = z.enum(['welcome', 'method', 'complementary_course']);
+const nodeKindSchema = z.enum(LEARNING_NODE_KINDS);
+const trackKindSchema = z.enum(LEARNING_TRACK_KINDS);
+const publishStateSchema = z.enum(['draft', 'published']);
 const parentKinds = { track: null, stage: 'track', module: 'stage', lesson: 'module' } as const;
 
 function uuidField(data: FormData, name: string) {
@@ -73,7 +79,7 @@ export async function saveLearningNode(
   const parentId = kind === 'track' ? null : uuidField(data, 'parentId');
   const title = titleSchema.safeParse(stringField(data, 'title') ?? '');
   const description = descriptionSchema.safeParse(stringField(data, 'description') ?? '');
-  const trackKind = stringField(data, 'trackKind');
+  const trackKind = trackKindSchema.safeParse(stringField(data, 'trackKind'));
   const durationText = stringField(data, 'durationMinutes') ?? '';
   const duration = durationText === '' ? null : Number(durationText);
   const countsTowardProgress = data.get('countsTowardProgress') === 'true';
@@ -83,10 +89,11 @@ export async function saveLearningNode(
     ? stringField(data, 'relatedLessonId')?.toLowerCase() || null
     : undefined;
 
-  if (!['track', 'stage', 'module', 'lesson'].includes(kind ?? '')) {
+  const parsedKind = nodeKindSchema.safeParse(kind);
+  if (!parsedKind.success) {
     return { message: 'Escolha que tipo de conteúdo quer guardar.', saved: false };
   }
-  const nodeKind = kind as LearningNodeKind;
+  const nodeKind = parsedKind.data;
   const editing = rawId !== '';
   if (editing && !uuidSchema.safeParse(rawId).success) {
     return { message: 'Este conteúdo não está disponível.', saved: false };
@@ -107,10 +114,7 @@ export async function saveLearningNode(
       field: 'description',
     };
   }
-  if (
-    nodeKind === 'track' &&
-    !['welcome', 'method', 'complementary_course'].includes(trackKind ?? '')
-  ) {
+  if (nodeKind === 'track' && !trackKind.success) {
     return { message: 'Escolha o tipo da trilha.', saved: false };
   }
   if (
@@ -196,7 +200,7 @@ export async function saveLearningNode(
           .update(table)
           .set({
             ...values,
-            ...(nodeKind === 'track' ? { kind: trackKind as LearningTrackKind } : {}),
+            ...(nodeKind === 'track' && trackKind.success ? { kind: trackKind.data } : {}),
           })
           .where(eq(table.id, rawId));
         return { message: 'As alterações foram salvas.', saved: true };
@@ -233,9 +237,9 @@ export async function saveLearningNode(
       const values = { title: title.data, description: description.data || null, slug, position };
       switch (nodeKind) {
         case 'track':
-          await tx
-            .insert(learningTracks)
-            .values({ ...values, kind: trackKind as LearningTrackKind });
+          // A validação acima já recusou trilha sem tipo; este teste só deixa isso claro ao tipo.
+          if (!trackKind.success) return { message: 'Escolha o tipo da trilha.', saved: false };
+          await tx.insert(learningTracks).values({ ...values, kind: trackKind.data });
           break;
         case 'stage':
           await tx.insert(learningStages).values({ ...values, trackId: parentId! });
@@ -602,67 +606,59 @@ async function setNodeStatus(
 /** Publica um item só quando ele e o nível filho têm conteúdo pronto. */
 export async function setLearningNodePublication(data: FormData): Promise<StructureActionState> {
   await requireAdmin();
-  const kind = stringField(data, 'kind');
+  const parsedKind = nodeKindSchema.safeParse(stringField(data, 'kind'));
   const id = stringField(data, 'nodeId');
-  const nextStatus = stringField(data, 'status');
-  if (
-    !id ||
-    !uuidSchema.safeParse(id).success ||
-    !['track', 'stage', 'module', 'lesson'].includes(kind ?? '') ||
-    !['draft', 'published'].includes(nextStatus ?? '')
-  ) {
+  const nextStatus = publishStateSchema.safeParse(stringField(data, 'status'));
+  if (!id || !uuidSchema.safeParse(id).success || !parsedKind.success || !nextStatus.success) {
     return { message: 'Este conteúdo não está disponível.', saved: false };
   }
 
-  const status = nextStatus as 'draft' | 'published';
-  const result = await withNodeDraftLock(
-    kind as LearningNodeKind,
-    id,
-    async (tx): Promise<StructureActionState> => {
-      if (status === 'published') {
-        const hasPublishedChild = await publishedChildExists(tx, kind, id);
-        if (!hasPublishedChild) {
-          const child = kind === 'track' ? 'etapa' : kind === 'stage' ? 'módulo' : 'aula';
-          return {
-            message: `Publique pelo menos um ${child} desta lista antes de publicar este nível.`,
-            saved: false,
-          };
-        }
+  const kind = parsedKind.data;
+  const status = nextStatus.data;
+  const result = await withNodeDraftLock(kind, id, async (tx): Promise<StructureActionState> => {
+    if (status === 'published') {
+      const hasPublishedChild = await publishedChildExists(tx, kind, id);
+      if (!hasPublishedChild) {
+        const child = kind === 'track' ? 'etapa' : kind === 'stage' ? 'módulo' : 'aula';
+        return {
+          message: `Publique pelo menos um ${child} desta lista antes de publicar este nível.`,
+          saved: false,
+        };
       }
+    }
 
-      if (kind === 'lesson' && status === 'published') {
-        const lesson = await tx.query.learningLessons.findFirst({
-          columns: { id: true, title: true, description: true, archivedAt: true },
-          where: and(eq(learningLessons.id, id), isNull(learningLessons.archivedAt)),
-          with: {
-            blocks: {
-              columns: { kind: true, data: true },
-              orderBy: [asc(learningContentBlocks.position)],
-            },
+    if (kind === 'lesson' && status === 'published') {
+      const lesson = await tx.query.learningLessons.findFirst({
+        columns: { id: true, title: true, description: true, archivedAt: true },
+        where: and(eq(learningLessons.id, id), isNull(learningLessons.archivedAt)),
+        with: {
+          blocks: {
+            columns: { kind: true, data: true },
+            orderBy: [asc(learningContentBlocks.position)],
           },
-        });
-        if (!lesson) return { message: 'Esta aula não está disponível.', saved: false };
-        const issue = lessonPublicationIssue(
-          lesson.title,
-          lesson.description,
-          lesson.blocks.map((block) => ({
-            kind: block.kind,
-            data: block.data as Record<string, unknown>,
-          })),
-        );
-        if (issue) return { message: issue, saved: false };
-      }
+        },
+      });
+      if (!lesson) return { message: 'Esta aula não está disponível.', saved: false };
+      const issue = lessonPublicationIssue(
+        lesson.title,
+        lesson.description,
+        lesson.blocks.map((block) => ({
+          kind: block.kind,
+          data: block.data as Record<string, unknown>,
+        })),
+      );
+      if (issue) return { message: issue, saved: false };
+    }
 
-      // Fora do ar, a edição vai direto para a versão principal. Um rascunho que sobrasse
-      // continuaria na tela do admin e voltaria a valer na próxima publicação.
-      if (status === 'draft' && (await getNodeDraft(kind as LearningNodeKind, id, tx)))
-        await applyNodeDraft(kind as LearningNodeKind, id, { validate: false }, tx);
+    // Fora do ar, a edição vai direto para a versão principal. Um rascunho que sobrasse
+    // continuaria na tela do admin e voltaria a valer na próxima publicação.
+    if (status === 'draft' && (await getNodeDraft(kind, id, tx)))
+      await applyNodeDraft(kind, id, { validate: false }, tx);
 
-      const updated = await setNodeStatus(tx, kind, id, status);
-      if (!updated.length) return { message: 'Este conteúdo não está disponível.', saved: false };
-      return { saved: true, message: '' };
-    },
-  );
+    const updated = await setNodeStatus(tx, kind, id, status);
+    if (!updated.length) return { message: 'Este conteúdo não está disponível.', saved: false };
+    return { saved: true, message: '' };
+  });
   if (!result.saved) return result;
   revalidateSllContent();
   revalidatePath('/admin');
@@ -729,13 +725,10 @@ export async function publishNodeDraft(data: FormData): Promise<StructureActionS
   await requireAdmin();
   const kind = stringField(data, 'kind');
   const id = stringField(data, 'nodeId');
-  if (
-    !id ||
-    !uuidSchema.safeParse(id).success ||
-    !['track', 'stage', 'module', 'lesson'].includes(kind ?? '')
-  )
+  const parsedKind = nodeKindSchema.safeParse(kind);
+  if (!id || !uuidSchema.safeParse(id).success || !parsedKind.success)
     return { saved: false, message: 'Conteúdo inválido.' };
-  const result = await applyNodeDraft(kind as LearningNodeKind, id, { validate: true });
+  const result = await applyNodeDraft(parsedKind.data, id, { validate: true });
   if (!result.saved) return result;
   revalidateSllContent();
   revalidatePath('/admin');
@@ -923,13 +916,10 @@ export async function restorePreviousNodeVersion(data: FormData): Promise<Struct
   await requireAdmin();
   const kind = stringField(data, 'kind');
   const id = stringField(data, 'nodeId');
-  if (
-    !id ||
-    !uuidSchema.safeParse(id).success ||
-    !['track', 'stage', 'module', 'lesson'].includes(kind ?? '')
-  )
+  const parsedKind = nodeKindSchema.safeParse(kind);
+  if (!id || !uuidSchema.safeParse(id).success || !parsedKind.success)
     return { saved: false, message: 'Conteúdo inválido.' };
-  const nodeKind = kind as LearningNodeKind;
+  const nodeKind = parsedKind.data;
   const result = await withNodeDraftLock(nodeKind, id, async (tx) => {
     const replacement = await readPreviousNodeVersion(tx, nodeKind, id);
     if (!replacement) {
@@ -951,15 +941,12 @@ export async function discardNodeDraft(data: FormData): Promise<StructureActionS
   await requireAdmin();
   const kind = stringField(data, 'kind');
   const id = stringField(data, 'nodeId');
-  if (
-    !id ||
-    !uuidSchema.safeParse(id).success ||
-    !['track', 'stage', 'module', 'lesson'].includes(kind ?? '')
-  )
+  const parsedKind = nodeKindSchema.safeParse(kind);
+  if (!id || !uuidSchema.safeParse(id).success || !parsedKind.success)
     return { saved: false, message: 'Conteúdo inválido.' };
   const removed = await db
     .delete(learningNodeDrafts)
-    .where(and(eq(learningNodeDrafts.kind, kind!), eq(learningNodeDrafts.nodeId, id)))
+    .where(and(eq(learningNodeDrafts.kind, parsedKind.data), eq(learningNodeDrafts.nodeId, id)))
     .returning({ nodeId: learningNodeDrafts.nodeId });
   if (!removed.length) return { saved: false, message: 'Não há rascunho para descartar.' };
   revalidatePath('/admin');

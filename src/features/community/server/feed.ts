@@ -1,5 +1,5 @@
 import { and, asc, count, desc, eq, inArray, isNotNull, lt, lte, or, sql } from 'drizzle-orm';
-import { hasAdminRole } from '@/features/admin/access';
+import { hasAdminRole } from '@/lib/account-roles';
 import { db } from '@/server/db';
 import { communityComments, communityPostLikes, communityPosts, user } from '@/server/db/schema';
 import { COMMUNITY_COMMENT_PREVIEW } from '../model';

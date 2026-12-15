@@ -1,5 +1,5 @@
 import { asc, eq, inArray, sql } from 'drizzle-orm';
-import { hasAdminRole } from '@/features/admin/access';
+import { hasAdminRole } from '@/lib/account-roles';
 import { needsFirstPassword } from '@/features/auth/first-password';
 import type { db } from '@/server/db';
 import { session, user } from '@/server/db/schema';
@@ -35,7 +35,10 @@ export async function lockAdminAccountTarget(
   }
 
   const target = accounts.find((account) => account.id === targetId);
-  return target ? ({ status: 'ready', target } as const) : ({ status: 'missing' } as const);
+  const self = accounts.find((account) => account.id === actor.userId)!;
+  return target
+    ? ({ status: 'ready', target, actor: self } as const)
+    : ({ status: 'missing' } as const);
 }
 
 /** Match the initiating session and use account-before-session lock ordering for writes. */

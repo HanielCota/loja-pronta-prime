@@ -11,7 +11,7 @@ import { canUseShopee, parseShopeeCallback } from '@/features/shopee/authorizati
 import { getShopeeConfiguration, reportShopeeFailure } from '@/features/shopee/server/client';
 import { visitForRoute } from '@/features/staff/server/impersonation';
 import { VISIT_BLOCKED_PATH } from '@/features/staff/visit-rules';
-import { VISIT_OVER_PATH } from '@/features/staff/visit-window';
+import { VISIT_OVER_PATH } from '@/lib/visit-window';
 import {
   finishShopeeAuthorization,
   getShopeeAuthorizationOrigin,

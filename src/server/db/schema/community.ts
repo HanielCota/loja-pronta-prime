@@ -13,7 +13,7 @@ import {
 import {
   COMMUNITY_COMMENT_MAX_LENGTH,
   COMMUNITY_POST_MAX_LENGTH,
-} from '../../../features/community/model';
+} from '../../../lib/community-limits';
 import { user } from './auth';
 
 export const communityPosts = pgTable(

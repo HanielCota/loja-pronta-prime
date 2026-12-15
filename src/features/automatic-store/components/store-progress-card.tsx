@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { SllProgress } from '@/features/sll/components/sll-progress';
 import { AUTOMATIC_STORE_PATH, SETUP_FAILED_MESSAGE, type StoreProgress } from '../journey';
+import { readStoreProgress } from '../progress-payload';
 
 const REFRESH_IN_MS = 5_000;
 
@@ -45,10 +46,9 @@ export function StoreProgressCard({
     const controller = new AbortController();
     const timer = setInterval(() => {
       fetch('/api/sellbridge/progress', { cache: 'no-store', signal: controller.signal })
-        .then((response) =>
-          response.ok ? (response.json() as Promise<StoreProgress | null>) : null,
-        )
-        .then((next) => {
+        .then((response) => (response.ok ? (response.json() as Promise<unknown>) : null))
+        .then((body) => {
+          const next = readStoreProgress(body);
           if (next !== null) setProgress(next);
         })
         .catch(() => {});

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { isStoreLogoKey } from '@/features/brand/logo-key';
 import { effectiveProductAccess } from '@/features/products/server/eligibility';
-import { VISIT_MINUTES } from '@/features/staff/visit-window';
+import { VISIT_MINUTES } from '@/lib/visit-window';
 import { db } from '@/server/db';
 import {
   session,

@@ -26,6 +26,12 @@ import type { BannerActionState } from '../structure-types';
 import { Textarea } from '@/components/ui/textarea';
 import { FileField } from '@/components/ui/file-field';
 import { versionedSrc } from '@/lib/storage-version';
+import { isTimeout } from '@/lib/abort';
+import { asRecord } from '@/lib/as-record';
+import { responseMessage } from '@/lib/response-message';
+
+/** Prazo do envio da imagem: folgado para internet lenta, sem deixar o botão ocupado para sempre. */
+const IMAGE_UPLOAD_TIMEOUT_MS = 10 * 60_000;
 
 type Banner = {
   id: string;
@@ -152,21 +158,31 @@ export function SllBannerEditor({
     setUploadFeedback(undefined);
 
     try {
-      const response = await fetch(mediaPath, { method: 'POST', body: values });
-      const result = (await response.json()) as { message: string; imageVersion?: string };
-      if (!response.ok || !result.imageVersion) {
-        setUploadFeedback({ text: result.message, error: true });
+      const response = await fetch(mediaPath, {
+        method: 'POST',
+        body: values,
+        signal: AbortSignal.timeout(IMAGE_UPLOAD_TIMEOUT_MS),
+      });
+      const result: unknown = await response.json();
+      // Sem objeto na resposta, cai no mesmo aviso de falha do `catch` abaixo.
+      if (typeof result !== 'object' || result === null) throw new Error('Resposta inválida.');
+      const message = responseMessage(result) ?? '';
+      const { imageVersion: newVersion } = asRecord(result);
+      if (!response.ok || typeof newVersion !== 'string' || !newVersion) {
+        setUploadFeedback({ text: message, error: true });
         return;
       }
 
       clearSelection();
       setImageAlt(alt);
-      setUploaded({ version: result.imageVersion, alt });
-      setUploadFeedback({ text: result.message, error: false });
+      setUploaded({ version: newVersion, alt });
+      setUploadFeedback({ text: message, error: false });
       router.refresh();
-    } catch {
+    } catch (error) {
       setUploadFeedback({
-        text: 'Não consegui enviar a imagem agora. Tente de novo.',
+        text: isTimeout(error)
+          ? 'O envio demorou demais. Confira a internet e tente de novo.'
+          : 'Não consegui enviar a imagem agora. Tente de novo.',
         error: true,
       });
     } finally {

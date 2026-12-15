@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { BrandCard } from '@/components/brand/brand-card';
 import { FirstAccessForm } from '@/features/auth/components/first-access-form';
 import { SignOutButton } from '@/features/auth/components/sign-out-button';
-import { sanitizeRedirect } from '@/features/auth/redirect';
+import { sanitizeRedirect } from '@/lib/redirect';
 import { resolvePostLoginPath } from '@/features/auth/server/post-login';
 import { getActiveSession, needsFirstPassword } from '@/features/auth/server/session';
 import { getParam, type SearchParams } from '@/lib/search-params';

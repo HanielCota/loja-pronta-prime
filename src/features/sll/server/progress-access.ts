@@ -1,7 +1,7 @@
 import { and, eq, exists, sql } from 'drizzle-orm';
 import type { ExpertId } from '@/config/experts';
 import { effectiveProductAccess } from '@/features/products/server/eligibility';
-import { isVisitOver } from '@/features/staff/visit-window';
+import { isVisitOver } from '@/lib/visit-window';
 import type { db } from '@/server/db';
 import { session, studentProducts, user } from '@/server/db/schema';
 import { readStudentExperience } from './experience';

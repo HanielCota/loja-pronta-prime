@@ -21,10 +21,13 @@ import { hasSllResourceAccess } from '@/features/sll/server/resource-access';
 import { SllProgress } from '@/features/sll/components/sll-progress';
 import { getSllStageCardState } from '@/features/sll/stage-card-state';
 import { cn } from '@/lib/utils';
+import { redirect } from 'next/navigation';
+import { hasSllNewArea } from '@/features/sll/server/new-area';
 
 export const metadata: Metadata = { title: 'Método SLL' };
 
-const defaultMethodDescription = 'Sistema Loja Lucrativa — em 3 etapas sua loja no ar e vendendo.';
+const defaultMethodDescription =
+  'Sistema Loja Lucrativa: monte sua loja e aprenda a cuidar dela, em 3 etapas.';
 
 const stageOverviews: Partial<
   Record<
@@ -37,8 +40,8 @@ const stageOverviews: Partial<
     label: 'Sua loja no ar',
     start: 'Ver passo a passo',
     original:
-      'Tudo que você precisa pra criar a sua loja e colocar ela no ar pronta pra vender em apenas 4 passos. Em 7 dias, sua loja no ar com produtos prontos e validados!',
-    summary: 'Da criação à primeira venda, de forma rápida e segura.',
+      'Tudo que você precisa pra criar a sua loja e deixar ela pronta pra vender, em 4 passos. Faça no seu ritmo: de 30 minutos a 1 hora e meia por dia.',
+    summary: 'Da criação da conta à loja pronta para vender, no seu ritmo.',
   },
   'etapa-2': {
     icon: Target,
@@ -60,6 +63,8 @@ const stageOverviews: Partial<
 /** Resumo das três etapas, com avanço em sequência conforme o progresso salvo. */
 export default async function MethodPage() {
   const { products, session } = await requireProduct('sll');
+  // Área nova: o Método virou Minha jornada, Plano de vendas e Biblioteca.
+  if (await hasSllNewArea()) redirect('/sll/jornada');
   const [track, copy, hasResources] = await Promise.all([
     getFirstSllPublishedTrack('method'),
     getSllCopy(),

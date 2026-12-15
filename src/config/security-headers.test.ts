@@ -12,6 +12,8 @@ test('retornos OAuth não enviam código e estado no Referer de outra página', 
     expect(response.headers.get('Referrer-Policy')).toBe('no-referrer');
     expect(response.headers.get('X-Frame-Options')).toBe('DENY');
     expect(response.headers.get('Content-Security-Policy')).toContain("frame-ancestors 'none'");
+    // Script de outro domínio não roda, nem em páginas com regras próprias de formulário.
+    expect(response.headers.get('Content-Security-Policy')).toContain("script-src 'self'");
   }
 });
 

@@ -10,7 +10,8 @@ import { useHydrated } from '@/hooks/use-hydrated';
 import { formatBytes } from '@/lib/format-bytes';
 import { shrinkImage } from '@/lib/shrink-image';
 import { cn } from '@/lib/utils';
-import { COMMUNITY_POST_MAX_LENGTH, type CommunityPath, type CommunityPostState } from '../model';
+import { COMMUNITY_POST_MAX_LENGTH } from '@/lib/community-limits';
+import { type CommunityPath, type CommunityPostState } from '../model';
 import { COMMUNITY_PHOTO_ACCEPT, COMMUNITY_PHOTO_MAX_BYTES } from '../photo';
 import { publishCommunityPost } from '../server/actions';
 

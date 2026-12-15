@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { db } from '@/server/db';
-import { VISIT_SESSION_SECONDS } from '../visit-window';
+import { VISIT_SESSION_SECONDS } from '@/lib/visit-window';
 
 const VISIT_RECONCILIATION_BATCH_SIZE = 5_000;
 // Dá tempo de uma volta normal registrar o próprio motivo depois de apagar a sessão.

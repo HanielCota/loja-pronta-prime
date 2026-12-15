@@ -12,7 +12,11 @@ import {
   SLL_SUPPLIERS_PATH,
 } from './src/features/sellbridge/catalog-links';
 
-const contentPolicy = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'";
+// Só scripts do próprio site: um <script src> injetado de outro domínio não roda. O inline segue
+// liberado porque o Next e o script do tema usam scripts inline (nonce exigiria renderizar toda
+// página sob demanda). O vídeo da Panda é um iframe e não depende disto. Em dev, o React usa eval.
+const scriptPolicy = `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'production' ? '' : " 'unsafe-eval'"}`;
+const contentPolicy = `frame-ancestors 'none'; object-src 'none'; base-uri 'self'; ${scriptPolicy}`;
 
 const nextConfig: NextConfig = {
   // A imagem leva só os arquivos usados pelo servidor, sem as ferramentas de desenvolvimento.

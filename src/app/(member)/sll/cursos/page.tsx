@@ -15,6 +15,9 @@ import { formatDuration } from '@/features/sll/duration';
 import { getParam, type SearchParams } from '@/lib/search-params';
 import { ZeCourseModules } from '@/features/ze-mauro/components/course-modules';
 import { getZeComplementaryCatalog } from '@/features/ze-mauro/server/catalog';
+import { zeLessonVideo } from '@/features/ze-mauro/course';
+import { hasSllNewArea } from '@/features/sll/server/new-area';
+import { SllNewCourses } from '@/features/sll/sll-new-courses';
 
 export const metadata: Metadata = { title: 'Cursos complementares · SLL' };
 
@@ -47,11 +50,27 @@ export default async function ComplementaryCoursesPage({
   searchParams: Promise<SearchParams>;
 }) {
   const platform = getParam((await searchParams).plataforma);
-  const [{ products }, copy, { platforms, stage, completed }] = await Promise.all([
-    requireProduct('sll'),
-    getSllCopy(),
-    getZeComplementaryCatalog(platform),
-  ]);
+  const [{ products }, copy, { platforms, stage: platformStage, completed }, newArea] =
+    await Promise.all([
+      requireProduct('sll'),
+      getSllCopy(),
+      getZeComplementaryCatalog(platform),
+      hasSllNewArea(),
+    ]);
+  // Área nova: a lista do roteiro (Shopee primeiro) e, nas plataformas, só as aulas prontas.
+  if (newArea && !platformStage) return <SllNewCourses />;
+  const stage =
+    newArea && platformStage
+      ? {
+          ...platformStage,
+          modules: platformStage.modules
+            .map((module) => ({
+              ...module,
+              lessons: module.lessons.filter((lesson) => zeLessonVideo(lesson.blocks)),
+            }))
+            .filter((module) => module.lessons.length > 0),
+        }
+      : platformStage;
 
   return (
     <SllPage

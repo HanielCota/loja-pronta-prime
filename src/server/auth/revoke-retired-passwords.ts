@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { verifyPassword } from 'better-auth/crypto';
 import { and, asc, eq, gt, isNull } from 'drizzle-orm';
-import { hasAdminRole } from '@/features/admin/access';
+import { hasAdminRole } from '@/lib/account-roles';
 import type { db } from '@/server/db';
 import { account, user } from '@/server/db/schema';
 import { revokeAccountAccess } from './credential-lifecycle';

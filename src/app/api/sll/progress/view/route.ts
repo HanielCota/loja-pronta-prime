@@ -1,3 +1,4 @@
+import { asRecord } from '@/lib/as-record';
 import { getActiveSession, needsFirstPassword } from '@/features/auth/server/session';
 import { readProductAccess } from '@/features/products/server/access';
 import { parsePlaybackCheckpoint, parseProgressLocation } from '@/features/sll/progress-rules';
@@ -38,17 +39,14 @@ export async function POST(request: Request) {
 
     let location;
     try {
-      const data: {
-        trackId?: unknown;
-        lessonId?: unknown;
-        position?: unknown;
-        videoId?: unknown;
-        observedAt?: unknown;
-      } | null = JSON.parse(
-        new TextDecoder('utf-8', { fatal: true }).decode(await readLimitedBody(request, 2048)),
+      // Corpo que não é objeto fica sem campos: a aula não é encontrada, como antes.
+      const data = asRecord(
+        JSON.parse(
+          new TextDecoder('utf-8', { fatal: true }).decode(await readLimitedBody(request, 2048)),
+        ) as unknown,
       );
-      location = parseProgressLocation(data?.trackId, data?.lessonId);
-      if (data && Object.hasOwn(data, 'position')) {
+      location = parseProgressLocation(data.trackId, data.lessonId);
+      if (Object.hasOwn(data, 'position')) {
         checkpoint = parsePlaybackCheckpoint(data.position, data.videoId, data.observedAt);
         if (!checkpoint) {
           return failure('Não foi possível salvar o ponto da aula.', 400);

@@ -8,13 +8,17 @@ import * as schema from './schema';
 function createPool(): Pool {
   const pool = new Pool({
     connectionString: env.DATABASE_URL,
-    // Bound how long a request can wait for an unavailable database.
+    // Limita a espera de uma requisição quando o banco está fora do ar.
     connectionTimeoutMillis: 5_000,
     idleTimeoutMillis: 30_000,
-    // Align database defaults and application timestamps on UTC for columns without a time zone.
-    options: '-c timezone=UTC',
+    // Banco e aplicação em UTC, para as colunas sem fuso baterem com as datas do código.
+    // Teto para consulta e para transação parada: um bloqueio preso não segura a conexão para
+    // sempre. Folgado (2 min) para não cortar trabalho legítimo dos jobs; caminhos curtos usam
+    // prazos locais menores (lock_timeout, deadline.ts).
+    options:
+      '-c timezone=UTC -c statement_timeout=120000 -c idle_in_transaction_session_timeout=120000',
   });
-  // Handle idle connection errors so the pool can replace the socket without crashing Node.
+  // Erro em conexão parada: o pool troca o socket sem derrubar o Node.
   pool.on('error', (error) =>
     console.error('[db] Idle connection failed.', {
       errorKind: errorMetadata(error).kind,
@@ -24,7 +28,7 @@ function createPool(): Pool {
   return pool;
 }
 
-// Reuse the pool across development reloads.
+// Em desenvolvimento, o mesmo pool sobrevive às recargas do código.
 const globalForDb = globalThis as unknown as { pgPool?: Pool };
 const pool = globalForDb.pgPool ?? createPool();
 if (process.env.NODE_ENV !== 'production') {

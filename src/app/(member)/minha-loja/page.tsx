@@ -104,7 +104,7 @@ function Preparing() {
     <CardHeading
       className="mb-0"
       title="Estamos criando sua conta de vendas"
-      description="Leva só alguns minutos. Volte aqui daqui a pouco."
+      description="Isso pode levar um tempo. Volte aqui daqui a pouco."
     />
   );
 }
@@ -125,7 +125,7 @@ function NeedsSupport() {
     <>
       <CardHeading
         className="mb-0"
-        title="Sua conta está quase pronta"
+        title="Sua conta precisa de uma conferência"
         description={NEEDS_SUPPORT_MESSAGE}
       />
       <SupportButton />
@@ -224,7 +224,7 @@ async function Terms() {
         <CheckField name="authorize">
           {PUBLISH_AUTHORIZATION_TEXT}
           <span className="mt-1 block text-muted-foreground">
-            Você pode mudar ou pausar a loja quando quiser, em "Minhas vendas".
+            Depois, você acompanha e gerencia a loja em "Minhas vendas".
           </span>
         </CheckField>
       </section>
@@ -285,7 +285,7 @@ function Building({ progress }: { progress: StoreProgress }) {
       <CardHeading
         className="mb-0"
         title="Estamos montando sua loja"
-        description="Os produtos vão aparecendo na Shopee um por um. Leva alguns minutos."
+        description="Os produtos vão aparecendo na Shopee um por um. Você pode sair e voltar depois."
       />
       <section aria-label="Produtos da sua loja" className={cn(panelCard, 'gap-3')}>
         <StoreProgressCard initial={progress} inline />
@@ -300,7 +300,7 @@ function Live({ shopUrl }: { shopUrl: string | null }) {
       <CardHeading
         className="mb-0"
         title="Sua loja está no ar"
-        description="Os produtos já estão na Shopee. Agora é divulgar e acompanhar as vendas."
+        description="Os produtos já estão na Shopee. As vendas não chegam na hora: divulgue sua loja e acompanhe os pedidos por aqui."
       />
       <ul className={cn(panelCard, 'gap-3')}>
         {['Conta ligada', 'Produtos publicados', 'Pronta para vender'].map((item) => (

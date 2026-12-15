@@ -97,15 +97,15 @@ export function initialSllContent(): InitialSllContent {
       kind: 'method',
       slug: 'metodo-sll',
       title: 'Método SLL',
-      description: 'Sistema Loja Lucrativa — em 3 etapas sua loja no ar e vendendo.',
+      description: 'Sistema Loja Lucrativa: monte sua loja e aprenda a cuidar dela, em 3 etapas.',
       position: 1,
       featured: false,
       stages: [
         {
           slug: 'etapa-1',
-          title: 'Sua loja no ar em 7 dias',
+          title: 'Sua loja no ar em 4 passos',
           description:
-            'Tudo que você precisa pra criar a sua loja e colocar ela no ar pronta pra vender em apenas 4 passos. Em 7 dias, sua loja no ar com produtos prontos e validados!',
+            'Tudo que você precisa pra criar a sua loja e deixar ela pronta pra vender, em 4 passos. Faça no seu ritmo: de 30 minutos a 1 hora e meia por dia.',
           modules: inventory.stage1Steps.map((step) => ({
             slug: step.slug,
             title: step.title,

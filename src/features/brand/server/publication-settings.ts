@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from '@/config/feature-flags';
 export function brandPublicationEnabled() {
-  return process.env.SHOPEE_BRAND_PUBLICATION_ENABLED === 'true';
+  return isFeatureEnabled('SHOPEE_BRAND_PUBLICATION_ENABLED');
 }

@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from '@/config/feature-flags';
 import { randomUUID } from 'node:crypto';
 import { userCloneOffers } from '@/features/assistant/server/listing-clones';
 import type { Metadata } from 'next';
@@ -34,7 +35,7 @@ export default async function ListingsPage({
   const { session, products } = await requireProduct('sll', '/sll/anuncios');
   const params = await searchParams;
   const selectedCategory = Number(getParam(params.categoria));
-  const enabled = process.env.SHOPEE_PUBLICATION_ENABLED === 'true';
+  const enabled = isFeatureEnabled('SHOPEE_PUBLICATION_ENABLED');
   const [data, options, jobs] = await Promise.all([
     readStoreObservations(session.user.id),
     (enabled
@@ -77,7 +78,7 @@ export default async function ListingsPage({
         `${formatBRL(offer.payload.original_price)} · ${offer.payload.normal_stock} unidades no novo anúncio`,
         ...(offer.payload.variations?.model.map(
           (model) =>
-            `${model.tier_index.map((value, index) => offer.payload.variations!.tier_variation[index]!.option_list[value]!.option).join(' / ')}: ${formatBRL(model.original_price)}, ${model.normal_stock} unidades`,
+            `${variationLabel(offer.payload.variations!.tier_variation, model.tier_index)}: ${formatBRL(model.original_price)}, ${model.normal_stock} unidades`,
         ) ?? []),
       ].join('; '),
     ]),
@@ -316,4 +317,12 @@ export default async function ListingsPage({
       </Button>
     </SllPage>
   );
+}
+
+/** "Azul / P": o nome de cada opção da variação, na ordem dos níveis. */
+function variationLabel(
+  tiers: readonly { option_list: readonly { option: string }[] }[],
+  indexes: readonly number[],
+) {
+  return indexes.map((value, index) => tiers[index]!.option_list[value]!.option).join(' / ');
 }

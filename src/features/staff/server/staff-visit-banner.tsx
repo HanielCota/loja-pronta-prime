@@ -1,5 +1,5 @@
 import { getVisit } from '@/features/auth/server/session';
-import { visitEndsAt } from '../visit-window';
+import { visitEndsAt } from '@/lib/visit-window';
 import { VisitBanner } from '../components/visit-banner';
 
 /**

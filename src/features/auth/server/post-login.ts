@@ -1,5 +1,5 @@
 import { authHref } from '../links';
-import { sanitizeRedirect } from '../redirect';
+import { sanitizeRedirect } from '@/lib/redirect';
 
 const DEFAULT_PATH = '/';
 

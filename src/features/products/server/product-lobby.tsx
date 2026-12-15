@@ -7,14 +7,15 @@ import { CardHeading } from '@/components/brand/card-heading';
 import { Button } from '@/components/ui/button';
 import type { ProductId } from '@/config/products';
 import { HOTMART_PURCHASES_URL } from '@/config/hotmart';
-import { hasAdminRole } from '@/features/admin/access';
+import { hasAdminRole } from '@/lib/account-roles';
 import { CenteredMemberPage } from '@/features/member/components/area-shell';
 import { MemberSidebar } from '@/features/member/components/member-sidebar';
 import { ProductChooser } from '@/features/products/components/product-chooser';
 import { chooserHeadline, type ProductStatus } from '@/features/products/chooser';
 import { getBrand } from '@/features/brand/server/brand';
 import { getStoreOverview } from '@/features/loja-pronta/server/overview';
-import { storeChooserCard } from '@/features/loja-pronta/store-card';
+import { automaticStoreChooserCard, storeChooserCard } from '@/features/loja-pronta/store-card';
+import { peekJourneyStep } from '@/features/automatic-store/server/flow';
 import { greetingName } from '@/features/products/names';
 import { PRODUCTS, ZE_MAURO_PRODUCT } from '@/features/products/catalog';
 import { requireStudent } from '@/features/products/server/access';
@@ -160,6 +161,10 @@ export async function ProductLobby({ enterSingleProduct = false }: ProductLobbyP
 
 /** O cartão da Loja Pronta, com a mesma regra do painel pro logo que falta. */
 async function storeCard({ id: userId, role }: { id: string; role?: string | null | undefined }) {
+  // Caminho automático ligado: o cartão segue /minha-loja, para onde o clique leva.
+  const automaticStep = await peekJourneyStep(userId);
+  if (automaticStep !== null) return automaticStoreChooserCard(automaticStep);
+
   const [{ phase, conversation }, brand, previousStores] = await Promise.all([
     getStoreOverview(userId),
     getBrand(userId),

@@ -1,3 +1,4 @@
+import { asRecord } from '@/lib/as-record';
 import { NextResponse } from 'next/server';
 import { getActiveSession, needsFirstPassword } from '@/features/auth/server/session';
 import { recordPresence } from '@/features/presence/server/record';
@@ -47,12 +48,15 @@ export async function POST(request: Request) {
       return new NextResponse(null, { status: 429, headers: noStore });
     }
 
-    let body: { path?: unknown; device?: unknown } | null;
+    let body: Record<string, unknown>;
     const timeout = AbortSignal.timeout(BODY_TIMEOUT_MS);
     const signal = AbortSignal.any([request.signal, timeout]);
     try {
       const bytes = await readLimitedBody(request, MAX_BYTES, signal);
-      body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+      // Corpo que não é objeto (ex.: `null` ou um número) fica sem caminho nem aparelho.
+      body = asRecord(
+        JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown,
+      );
     } catch (error) {
       if (timeout.aborted && error === timeout.reason) {
         return new NextResponse(null, { status: 408, headers: noStore });
@@ -65,8 +69,8 @@ export async function POST(request: Request) {
     const result = await recordPresence({
       userId: session.user.id,
       sessionId: session.session.id,
-      path: body?.path,
-      device: body?.device,
+      path: body.path,
+      device: body.device,
       userAgent: request.headers.get('user-agent'),
     });
     return new NextResponse(null, { status: statusByResult[result], headers: noStore });

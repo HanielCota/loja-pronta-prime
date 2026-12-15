@@ -13,7 +13,7 @@ import { passwordResetIdentifier } from '@/server/auth/password-reset-token';
 import {
   issueStudentTemporaryPassword,
   resetStudentForEmailRecovery,
-} from '@/server/auth/reset-student-password';
+} from '@/features/admin/server/reset-student-password';
 import { revokeRetiredPasswords } from '@/server/auth/revoke-retired-passwords';
 import { revokeAccountAccess } from '@/server/auth/credential-lifecycle';
 import { RETIRED_STUDENT_PASSWORD } from '@/server/auth/student-password';

@@ -1,5 +1,5 @@
 import { PROFILE_PHOTO_MAX_BYTES } from '@/config/profile-photo';
-import { profilePhotoId, profilePhotoKey } from '@/features/auth/profile-photo';
+import { profilePhotoId, profilePhotoKey } from '@/lib/profile-photo';
 import { getActiveSession, needsFirstPassword } from '@/features/auth/server/session';
 import { privateImageNotFound, privateImageResponse } from '@/server/storage/private-image';
 

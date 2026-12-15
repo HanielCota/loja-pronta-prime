@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { AdminFrame } from '@/features/admin/components/admin-shell';
-import { hasAdminRole } from '@/features/admin/access';
+import { hasAdminRole } from '@/lib/account-roles';
 import { readStaffFrameSession } from '@/features/staff/server/staff-guard';
 import { hasStaffPermission, STAFF_PERMISSIONS } from '@/features/staff/staff-access';
 

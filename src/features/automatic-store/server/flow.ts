@@ -370,6 +370,34 @@ async function enrollExistingBuyer(userId: string) {
   });
 }
 
+/**
+ * Só lê o passo da aluna, sem enviar a conta nem consultar o SellBridge: serve para o cartão do
+ * menu. Compradora ainda sem linha entra na fila ao abrir `/minha-loja`, então aparece como
+ * "preparando". `null` quando o caminho automático está desligado.
+ */
+export async function peekJourneyStep(userId: string) {
+  if (automaticStoreEnabled() === false) return null;
+  const [account] = await db
+    .select({
+      outcome: sellBridgeAccounts.outcome,
+      ownerConfirmedAt: sellBridgeAccounts.ownerConfirmedAt,
+    })
+    .from(sellBridgeAccounts)
+    .where(eq(sellBridgeAccounts.userId, userId));
+  const [onboarding] = await db
+    .select()
+    .from(sellBridgeOnboarding)
+    .where(eq(sellBridgeOnboarding.userId, userId));
+  return journeyStep({
+    account: account?.outcome ?? null,
+    ownerConfirmed: (account?.ownerConfirmedAt ?? null) !== null,
+    termsAcceptedAt: onboarding?.termsAcceptedAt ?? null,
+    publishAuthorizedAt: onboarding?.publishAuthorizedAt ?? null,
+    connectionStatus: onboarding?.connectionStatus ?? null,
+    setupStatus: onboarding?.setupStatus ?? null,
+  });
+}
+
 /** Estado da aluna. Ao abrir a página, tenta de novo a conta pendente (o "próximo login"). */
 export async function readJourney(userId: string) {
   if (automaticStoreEnabled() === false) return null;

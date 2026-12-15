@@ -11,7 +11,7 @@ import { revokeSessions } from '@/server/auth/session-revocation';
 import { db } from '@/server/db';
 import { session as sessionTable, user } from '@/server/db/schema';
 import { storage } from '@/server/storage';
-import { profilePhotoId, profilePhotoKey, profilePhotoUrl } from '../profile-photo';
+import { profilePhotoId, profilePhotoKey, profilePhotoUrl } from '@/lib/profile-photo';
 import { changePasswordSchema, profileNameSchema } from '../schemas';
 import { changeOwnPassword } from './password';
 import { normalizeProfilePhoto } from './profile-photo-image';
