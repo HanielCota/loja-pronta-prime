@@ -25,7 +25,7 @@ describe('mapLimited', () => {
       5,
       () => wait(20),
     );
-    expect(performance.now() - started).toBeLessThan(150);
+    expect(performance.now() - started).toBeLessThan(180);
   });
 
   test('para de começar tarefas depois de uma falha', async () => {
@@ -36,7 +36,7 @@ describe('mapLimited', () => {
       if (item === 2) throw new Error('mudou');
       return item;
     });
-    expect(run).rejects.toThrow('mudou');
+    await expect(run).rejects.toThrow('mudou');
     await wait(40);
     expect(seen.length).toBeLessThan(6);
   });

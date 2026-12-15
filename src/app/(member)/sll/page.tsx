@@ -15,6 +15,7 @@ import { getSllCopy } from '@/features/sll/server/copy';
 import { hasSllResourceAccess } from '@/features/sll/server/resource-access';
 import { sllLessonHref } from '@/features/sll/lesson-navigation';
 import { redirect } from 'next/navigation';
+import { getVisit } from '@/features/auth/server/session';
 import { hasSllNewArea } from '@/features/sll/server/new-area';
 import { getSllJourney } from '@/features/sll/server/journey';
 import { SLL_JOURNEY_PATH, sllJourneyLessonHref } from '@/features/sll/journey';
@@ -27,9 +28,10 @@ export const metadata: Metadata = {
 export default async function Page() {
   const { session, products, firstVisit } = await requireProduct('sll');
   const hasLojaPronta = products.includes('loja-pronta');
-  // Área nova: na primeira entrada, a aluna cai direto na aula “Comece por aqui”.
+  // Área nova: na primeira entrada, a aluna cai direto na aula “Comece por aqui”. A equipe em
+  // visita não grava progresso, então vê o painel como ele está.
   const journey = (await hasSllNewArea()) ? (await getSllJourney()).journey : null;
-  if (journey && !journey.started && journey.firstLessonId) {
+  if (journey && !journey.started && journey.firstLessonId && !(await getVisit())) {
     redirect(sllJourneyLessonHref(journey.firstLessonId));
   }
   const resourceAccess = hasSllResourceAccess(session.user.id);

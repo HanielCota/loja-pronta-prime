@@ -131,8 +131,9 @@ const AUTOMATIC_CARD: Record<
   },
   confirm_owner: {
     label: 'Confirme sua conta no SellBridge',
-    detail: 'Entre uma vez no SellBridge com a sua senha para liberar a loja.',
-    cta: 'Confirmar minha conta',
+    // O menu só lê o banco: se ela já confirmou no SellBridge, a tela da loja confere e segue.
+    detail: 'Entre uma vez no SellBridge com a sua senha. Se já entrou, abra a loja para seguir.',
+    cta: 'Ver minha loja',
     waitsOnStudent: true,
   },
   terms: {

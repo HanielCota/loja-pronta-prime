@@ -33,3 +33,9 @@ WHERE "description" = 'Tua mentora 24/7: tira dúvidas, entrega diagnósticos e 
 -- Shopee forbids offering discounts in exchange for reviews.
 UPDATE "learning_lessons" SET "description" = 'Inclua cartão de agradecimento com QR. Envie mensagem 3 dias após a entrega, peça uma avaliação honesta, sem pedir 5 estrelas nem oferecer desconto em troca, e mire 5 a 10 avaliações reais nas primeiras duas semanas.'
 WHERE "description" = 'Inclua cartão de agradecimento com QR. Envie mensagem 3 dias após a entrega, peça avaliação honesta sem pedir 5 estrelas, ofereça cupom de 10% para a próxima compra e mire 5 a 10 avaliações reais nas primeiras duas semanas.';
+--> statement-breakpoint
+UPDATE "learning_resources" SET "description" = 'Pra definir um preço sem prejuízo e com a margem que você quer.'
+WHERE "description" = 'Pra entrar sem prejuízo ou pra lucrar o quanto você escolher.';
+--> statement-breakpoint
+UPDATE "learning_resources" SET "description" = 'Assistente de IA no ChatGPT: cria logo e descrição da loja.'
+WHERE "description" = 'Logo em 5 minutos: cria logo estratégica e descrição da loja.';

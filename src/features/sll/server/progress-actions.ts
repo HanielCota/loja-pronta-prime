@@ -357,6 +357,8 @@ export async function setSllLessonCompletion(
   trackId: string,
   lessonId: string,
   completed: boolean,
+  // A jornada nova abre a próxima aula dela; só a tela antiga muda de etapa ao fechar uma.
+  options: { openNextStage?: boolean } = {},
 ): Promise<SllProgressActionResult> {
   return runAsStudent('setSllLessonCompletion', async () => {
     const { userId, session } = await requireProductAction('sll');
@@ -383,7 +385,7 @@ export async function setSllLessonCompletion(
       refresh();
     }
 
-    if (nextStageId) {
+    if (nextStageId && options.openNextStage !== false) {
       redirect(`/sll/metodo/etapa/${nextStageId}`);
     }
 

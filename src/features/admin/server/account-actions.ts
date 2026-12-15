@@ -251,6 +251,7 @@ export async function saveAccount(
       const owners = parsePlatformOwners(env.PLATFORM_OWNER_EMAILS);
       const refusal = staffChangeRefusal(locked.actor, target, owners, {
         promoting: edit.admin && !hasAdminRole(target.role),
+        self: id === admin.user.id,
       });
       if (refusal) return { message: refusal, saved: false };
       if (
@@ -371,6 +372,7 @@ export async function setAccountBlocked(
       locked.actor,
       locked.target,
       parsePlatformOwners(env.PLATFORM_OWNER_EMAILS),
+      { containment: block },
     );
     if (refusal) return { refusal };
 
@@ -436,6 +438,7 @@ export async function endAccountSessions(
       locked.actor,
       locked.target,
       parsePlatformOwners(env.PLATFORM_OWNER_EMAILS),
+      { containment: true },
     );
     if (refusal) return { refusal };
 

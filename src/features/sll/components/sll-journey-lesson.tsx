@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState, useEffect, useState } from 'react';
+import { useFormStatus } from 'react-dom';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, Check, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -117,9 +118,7 @@ export function SllJourneyLesson({
       <input type="hidden" name="trackId" value={trackId} />
       <input type="hidden" name="lessonId" value={lessonId} />
       <input type="hidden" name="nextLessonId" value={nextId} />
-      <Button size="inline" className="px-4 whitespace-normal" loadingText="Salvando…">
-        {label} <ArrowRight aria-hidden="true" />
-      </Button>
+      <ContinueButton label={label} />
     </form>
   );
 
@@ -181,5 +180,20 @@ export function SllJourneyLesson({
       {message ? <p className="text-body text-muted-foreground">{message}</p> : null}
       <LiveRegion>{message}</LiveRegion>
     </section>
+  );
+}
+
+/** Mostra "Salvando…" e trava o botão enquanto o formulário de seguir é enviado. */
+function ContinueButton({ label }: { label: string }) {
+  const { pending } = useFormStatus();
+  return (
+    <Button
+      size="inline"
+      className="px-4 whitespace-normal"
+      loading={pending}
+      loadingText="Salvando…"
+    >
+      {label} <ArrowRight aria-hidden="true" />
+    </Button>
   );
 }

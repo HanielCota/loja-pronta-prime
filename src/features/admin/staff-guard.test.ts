@@ -51,6 +51,19 @@ describe('staffChangeRefusal', () => {
     );
   });
 
+  test('cada um salva a própria conta, inclusive o dono', () => {
+    expect(staffChangeRefusal(owner, owner, owners, { self: true })).toBeNull();
+    expect(staffChangeRefusal(admin, admin, owners, { self: true })).toBeNull();
+  });
+
+  test('qualquer admin contém uma conta da equipe, mas não a de um dono', () => {
+    expect(staffChangeRefusal(admin, agent, owners, { containment: true })).toBeNull();
+    expect(staffChangeRefusal(admin, admin, [], { containment: true })).toBeNull();
+    expect(staffChangeRefusal(admin, owner, owners, { containment: true })).toBe(
+      OWNER_ACCOUNT_LOCKED,
+    );
+  });
+
   test('sem donos configurados, ninguém mexe na equipe', () => {
     expect(staffChangeRefusal(owner, admin, [])).toBe(OWNER_ONLY_STAFF_CHANGE);
   });

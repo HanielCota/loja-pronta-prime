@@ -1,7 +1,13 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
-import { requireSllNewArea } from '@/features/sll/server/new-area';
+import { after } from 'next/server';
+import { notFound, redirect } from 'next/navigation';
+import { getVisit } from '@/features/auth/server/session';
+import { requireProduct } from '@/features/products/server/access';
+import { sllLessonHref } from '@/features/sll/lesson-navigation';
+import { hasSllNewArea } from '@/features/sll/server/new-area';
+import { recordAuthorizedSllLessonView } from '@/features/sll/server/progress-actions';
+import { parseProgressLocation } from '@/features/sll/progress-rules';
 import { getSllJourney } from '@/features/sll/server/journey';
 import { getSllLessonViewer } from '@/features/sll/server/lesson-viewer';
 import { getSllPublishedResources } from '@/features/sll/server/catalog';
@@ -45,12 +51,33 @@ export default async function SllJourneyLessonPage({
   params: Promise<{ lessonId: string }>;
   searchParams: Promise<SearchParams>;
 }) {
-  await requireSllNewArea();
   const [{ lessonId }, query] = await Promise.all([params, searchParams]);
-  const [{ journey }, data] = await Promise.all([getSllJourney(), getSllLessonViewer(lessonId)]);
+  const [newArea, { journey }, data] = await Promise.all([
+    hasSllNewArea(),
+    getSllJourney(),
+    getSllLessonViewer(lessonId),
+  ]);
   if (!data) notFound();
   const place = findSllJourneyPlace(journey, lessonId);
-  if (!place) notFound();
+  // Link salvo com a área nova desligada, ou aula que não está na jornada: abre no player antigo.
+  if (!newArea || !place) redirect(sllLessonHref(data.track.kind, data.lesson.id));
+
+  // A aula "Comece por aqui" marca o começo da jornada também sem JavaScript: sem isso, o Painel
+  // mandaria a aluna de volta pra cá a cada clique. A equipe em visita não muda o progresso dela.
+  if (!journey.started && lessonId === journey.firstLessonId && !(await getVisit())) {
+    const { session } = await requireProduct('sll');
+    const actor = { userId: session.user.id, sessionId: session.session.id };
+    const location = parseProgressLocation(data.track.id, data.lesson.id);
+    if (location) {
+      after(() =>
+        recordAuthorizedSllLessonView(actor, location).catch((error: unknown) => {
+          console.error('[sll] Could not record the journey start.', {
+            errorKind: error instanceof Error ? error.name : typeof error,
+          });
+        }),
+      );
+    }
+  }
 
   const slug = journeyLessonSlug(journey, lessonId);
   const resources = data.hasResources ? await getSllPublishedResources() : [];
@@ -83,7 +110,11 @@ export default async function SllJourneyLessonPage({
 
   return (
     <>
-      <JourneyPageHeader crumbs={crumbsFor(place, data.lesson.title)} title={data.lesson.title} />
+      <JourneyPageHeader
+        crumbs={crumbsFor(place, data.lesson.title)}
+        title={data.lesson.title}
+        titleId="lesson-title"
+      />
       <div className="@container/lesson">
         <div className="grid items-start gap-5 @min-[48rem]/lesson:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]">
           <SllJourneyLesson

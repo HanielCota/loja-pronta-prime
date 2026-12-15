@@ -16,7 +16,7 @@ export const patchNotes: readonly PatchNoteDay[] = [
         kind: 'Novo',
         title: 'Nova área do SLL em prévia',
         description:
-          'A área do SLL ganhou um novo caminho: “Minha jornada” com a loja no ar em 4 passos, Plano de vendas, Mentalidade Soberana, Biblioteca com busca, Cursos complementares e Ferramentas separadas pelo que você quer fazer. Todas as aulas ficam abertas. Por enquanto, só administradores e os e-mails liberados para revisão veem a área nova. As alunas continuam na área atual até a aprovação.',
+          'A área do SLL ganhou um novo caminho: “Minha jornada” com a loja no ar em 4 passos, Plano de vendas, Mentalidade Soberana, Biblioteca com busca, Cursos complementares e Ferramentas separadas pelo que você quer fazer. Todas as aulas ficam abertas. “Marcar como concluída e seguir” sempre abre a próxima aula da jornada, e Ferramentas mostra só o que está publicado. Por enquanto, só administradores e os e-mails liberados para revisão veem a área nova. As alunas continuam na área atual até a aprovação.',
       },
       {
         kind: 'Correção',
@@ -40,7 +40,7 @@ export const patchNotes: readonly PatchNoteDay[] = [
         kind: 'Correção',
         title: 'Só o dono da plataforma muda contas da equipe',
         description:
-          'Após a atualização, um administrador comum não consegue mais trocar o e-mail, a função, o bloqueio ou as sessões de outra pessoa da equipe, nem criar uma conta já como admin. Só os donos da plataforma fazem isso, e a conta de um dono só é mudada por ele mesmo. Ao trocar o e-mail de alguém da equipe, o novo e-mail precisa ser confirmado. Essas mudanças ficam registradas no histórico da equipe. Contas de alunas continuam com os administradores.',
+          'Após a atualização, um administrador comum não consegue mais trocar o e-mail ou a função de outra pessoa da equipe, desbloquear alguém da equipe, nem criar uma conta já como admin. Só os donos da plataforma fazem isso, e a conta de um dono só é mudada por ele mesmo. Cada pessoa continua salvando a própria conta. Para conter uma conta invadida, qualquer administrador pode bloquear alguém da equipe ou encerrar as sessões dele, menos as de um dono. Ao trocar o e-mail de alguém da equipe, o novo e-mail precisa ser confirmado. Essas mudanças ficam registradas no histórico da equipe. Contas de alunas continuam com os administradores.',
       },
       {
         kind: 'Correção',
@@ -70,7 +70,7 @@ export const patchNotes: readonly PatchNoteDay[] = [
         kind: 'Correção',
         title: 'Textos sem prazo nem promessa que a plataforma não garante',
         description:
-          'Após a atualização, “Minha loja” não diz mais que algo “leva só alguns minutos” e avisa que as vendas não chegam na hora. O e-mail de primeira senha diz o que a aluna encontra ao entrar. A dica de avaliações do Plano de vendas não sugere mais desconto em troca de avaliação, o que a Shopee proíbe. A comunidade, as boas-vindas da Loja Pronta e a oferta dentro do SLL também foram ajustadas.',
+          'Após a atualização, “Minha loja” não diz mais que algo “leva só alguns minutos” e avisa que as vendas não chegam na hora. O e-mail de primeira senha diz o que a aluna encontra ao entrar. A dica de avaliações do Plano de vendas não sugere mais desconto em troca de avaliação, o que a Shopee proíbe. A comunidade lembra que só você e a equipe veem o que você publica. As boas-vindas da Loja Pronta e a oferta dentro do SLL também foram ajustadas.',
       },
       {
         kind: 'Correção',

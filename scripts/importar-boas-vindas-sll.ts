@@ -13,7 +13,7 @@ const lessons = [
   ['boas-vindas', 'Boas-vindas ao SLL'],
   ['a-tribo-das-soberanas', 'A tribo das soberanas'],
   ['a-decisao-para-se-tornar-uma-soberana', 'A decisão para se tornar uma soberana'],
-  ['de-clt-a-2-milhoes', 'Como eu saí de CLT para faturar mais de 2 milhões'],
+  ['de-clt-a-2-milhoes', 'Como a Pri começou: do CLT à própria loja'],
   ['entrevista-lari-e-leo', 'Entrevista Lari e Leo'],
   ['agir-por-decisao', 'Você vai agir por decisão e não por condição'],
 ] as const;

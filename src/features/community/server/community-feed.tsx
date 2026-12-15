@@ -125,8 +125,8 @@ export async function CommunityFeed({
             </h3>
             {before === undefined && canWrite ? (
               <p className="text-body text-muted-foreground">
-                Você pode começar com uma pergunta ou contar como está indo sua loja. Outras alunas
-                e a equipe podem responder aqui.
+                Você pode começar com uma pergunta ou contar como está indo sua loja. Só você e a
+                equipe veem o que você publica.
               </p>
             ) : null}
           </div>

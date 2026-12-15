@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { getSllPublishedResources } from './server/catalog';
-import { resourceHref } from './tools/catalog';
+import { TOOL_MATERIALS_RESOURCE_SLUG, resourceHref } from './tools/catalog';
 import { JourneyPageHeader, journeyCard } from './components/sll-journey-parts';
 
 type Tool = {
@@ -10,6 +10,8 @@ type Tool = {
   /** Ferramenta do admin (aparece só se publicada) ou endereço fixo da plataforma. */
   resource?: string;
   href?: string;
+  /** Recurso que precisa estar publicado pro endereço fixo abrir (senão a página dá 404). */
+  requires?: string;
   download?: boolean;
 };
 
@@ -47,16 +49,19 @@ const GROUPS: Array<{ key: string; title: string; tools: Tool[] }> = [
         title: 'Calculadora de preço Shopee',
         description: 'Por quanto cadastrar sem prejuízo.',
         href: '/sll/recursos/calculadora-shopee',
+        requires: 'calculadora-preco-shopee',
       },
       {
         title: 'Simulador de descontos',
         description: 'Quanto sobra com desconto e cupom.',
         href: '/sll/recursos/simulador-descontos',
+        requires: 'simulador-descontos',
       },
       {
         title: 'Calculadora de anúncios',
         description: 'Quanto pode gastar em anúncio por venda.',
         href: '/sll/recursos/calculadora-anuncios',
+        requires: 'calculadora-anuncios',
       },
     ],
   },
@@ -73,12 +78,14 @@ const GROUPS: Array<{ key: string; title: string; tools: Tool[] }> = [
         title: 'Guia das calculadoras (PDF)',
         description: 'Como preencher custos e entender o resultado.',
         href: '/api/sll/ferramentas/material/guia-ferramentas',
+        requires: TOOL_MATERIALS_RESOURCE_SLUG,
         download: true,
       },
       {
         title: 'Planilha de custos e lucro (Excel)',
         description: 'Registre custos e simule uma venda.',
         href: '/api/sll/ferramentas/material/planilha-custos',
+        requires: TOOL_MATERIALS_RESOURCE_SLUG,
         download: true,
       },
     ],
@@ -96,7 +103,15 @@ export async function SllNewTools() {
   const groups = GROUPS.map((group) => ({
     ...group,
     tools: group.tools.flatMap((tool) => {
-      if (!tool.resource) return [{ ...tool, href: tool.href ?? null }];
+      if (!tool.resource) {
+        // Endereço fixo: só aparece quando o recurso que ele precisa está publicado (os materiais
+        // também precisam de um destino), pra não mostrar link que abre "página não encontrada".
+        const required = tool.requires ? bySlug.get(tool.requires) : undefined;
+        const ready =
+          required &&
+          (tool.requires !== TOOL_MATERIALS_RESOURCE_SLUG || Boolean(required.destination));
+        return ready && tool.href ? [{ ...tool, href: tool.href }] : [];
+      }
       const resource = bySlug.get(tool.resource);
       const href = resource ? resourceHref(resource) : null;
       return href ? [{ ...tool, href }] : [];

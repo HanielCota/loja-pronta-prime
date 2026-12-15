@@ -21,10 +21,13 @@ export function JourneyPageHeader({
   crumbs,
   title,
   intro,
+  titleId,
 }: {
   crumbs: Array<{ label: string; href?: string }>;
   title: string;
   intro?: string;
+  /** Pra uma seção da página se nomear pelo título (aria-labelledby). */
+  titleId?: string;
 }) {
   return (
     <div className="flex flex-col gap-2">
@@ -49,7 +52,9 @@ export function JourneyPageHeader({
           ))}
         </ol>
       </nav>
-      <h1 className="text-title font-bold text-balance sm:text-title-lg">{title}</h1>
+      <h1 id={titleId} className="text-title font-bold text-balance sm:text-title-lg">
+        {title}
+      </h1>
       {intro ? (
         <p className="max-w-[60ch] text-body text-pretty text-muted-foreground">{intro}</p>
       ) : null}

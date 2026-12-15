@@ -17,7 +17,9 @@ recorded separately from code integration.
   sessions of a staff account, or creating an admin, now requires `isPlatformOwner`, and an
   owner account can only be changed by itself. Changing a staff email clears `emailVerified`.
   Account edits, blocks and session revocations are written to `staff_audit_log`. With an empty
-  `PLATFORM_OWNER_EMAILS`, no one can change staff accounts from the panel.
+  `PLATFORM_OWNER_EMAILS`, no one can change staff email, role or unblock staff from the panel.
+  Self edits skip the owner check (self-demotion stays refused), and any admin can block or end
+  the sessions of a non-owner staff account so a compromised account can be contained.
 - Apply migration 0118 to replace the SLL seed copy that promised delivery times and income.
   It only updates rows that still hold the original text, so admin edits are preserved.
 - Read clone offers from Shopee with a concurrency limit of 5 instead of sequentially.

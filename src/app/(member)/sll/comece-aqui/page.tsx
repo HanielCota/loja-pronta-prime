@@ -8,7 +8,12 @@ import { getSllLessonViewer } from '@/features/sll/server/lesson-viewer';
 import { requireProduct } from '@/features/products/server/access';
 import { sllLessonHref } from '@/features/sll/lesson-navigation';
 import { hasSllNewArea } from '@/features/sll/server/new-area';
-import { SLL_JOURNEY_PATH, sllJourneyLessonHref } from '@/features/sll/journey';
+import {
+  SLL_JOURNEY_PATH,
+  findSllJourneyPlace,
+  sllJourneyLessonHref,
+} from '@/features/sll/journey';
+import { getSllJourney } from '@/features/sll/server/journey';
 
 export const metadata: Metadata = { title: 'Comece aqui · SLL' };
 
@@ -27,9 +32,13 @@ export default async function WelcomePage({
     'sll',
     typeof aula === 'string' ? sllLessonHref('welcome', aula) : '/sll/comece-aqui',
   );
-  // Área nova: o “Comece aqui” some; os vídeos estão na jornada e na Mentalidade Soberana.
+  // Área nova: o “Comece aqui” some; os vídeos estão na jornada e na Mentalidade Soberana. Uma
+  // aula de boas-vindas que não está na jornada (publicada depois) continua abrindo aqui.
   if (await hasSllNewArea()) {
-    redirect(typeof aula === 'string' ? sllJourneyLessonHref(aula) : SLL_JOURNEY_PATH);
+    if (typeof aula !== 'string') redirect(SLL_JOURNEY_PATH);
+    if (findSllJourneyPlace((await getSllJourney()).journey, aula)) {
+      redirect(sllJourneyLessonHref(aula));
+    }
   }
   const [welcome, method] = await Promise.all([
     getFirstSllPublishedTrack('welcome'),

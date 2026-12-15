@@ -12,7 +12,7 @@ import {
 const steps = [
   {
     slug: 'passo-1',
-    title: 'Ativando Sua Conta de Vendedora em 10 minutos',
+    title: 'Ative sua conta de vendedora',
     lessons: [
       {
         slug: 'comece-por-aqui',
@@ -35,7 +35,7 @@ const steps = [
   },
   {
     slug: 'passo-2',
-    title: 'Resgate Seus Produtos Validados Pra Vender',
+    title: 'Conecte o fornecedor e escolha os produtos',
     lessons: [
       {
         slug: 'se-ambientando-envio-velox',
@@ -65,7 +65,7 @@ const steps = [
   },
   {
     slug: 'passo-3',
-    title: 'Colocando Seus Produtos no Ar Com Poucos Cliques',
+    title: 'Coloque seus produtos no ar com poucos cliques',
     lessons: [
       {
         slug: 'anuncios-automaticos-fotos',
@@ -111,7 +111,7 @@ const steps = [
   },
   {
     slug: 'passo-4',
-    title: 'Bora Comemorar Sua Primeira Venda?',
+    title: 'Prepare a loja para vender',
     lessons: [
       {
         slug: 'ativar-uma-promocao',
@@ -149,7 +149,7 @@ const steps = [
         slug: 'proximos-passos-o-que-fazer-agora',
         title: 'Próximos passos — o que fazer agora',
         description:
-          'Concluiu a Etapa 1 com a loja no ar e vendendo. Esta aula aponta os próximos passos: o que priorizar agora pra manter a loja crescendo e onde continuar a jornada.',
+          'Concluiu a Etapa 1 com a loja no ar. Esta aula aponta os próximos passos: o que priorizar agora pra manter a loja crescendo e onde continuar a jornada.',
         duration: 5,
         video: '',
       },
@@ -169,7 +169,7 @@ await db.transaction(async (tx) => {
       kind: 'method',
       slug: 'metodo-sll',
       title: 'Método SLL',
-      description: 'Sistema Loja Lucrativa — em 3 etapas sua loja no ar e vendendo.',
+      description: 'Sistema Loja Lucrativa: monte sua loja e aprenda a cuidar dela, em 3 etapas.',
       position: 1,
     })
     .onConflictDoNothing();
@@ -182,7 +182,9 @@ await db.transaction(async (tx) => {
   if (!track.description) {
     await tx
       .update(learningTracks)
-      .set({ description: 'Sistema Loja Lucrativa — em 3 etapas sua loja no ar e vendendo.' })
+      .set({
+        description: 'Sistema Loja Lucrativa: monte sua loja e aprenda a cuidar dela, em 3 etapas.',
+      })
       .where(eq(learningTracks.id, track.id));
   }
 
@@ -191,9 +193,9 @@ await db.transaction(async (tx) => {
     .values({
       trackId: track.id,
       slug: 'etapa-1',
-      title: 'Sua loja no ar em 7 dias',
+      title: 'Sua loja no ar em 4 passos',
       description:
-        'Tudo que você precisa pra criar a sua loja e colocar ela no ar pronta pra vender em apenas 4 passos. Em 7 dias, sua loja no ar com produtos prontos e validados!',
+        'Tudo que você precisa pra criar a sua loja e deixar ela pronta pra vender, em 4 passos. Faça no seu ritmo: de 30 minutos a 1 hora e meia por dia.',
       position: 0,
     })
     .onConflictDoNothing();

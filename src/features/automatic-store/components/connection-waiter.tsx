@@ -30,9 +30,12 @@ export function ConnectionWaiter() {
     async function check(recover: boolean) {
       // Na recuperação, o prazo próprio vale junto com a saída da tela; estourar o prazo cai no
       // mesmo `catch` de uma rede fora do ar.
-      const signal = recover
-        ? AbortSignal.any([recovery.signal, AbortSignal.timeout(RECOVERY_TIMEOUT_IN_MS)])
-        : controller.signal;
+      // Safari antes do 17.4 não tem AbortSignal.any: lá a conferência segue só com a saída da tela.
+      const signal = !recover
+        ? controller.signal
+        : typeof AbortSignal.any === 'function'
+          ? AbortSignal.any([recovery.signal, AbortSignal.timeout(RECOVERY_TIMEOUT_IN_MS)])
+          : recovery.signal;
       try {
         const response = await fetch('/api/sellbridge/progress' + (recover ? '?recuperar=1' : ''), {
           cache: 'no-store',
