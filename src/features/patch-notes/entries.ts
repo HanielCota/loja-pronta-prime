@@ -18,6 +18,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'A tela “Minha jornada” da nova área do SLL não mostra mais os cartões “Chegou seu primeiro pedido?” e “Depois do Passo 4”. Os 4 passos agora ocupam a largura toda. As aulas de envio continuam na Biblioteca e o Plano de vendas continua no menu.',
       },
+      {
+        kind: 'Melhoria',
+        title: 'Ferramentas em 2 grupos',
+        description:
+          'A tela “Ferramentas” da nova área do SLL não mostra mais Fotógrafo Profissional, Anúncio Lucrativo, Artista de Loja e Mentora Pri. Ficaram 2 grupos: “Para fazer as contas”, com as calculadoras, e “Para baixar e consultar”, com o guia em PDF e a planilha em Excel.',
+      },
     ],
   },
   {
