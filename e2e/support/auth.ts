@@ -13,6 +13,13 @@ export function studentIp(email: string): string {
 
 /** Página sem problemas de acessibilidade (lista o que falhou e onde, se houver). */
 export async function expectNoA11yViolations(page: Page, externalFrameSelectors: string[] = []) {
+  // No Next 16 o <title> chega num Suspense próprio, separado do conteúdo: depois de um clique, a
+  // página nova pode aparecer alguns milissegundos antes do título, e o axe acusaria
+  // "document-title" sem a pessoa ver página sem título. Espera o título chegar; uma página que
+  // nunca tiver título continua falhando aqui, quando a espera esgota.
+  await expect
+    .poll(() => page.title(), { message: 'A página precisa ter um título.' })
+    .not.toBe('');
   // Depois de uma navegação, a animação só aparece na lista quando o navegador desenha a página.
   await nextFrames(page);
   // Espera as entradas de página e as aberturas terminarem: no meio do esmaecido, o texto ainda
