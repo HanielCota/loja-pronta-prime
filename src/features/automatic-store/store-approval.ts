@@ -39,14 +39,94 @@ export function adminStoreStatus(state: JourneyState): AdminStoreStatus {
   return step;
 }
 
+/** O nome curto da etiqueta, na lista e no topo da loja. */
 export const ADMIN_STORE_STATUS_LABELS: Readonly<Record<AdminStoreStatus, string>> = {
-  preparing: 'Preparando a conta',
+  preparing: 'Preparando',
   needs_support: 'Precisa de conferência',
-  waiting_customer: 'Esperando a cliente ligar a Shopee',
-  awaiting_approval: 'Esperando sua aprovação',
-  building: 'Publicando na Shopee',
-  live: 'Loja publicada',
+  waiting_customer: 'Esperando a cliente',
+  awaiting_approval: 'Para aprovar',
+  building: 'Publicando',
+  live: 'Publicada',
   failed: 'Não publicou',
+};
+
+/** Uma frase que diz o que acontece agora e quem faz o próximo passo. */
+export const ADMIN_STORE_STATUS_HINTS: Readonly<Record<AdminStoreStatus, string>> = {
+  preparing: 'A plataforma está criando a conta da cliente no SellBridge.',
+  needs_support:
+    'O SellBridge pediu uma conferência da conta. Fale com a cliente antes de continuar.',
+  waiting_customer:
+    'A cliente precisa aceitar a publicação e ligar a loja dela na Shopee, em Minha loja. Só ela pode autorizar a Shopee.',
+  awaiting_approval: 'Confira a marca e os produtos. Se estiver tudo certo, aprove a publicação.',
+  building: 'Os produtos estão indo para a Shopee. Não precisa fazer nada.',
+  live: 'A loja está no ar na Shopee.',
+  failed: 'A publicação não terminou. Veja o motivo abaixo.',
+};
+
+export type AdminStoreTone = 'action' | 'success' | 'danger' | 'neutral';
+
+/** A cor da etiqueta. O texto sempre diz a situação: a cor só reforça. */
+export const ADMIN_STORE_STATUS_TONES: Readonly<Record<AdminStoreStatus, AdminStoreTone>> = {
+  preparing: 'neutral',
+  needs_support: 'danger',
+  waiting_customer: 'neutral',
+  awaiting_approval: 'action',
+  building: 'neutral',
+  live: 'success',
+  failed: 'danger',
+};
+
+/** Os filtros da lista, pelo `?filtro=` (funciona sem JavaScript). */
+export const STORE_FILTERS = {
+  aprovar: { label: 'Para aprovar', statuses: ['awaiting_approval'] },
+  andamento: { label: 'Em andamento', statuses: ['preparing', 'waiting_customer', 'building'] },
+  problemas: { label: 'Com problema', statuses: ['failed', 'needs_support'] },
+  publicadas: { label: 'Publicadas', statuses: ['live'] },
+} as const satisfies Record<string, { label: string; statuses: readonly AdminStoreStatus[] }>;
+
+export type StoreFilter = keyof typeof STORE_FILTERS;
+
+export function parseStoreFilter(value: string | undefined): StoreFilter | null {
+  return value !== undefined && Object.hasOwn(STORE_FILTERS, value) ? (value as StoreFilter) : null;
+}
+
+export function storeMatchesFilter(status: AdminStoreStatus, filter: StoreFilter | null) {
+  if (filter === null) return true;
+  const statuses: readonly AdminStoreStatus[] = STORE_FILTERS[filter].statuses;
+  return statuses.includes(status);
+}
+
+export type StoreStepState = 'done' | 'current' | 'next' | 'problem';
+export type StoreStep = { label: string; state: StoreStepState };
+
+/**
+ * As quatro etapas da loja, na ordem em que acontecem. A etapa atual é a primeira que falta; um
+ * problema fica marcado na etapa em que parou.
+ */
+export function storeSteps(status: AdminStoreStatus): StoreStep[] {
+  const reached: Record<AdminStoreStatus, number> = {
+    preparing: 0,
+    needs_support: 0,
+    waiting_customer: 1,
+    awaiting_approval: 2,
+    building: 3,
+    failed: 3,
+    live: 4,
+  };
+  const problem = status === 'failed' || status === 'needs_support';
+  const current = reached[status];
+  return ['Conta criada', 'Shopee ligada', 'Aprovação', 'Publicada'].map((label, index) => ({
+    label,
+    state:
+      index < current ? 'done' : index === current ? (problem ? 'problem' : 'current') : 'next',
+  }));
+}
+
+export const STORE_STEP_STATE_LABELS: Readonly<Record<StoreStepState, string>> = {
+  done: 'Feita',
+  current: 'Agora',
+  next: 'A seguir',
+  problem: 'Parou aqui',
 };
 
 /** A ordem da lista: o que pede ação do suporte vem primeiro. */

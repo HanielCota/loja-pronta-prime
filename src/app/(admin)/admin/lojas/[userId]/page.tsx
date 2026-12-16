@@ -1,11 +1,18 @@
 import type { Metadata } from 'next';
+import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
+import { Check, ExternalLink, LayoutTemplate, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import { Select } from '@/components/ui/select';
+import { SelectMenu } from '@/components/ui/select-menu';
+import { AdminDisclosureSummary } from '@/features/admin/components/admin-disclosure-summary';
 import { AdminPage } from '@/features/admin/components/admin-shell';
 import { adminCard } from '@/features/admin/components/admin-card';
-import { ADMIN_STORE_STATUS_LABELS } from '@/features/automatic-store/store-approval';
+import {
+  StoreInitial,
+  StoreStatusPill,
+  StoreSteps,
+} from '@/features/automatic-store/components/store-status';
+import { ADMIN_STORE_STATUS_HINTS, storeSteps } from '@/features/automatic-store/store-approval';
 import { STORE_SETUPS_PATH } from '@/features/automatic-store/store-approval-paths';
 import { readStoreSetup } from '@/features/automatic-store/server/approval';
 import {
@@ -15,6 +22,7 @@ import {
 import { requireStaff } from '@/features/staff/server/staff-guard';
 import { formatCentsBRL } from '@/lib/format-money';
 import { getParam, type SearchParams } from '@/lib/search-params';
+import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Loja automática' };
 
@@ -36,6 +44,16 @@ const dateTime = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Sao_Paulo',
 });
 
+/** Linha de informação: rótulo em cima, valor embaixo, como nos Ajustes. */
+function InfoRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5 border-t border-border py-3 first:border-t-0 first:pt-0 last:pb-0">
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="text-body wrap-anywhere">{children}</dd>
+    </div>
+  );
+}
+
 export default async function StoreSetupPage({
   params,
   searchParams,
@@ -50,11 +68,14 @@ export default async function StoreSetupPage({
   if (!store) notFound();
   const result = results[getParam((await searchParams).resultado) ?? ''];
   const waiting = store.status === 'awaiting_approval';
+  const storeName = store.request?.profile?.name ?? store.name;
+  const products = store.request?.products ?? [];
+  const template = store.templates.find((item) => item.id === store.templateId);
 
   return (
     <AdminPage
-      title={store.request?.profile?.name ?? store.name}
-      intro={`${store.name} · ${store.email}`}
+      title={storeName}
+      intro={`Loja de ${store.name}`}
       backLink={{ href: STORE_SETUPS_PATH, label: 'Lojas automáticas' }}
     >
       {result ? (
@@ -66,89 +87,171 @@ export default async function StoreSetupPage({
           <output className="block text-body">{result.text}</output>
         )
       ) : null}
-      <section className={`${adminCard} gap-3`} aria-labelledby="store-status">
-        <h2 id="store-status" className="text-title font-semibold">
-          {ADMIN_STORE_STATUS_LABELS[store.status]}
-        </h2>
-        {store.status === 'waiting_customer' ? (
-          <p className="text-body text-muted-foreground">
-            A cliente precisa aceitar a publicação e ligar a loja dela na Shopee em Minha loja. Só
-            ela pode autorizar a Shopee.
-          </p>
-        ) : null}
+
+      {/* O topo responde "em que pé está e o que eu faço agora", com a única ação da tela. */}
+      <section aria-labelledby="store-status" className={cn(adminCard, '@container gap-5')}>
+        <div className="flex items-start gap-4">
+          <StoreInitial name={storeName} className="hidden size-16 @min-[28rem]:flex" />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <h2 id="store-status" className="sr-only">
+              Situação da loja
+            </h2>
+            <StoreStatusPill status={store.status} />
+            <p className="text-body text-pretty">{ADMIN_STORE_STATUS_HINTS[store.status]}</p>
+          </div>
+        </div>
+        <StoreSteps steps={storeSteps(store.status)} />
         {store.setupError ? (
-          <p className="text-body text-muted-foreground">
-            Último erro do SellBridge: <span className="font-mono">{store.setupError}</span>
-          </p>
+          <div className="flex flex-col gap-1 rounded-2xl bg-destructive-soft p-4 forced-colors:border forced-colors:border-[CanvasText]">
+            <p className="text-body font-semibold text-destructive">Motivo informado</p>
+            <p className="font-mono text-sm wrap-anywhere">{store.setupError}</p>
+          </div>
         ) : null}
-        {store.approvedAt ? (
-          <p className="text-body text-muted-foreground">
-            Aprovada em {dateTime.format(store.approvedAt)}
-            {store.approverName ? ` por ${store.approverName}` : ''}.
-          </p>
-        ) : null}
-        {store.shopUrl ? (
-          <Button asChild variant="soft" className="w-fit">
-            <a href={store.shopUrl}>Abrir loja na Shopee</a>
-          </Button>
-        ) : null}
-      </section>
-      {store.request ? (
-        <section className={`${adminCard} gap-3`} aria-labelledby="store-content">
-          <h2 id="store-content" className="text-title font-semibold">
-            O que vai para a Shopee
-          </h2>
-          {store.request.profile?.description ? (
-            <p className="text-body wrap-anywhere">{store.request.profile.description}</p>
-          ) : null}
-          <ul className="flex flex-col gap-2">
-            {store.request.products.map((product) => (
-              <li
-                key={product.productId}
-                className="flex flex-col gap-1 border-t border-border pt-2 sm:flex-row sm:justify-between sm:gap-4"
-              >
-                <span className="text-body wrap-anywhere">{product.title}</span>
-                <span className="text-body font-semibold">
-                  {formatCentsBRL(product.priceCents)}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {waiting ? (
-            <form action={approveStoreSetupAction}>
-              <input type="hidden" name="userId" value={store.userId} />
-              <Button>Aprovar e publicar</Button>
-            </form>
-          ) : null}
-        </section>
-      ) : null}
-      {store.canChangeTemplate && store.templates.length ? (
-        <section className={`${adminCard} gap-3`} aria-labelledby="store-template">
-          <h2 id="store-template" className="text-title font-semibold">
-            Trocar o modelo da loja
-          </h2>
-          <p className="text-body text-muted-foreground">
-            Os produtos são montados de novo com o modelo escolhido. A marca da cliente continua a
-            mesma.
-          </p>
-          <form action={changeStoreTemplateAction} className="flex flex-col gap-4">
+        {waiting ? (
+          <form action={approveStoreSetupAction}>
             <input type="hidden" name="userId" value={store.userId} />
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="templateId">Modelo</Label>
-              <Select id="templateId" name="templateId" defaultValue={store.templateId ?? ''}>
-                {store.templates.map((template) => (
-                  <option key={template.id} value={template.id}>
-                    {template.niche} · {template.storeName}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <Button variant="soft" className="w-fit">
-              Trocar modelo
+            <Button className="@min-[36rem]:w-auto @min-[36rem]:px-8">
+              <Check aria-hidden="true" className="size-5" />
+              Aprovar e publicar
             </Button>
           </form>
-        </section>
-      ) : null}
+        ) : null}
+      </section>
+
+      <div className="@container">
+        <div className="grid items-start gap-4 @min-[56rem]:grid-cols-[minmax(0,1fr)_22rem]">
+          <section aria-labelledby="store-content" className={cn(adminCard, 'gap-5')}>
+            <div className="flex flex-col gap-1">
+              <h2 id="store-content" className="text-title font-semibold">
+                O que vai para a Shopee
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                A marca da cliente e os produtos do fornecedor, com o preço de venda.
+              </p>
+            </div>
+            {store.request ? (
+              <>
+                <div className="flex flex-col gap-2 rounded-2xl bg-muted p-4 forced-colors:border forced-colors:border-[CanvasText]">
+                  <p className="text-title font-semibold wrap-anywhere">{storeName}</p>
+                  {store.request.profile?.description ? (
+                    <p className="text-body text-pretty wrap-anywhere text-muted-foreground">
+                      {store.request.profile.description}
+                    </p>
+                  ) : null}
+                </div>
+                <div className="flex flex-col gap-2">
+                  <h3 className="text-body font-semibold">
+                    {products.length === 1 ? '1 produto' : `${products.length} produtos`}
+                  </h3>
+                  {/* Safari drops the list semantics when the list markers are hidden. */}
+                  {/* oxlint-disable-next-line jsx-a11y/no-redundant-roles */}
+                  <ol role="list" className="flex flex-col">
+                    {products.map((product, index) => (
+                      <li
+                        key={product.productId}
+                        className="flex items-center gap-3 border-t border-border py-3 first:border-t-0"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold text-muted-foreground tabular-nums"
+                        >
+                          {index + 1}
+                        </span>
+                        <span className="min-w-0 flex-1 text-body wrap-anywhere">
+                          {product.title}
+                        </span>
+                        <span className="shrink-0 text-body font-semibold tabular-nums">
+                          {formatCentsBRL(product.priceCents)}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              </>
+            ) : (
+              <p className="rounded-2xl border border-dashed border-border p-6 text-center text-body text-muted-foreground">
+                A loja aparece aqui depois que a cliente liga a Shopee e a plataforma termina de
+                montar.
+              </p>
+            )}
+          </section>
+
+          <div className="flex flex-col gap-4">
+            <section aria-labelledby="store-customer" className={cn(adminCard, 'gap-4')}>
+              <h2 id="store-customer" className="text-title font-semibold">
+                Cliente
+              </h2>
+              <dl className="flex flex-col">
+                <InfoRow label="Nome">{store.name}</InfoRow>
+                <InfoRow label="E-mail">{store.email}</InfoRow>
+                {store.approvedAt ? (
+                  <InfoRow label="Aprovação">
+                    {dateTime.format(store.approvedAt)}
+                    {store.approverName ? `, por ${store.approverName}` : ''}
+                  </InfoRow>
+                ) : null}
+              </dl>
+              {store.shopUrl ? (
+                <Button asChild variant="soft">
+                  <a href={store.shopUrl}>
+                    <ExternalLink aria-hidden="true" className="size-5" />
+                    Abrir loja na Shopee
+                  </a>
+                </Button>
+              ) : null}
+            </section>
+
+            <section aria-labelledby="store-template" className={cn(adminCard, 'gap-4')}>
+              <div className="flex items-center gap-3">
+                <span
+                  aria-hidden="true"
+                  className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary-soft text-link forced-colors:border forced-colors:border-[CanvasText]"
+                >
+                  <LayoutTemplate className="size-5" />
+                </span>
+                <div className="flex min-w-0 flex-col">
+                  <h2 id="store-template" className="text-body font-semibold">
+                    Modelo da loja
+                  </h2>
+                  <p className="text-sm wrap-anywhere text-muted-foreground">
+                    {template
+                      ? `${template.niche} · ${template.storeName}`
+                      : 'Escolhido pela plataforma'}
+                  </p>
+                </div>
+              </div>
+              {store.canChangeTemplate && store.templates.length ? (
+                <details className="group/admin-disclosure border-t border-border pt-2">
+                  <AdminDisclosureSummary icon={RefreshCw}>Trocar modelo</AdminDisclosureSummary>
+                  <form action={changeStoreTemplateAction} className="flex flex-col gap-4 pt-3">
+                    <input type="hidden" name="userId" value={store.userId} />
+                    <label htmlFor="templateId" className="flex flex-col gap-2 text-body">
+                      Novo modelo
+                      <SelectMenu
+                        id="templateId"
+                        name="templateId"
+                        defaultValue={store.templateId ?? ''}
+                        required
+                      >
+                        {store.templateId ? null : <option value="">Escolha um modelo</option>}
+                        {store.templates.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.niche} · {item.storeName}
+                          </option>
+                        ))}
+                      </SelectMenu>
+                    </label>
+                    <p className="text-sm text-muted-foreground">
+                      Os produtos são montados de novo. A marca da cliente continua a mesma.
+                    </p>
+                    <Button variant="soft">Trocar modelo</Button>
+                  </form>
+                </details>
+              ) : null}
+            </section>
+          </div>
+        </div>
+      </div>
     </AdminPage>
   );
 }
