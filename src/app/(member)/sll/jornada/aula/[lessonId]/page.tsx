@@ -105,7 +105,7 @@ export default async function SllJourneyLessonPage({
     ];
   });
 
-  const video = data.blocks.find((block) => block.kind === 'video')?.data ?? null;
+  const videoBlock = data.blocks.find((block) => block.kind === 'video');
   const description = (slug && SLL_JOURNEY_DESCRIPTIONS[slug]) || data.lesson.description;
 
   return (
@@ -122,7 +122,9 @@ export default async function SllJourneyLessonPage({
             trackId={data.track.id}
             lessonId={data.lesson.id}
             title={data.lesson.title}
-            video={video}
+            video={videoBlock?.data ?? null}
+            primaryVideoId={videoBlock?.id ?? null}
+            blocks={data.blocks}
             positionSeconds={data.lesson.positionSeconds}
             completed={data.lesson.completed}
             description={description}
