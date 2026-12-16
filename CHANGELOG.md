@@ -3,6 +3,16 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-12-16
+
+- Hold automatic store setups for support approval before they reach SellBridge. With the
+  autopilot off (default), `startAutomaticSetup` builds and saves the setup request, then parks
+  it as `awaiting_approval`; approval in `/admin/lojas` (`stores.deliver`) resends the same saved
+  request. Support can swap the store template while nothing has been sent. Admins toggle the
+  autopilot in `store_setup_settings`; turning it on lets the worker release waiting setups.
+  Actions are recorded in `staff_audit_log`. Apply migration 0120. Setups already running are
+  unaffected; setups not yet sent will wait for approval after deploy.
+
 ## 2026-12-15
 
 - Render the lesson content blocks (links, files, images, extra videos and notes) in the new

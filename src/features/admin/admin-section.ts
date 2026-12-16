@@ -21,6 +21,7 @@ export type AdminSection =
   | 'sellbridge'
   | 'experts'
   | 'assistant'
+  | 'store-setups'
   | 'store-deliveries'
   | 'store-templates'
   | 'tickets'
@@ -43,6 +44,7 @@ const SECTION_BY_SEGMENT: Readonly<Record<string, AdminSection>> = {
   experts: 'experts',
   mentoria: 'mentorship',
   assistente: 'assistant',
+  lojas: 'store-setups',
   entregas: 'store-deliveries',
   'modelos-de-loja': 'store-templates',
   chamados: 'tickets',

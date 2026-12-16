@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   index,
   integer,
   jsonb,
@@ -75,9 +76,12 @@ export const sellBridgeOnboarding = pgTable('sellbridge_onboarding', {
   setupId: uuid('setup_id'),
   setupRequest: jsonb('setup_request').$type<{ key: string; body: AutomaticSetupRequest }>(),
   setupStatus: text('setup_status', {
-    enum: ['sending', 'running', 'completed', 'failed'],
+    enum: ['sending', 'awaiting_approval', 'running', 'completed', 'failed'],
   }),
   setupError: text('setup_error'),
+  // Sem o piloto automático, a loja montada espera o suporte conferir antes de ir para a Shopee.
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  approvedBy: text('approved_by').references(() => user.id, { onDelete: 'set null' }),
   finishedAt: timestamp('finished_at', { withTimezone: true }),
   noticeSeenAt: timestamp('notice_seen_at', { withTimezone: true }),
   updatedAt: timestamp('updated_at', { withTimezone: true })
@@ -103,6 +107,20 @@ export const sellBridgeSetupItems = pgTable(
   },
   (table) => [primaryKey({ columns: [table.setupId, table.productId] })],
 );
+
+/**
+ * Configuração da montagem automática, na linha `main`. Desligado (o padrão), cada loja espera a
+ * aprovação do suporte antes de publicar; ligado, publica sozinha assim que a Shopee é ligada.
+ */
+export const storeSetupSettings = pgTable('store_setup_settings', {
+  id: text('id').primaryKey(),
+  autopilot: boolean('autopilot').notNull().default(false),
+  updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});
 
 /** Avisos já tratados: o SellBridge repete o mesmo id nas novas tentativas. */
 export const sellBridgeEventReceipts = pgTable('sellbridge_event_receipts', {

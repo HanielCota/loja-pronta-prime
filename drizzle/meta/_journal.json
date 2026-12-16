@@ -841,6 +841,13 @@
       "when": 1797384511929,
       "tag": "0119_sll-shopee-link",
       "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1797445619441,
+      "tag": "0120_store-setup-approval",
+      "breakpoints": true
     }
   ]
 }

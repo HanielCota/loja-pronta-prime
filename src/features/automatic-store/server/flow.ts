@@ -32,6 +32,8 @@ import {
   type AccountOutcome,
 } from '../journey';
 import { shouldReportAccountFailure } from '../failure-report';
+import { setupMayPublish } from '../store-approval';
+import { readStoreAutopilot } from './autopilot';
 import { buildSetupProducts, type AutomaticSetupRequest } from '../setup-products';
 import { reportFlowFailure } from './report-failure';
 import {
@@ -673,6 +675,28 @@ export async function startAutomaticSetup(userId: string) {
       // Usa a ordem de campos do JSONB já no primeiro envio para repetir os mesmos bytes.
       request = saved.request;
     }
+    // A loja fica montada aqui (marca e produtos) até o suporte aprovar, se o piloto está desligado.
+    const [approval] = await db
+      .select({ approvedAt: sellBridgeOnboarding.approvedAt })
+      .from(sellBridgeOnboarding)
+      .where(eq(sellBridgeOnboarding.userId, userId));
+    if (
+      !setupMayPublish({
+        autopilot: await readStoreAutopilot(),
+        approvedAt: approval?.approvedAt ?? null,
+      })
+    ) {
+      await db
+        .update(sellBridgeOnboarding)
+        .set({ setupStatus: 'awaiting_approval' })
+        .where(
+          and(
+            eq(sellBridgeOnboarding.userId, userId),
+            eq(sellBridgeOnboarding.setupStatus, 'sending'),
+          ),
+        );
+      return;
+    }
     if (!(await hasLojaProntaAccess(db, userId))) {
       await db
         .update(sellBridgeOnboarding)
@@ -744,6 +768,8 @@ export async function startAutomaticSetup(userId: string) {
 /** O worker também retoma montagens interrompidas antes ou durante o envio. */
 export async function retryStalledSetups(shouldContinue = () => true) {
   if (automaticStoreEnabled() === false) return;
+  // Ligar o piloto automático solta as lojas que esperavam aprovação.
+  const autopilot = await readStoreAutopilot();
   const stalled = await db
     .select({ userId: sellBridgeOnboarding.userId })
     .from(sellBridgeOnboarding)
@@ -756,6 +782,7 @@ export async function retryStalledSetups(shouldContinue = () => true) {
         effectiveProductAccess(sellBridgeOnboarding.userId, 'loja-pronta'),
         or(
           isNull(sellBridgeOnboarding.setupStatus),
+          autopilot ? eq(sellBridgeOnboarding.setupStatus, 'awaiting_approval') : undefined,
           and(
             eq(sellBridgeOnboarding.setupStatus, 'sending'),
             lte(sellBridgeOnboarding.updatedAt, new Date(Date.now() - SETUP_CLAIM_TIMEOUT_MS)),

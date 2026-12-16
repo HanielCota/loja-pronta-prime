@@ -13,6 +13,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-16',
     changes: [
       {
+        kind: 'Novo',
+        title: 'Lojas automáticas com aprovação do suporte',
+        description:
+          'Nova tela “Lojas automáticas” em Operação, para atendentes, supervisores e administradores. Ela mostra a situação da loja de cada cliente. Depois que a cliente liga a Shopee, a plataforma monta a loja (marca e produtos com preço) e espera o suporte clicar em “Aprovar e publicar”. Antes de aprovar, dá para trocar o modelo da loja. O administrador pode ligar o piloto automático: aí as lojas vão para a Shopee sozinhas, sem esperar aprovação. Começa desligado. A autorização da Shopee continua sendo da cliente. A publicação real depende da integração com o SellBridge estar ligada.',
+      },
+      {
         kind: 'Melhoria',
         title: 'Minha jornada mais limpa',
         description:

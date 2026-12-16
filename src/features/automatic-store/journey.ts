@@ -38,7 +38,7 @@ export type JourneyState = {
   termsAcceptedAt: Date | null;
   publishAuthorizedAt: Date | null;
   connectionStatus: 'started' | 'connected' | 'failed' | null;
-  setupStatus: 'sending' | 'running' | 'completed' | 'failed' | null;
+  setupStatus: 'sending' | 'awaiting_approval' | 'running' | 'completed' | 'failed' | null;
 };
 
 export type JourneyStep =

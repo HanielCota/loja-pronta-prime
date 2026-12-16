@@ -26,6 +26,7 @@ import {
   Mail,
   MessageCircle,
   Package,
+  Store,
   PanelLeft,
   Plug,
   PlugZap,
@@ -245,6 +246,13 @@ const groups: readonly NavGroup[] = [
     label: 'Operação',
     Icon: BriefcaseBusiness,
     links: [
+      {
+        href: '/admin/lojas',
+        label: 'Lojas automáticas',
+        section: 'store-setups',
+        Icon: Store,
+        requires: 'stores.deliver',
+      },
       {
         href: '/admin/entregas',
         label: 'Entregas de lojas',

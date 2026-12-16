@@ -81,6 +81,13 @@ See [assisted delivery operations](SHOPEE-ASSISTED-DELIVERY.md).
 
 Com a loja automática ligada (`SELLBRIDGE_AUTOMATIC_SETUP=on`), toda compradora da Loja Pronta vai para `/minha-loja`: a conta no SellBridge é criada na primeira visita (inclusive para quem comprou antes ou recebeu acesso pelo painel) e a plataforma escolhe o fornecedor e os produtos pelo modelo de loja. As telas abaixo ficam só para quando a opção está desligada.
 
+The support team follows every automatic store in `/admin/lojas` (permission `stores.deliver`).
+After the customer accepts the publication and connects Shopee (only she can authorize Shopee),
+the platform builds the store and holds it until support reviews the brand, products and prices
+and clicks **Aprovar e publicar**. Before approval, support can swap the store template. An
+administrator can turn on the autopilot so stores publish without waiting; it starts off.
+Approvals, template swaps and autopilot changes are recorded in the staff audit log.
+
 A marca sai pronta sozinha; a aluna conta como imagina a loja e prepara a conta. A interface tem uma decisão por tela, texto simples e respostas salvas para continuar depois. A jornada usa 7 fases no banco, agrupadas em 3 etapas na interface:
 
 | Fase | O que a aluna faz                                            | Situação atual                                                                   |
