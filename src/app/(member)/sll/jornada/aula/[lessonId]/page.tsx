@@ -82,15 +82,14 @@ export default async function SllJourneyLessonPage({
   const slug = journeyLessonSlug(journey, lessonId);
   const resources = data.hasResources ? await getSllPublishedResources() : [];
   const resourceBySlug = new Map(resources.map((resource) => [resource.slug, resource]));
-  const mentora = resourceBySlug.get('mentora-pri');
-  const mentoraHref = mentora ? resourceHref(mentora) : null;
   const toolSlugs = [
     ...new Set([
       ...data.resources.flatMap((resource) => ('slug' in resource ? [String(resource.slug)] : [])),
       ...(slug ? (SLL_JOURNEY_LESSON_TOOLS[slug] ?? []) : []),
     ]),
   ]
-    // Mentora Pri tem linha própria; Fornecedores (SellBridge) fica escondido até voltar a funcionar.
+    // A Mentora Pri saiu da lateral das aulas a pedido do dono; Fornecedores (SellBridge) fica
+    // escondido até voltar a funcionar.
     .filter((toolSlug) => toolSlug !== 'mentora-pri' && toolSlug !== 'sellbridge');
   const tools: Tool[] = toolSlugs.flatMap((toolSlug) => {
     const resource = resourceBySlug.get(toolSlug);
@@ -136,13 +135,7 @@ export default async function SllJourneyLessonPage({
             }
           />
           <div className="flex min-w-0 flex-col gap-5">
-            <LessonAside
-              journey={journey}
-              place={place}
-              lessonId={data.lesson.id}
-              tools={tools}
-              mentoraHref={mentoraHref}
-            />
+            <LessonAside journey={journey} place={place} lessonId={data.lesson.id} tools={tools} />
           </div>
         </div>
       </div>
@@ -194,30 +187,20 @@ function actionsFor(place: SllJourneyPlace): SllJourneyLessonActions {
   return { kind: 'end', back: { href: SLL_JOURNEY_PATH, label: 'Minha jornada' } };
 }
 
-function StuckCard({ mentoraHref }: { mentoraHref: string | null }) {
+function StuckCard() {
   return (
     <SideCard title="Travou em alguma coisa?" titleId="stuck-title">
-      <ul className="flex flex-col gap-1 text-sm text-foreground">
-        {mentoraHref ? (
-          <li>
-            <Link href={mentoraHref} className={supportLinkClass}>
-              Mentora Pri
-            </Link>
-            : IA no ChatGPT para tirar dúvidas a qualquer hora
-          </li>
-        ) : null}
-        <li>
-          Problema com a aula?{' '}
-          <Link href="/perfil#suporte" className={supportLinkClass}>
-            Fale com o suporte
-          </Link>
-        </li>
-      </ul>
+      <p className="text-sm text-foreground">
+        Problema com a aula?{' '}
+        <Link href="/perfil#suporte" className={supportLinkClass}>
+          Fale com o suporte
+        </Link>
+      </p>
     </SideCard>
   );
 }
 
-function ToolsCard({ tools, mentoraHref }: { tools: Tool[]; mentoraHref: string | null }) {
+function ToolsCard({ tools }: { tools: Tool[] }) {
   const rows = [
     ...tools.map((tool) => ({
       key: tool.slug,
@@ -225,16 +208,6 @@ function ToolsCard({ tools, mentoraHref }: { tools: Tool[]; mentoraHref: string 
       hint: tool.hint,
       href: tool.href,
     })),
-    ...(mentoraHref
-      ? [
-          {
-            key: 'mentora-pri',
-            title: 'Mentora Pri',
-            hint: 'IA no ChatGPT: tire dúvidas ou mande um print',
-            href: mentoraHref,
-          },
-        ]
-      : []),
     {
       key: 'suporte',
       title: 'Problema com esta aula?',
@@ -277,13 +250,11 @@ function LessonAside({
   place,
   lessonId,
   tools,
-  mentoraHref,
 }: {
   journey: SllJourney;
   place: SllJourneyPlace;
   lessonId: string;
   tools: Tool[];
-  mentoraHref: string | null;
 }) {
   // Tela 1: a primeira aula mostra a missão inteira e onde pedir ajuda.
   if (place.kind === 'step' && place.isFirst) {
@@ -309,7 +280,7 @@ function LessonAside({
             ))}
           </ol>
         </SideCard>
-        <StuckCard mentoraHref={mentoraHref} />
+        <StuckCard />
       </>
     );
   }
@@ -384,7 +355,7 @@ function LessonAside({
         >
           <JourneyLessonList lessons={place.step.lessons} activeLessonId={lessonId} />
         </SideCard>
-        <ToolsCard tools={tools} mentoraHref={mentoraHref} />
+        <ToolsCard tools={tools} />
       </>
     );
   }
@@ -412,7 +383,7 @@ function LessonAside({
             )}
           </ul>
         </SideCard>
-        <StuckCard mentoraHref={mentoraHref} />
+        <StuckCard />
       </>
     );
   }
@@ -421,10 +392,10 @@ function LessonAside({
     return (
       <>
         <FirstOrderCard journey={journey} />
-        <StuckCard mentoraHref={mentoraHref} />
+        <StuckCard />
       </>
     );
   }
 
-  return <StuckCard mentoraHref={mentoraHref} />;
+  return <StuckCard />;
 }

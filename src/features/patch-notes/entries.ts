@@ -24,6 +24,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'A tela “Ferramentas” da nova área do SLL não mostra mais Fotógrafo Profissional, Anúncio Lucrativo, Artista de Loja e Mentora Pri. Ficaram 2 grupos: “Para fazer as contas”, com as calculadoras, e “Para baixar e consultar”, com o guia em PDF e a planilha em Excel.',
       },
+      {
+        kind: 'Melhoria',
+        title: 'Aulas da jornada sem a Mentora Pri',
+        description:
+          'A lateral das aulas da “Minha jornada” não mostra mais a Mentora Pri, nem em “Travou em alguma coisa?” nem em “Para usar nesta aula”. Quem tiver problema com a aula continua vendo o link para falar com o suporte.',
+      },
     ],
   },
   {
