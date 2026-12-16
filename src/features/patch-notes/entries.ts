@@ -10,6 +10,17 @@ export type PatchNoteDay = {
 /** Curated daily notes, newest first. Dates follow America/Sao_Paulo. */
 export const patchNotes: readonly PatchNoteDay[] = [
   {
+    date: '2026-12-16',
+    changes: [
+      {
+        kind: 'Melhoria',
+        title: 'Minha jornada mais limpa',
+        description:
+          'A tela “Minha jornada” da nova área do SLL não mostra mais os cartões “Chegou seu primeiro pedido?” e “Depois do Passo 4”. Os 4 passos agora ocupam a largura toda. As aulas de envio continuam na Biblioteca e o Plano de vendas continua no menu.',
+      },
+    ],
+  },
+  {
     date: '2026-12-15',
     changes: [
       {
