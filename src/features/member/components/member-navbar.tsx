@@ -18,14 +18,17 @@ export function MemberNavbar({
   account,
   hasSidebar = false,
   sticky = false,
+  mascot = true,
 }: {
   account: NavbarAccount;
   hasSidebar?: boolean;
   /** Presa no topo ao rolar (as áreas, que têm páginas longas). */
   sticky?: boolean;
+  /** Falso mostra a logo da Escala Shop no lugar do mascote (curso do Zé Mauro). */
+  mascot?: boolean;
 }) {
   return (
-    <SiteNavbar hasSidebar={hasSidebar} sticky={sticky}>
+    <SiteNavbar hasSidebar={hasSidebar} sticky={sticky} mascot={mascot}>
       <div className="flex items-center gap-1">
         <ThemeToggleButton />
         <AccountMenu

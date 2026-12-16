@@ -106,6 +106,8 @@ type SllAreaFrameProps = {
   /** Members with both products reach the other area from the side menu. */
   hasChoice: boolean;
   navigation?: { rail: ReactNode; disclosure: ReactNode; label: string };
+  /** Falso troca o mascote pela logo da Escala Shop (no menu e na barra do celular): curso do Zé. */
+  mascot?: boolean;
   children: ReactNode;
 };
 
@@ -127,7 +129,7 @@ function SllSupportLink({ className }: { className?: string }) {
 }
 
 /** The layout keeps navigation mounted while the current course page loads. */
-export function SllAreaFrame({ account, navigation, children }: SllAreaFrameProps) {
+export function SllAreaFrame({ account, navigation, mascot = true, children }: SllAreaFrameProps) {
   const accountName = account.preferredName?.trim() || account.name;
 
   return (
@@ -158,7 +160,7 @@ export function SllAreaFrame({ account, navigation, children }: SllAreaFrameProp
           <div className="flex items-center justify-between gap-2">
             {navigation ? (
               <>
-                <BrandLink className="ml-1" />
+                <BrandLink className="ml-1" mascot={mascot} />
                 <ThemeToggleButton />
               </>
             ) : (
@@ -201,7 +203,7 @@ export function SllAreaFrame({ account, navigation, children }: SllAreaFrameProp
         </aside>
         <div className="flex min-w-0 flex-col">
           <div className="lg:hidden">
-            <MemberNavbar account={account} />
+            <MemberNavbar account={account} mascot={mascot} />
           </div>
           <PageMain
             id="sll-content"

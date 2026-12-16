@@ -10,8 +10,13 @@ import {
   MEMBER_AREA_SIDEBAR_COLUMNS,
 } from '@/lib/member-layout';
 
-/** A marca (o mascote e o nome), que leva ao menu das áreas: na barra do topo e no menu do SLL. */
-export function BrandLink({ className }: { className?: string }) {
+/**
+ * A marca (o mascote e o nome), que leva ao menu das áreas: na barra do topo e no menu do SLL.
+ * `mascot` falso troca o mascote e o nome pela logo escrita da Escala Shop: o curso do Zé Mauro
+ * não usa o mascote. A logo é uma máscara pintada com `bg-link`, então segue o tema e o alto
+ * contraste, como no menu antigo do SLL.
+ */
+export function BrandLink({ className, mascot = true }: { className?: string; mascot?: boolean }) {
   return (
     <Link
       href="/menu"
@@ -21,8 +26,20 @@ export function BrandLink({ className }: { className?: string }) {
         className,
       )}
     >
-      <Image src={mascotStill} alt="" width={32} height={32} className="size-8" />
-      Escala Shop
+      {mascot ? (
+        <>
+          <Image src={mascotStill} alt="" width={32} height={32} className="size-8" />
+          Escala Shop
+        </>
+      ) : (
+        <>
+          <span className="sr-only">Escala Shop</span>
+          <span
+            aria-hidden="true"
+            className="h-6 w-44 bg-link mask-[url(/brand/sll/escala-shop-wordmark.png)] mask-contain mask-left mask-no-repeat forced-colors:bg-[LinkText] forced-colors:forced-color-adjust-none"
+          />
+        </>
+      )}
     </Link>
   );
 }
@@ -32,10 +49,12 @@ export function SiteNavbar({
   children,
   hasSidebar = false,
   sticky = false,
+  mascot = true,
 }: {
   children?: ReactNode;
   hasSidebar?: boolean;
   sticky?: boolean;
+  mascot?: boolean;
 }) {
   return (
     <header
@@ -55,7 +74,7 @@ export function SiteNavbar({
             : 'max-w-[1040px]',
         )}
       >
-        <BrandLink className="max-w-full justify-self-start whitespace-normal" />
+        <BrandLink className="max-w-full justify-self-start whitespace-normal" mascot={mascot} />
         {children ? (
           <div className="col-start-2 row-start-1 justify-self-end">{children}</div>
         ) : null}

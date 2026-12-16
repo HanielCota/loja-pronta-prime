@@ -36,6 +36,9 @@ The independent Zé Mauro course at `/ze-mauro` reuses `SllAreaFrame`, `SllPage`
 `Button`, the Panda lesson player and the existing progress component. Its sidebar lists its
 own modules. Mobile navigation uses the existing disclosure pattern. Colors, typography,
 spacing, themes and card shapes follow the current design; course access is separate from Pri's SLL.
+By the owner's request on 2026-12-16, the brand link in this course (desktop sidebar and mobile
+top bar) shows the Escala Shop wordmark (`/brand/sll/escala-shop-wordmark.png`, masked with
+`bg-link`) instead of the mascot and name (`SllAreaFrame mascot={false}`).
 The “Suporte” link in the desktop sidebar and the mobile disclosure leads to a course card that
 shows Michael and his support WhatsApp number. The WhatsApp conversation opens in a new tab.
 

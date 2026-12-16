@@ -14,6 +14,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     changes: [
       {
         kind: 'Melhoria',
+        title: 'Curso do Zé Mauro com a logo da Escala Shop',
+        description:
+          'Nas telas do curso do Zé Mauro, o menu lateral e a barra do topo do celular mostram a logo da Escala Shop no lugar do mascote. As outras áreas continuam com o mascote.',
+      },
+      {
+        kind: 'Melhoria',
         title: 'Lojas automáticas em páginas',
         description:
           'A lista de Lojas automáticas agora mostra 25 lojas por vez, com “Anterior” e “Próxima” no fim. O filtro escolhido continua valendo ao trocar de página, e as lojas ficam sempre na mesma ordem, sem pular de uma página para outra. Antes, a lista parava nas 300 lojas mais recentes; agora mostra todas.',
