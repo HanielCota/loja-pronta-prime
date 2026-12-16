@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { ChevronRight, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { AdminPage } from '@/features/admin/components/admin-shell';
@@ -9,6 +10,7 @@ import {
   parseStoreFilter,
   STORE_FILTERS,
   storeMatchesFilter,
+  storesPage,
   type StoreFilter,
 } from '@/features/automatic-store/store-approval';
 import { STORE_SETUPS_PATH } from '@/features/automatic-store/store-approval-paths';
@@ -18,7 +20,7 @@ import { readStoreAutopilot } from '@/features/automatic-store/server/autopilot'
 import { automaticStoreEnabled } from '@/features/automatic-store/server/flow';
 import { requireStaff } from '@/features/staff/server/staff-guard';
 import { hasAdminRole } from '@/lib/account-roles';
-import { getParam, type SearchParams } from '@/lib/search-params';
+import { getParam, parsePageNumber, type SearchParams } from '@/lib/search-params';
 import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Lojas automáticas' };
@@ -30,8 +32,13 @@ const results: Record<string, string> = {
 
 const numberFormat = new Intl.NumberFormat('pt-BR');
 
-function filterHref(filter: StoreFilter | null) {
-  return filter ? `${STORE_SETUPS_PATH}?filtro=${filter}` : STORE_SETUPS_PATH;
+/** Endereço da lista, guardando o filtro. A página 1 fica sem número, como o link do filtro. */
+function listHref(filter: StoreFilter | null, page = 1) {
+  const query = new URLSearchParams({
+    ...(filter ? { filtro: filter } : {}),
+    ...(page > 1 ? { pagina: String(page) } : {}),
+  }).toString();
+  return query ? `${STORE_SETUPS_PATH}?${query}` : STORE_SETUPS_PATH;
 }
 
 export default async function StoreSetupsPage({
@@ -43,7 +50,17 @@ export default async function StoreSetupsPage({
   const params = await searchParams;
   const filter = parseStoreFilter(getParam(params.filtro));
   const [stores, autopilot] = await Promise.all([listStoreSetups(), readStoreAutopilot()]);
-  const shown = stores.filter((store) => storeMatchesFilter(store.status, filter));
+  const requestedPage = parsePageNumber(params.pagina);
+  const {
+    page,
+    pages,
+    items: shown,
+  } = storesPage(
+    stores.filter((store) => storeMatchesFilter(store.status, filter)),
+    requestedPage,
+  );
+  // Um link velho para uma página que não existe mais (a lista diminuiu) vai para a última.
+  if (requestedPage > page) redirect(listHref(filter, page));
   const result = results[getParam(params.resultado) ?? ''];
   const counts = Object.fromEntries(
     Object.keys(STORE_FILTERS).map((key) => [
@@ -122,7 +139,7 @@ export default async function StoreSetupsPage({
               return (
                 <li key={tab.label}>
                   <Link
-                    href={filterHref(tab.key)}
+                    href={listHref(tab.key)}
                     aria-current={current ? 'page' : undefined}
                     className={cn(
                       'flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold whitespace-nowrap outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors motion-safe:duration-150',
@@ -189,6 +206,37 @@ export default async function StoreSetupsPage({
             })}
           </ul>
         )}
+
+        {pages > 1 ? (
+          <nav
+            aria-label="Páginas"
+            className="grid grid-cols-3 items-center gap-x-2 border-t border-border pt-4"
+          >
+            {page > 1 ? (
+              <Button
+                asChild
+                className="col-start-1 row-start-1 justify-self-start wrap-anywhere whitespace-normal"
+                size="inline"
+                variant="link"
+              >
+                <Link href={listHref(filter, page - 1)}>Anterior</Link>
+              </Button>
+            ) : null}
+            <p className="col-start-2 row-start-1 text-center text-sm wrap-anywhere text-muted-foreground tabular-nums">
+              Página {numberFormat.format(page)} de {numberFormat.format(pages)}
+            </p>
+            {page < pages ? (
+              <Button
+                asChild
+                className="col-start-3 row-start-1 justify-self-end wrap-anywhere whitespace-normal"
+                size="inline"
+                variant="link"
+              >
+                <Link href={listHref(filter, page + 1)}>Próxima</Link>
+              </Button>
+            ) : null}
+          </nav>
+        ) : null}
       </section>
     </AdminPage>
   );

@@ -601,7 +601,8 @@ o tema escuro e o alto contraste.
   shows the reason in a `bg-destructive-soft` box and **Tentar de novo** (primary, `RotateCcw`)
   as the card's only action, with one sentence under it. After sending, the content card becomes
   "Produtos na Shopee": each product with a result pill (green "Publicado", red "Não publicou"
-  with its code, muted "Na fila" or "Sem estoque").
+  with its code, muted "Na fila" or "Sem estoque"). The list shows 25 stores per page with the
+  same "Anterior · Página X de Y · Próxima" row as Contas, under a top border inside the card.
 - Email activity (`/admin/emails`) opens directly on the paginated send history card.
 - The nine Content screens use the existing administrator frame, panel cards and controls.
   Comece aqui, Método SLL and Cursos identify the current level, show publication status in
