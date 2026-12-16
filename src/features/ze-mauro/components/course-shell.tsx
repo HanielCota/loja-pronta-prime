@@ -166,6 +166,7 @@ export function ZeCourseShell({
     <SllAreaFrame
       account={account}
       hasChoice={props.hasChoice}
+      mascot={false}
       navigation={{
         label: 'Navegação do curso do Zé Mauro',
         rail: navigation,
