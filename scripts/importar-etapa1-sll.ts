@@ -1,5 +1,5 @@
 /** Importa os quatro passos observados na Etapa 1 sem publicar ou sobrescrever edições. */
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/server/db';
 import {
   learningContentBlocks,
@@ -30,6 +30,8 @@ const steps = [
           'O primeiro passo prático: fazer o cadastro e o credenciamento da sua conta de vendedora na Shopee e vincular à Escala Shop. A aula acompanha o processo do início ao fim pra deixar a base pronta antes de escolher fornecedor e produtos.',
         duration: 11,
         video: '0b7a6732-eb05-417b-9882-5f82fd0d1a58',
+        // O mesmo link da migração 0119, pra base nova (que roda as migrações antes deste script).
+        link: { url: 'https://shopee.com.br', label: 'Abrir o site da Shopee' },
       },
     ],
   },
@@ -237,6 +239,21 @@ await db.transaction(async (tx) => {
         .where(and(eq(learningLessons.moduleId, module.id), eq(learningLessons.slug, item.slug)))
         .limit(1);
       if (!lesson) throw new Error(`Não foi possível carregar a aula ${item.title}.`);
+
+      if ('link' in item) {
+        const existingLink = await tx.query.learningContentBlocks.findFirst({
+          columns: { id: true },
+          where: and(
+            eq(learningContentBlocks.lessonId, lesson.id),
+            eq(learningContentBlocks.kind, 'link'),
+            sql`${learningContentBlocks.data}->>'url' ilike '%shopee.com.br%'`,
+          ),
+        });
+        if (!existingLink)
+          await tx
+            .insert(learningContentBlocks)
+            .values({ lessonId: lesson.id, kind: 'link', data: { ...item.link }, position: 1 });
+      }
 
       const video = await tx.query.learningContentBlocks.findFirst({
         columns: { id: true, data: true },

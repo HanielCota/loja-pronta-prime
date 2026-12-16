@@ -13,6 +13,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-15',
     changes: [
       {
+        kind: 'Correção',
+        title: 'Links e materiais nas aulas da jornada',
+        description:
+          'As aulas da “Minha jornada” mostram os links, arquivos e imagens cadastrados no admin, no cartão “Materiais da aula”. Antes, só o vídeo e o texto apareciam. A aula “Credenciamento na Shopee + vinculação Escala Shop” ganhou o link para abrir o site da Shopee. O link entra no ar com a próxima atualização da plataforma.',
+      },
+      {
         kind: 'Novo',
         title: 'Nova área do SLL em prévia',
         description:

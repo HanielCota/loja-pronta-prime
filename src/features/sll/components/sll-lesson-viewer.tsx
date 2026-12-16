@@ -461,7 +461,7 @@ export function SllLessonViewer({
                 </div>
               ) : null}
               {hasSupplementaryContent ? (
-                <LessonBlocks
+                <SllLessonBlocks
                   blocks={data.blocks}
                   primaryVideoId={firstVideo?.id ?? null}
                   title={data.lesson.title}
@@ -612,7 +612,8 @@ function LessonNumber({
   );
 }
 
-function LessonBlocks({
+/** Os blocos da aula além do vídeo principal: textos, links, arquivos, imagens e vídeos extras. */
+export function SllLessonBlocks({
   blocks,
   primaryVideoId,
   title,

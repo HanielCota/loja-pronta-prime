@@ -834,6 +834,13 @@
       "when": 1797375355203,
       "tag": "0118_sll-copy-without-promises",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1797384511929,
+      "tag": "0119_sll-shopee-link",
+      "breakpoints": true
     }
   ]
 }

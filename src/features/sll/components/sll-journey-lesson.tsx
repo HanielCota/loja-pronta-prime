@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { LiveRegion } from '@/components/ui/live-region';
 import { continueSllJourneyLesson, setSllLessonCompletionForm } from '../server/actions';
 import { sllJourneyLessonHref } from '../journey';
+import { SllLessonBlocks, type SllLessonViewerData } from './sll-lesson-viewer';
 import { SllLessonVideo } from './sll-lesson-video';
 import { journeyCard } from './sll-journey-parts';
 
@@ -30,6 +31,8 @@ export function SllJourneyLesson({
   lessonId,
   title,
   video,
+  primaryVideoId,
+  blocks,
   positionSeconds,
   completed,
   description,
@@ -40,6 +43,10 @@ export function SllJourneyLesson({
   lessonId: string;
   title: string;
   video: Record<string, string> | null;
+  /** O bloco do vídeo principal, que já aparece no player e não se repete nos materiais. */
+  primaryVideoId: string | null;
+  /** Todos os blocos da aula: o que foi cadastrado no admin aparece aqui também. */
+  blocks: SllLessonViewerData['blocks'];
   positionSeconds: number;
   completed: boolean;
   description: string | null;
@@ -53,6 +60,8 @@ export function SllJourneyLesson({
   const [viewMessage, setViewMessage] = useState('');
   const isCompleted = completion.completed ?? completed;
   const message = completion.message || notice || viewMessage;
+  // Mesma regra do player antigo: o vídeo principal sozinho não conta como material.
+  const hasMaterials = blocks.some((block) => block.id !== primaryVideoId || block.data.note);
 
   // Registra a abertura (a aula da vez no painel) como a tela de aula de hoje.
   useEffect(() => {
@@ -146,6 +155,14 @@ export function SllJourneyLesson({
             Sobre a aula
           </h2>
           <p className="text-body text-pretty text-muted-foreground">{description}</p>
+        </section>
+      ) : null}
+      {hasMaterials ? (
+        <section aria-labelledby="lesson-materials-title" className={journeyCard}>
+          <h2 id="lesson-materials-title" className="text-body font-semibold text-foreground">
+            Materiais da aula
+          </h2>
+          <SllLessonBlocks blocks={blocks} primaryVideoId={primaryVideoId} title={title} />
         </section>
       ) : null}
       <div className="flex flex-wrap items-center gap-3">

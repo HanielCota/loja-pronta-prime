@@ -5,6 +5,11 @@ recorded separately from code integration.
 
 ## 2026-12-15
 
+- Render the lesson content blocks (links, files, images, extra videos and notes) in the new
+  SLL journey lesson, reusing the old player renderer. Before, the journey showed only the
+  first video and the description, hiding anything the admin added.
+- Apply migration 0119 to add the Shopee website link to the `credenciamento-shopee-vinculacao-escala-shop`
+  lesson. It skips lessons that already have a Shopee link.
 - Add the redesigned SLL member area behind `SLL_NEW_AREA` (`off` | `preview` | `on`, default
   `preview`). Preview shows it to admins and `SLL_NEW_AREA_PREVIEW_EMAILS` only; the current area
   stays unchanged for everyone else. Set `on` after the owner approves to switch all buyers.
