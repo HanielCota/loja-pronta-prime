@@ -25,7 +25,6 @@ export const metadata: Metadata = { title: 'Recursos · SLL' };
 const GROUP_ORDER = ['calculadora', 'assistentes', 'parceiros', 'materiais'];
 const recordedToolArt = new Set([
   'calculadora-preco-shopee',
-  'mentora-pri',
   'artista-de-loja',
   'fotografo-profissional',
   'anuncio-lucrativo',

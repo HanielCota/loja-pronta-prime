@@ -88,9 +88,9 @@ export default async function SllJourneyLessonPage({
       ...(slug ? (SLL_JOURNEY_LESSON_TOOLS[slug] ?? []) : []),
     ]),
   ]
-    // A Mentora Pri saiu da lateral das aulas a pedido do dono; Fornecedores (SellBridge) fica
+    // A Mentora Pri já não chega aqui (isHiddenFromStudents); Fornecedores (SellBridge) fica
     // escondido até voltar a funcionar.
-    .filter((toolSlug) => toolSlug !== 'mentora-pri' && toolSlug !== 'sellbridge');
+    .filter((toolSlug) => toolSlug !== 'sellbridge');
   const tools: Tool[] = toolSlugs.flatMap((toolSlug) => {
     const resource = resourceBySlug.get(toolSlug);
     if (!resource) return [];

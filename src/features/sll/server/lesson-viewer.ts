@@ -15,7 +15,7 @@ import { getAdjacentSllLessons } from '../lesson-navigation';
 import { getSllExpectedMaterial } from '../material-catalog';
 import { getSllTrackProgress } from './progress';
 import { isSafeContentDestination } from '@/lib/urls';
-import { resourceHref } from '../tools/catalog';
+import { isHiddenFromStudents, resourceHref } from '../tools/catalog';
 import { isPlanReferenceAvailable } from '../lesson-access';
 import { studentContentBlocks } from './experience';
 import { hasAssistantLessonReference } from '@/features/assistant/server/plans';
@@ -96,7 +96,7 @@ const readPublishedLesson = unstable_cache(
 // Os links publicados são comuns; só a aula desbloqueada chega a chamar esta leitura.
 const readLessonResources = unstable_cache(
   async (lessonId: string) => {
-    return db
+    const resources = await db
       .select({
         id: learningResources.id,
         slug: learningResources.slug,
@@ -114,8 +114,9 @@ const readLessonResources = unstable_cache(
           isNull(learningResources.archivedAt),
         ),
       );
+    return resources.filter((resource) => !isHiddenFromStudents(resource));
   },
-  ['sll-lesson-resources', DATABASE_CACHE_SCOPE],
+  ['sll-lesson-resources-v2', DATABASE_CACHE_SCOPE],
   { revalidate: SLL_CONTENT_SECONDS, tags: [SLL_CONTENT_TAG] },
 );
 

@@ -17,6 +17,7 @@ import { getSllTrackProgress, readSllTrackProgress } from './progress';
 import { storageKeyVersion } from '@/lib/storage-version';
 import { isSafeContentDestination } from '@/lib/urls';
 import { isProgressId } from '../progress-rules';
+import { isHiddenFromStudents } from '../tools/catalog';
 import { LEARNING_TRACK_KINDS } from '@/features/admin/structure-types';
 import { SLL_CONTENT_SECONDS, SLL_CONTENT_TAG } from './content-cache';
 import { requireSllResourceAccess } from './resource-access';
@@ -168,6 +169,7 @@ const readBanners = unstable_cache(
     const banners = await db.query.learningBanners.findMany({
       columns: {
         id: true,
+        slug: true,
         label: true,
         title: true,
         description: true,
@@ -181,13 +183,15 @@ const readBanners = unstable_cache(
     });
     // A chave do bucket fica no servidor: a tela recebe só a versão, que muda a URL da imagem.
     return banners
-      .filter((banner) => isSafeContentDestination(banner.destination))
+      .filter(
+        (banner) => isSafeContentDestination(banner.destination) && !isHiddenFromStudents(banner),
+      )
       .map(({ imageStorageKey, ...banner }) => ({
         ...banner,
         imageVersion: imageStorageKey ? storageKeyVersion(imageStorageKey) : null,
       }));
   },
-  ['sll-published-banners', DATABASE_CACHE_SCOPE],
+  ['sll-published-banners-v2', DATABASE_CACHE_SCOPE],
   cacheOptions,
 );
 
@@ -217,15 +221,17 @@ const readResources = unstable_cache(
         asc(learningResources.id),
       ],
     });
-    return resources.map((resource) => ({
-      ...resource,
-      destination:
-        resource.destination && isSafeContentDestination(resource.destination)
-          ? resource.destination
-          : null,
-    }));
+    return resources
+      .filter((resource) => !isHiddenFromStudents(resource))
+      .map((resource) => ({
+        ...resource,
+        destination:
+          resource.destination && isSafeContentDestination(resource.destination)
+            ? resource.destination
+            : null,
+      }));
   },
-  ['sll-published-resources-v2', DATABASE_CACHE_SCOPE],
+  ['sll-published-resources-v3', DATABASE_CACHE_SCOPE],
   cacheOptions,
 );
 

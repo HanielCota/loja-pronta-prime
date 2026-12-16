@@ -115,7 +115,6 @@ type ShortcutResource = {
 const FEATURED_TOOLS: Array<{ slug: string; label: string }> = [
   { slug: 'calculadora-preco-shopee', label: 'Calcular preço' },
   { slug: 'simulador-descontos', label: 'Simular desconto' },
-  { slug: 'mentora-pri', label: 'Mentora Pri' },
   { slug: 'materiais-sll', label: 'Materiais' },
 ];
 
@@ -145,9 +144,13 @@ export function SllToolShortcuts({ resources }: { resources: ShortcutResource[] 
           Ver todos os recursos
         </Link>
       </div>
-      <ul className="grid auto-rows-fr grid-cols-2 gap-3 @min-[52rem]/tools:grid-cols-4 @min-[52rem]/tools:gap-4">
+      <ul className="grid auto-rows-fr grid-cols-2 gap-3 @min-[52rem]/tools:grid-cols-3 @min-[52rem]/tools:gap-4">
         {tools.map((tool) => (
-          <li key={tool.id}>
+          <li
+            key={tool.id}
+            // No celular, o último cartão de uma conta ímpar ocupa a linha toda (sem buraco ao lado).
+            className="odd:last:col-span-2 @min-[52rem]/tools:odd:last:col-span-1"
+          >
             <Link
               className={cn(
                 panelCard,
