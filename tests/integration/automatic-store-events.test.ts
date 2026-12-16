@@ -20,6 +20,11 @@ import {
   sellBridgeSetupItems,
   user,
 } from '@/server/db/schema';
+import { approveStoreSetup } from '@/features/automatic-store/server/approval';
+import {
+  readStoreAutopilot,
+  saveStoreAutopilot,
+} from '@/features/automatic-store/server/autopilot';
 import { rejection } from '../support/rejection';
 
 afterAll(() => db.$client.end());
@@ -125,6 +130,8 @@ test('setup retries send the saved request even when the original catalog is una
       niche: 'Casa',
       publishAuthorizedAt: now,
       connectionStatus: 'connected',
+      // Já aprovada pelo suporte: este teste confere só as repetições do envio.
+      approvedAt: now,
       setupRequest: {
         key,
         body: {
@@ -370,3 +377,120 @@ test('a late account.linked keeps the organization and confirmation already stor
     await db.delete(user).where(eq(user.id, subject));
   }
 });
+
+test('a built setup waits for support until approval or the autopilot sends it', async () => {
+  const subjects = [randomUUID(), randomUUID()] as const;
+  const env = {
+    SELLBRIDGE_AUTOMATIC_SETUP: 'on',
+    SELLBRIDGE_DEV_API_KEY: 'sb_dev_test',
+    SELLBRIDGE_BRIDGE_ORIGIN: 'https://sellbridge.example.invalid',
+    SELLBRIDGE_BRIDGE_SECRET: 'b'.repeat(32),
+    SELLBRIDGE_WEBHOOK_SECRET: 'w'.repeat(32),
+  };
+  const previousEnv = Object.keys(env).map((name) => [name, process.env[name]] as const);
+  Object.assign(process.env, env);
+  const sent: string[] = [];
+  const setupIds: string[] = [];
+  const send = async (url: Parameters<typeof fetch>[0], options: Parameters<typeof fetch>[1]) => {
+    expect(String(url)).toBe('https://sellbridge.example.invalid/api/dev/v1/store-setups');
+    const body = JSON.parse(String(options?.body)) as {
+      subject: string;
+      products: { productId: string }[];
+    };
+    sent.push(body.subject);
+    const setupId = randomUUID();
+    setupIds.push(setupId);
+    return Response.json({
+      data: {
+        setupId,
+        status: 'queued',
+        products: body.products.map((product) => ({
+          productId: product.productId,
+          status: 'queued',
+        })),
+      },
+    });
+  };
+  const fetcher = spyOn(globalThis, 'fetch').mockImplementation(
+    Object.assign(send, { preconnect: fetch.preconnect }),
+  );
+  const previousAutopilot = await readStoreAutopilot();
+
+  try {
+    const now = new Date();
+    for (const subject of subjects) {
+      await db
+        .insert(user)
+        .values({ id: subject, email: `${subject}@example.invalid`, name: 'Aluna' });
+      await db.insert(manualProductGrants).values({ userId: subject, product: 'loja-pronta' });
+      await db.insert(sellBridgeAccounts).values({
+        userId: subject,
+        outcome: 'created',
+        ownerConfirmedAt: now,
+        transaction: randomUUID(),
+        productUcode: 'store',
+        purchasedAt: now,
+      });
+      await db.insert(sellBridgeOnboarding).values({
+        userId: subject,
+        publishAuthorizedAt: now,
+        connectionStatus: 'connected',
+        setupRequest: {
+          key: `auto-setup:${subject}:existing`,
+          body: {
+            subject,
+            supplierId: randomUUID(),
+            mode: 'automatic',
+            products: [
+              { productId: randomUUID(), priceCents: 1000, title: 'Produto', description: 'Texto' },
+            ],
+          },
+        },
+      });
+    }
+    await saveStoreAutopilot(false, subjects[0]);
+
+    // Sem o piloto, nada vai ao SellBridge: as duas lojas esperam o suporte.
+    for (const subject of subjects) await startAutomaticSetup(subject);
+    await retryStalledSetups();
+    expect(sent).toHaveLength(0);
+    expect(await setupStatusOf(subjects[0])).toBe('awaiting_approval');
+    expect(await setupStatusOf(subjects[1])).toBe('awaiting_approval');
+
+    // A aprovação manda só aquela loja, com quem aprovou guardado.
+    expect(await approveStoreSetup(subjects[0], subjects[1])).toBe(true);
+    expect(sent).toEqual([subjects[0]]);
+    expect(await setupStatusOf(subjects[0])).toBe('running');
+    expect(
+      await db.query.sellBridgeOnboarding.findFirst({
+        where: eq(sellBridgeOnboarding.userId, subjects[0]),
+      }),
+    ).toMatchObject({ approvedBy: subjects[1] });
+    // Aprovar de novo não manda outra vez.
+    expect(await approveStoreSetup(subjects[0], subjects[1])).toBe(false);
+
+    // Ligar o piloto solta a loja que ainda esperava.
+    await saveStoreAutopilot(true, subjects[0]);
+    await retryStalledSetups();
+    expect(sent).toEqual([subjects[0], subjects[1]]);
+    expect(await setupStatusOf(subjects[1])).toBe('running');
+  } finally {
+    fetcher.mockRestore();
+    await saveStoreAutopilot(previousAutopilot, subjects[0]).catch(() => undefined);
+    for (const [name, value] of previousEnv) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    for (const setupId of setupIds) {
+      await db.delete(sellBridgeSetupItems).where(eq(sellBridgeSetupItems.setupId, setupId));
+    }
+    await db.delete(user).where(or(eq(user.id, subjects[0]), eq(user.id, subjects[1])));
+  }
+});
+
+async function setupStatusOf(subject: string) {
+  const row = await db.query.sellBridgeOnboarding.findFirst({
+    where: eq(sellBridgeOnboarding.userId, subject),
+  });
+  return row?.setupStatus;
+}
