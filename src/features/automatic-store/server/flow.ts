@@ -32,6 +32,8 @@ import {
   type AccountOutcome,
 } from '../journey';
 import { shouldReportAccountFailure } from '../failure-report';
+import { productsToRetry, setupMayPublish } from '../store-approval';
+import { readStoreAutopilot } from './autopilot';
 import { buildSetupProducts, type AutomaticSetupRequest } from '../setup-products';
 import { reportFlowFailure } from './report-failure';
 import {
@@ -673,6 +675,28 @@ export async function startAutomaticSetup(userId: string) {
       // Usa a ordem de campos do JSONB já no primeiro envio para repetir os mesmos bytes.
       request = saved.request;
     }
+    // A loja fica montada aqui (marca e produtos) até o suporte aprovar, se o piloto está desligado.
+    const [approval] = await db
+      .select({ approvedAt: sellBridgeOnboarding.approvedAt })
+      .from(sellBridgeOnboarding)
+      .where(eq(sellBridgeOnboarding.userId, userId));
+    if (
+      !setupMayPublish({
+        autopilot: await readStoreAutopilot(),
+        approvedAt: approval?.approvedAt ?? null,
+      })
+    ) {
+      await db
+        .update(sellBridgeOnboarding)
+        .set({ setupStatus: 'awaiting_approval' })
+        .where(
+          and(
+            eq(sellBridgeOnboarding.userId, userId),
+            eq(sellBridgeOnboarding.setupStatus, 'sending'),
+          ),
+        );
+      return;
+    }
     if (!(await hasLojaProntaAccess(db, userId))) {
       await db
         .update(sellBridgeOnboarding)
@@ -741,9 +765,90 @@ export async function startAutomaticSetup(userId: string) {
   }
 }
 
+export type SetupRetryResult = 'retried' | 'unavailable' | 'catalog' | 'nothing_left';
+
+/**
+ * Nova tentativa de uma loja que não publicou, pedida pelo suporte. Monta o pedido de novo com o
+ * catálogo atual (ou repete o último, sem modelo), tira os produtos que já foram publicados e usa
+ * uma chave nova: a anterior já foi gasta no SellBridge com outro conteúdo.
+ */
+export async function retryFailedSetup(userId: string): Promise<SetupRetryResult> {
+  if (!automaticStoreEnabled()) return 'unavailable';
+  const [row] = await db
+    .select({
+      setupStatus: sellBridgeOnboarding.setupStatus,
+      setupId: sellBridgeOnboarding.setupId,
+      templateId: sellBridgeOnboarding.templateId,
+      setupRequest: sellBridgeOnboarding.setupRequest,
+      publishedProductIds: sellBridgeOnboarding.publishedProductIds,
+    })
+    .from(sellBridgeOnboarding)
+    .where(eq(sellBridgeOnboarding.userId, userId));
+  if (row?.setupStatus !== 'failed') return 'unavailable';
+
+  const published = row.setupId
+    ? await db
+        .select({ productId: sellBridgeSetupItems.productId })
+        .from(sellBridgeSetupItems)
+        .where(
+          and(
+            eq(sellBridgeSetupItems.setupId, row.setupId),
+            eq(sellBridgeSetupItems.status, 'published'),
+          ),
+        )
+    : [];
+  let body: AutomaticSetupRequest;
+  try {
+    body =
+      row.templateId === null && row.setupRequest !== null
+        ? row.setupRequest.body
+        : await buildSetupRequest(userId, row.templateId);
+  } catch (error) {
+    console.error('[sellbridge] Setup retry could not be built.', { code: errorCode(error) });
+    return 'catalog';
+  }
+  // Soma o que esta montagem publicou ao que as anteriores já tinham publicado.
+  const publishedIds = new Set([
+    ...row.publishedProductIds,
+    ...published.map((item) => item.productId),
+  ]);
+  const products = productsToRetry(body.products, publishedIds);
+  if (products.length === 0) return 'nothing_left';
+
+  const [saved] = await db
+    .update(sellBridgeOnboarding)
+    .set({
+      setupRequest: {
+        key: `auto-setup:${userId}:retry:${randomUUID()}`,
+        body: { ...body, products },
+      },
+      publishedProductIds: [...publishedIds].toSorted(),
+      setupStatus: null,
+      setupError: null,
+      // Sem a montagem antiga, os avisos dela não se confundem com os da nova.
+      setupId: null,
+      finishedAt: null,
+    })
+    .where(
+      and(
+        eq(sellBridgeOnboarding.userId, userId),
+        eq(sellBridgeOnboarding.setupStatus, 'failed'),
+        row.setupId === null
+          ? isNull(sellBridgeOnboarding.setupId)
+          : eq(sellBridgeOnboarding.setupId, row.setupId),
+      ),
+    )
+    .returning({ id: sellBridgeOnboarding.userId });
+  if (!saved) return 'unavailable';
+  await startAutomaticSetup(userId);
+  return 'retried';
+}
+
 /** O worker também retoma montagens interrompidas antes ou durante o envio. */
 export async function retryStalledSetups(shouldContinue = () => true) {
   if (automaticStoreEnabled() === false) return;
+  // Ligar o piloto automático solta as lojas que esperavam aprovação.
+  const autopilot = await readStoreAutopilot();
   const stalled = await db
     .select({ userId: sellBridgeOnboarding.userId })
     .from(sellBridgeOnboarding)
@@ -756,6 +861,7 @@ export async function retryStalledSetups(shouldContinue = () => true) {
         effectiveProductAccess(sellBridgeOnboarding.userId, 'loja-pronta'),
         or(
           isNull(sellBridgeOnboarding.setupStatus),
+          autopilot ? eq(sellBridgeOnboarding.setupStatus, 'awaiting_approval') : undefined,
           and(
             eq(sellBridgeOnboarding.setupStatus, 'sending'),
             lte(sellBridgeOnboarding.updatedAt, new Date(Date.now() - SETUP_CLAIM_TIMEOUT_MS)),

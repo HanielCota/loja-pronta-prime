@@ -585,6 +585,23 @@ o tema escuro e o alto contraste.
   `<details>` with the same card border, whose summary shows the first photo, "N cores · N
   tamanhos" and the lowest cost; opened, it spans both columns and lists one row per colour
   (`<fieldset>` with the colour as legend) with the sizes as `Chip` checkboxes.
+- Automatic stores (`/admin/lojas`, requested by the owner on 2026-12-16) use `AdminPage` and
+  `adminCard`. The autopilot is one settings-style row: a round icon (filled purple when on), the
+  name with its state, one sentence and a trailing soft "Ligar"/"Desligar" (admins only). The
+  list card opens with a segmented filter (`bg-segment` with a `bg-segment-thumb` thumb, real GET
+  links with counts; "Para aprovar" shows a purple count when there is work) that wraps instead
+  of scrolling. Rows are whole-row links: the store initial in a soft-purple circle, store name,
+  customer, a status pill (icon plus text; purple to approve, green published, red problem,
+  muted otherwise) and a chevron. A store page starts with one card that answers "where is it and
+  what do I do": the status pill, one sentence, four numbered steps written as "Feita", "Agora",
+  "A seguir" or "Parou aqui" (the `aria-current` step on soft purple) and the only primary
+  action, **Aprovar e publicar**. Below, "O que vai para a Shopee" (brand on `bg-muted`, numbered
+  products with tabular prices) sits beside a 22rem column with "Cliente" and "Modelo da loja";
+  the template swap lives in a closed `AdminDisclosureSummary` with `SelectMenu`. A failed store
+  shows the reason in a `bg-destructive-soft` box and **Tentar de novo** (primary, `RotateCcw`)
+  as the card's only action, with one sentence under it. After sending, the content card becomes
+  "Produtos na Shopee": each product with a result pill (green "Publicado", red "Não publicou"
+  with its code, muted "Na fila" or "Sem estoque").
 - Email activity (`/admin/emails`) opens directly on the paginated send history card.
 - The nine Content screens use the existing administrator frame, panel cards and controls.
   Comece aqui, Método SLL and Cursos identify the current level, show publication status in

@@ -1,0 +1,1 @@
+ALTER TABLE "sellbridge_onboarding" ADD COLUMN "published_product_ids" jsonb DEFAULT '[]'::jsonb NOT NULL;
