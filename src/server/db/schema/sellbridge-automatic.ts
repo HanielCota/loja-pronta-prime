@@ -82,6 +82,11 @@ export const sellBridgeOnboarding = pgTable('sellbridge_onboarding', {
   // Sem o piloto automático, a loja montada espera o suporte conferir antes de ir para a Shopee.
   approvedAt: timestamp('approved_at', { withTimezone: true }),
   approvedBy: text('approved_by').references(() => user.id, { onDelete: 'set null' }),
+  // Produtos publicados por montagens anteriores: uma nova tentativa nunca os manda de novo.
+  publishedProductIds: jsonb('published_product_ids')
+    .$type<string[]>()
+    .notNull()
+    .default(sql`'[]'::jsonb`),
   finishedAt: timestamp('finished_at', { withTimezone: true }),
   noticeSeenAt: timestamp('notice_seen_at', { withTimezone: true }),
   updatedAt: timestamp('updated_at', { withTimezone: true })

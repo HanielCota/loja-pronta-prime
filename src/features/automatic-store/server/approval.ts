@@ -14,7 +14,12 @@ import {
   templateChangeAllowed,
   type AdminStoreStatus,
 } from '../store-approval';
-import { startAutomaticSetup } from './flow';
+import {
+  automaticStoreEnabled,
+  readSetupItems,
+  retryFailedSetup,
+  startAutomaticSetup,
+} from './flow';
 
 const LIST_LIMIT = 300;
 
@@ -31,6 +36,19 @@ function storeState(row: {
     connectionStatus: row.onboarding?.connectionStatus ?? null,
     setupStatus: row.onboarding?.setupStatus ?? null,
   });
+}
+
+/** O nome da loja: o do pedido, a marca da cliente ou, depois do envio, o nome na Shopee. */
+function storeNameOf(row: {
+  brandName: string | null;
+  onboarding: typeof sellBridgeOnboarding.$inferSelect | null;
+}) {
+  return (
+    row.onboarding?.setupRequest?.body.profile?.name ??
+    row.brandName ??
+    row.onboarding?.shopName ??
+    null
+  );
 }
 
 function baseQuery() {
@@ -70,7 +88,7 @@ export async function listStoreSetups(): Promise<StoreSetupListItem[]> {
       userId: row.userId,
       name: row.name,
       email: row.email,
-      storeName: row.onboarding?.setupRequest?.body.profile?.name ?? row.brandName ?? null,
+      storeName: storeNameOf(row),
       status: storeState(row),
     }))
     .toSorted(
@@ -100,10 +118,15 @@ export async function readStoreSetup(userId: string) {
   const [approver] = row.onboarding?.approvedBy
     ? await db.select({ name: user.name }).from(user).where(eq(user.id, row.onboarding.approvedBy))
     : [];
+  // Depois do envio o pedido é apagado: a situação de cada produto vem dos avisos do SellBridge.
+  const items = row.onboarding?.setupId ? await readSetupItems(row.onboarding.setupId) : [];
   return {
     userId: row.userId,
     name: row.name,
     email: row.email,
+    storeName: storeNameOf(row),
+    items,
+    canRetry: row.onboarding?.setupStatus === 'failed',
     status: storeState(row),
     setupStatus: row.onboarding?.setupStatus ?? null,
     setupError: row.onboarding?.setupError ?? null,
@@ -145,6 +168,36 @@ export async function approveStoreSetup(userId: string, actorId: string) {
   });
   if (approved) await startAutomaticSetup(userId);
   return approved;
+}
+
+/**
+ * "Tentar de novo" numa loja que não publicou. Quem clica já decidiu: a tentativa conta como
+ * aprovada e não volta para a fila de aprovação.
+ */
+export async function retryStoreSetup(userId: string, actorId: string) {
+  if (!automaticStoreEnabled()) return 'not_configured' as const;
+  const [failed] = await db
+    .update(sellBridgeOnboarding)
+    .set({
+      approvedAt: sql`coalesce(${sellBridgeOnboarding.approvedAt}, now())`,
+      approvedBy: sql`coalesce(${sellBridgeOnboarding.approvedBy}, ${actorId})`,
+    })
+    .where(
+      and(eq(sellBridgeOnboarding.userId, userId), eq(sellBridgeOnboarding.setupStatus, 'failed')),
+    )
+    .returning({ setupError: sellBridgeOnboarding.setupError });
+  if (failed === undefined) return 'unavailable' as const;
+  const result = await retryFailedSetup(userId);
+  if (result === 'retried') {
+    await db.insert(staffAuditLog).values({
+      area: 'delivery',
+      action: 'store-setup-retried',
+      actorId,
+      targetId: userId,
+      detail: { previousError: failed.setupError },
+    });
+  }
+  return result;
 }
 
 /**

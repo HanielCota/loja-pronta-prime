@@ -597,7 +597,11 @@ o tema escuro e o alto contraste.
   "A seguir" or "Parou aqui" (the `aria-current` step on soft purple) and the only primary
   action, **Aprovar e publicar**. Below, "O que vai para a Shopee" (brand on `bg-muted`, numbered
   products with tabular prices) sits beside a 22rem column with "Cliente" and "Modelo da loja";
-  the template swap lives in a closed `AdminDisclosureSummary` with `SelectMenu`.
+  the template swap lives in a closed `AdminDisclosureSummary` with `SelectMenu`. A failed store
+  shows the reason in a `bg-destructive-soft` box and **Tentar de novo** (primary, `RotateCcw`)
+  as the card's only action, with one sentence under it. After sending, the content card becomes
+  "Produtos na Shopee": each product with a result pill (green "Publicado", red "Não publicou"
+  with its code, muted "Na fila" or "Sem estoque").
 - Email activity (`/admin/emails`) opens directly on the paginated send history card.
 - The nine Content screens use the existing administrator frame, panel cards and controls.
   Comece aqui, Método SLL and Cursos identify the current level, show publication status in

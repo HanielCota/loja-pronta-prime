@@ -87,6 +87,8 @@ the platform builds the store and holds it until support reviews the brand, prod
 and clicks **Aprovar e publicar**. Before approval, support can swap the store template. An
 administrator can turn on the autopilot so stores publish without waiting; it starts off.
 Approvals, template swaps and autopilot changes are recorded in the staff audit log.
+When a store fails to publish, its page shows the reason and each product's result, and
+**Tentar de novo** sends again only the products that are not on Shopee yet.
 
 A marca sai pronta sozinha; a aluna conta como imagina a loja e prepara a conta. A interface tem uma decisão por tela, texto simples e respostas salvas para continuar depois. A jornada usa 7 fases no banco, agrupadas em 3 etapas na interface:
 

@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { requireAdmin } from '@/features/admin/server/access';
 import { requireStaff } from '@/features/staff/server/staff-guard';
 import { STORE_SETUPS_PATH } from '../store-approval-paths';
-import { approveStoreSetup, changeStoreTemplate } from './approval';
+import { approveStoreSetup, changeStoreTemplate, retryStoreSetup } from './approval';
 import { saveStoreAutopilot } from './autopilot';
 import { db } from '@/server/db';
 import { staffAuditLog } from '@/server/db/schema';
@@ -28,6 +28,27 @@ export async function approveStoreSetupAction(form: FormData) {
   });
   revalidatePath(STORE_SETUPS_PATH);
   redirect(`${path}?resultado=${approved ? 'aprovada' : 'indisponivel'}`);
+}
+
+const retryResults = {
+  retried: 'nova-tentativa',
+  catalog: 'catalogo-indisponivel',
+  nothing_left: 'nada-pendente',
+  unavailable: 'indisponivel',
+  not_configured: 'sem-conexao',
+} as const;
+
+export async function retryStoreSetupAction(form: FormData) {
+  const { user, session } = await requireStaff(STORE_SETUPS_PATH, 'stores.deliver');
+  const userId = userIdSchema.safeParse(form.get('userId'));
+  if (!userId.success || session.impersonatedBy) redirect(STORE_SETUPS_PATH);
+  const path = `${STORE_SETUPS_PATH}/${encodeURIComponent(userId.data)}`;
+  const result = await retryStoreSetup(userId.data, user.id).catch((error: unknown) => {
+    console.error('[store-setup] Retry failed.', { errorKind: errorKind(error) });
+    return 'unavailable' as const;
+  });
+  revalidatePath(STORE_SETUPS_PATH);
+  redirect(`${path}?resultado=${retryResults[result]}`);
 }
 
 export async function changeStoreTemplateAction(form: FormData) {

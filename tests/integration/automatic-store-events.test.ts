@@ -6,6 +6,7 @@ import {
   SetupReceiptPendingError,
 } from '@/features/automatic-store/server/apply-event';
 import type { SellBridgeEvent } from '@/features/automatic-store/events';
+import type { AutomaticSetupRequest } from '@/features/automatic-store/setup-products';
 import {
   readJourney,
   startAutomaticSetup,
@@ -20,7 +21,7 @@ import {
   sellBridgeSetupItems,
   user,
 } from '@/server/db/schema';
-import { approveStoreSetup } from '@/features/automatic-store/server/approval';
+import { approveStoreSetup, retryStoreSetup } from '@/features/automatic-store/server/approval';
 import {
   readStoreAutopilot,
   saveStoreAutopilot,
@@ -494,3 +495,136 @@ async function setupStatusOf(subject: string) {
   });
   return row?.setupStatus;
 }
+
+test('a failed setup retries with a new key and without the products already published', async () => {
+  const subject = randomUUID();
+  const actor = randomUUID();
+  const oldSetupId = randomUUID();
+  const [published, missing] = [randomUUID(), randomUUID()];
+  const env = {
+    SELLBRIDGE_AUTOMATIC_SETUP: 'on',
+    SELLBRIDGE_DEV_API_KEY: 'sb_dev_test',
+    SELLBRIDGE_BRIDGE_ORIGIN: 'https://sellbridge.example.invalid',
+    SELLBRIDGE_BRIDGE_SECRET: 'b'.repeat(32),
+    SELLBRIDGE_WEBHOOK_SECRET: 'w'.repeat(32),
+  };
+  const previousEnv = Object.keys(env).map((name) => [name, process.env[name]] as const);
+  Object.assign(process.env, env);
+  const calls: { key: string | null; products: string[] }[] = [];
+  const newSetupId = randomUUID();
+  const send = async (url: Parameters<typeof fetch>[0], options: Parameters<typeof fetch>[1]) => {
+    expect(String(url)).toBe('https://sellbridge.example.invalid/api/dev/v1/store-setups');
+    const body = JSON.parse(String(options?.body)) as { products: { productId: string }[] };
+    calls.push({
+      key: new Headers(options?.headers).get('Idempotency-Key'),
+      products: body.products.map((product) => product.productId),
+    });
+    return Response.json({
+      data: {
+        setupId: newSetupId,
+        status: 'queued',
+        products: body.products.map((product) => ({
+          productId: product.productId,
+          status: 'queued',
+        })),
+      },
+    });
+  };
+  const fetcher = spyOn(globalThis, 'fetch').mockImplementation(
+    Object.assign(send, { preconnect: fetch.preconnect }),
+  );
+  const previousAutopilot = await readStoreAutopilot();
+  const oldKey = `auto-setup:${subject}:existing`;
+  // O mesmo pedido completo, como uma montagem refeita pelo modelo traria de novo.
+  const sentBody: AutomaticSetupRequest = {
+    subject,
+    supplierId: randomUUID(),
+    mode: 'automatic',
+    products: [published, missing].map((productId) => ({
+      productId,
+      priceCents: 1000,
+      title: 'Produto',
+      description: 'Texto',
+    })),
+  };
+
+  try {
+    const now = new Date();
+    await db.insert(user).values([
+      { id: subject, email: `${subject}@example.invalid`, name: 'Aluna' },
+      { id: actor, email: `${actor}@example.invalid`, name: 'Suporte' },
+    ]);
+    await saveStoreAutopilot(false, actor);
+    await db.insert(manualProductGrants).values({ userId: subject, product: 'loja-pronta' });
+    await db.insert(sellBridgeAccounts).values({
+      userId: subject,
+      outcome: 'created',
+      ownerConfirmedAt: now,
+      transaction: randomUUID(),
+      productUcode: 'store',
+      purchasedAt: now,
+    });
+    await db.insert(sellBridgeOnboarding).values({
+      userId: subject,
+      publishAuthorizedAt: now,
+      connectionStatus: 'connected',
+      setupId: oldSetupId,
+      setupStatus: 'failed',
+      setupError: 'shopee_error',
+      setupRequest: { key: oldKey, body: sentBody },
+    });
+    await db.insert(sellBridgeSetupItems).values([
+      { setupId: oldSetupId, productId: published, title: 'Produto', status: 'published' },
+      { setupId: oldSetupId, productId: missing, title: 'Produto', status: 'failed' },
+    ]);
+
+    // Mesmo com o piloto desligado, quem clica em "Tentar de novo" já decidiu: vai direto.
+    expect(await retryStoreSetup(subject, actor)).toBe('retried');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.products).toEqual([missing]);
+    expect(calls[0]?.key).not.toBe(oldKey);
+    expect(calls[0]?.key).toStartWith(`auto-setup:${subject}:retry:`);
+    expect(
+      await db.query.sellBridgeOnboarding.findFirst({
+        where: eq(sellBridgeOnboarding.userId, subject),
+      }),
+    ).toMatchObject({
+      setupId: newSetupId,
+      setupStatus: 'running',
+      setupError: null,
+      approvedBy: actor,
+    });
+    // A loja já não está mais com falha: clicar de novo não manda outra vez.
+    expect(await retryStoreSetup(subject, actor)).toBe('unavailable');
+    expect(calls).toHaveLength(1);
+
+    // A segunda montagem também falha depois de publicar o que faltava. A próxima tentativa
+    // lembra o que a primeira publicou: os dois já estão na Shopee e nada é enviado de novo.
+    await db
+      .update(sellBridgeSetupItems)
+      .set({ status: 'published' })
+      .where(eq(sellBridgeSetupItems.setupId, newSetupId));
+    await db
+      .update(sellBridgeOnboarding)
+      .set({ setupStatus: 'failed', setupRequest: { key: oldKey, body: sentBody } })
+      .where(eq(sellBridgeOnboarding.userId, subject));
+    expect(await retryStoreSetup(subject, actor)).toBe('nothing_left');
+    expect(calls).toHaveLength(1);
+  } finally {
+    fetcher.mockRestore();
+    await saveStoreAutopilot(previousAutopilot, actor).catch(() => undefined);
+    for (const [name, value] of previousEnv) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    await db
+      .delete(sellBridgeSetupItems)
+      .where(
+        or(
+          eq(sellBridgeSetupItems.setupId, oldSetupId),
+          eq(sellBridgeSetupItems.setupId, newSetupId),
+        ),
+      );
+    await db.delete(user).where(or(eq(user.id, subject), eq(user.id, actor)));
+  }
+});

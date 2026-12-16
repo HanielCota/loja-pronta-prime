@@ -22,6 +22,26 @@ export function templateChangeAllowed(
   return setupStatus === 'awaiting_approval' || (setupStatus === null && !hasSavedRequest);
 }
 
+/**
+ * A nova tentativa de uma loja que não publicou leva só o que ainda não está na Shopee: um
+ * produto já publicado iria de novo e viraria anúncio repetido.
+ */
+export function productsToRetry<T extends { productId: string }>(
+  products: readonly T[],
+  publishedIds: ReadonlySet<string>,
+): T[] {
+  return products.filter((product) => !publishedIds.has(product.productId));
+}
+
+export type SetupItemStatus = 'queued' | 'published' | 'failed' | 'skipped';
+
+export const SETUP_ITEM_LABELS: Readonly<Record<SetupItemStatus, string>> = {
+  queued: 'Na fila',
+  published: 'Publicado',
+  failed: 'Não publicou',
+  skipped: 'Sem estoque',
+};
+
 export type AdminStoreStatus =
   | 'preparing'
   | 'needs_support'

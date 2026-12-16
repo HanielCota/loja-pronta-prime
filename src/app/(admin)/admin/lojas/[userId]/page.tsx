@@ -1,7 +1,14 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
-import { Check, ExternalLink, LayoutTemplate, RefreshCw } from 'lucide-react';
+import {
+  AlertCircle,
+  Check,
+  ExternalLink,
+  LayoutTemplate,
+  RefreshCw,
+  RotateCcw,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SelectMenu } from '@/components/ui/select-menu';
 import { AdminDisclosureSummary } from '@/features/admin/components/admin-disclosure-summary';
@@ -12,12 +19,17 @@ import {
   StoreStatusPill,
   StoreSteps,
 } from '@/features/automatic-store/components/store-status';
-import { ADMIN_STORE_STATUS_HINTS, storeSteps } from '@/features/automatic-store/store-approval';
+import {
+  ADMIN_STORE_STATUS_HINTS,
+  SETUP_ITEM_LABELS,
+  storeSteps,
+} from '@/features/automatic-store/store-approval';
 import { STORE_SETUPS_PATH } from '@/features/automatic-store/store-approval-paths';
 import { readStoreSetup } from '@/features/automatic-store/server/approval';
 import {
   approveStoreSetupAction,
   changeStoreTemplateAction,
+  retryStoreSetupAction,
 } from '@/features/automatic-store/server/approval-actions';
 import { requireStaff } from '@/features/staff/server/staff-guard';
 import { formatCentsBRL } from '@/lib/format-money';
@@ -32,6 +44,19 @@ const results: Record<string, { text: string; error?: true }> = {
     text: 'Modelo trocado. Os produtos novos aparecem aqui assim que a montagem terminar.',
   },
   'modelo-invalido': { text: 'Escolha um modelo da lista.', error: true },
+  'nova-tentativa': { text: 'Nova tentativa enviada. Os produtos estão indo para a Shopee.' },
+  'catalogo-indisponivel': {
+    text: 'Não deu para montar os produtos agora. O fornecedor pode estar fora do ar ou sem os produtos do modelo. Tente de novo mais tarde.',
+    error: true,
+  },
+  'sem-conexao': {
+    text: 'A conexão com o SellBridge ainda não está configurada. Não dá para tentar de novo agora.',
+    error: true,
+  },
+  'nada-pendente': {
+    text: 'Todos os produtos já estão na Shopee. Não há nada para enviar de novo.',
+    error: true,
+  },
   indisponivel: {
     text: 'A loja mudou de situação. Confira a página e tente de novo.',
     error: true,
@@ -68,7 +93,7 @@ export default async function StoreSetupPage({
   if (!store) notFound();
   const result = results[getParam((await searchParams).resultado) ?? ''];
   const waiting = store.status === 'awaiting_approval';
-  const storeName = store.request?.profile?.name ?? store.name;
+  const storeName = store.storeName ?? store.name;
   const products = store.request?.products ?? [];
   const template = store.templates.find((item) => item.id === store.templateId);
 
@@ -116,6 +141,19 @@ export default async function StoreSetupPage({
             </Button>
           </form>
         ) : null}
+        {store.canRetry ? (
+          <form action={retryStoreSetupAction} className="flex flex-col gap-2">
+            <input type="hidden" name="userId" value={store.userId} />
+            <Button className="@min-[36rem]:w-auto @min-[36rem]:px-8">
+              <RotateCcw aria-hidden="true" className="size-5" />
+              Tentar de novo
+            </Button>
+            <p className="text-sm text-muted-foreground">
+              Os produtos são montados de novo com o catálogo atual. O que já foi publicado não é
+              enviado outra vez.
+            </p>
+          </form>
+        ) : null}
       </section>
 
       <div className="@container">
@@ -123,10 +161,14 @@ export default async function StoreSetupPage({
           <section aria-labelledby="store-content" className={cn(adminCard, 'gap-5')}>
             <div className="flex flex-col gap-1">
               <h2 id="store-content" className="text-title font-semibold">
-                O que vai para a Shopee
+                {!store.request && store.items.length
+                  ? 'Produtos na Shopee'
+                  : 'O que vai para a Shopee'}
               </h2>
               <p className="text-sm text-muted-foreground">
-                A marca da cliente e os produtos do fornecedor, com o preço de venda.
+                {!store.request && store.items.length
+                  ? 'O que a Shopee respondeu para cada produto.'
+                  : 'A marca da cliente e os produtos do fornecedor, com o preço de venda.'}
               </p>
             </div>
             {store.request ? (
@@ -168,6 +210,39 @@ export default async function StoreSetupPage({
                   </ol>
                 </div>
               </>
+            ) : store.items.length ? (
+              // Já enviada: o pedido foi apagado, e cada produto mostra o que a Shopee respondeu.
+              // oxlint-disable-next-line jsx-a11y/no-redundant-roles
+              <ul role="list" className="flex flex-col">
+                {store.items.map((item) => (
+                  <li
+                    key={item.productId}
+                    className="flex flex-col gap-1 border-t border-border py-3 first:border-t-0 @min-[28rem]:flex-row @min-[28rem]:items-center @min-[28rem]:gap-3"
+                  >
+                    <span className="min-w-0 flex-1 text-body wrap-anywhere">{item.title}</span>
+                    <span
+                      className={cn(
+                        'inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold forced-colors:border forced-colors:border-[CanvasText]',
+                        item.status === 'published'
+                          ? 'bg-progress/5 text-progress-text dark:bg-progress/10'
+                          : item.status === 'failed'
+                            ? 'bg-destructive-soft text-destructive'
+                            : 'bg-muted text-muted-foreground',
+                      )}
+                    >
+                      {item.status === 'published' ? (
+                        <Check aria-hidden="true" className="size-4" />
+                      ) : item.status === 'failed' ? (
+                        <AlertCircle aria-hidden="true" className="size-4" />
+                      ) : null}
+                      {SETUP_ITEM_LABELS[item.status]}
+                      {item.status === 'failed' && item.code ? (
+                        <span className="font-mono font-normal">· {item.code}</span>
+                      ) : null}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             ) : (
               <p className="rounded-2xl border border-dashed border-border p-6 text-center text-body text-muted-foreground">
                 A loja aparece aqui depois que a cliente liga a Shopee e a plataforma termina de

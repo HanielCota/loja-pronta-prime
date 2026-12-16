@@ -12,6 +12,13 @@ recorded separately from code integration.
   autopilot in `store_setup_settings`; turning it on lets the worker release waiting setups.
   Actions are recorded in `staff_audit_log`. Apply migration 0120. Setups already running are
   unaffected; setups not yet sent will wait for approval after deploy.
+- Let support retry a failed automatic store from `/admin/lojas`. `retryFailedSetup` rebuilds
+  the request from the current catalog (or reuses the saved one without a template), drops
+  every product already published by earlier setups (accumulated in
+  `sellbridge_onboarding.published_product_ids`), sends it under a new idempotency key and clears
+  the old `setupId` so late events from it cannot touch the new setup. The retry counts as
+  approved and is recorded in `staff_audit_log`. The store page now lists each sent product's
+  result after the request is cleared. Apply migration 0121.
 
 ## 2026-12-15
 

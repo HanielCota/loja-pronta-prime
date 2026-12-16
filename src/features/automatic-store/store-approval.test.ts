@@ -7,6 +7,7 @@ import {
   ADMIN_STORE_STATUS_TONES,
   adminStoreStatus,
   parseStoreFilter,
+  productsToRetry,
   setupMayPublish,
   STORE_FILTERS,
   storeMatchesFilter,
@@ -37,6 +38,17 @@ describe('store filters', () => {
 function states(status: AdminStoreStatus) {
   return storeSteps(status).map((step) => step.state);
 }
+
+describe('productsToRetry', () => {
+  it('leaves out the products already published', () => {
+    const products = [{ productId: 'a' }, { productId: 'b' }, { productId: 'c' }];
+    expect(productsToRetry(products, new Set(['b']))).toEqual([
+      { productId: 'a' },
+      { productId: 'c' },
+    ]);
+    expect(productsToRetry(products, new Set(['a', 'b', 'c']))).toEqual([]);
+  });
+});
 
 describe('storeSteps', () => {
   it('marks the step that is happening now', () => {

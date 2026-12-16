@@ -19,6 +19,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
           'Nova tela “Lojas automáticas” em Operação, para atendentes, supervisores e administradores. Ela mostra a situação da loja de cada cliente, com filtros (Para aprovar, Em andamento, Com problema, Publicadas). Cada loja mostra as quatro etapas, da conta criada até a publicação, e o que falta fazer. Depois que a cliente liga a Shopee, a plataforma monta a loja (marca e produtos com preço) e espera o suporte clicar em “Aprovar e publicar”. Antes de aprovar, dá para trocar o modelo da loja. O administrador pode ligar o piloto automático: aí as lojas vão para a Shopee sozinhas, sem esperar aprovação. Começa desligado. A autorização da Shopee continua sendo da cliente. A publicação real depende da integração com o SellBridge estar ligada.',
       },
       {
+        kind: 'Novo',
+        title: 'Tentar de novo as lojas que não publicaram',
+        description:
+          'Na tela de uma loja que não publicou, o suporte vê o motivo e o que a Shopee respondeu para cada produto (Publicado, Não publicou, Sem estoque). O botão “Tentar de novo” monta os produtos com o catálogo atual e manda de novo só o que ainda não está na Shopee, sem criar anúncio repetido. Sem a conexão com o SellBridge ligada, a tela avisa que não dá para tentar agora.',
+      },
+      {
         kind: 'Melhoria',
         title: 'Minha jornada mais limpa',
         description:
