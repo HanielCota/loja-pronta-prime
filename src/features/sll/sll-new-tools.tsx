@@ -1,46 +1,26 @@
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { getSllPublishedResources } from './server/catalog';
-import { TOOL_MATERIALS_RESOURCE_SLUG, resourceHref } from './tools/catalog';
+import { TOOL_MATERIALS_RESOURCE_SLUG } from './tools/catalog';
 import { JourneyPageHeader, journeyCard } from './components/sll-journey-parts';
 
 type Tool = {
   title: string;
   description: string;
-  /** Ferramenta do admin (aparece só se publicada) ou endereço fixo da plataforma. */
-  resource?: string;
-  href?: string;
-  /** Recurso que precisa estar publicado pro endereço fixo abrir (senão a página dá 404). */
-  requires?: string;
+  /** Endereço fixo da plataforma. */
+  href: string;
+  /** Recurso que precisa estar publicado pro endereço abrir (senão a página dá 404). */
+  requires: string;
   download?: boolean;
 };
 
 /**
- * Tela 10 do roteiro: as mesmas ferramentas de hoje, em 3 grupos. Fornecedores (SellBridge, com
- * erro ao abrir) e os materiais "em breve" ficam escondidos até funcionarem.
+ * Tela 10 do roteiro, em 2 grupos: as calculadoras e os materiais para baixar. As IAs no ChatGPT
+ * (Fotógrafo, Anúncio Lucrativo, Artista de Loja e Mentora Pri) saíram desta tela a pedido do dono.
+ * Fornecedores (SellBridge, com erro ao abrir) e os materiais "em breve" ficam escondidos até
+ * funcionarem.
  */
 const GROUPS: Array<{ key: string; title: string; tools: Tool[] }> = [
-  {
-    key: 'anuncios',
-    title: 'Para montar os anúncios',
-    tools: [
-      {
-        title: 'Fotógrafo Profissional',
-        description: 'Melhore a foto do produto para a vitrine.',
-        resource: 'fotografo-profissional',
-      },
-      {
-        title: 'Anúncio Lucrativo',
-        description: 'Título e descrição do produto.',
-        resource: 'anuncio-lucrativo',
-      },
-      {
-        title: 'Artista de Loja',
-        description: 'Logo e descrição da loja.',
-        resource: 'artista-de-loja',
-      },
-    ],
-  },
   {
     key: 'contas',
     title: 'Para fazer as contas',
@@ -66,14 +46,9 @@ const GROUPS: Array<{ key: string; title: string; tools: Tool[] }> = [
     ],
   },
   {
-    key: 'duvidas',
-    title: 'Para tirar dúvidas e consultar',
+    key: 'materiais',
+    title: 'Para baixar e consultar',
     tools: [
-      {
-        title: 'Mentora Pri',
-        description: 'IA no ChatGPT: escreva sua dúvida ou mande um print.',
-        resource: 'mentora-pri',
-      },
       {
         title: 'Guia das calculadoras (PDF)',
         description: 'Como preencher custos e entender o resultado.',
@@ -102,19 +77,14 @@ export async function SllNewTools() {
   const bySlug = new Map(resources.map((resource) => [resource.slug, resource]));
   const groups = GROUPS.map((group) => ({
     ...group,
-    tools: group.tools.flatMap((tool) => {
-      if (!tool.resource) {
-        // Endereço fixo: só aparece quando o recurso que ele precisa está publicado (os materiais
-        // também precisam de um destino), pra não mostrar link que abre "página não encontrada".
-        const required = tool.requires ? bySlug.get(tool.requires) : undefined;
-        const ready =
-          required &&
-          (tool.requires !== TOOL_MATERIALS_RESOURCE_SLUG || Boolean(required.destination));
-        return ready && tool.href ? [{ ...tool, href: tool.href }] : [];
-      }
-      const resource = bySlug.get(tool.resource);
-      const href = resource ? resourceHref(resource) : null;
-      return href ? [{ ...tool, href }] : [];
+    tools: group.tools.filter((tool) => {
+      // Só aparece quando o recurso que o endereço precisa está publicado (os materiais também
+      // precisam de um destino), pra não mostrar link que abre "página não encontrada".
+      const required = bySlug.get(tool.requires);
+      return (
+        Boolean(required) &&
+        (tool.requires !== TOOL_MATERIALS_RESOURCE_SLUG || Boolean(required?.destination))
+      );
     }),
   })).filter((group) => group.tools.length > 0);
 
@@ -137,12 +107,12 @@ export async function SllNewTools() {
             {group.tools.map((tool) => (
               <li key={tool.title} className="flex min-w-0 flex-col">
                 {tool.download ? (
-                  <a href={tool.href!} className={toolClass}>
+                  <a href={tool.href} className={toolClass}>
                     <span className="text-body font-semibold text-foreground">{tool.title}</span>
                     <span className="text-sm text-muted-foreground">{tool.description}</span>
                   </a>
                 ) : (
-                  <Link href={tool.href!} className={toolClass}>
+                  <Link href={tool.href} className={toolClass}>
                     <span className="text-body font-semibold text-foreground">{tool.title}</span>
                     <span className="text-sm text-muted-foreground">{tool.description}</span>
                   </Link>
