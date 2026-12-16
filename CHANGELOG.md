@@ -19,6 +19,10 @@ recorded separately from code integration.
   the old `setupId` so late events from it cannot touch the new setup. The retry counts as
   approved and is recorded in `staff_audit_log`. The store page now lists each sent product's
   result after the request is cleared. Apply migration 0121.
+- Paginate `/admin/lojas` (25 per page, `?pagina=` kept with `?filtro=`; a page past the end
+  redirects to the last one). Statuses are computed in the app, so the list is still read whole and
+  sliced by `storesPage`; the read cap rises from 300 to 5000 and gains a `userId` tiebreaker so
+  stores never move between pages.
 
 ## 2026-12-15
 

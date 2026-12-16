@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, sql } from 'drizzle-orm';
 import { db } from '@/server/db';
 import {
   sellBridgeAccounts,
@@ -21,7 +21,9 @@ import {
   startAutomaticSetup,
 } from './flow';
 
-const LIST_LIMIT = 300;
+// A situação de cada loja é calculada aqui, então a lista inteira é lida e paginada na tela.
+// O teto só protege contra uma leitura sem fim; acima dele, a lista mostraria só as mais recentes.
+const LIST_LIMIT = 5000;
 
 function storeState(row: {
   outcome: (typeof sellBridgeAccounts.$inferSelect)['outcome'];
@@ -82,7 +84,9 @@ export type StoreSetupListItem = {
 
 /** Todas as lojas automáticas, com as que pedem ação do suporte primeiro. */
 export async function listStoreSetups(): Promise<StoreSetupListItem[]> {
-  const rows = await baseQuery().orderBy(desc(sellBridgeAccounts.updatedAt)).limit(LIST_LIMIT);
+  const rows = await baseQuery()
+    .orderBy(desc(sellBridgeAccounts.updatedAt), asc(sellBridgeAccounts.userId))
+    .limit(LIST_LIMIT);
   return rows
     .map((row) => ({
       userId: row.userId,

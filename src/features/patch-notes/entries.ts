@@ -13,6 +13,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-16',
     changes: [
       {
+        kind: 'Melhoria',
+        title: 'Lojas automáticas em páginas',
+        description:
+          'A lista de Lojas automáticas agora mostra 25 lojas por vez, com “Anterior” e “Próxima” no fim. O filtro escolhido continua valendo ao trocar de página, e as lojas ficam sempre na mesma ordem, sem pular de uma página para outra. Antes, a lista parava nas 300 lojas mais recentes; agora mostra todas.',
+      },
+      {
         kind: 'Novo',
         title: 'Lojas automáticas com aprovação do suporte',
         description:

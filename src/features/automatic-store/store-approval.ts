@@ -159,3 +159,16 @@ export const ADMIN_STORE_STATUS_ORDER: readonly AdminStoreStatus[] = [
   'preparing',
   'live',
 ];
+
+export const STORE_SETUPS_PAGE_SIZE = 25;
+
+/** Recorta a lista numa página. Pedido além da última volta para a última que existe. */
+export function storesPage<T>(
+  items: readonly T[],
+  requested: number,
+  size = STORE_SETUPS_PAGE_SIZE,
+) {
+  const pages = Math.max(1, Math.ceil(items.length / size));
+  const page = Math.min(Math.max(1, requested), pages);
+  return { page, pages, items: items.slice((page - 1) * size, page * size) };
+}

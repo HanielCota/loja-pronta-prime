@@ -12,6 +12,7 @@ import {
   STORE_FILTERS,
   storeMatchesFilter,
   storeSteps,
+  storesPage,
   templateChangeAllowed,
   type AdminStoreStatus,
 } from './store-approval';
@@ -126,5 +127,23 @@ describe('adminStoreStatus', () => {
     expect(Object.keys(ADMIN_STORE_STATUS_TONES).toSorted()).toEqual(keys);
     const order: string[] = ADMIN_STORE_STATUS_ORDER.toSorted();
     expect(order).toEqual(Object.keys(ADMIN_STORE_STATUS_LABELS).toSorted());
+  });
+});
+
+describe('storesPage', () => {
+  const items = Array.from({ length: 7 }, (_, index) => index + 1);
+
+  it('slices the requested page', () => {
+    expect(storesPage(items, 2, 3)).toEqual({ page: 2, pages: 3, items: [4, 5, 6] });
+    expect(storesPage(items, 3, 3).items).toEqual([7]);
+  });
+
+  it('keeps the page inside the list', () => {
+    expect(storesPage(items, 9, 3).page).toBe(3);
+    expect(storesPage(items, 0, 3).page).toBe(1);
+  });
+
+  it('has one empty page for an empty list', () => {
+    expect(storesPage([], 4, 3)).toEqual({ page: 1, pages: 1, items: [] });
   });
 });
