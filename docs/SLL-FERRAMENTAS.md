@@ -7,7 +7,7 @@ Entrega de 7 de outubro de 2026, em `/sll/recursos`.
 - **Preço e lucro:** recomenda o menor preço que cobre os custos de uma unidade e alcança a margem escolhida, considerando as mudanças de faixa da Shopee.
 - **Descontos:** aplica primeiro o desconto percentual e depois a parte do cupom paga pela loja. Recalcula as taxas sobre o preço recebido e mostra a mudança no lucro.
 - **Anúncios:** calcula a verba por venda para cobrir os custos e para manter a margem. Mostra o ROAS mínimo, arredondado para cima, sem subtrair anúncios duas vezes.
-- **Assistentes:** quatro guias com instruções e texto para copiar. O botão abre o GPT original no ChatGPT. A Mentora Pri acompanha as aulas; os demais ficam associados às aulas relevantes. Não há envio automático de mensagens.
+- **Assistentes:** quatro guias com instruções e texto para copiar. O botão abre o GPT original no ChatGPT. Os guias ficam associados às aulas relevantes. A Mentora Pri continua cadastrada no admin, mas `isHiddenFromStudents` (`src/features/sll/tools/catalog.ts`) a tira de toda a área da aluna, junto com o banner "Mentora 24 horas". Não há envio automático de mensagens.
 - **Materiais:** guia em PDF e planilha XLSX próprios das ferramentas, com downloads privados. A página também reúne arquivos publicados das aulas, respeitando o desbloqueio das etapas.
 
 Todos os cálculos são estimativas por unidade. Embalagem, frete da loja, outros custos, anúncios, impostos e campanhas são entradas da aluna. Campos opcionais vazios valem zero; campos obrigatórios e taxas personalizadas exigem valores explícitos. Custos não informados não entram na conta.

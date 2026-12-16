@@ -351,7 +351,9 @@ o tema escuro e o alto contraste.
 - Published highlights use a full-width image with overlaid text and a shaded leading side on
   wide screens. The portrait stays visible on the trailing side. Narrow screens show the artwork
   above the caption and use the standard purple action. The carousel comes before the greeting.
-  The Shopee card spans the content below it, followed by study and resource shortcuts. The Method
+  The Shopee card spans the content below it, followed by study and resource shortcuts (three
+  tools: three columns on desktop; on phones two columns, the odd last card spanning both). Mentora
+  Pri is not shown anywhere in the student area. The Method
   restores the recorded stage action labels, including links to the access requirements for locked
   stages. The numeric Method progress is visible next to the bar. Each first-stage step opens the
   relevant lesson directly and the lesson's numbered sequence provides access to its other
@@ -554,17 +556,18 @@ o tema escuro e o alto contraste.
 - Minha jornada (`/sll/jornada`) is Missão 1: the 13 lessons of the old Etapa 1 in four steps, a
   purple breadcrumb, one progress bar, step cards with "Concluído" and "Você está aqui" badges,
   and a "Momento Soberana" strip (amber start border, `border-warning`) after each step. The
-  right column holds the first-order card and "Depois do Passo 4". The two shipping lessons
-  live there and in Biblioteca > Pedido.
+  steps take the full width, with no side column. The two shipping lessons live in
+  Biblioteca > Pedido.
 - Journey lessons (`/sll/jornada/aula/<id>`) keep the video and "Sobre a aula" card. The right
   column changes with the place: the whole mission and "Travou em alguma coisa?" on the first
-  lesson; the step's lessons and "Para usar nesta aula" (lesson tools, Mentora Pri, support) in
+  lesson; the step's lessons and "Para usar nesta aula" (lesson tools and support) in
   the middle; the last Momento, "Para onde ir agora" and the first-order card on the last
   lesson. "Marcar como concluída e seguir" is a plain form, so it works without JavaScript.
   First access to the dashboard opens "Comece por aqui". Every lesson is open.
 - Plano de vendas, Mentalidade Soberana, Biblioteca, Cursos complementares and Ferramentas reuse
-  the same header and cards. Biblioteca drops the required-lesson counter, Ferramentas hides
-  Fornecedores and "em breve" materials, and Cursos lists only ready TikTok and Mercado Livre
+  the same header and cards. Biblioteca drops the required-lesson counter, Ferramentas shows two
+  groups (calculators, then the PDF guide and spreadsheet) and hides Fornecedores and "em breve"
+  materials, and Cursos lists only ready TikTok and Mercado Livre
   lessons. The Blindada course moves to Mentalidade Soberana.
 - Old routes (Comece aqui, Método, Etapas 1 to 3, journey lessons under `/sll/aula`) redirect to
   the new screens for members who see the new area.

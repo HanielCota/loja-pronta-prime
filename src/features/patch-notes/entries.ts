@@ -30,6 +30,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
         description:
           'A lateral das aulas da “Minha jornada” não mostra mais a Mentora Pri, nem em “Travou em alguma coisa?” nem em “Para usar nesta aula”. Quem tiver problema com a aula continua vendo o link para falar com o suporte.',
       },
+      {
+        kind: 'Melhoria',
+        title: 'Mentora Pri fora de toda a área da aluna',
+        description:
+          'A Mentora Pri não aparece mais para as alunas: saiu dos atalhos do painel do SLL, de Recursos, das aulas da área atual e da nova, e o banner “Mentora 24 horas” saiu do carrossel. O endereço da página dela passa a mostrar “página não encontrada”. Os atalhos do painel ficaram em 3: Calcular preço, Simular desconto e Materiais. O cadastro continua no admin, mas publicar a Mentora Pri ou o banner não os mostra para as alunas.',
+      },
     ],
   },
   {

@@ -126,6 +126,17 @@ export const ASSISTANT_GUIDES: Record<
   },
 };
 
+/**
+ * Ferramentas e banners que saíram da área da aluna a pedido do dono (a Mentora Pri, IA no
+ * ChatGPT). O cadastro continua no admin, mas nada disso chega à aluna, nem publicado: painel,
+ * Recursos, aulas, página da assistente e carrossel leem por aqui.
+ */
+const HIDDEN_SLUGS = new Set(['mentora-pri', 'mentora-pri-24-horas']);
+
+export function isHiddenFromStudents(item: { slug: string }) {
+  return HIDDEN_SLUGS.has(item.slug);
+}
+
 export function resourceHref(resource: { slug: string; destination: string | null }) {
   return resource.destination && Object.hasOwn(ASSISTANT_GUIDES, resource.slug)
     ? `/sll/recursos/assistentes/${resource.slug}`

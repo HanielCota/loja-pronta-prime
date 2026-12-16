@@ -10,7 +10,12 @@ import {
 import { feeAt, type FeePolicy } from './fees';
 import { parseDecimalInput, formatMoney, formatRoas } from './number-input';
 import { readCalculatorInput } from './form-input';
-import { ASSISTANT_GUIDES, ORIGINAL_MATERIALS, resourceHref } from './catalog';
+import {
+  ASSISTANT_GUIDES,
+  ORIGINAL_MATERIALS,
+  isHiddenFromStudents,
+  resourceHref,
+} from './catalog';
 import { initialSllContent } from '../initial-content';
 import { calculateTeachingPrice, priceDefaults, readTeachingPriceInput } from './teaching-price';
 
@@ -325,5 +330,12 @@ describe('entrada e destinos das ferramentas', () => {
     expect(resourceHref({ slug: 'bling', destination: 'https://www.bling.com.br/' })).toBe(
       'https://www.bling.com.br/',
     );
+  });
+
+  test('Mentora Pri stays out of the student area, the other tools stay in', () => {
+    expect(isHiddenFromStudents({ slug: 'mentora-pri' })).toBe(true);
+    expect(isHiddenFromStudents({ slug: 'mentora-pri-24-horas' })).toBe(true);
+    expect(isHiddenFromStudents({ slug: 'calculadora-preco-shopee' })).toBe(false);
+    expect(isHiddenFromStudents({ slug: 'artista-de-loja' })).toBe(false);
   });
 });
