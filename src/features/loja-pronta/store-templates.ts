@@ -10,6 +10,17 @@ import { parseBrandDescription, parseBrandName } from '@/features/brand/fields';
 export const STORE_TEMPLATES_PATH = '/admin/modelos-de-loja';
 export const STORE_TEMPLATE_PRODUCTS = 20;
 export const STORE_TEMPLATE_NICHE_MAX = 60;
+/**
+ * Desconto da loja na Shopee, em %. O SellBridge cria a promoção quando os produtos já estão no
+ * ar (ela começa uma hora depois, regra da Shopee). Fica em degraus redondos pra não ter dúvida.
+ */
+export const STORE_TEMPLATE_DISCOUNTS = [5, 10, 15, 20, 25, 30] as const;
+
+/** "10% de desconto", ou "Sem promoção". */
+export function storeTemplateDiscountLabel(percent: number | null): string {
+  return percent ? `${percent}% de desconto` : 'Sem promoção';
+}
+
 /** A sensação aceita até 2 opções, como na conversa da aluna. */
 export const STORE_TEMPLATE_FEELINGS_MAX = 2;
 
@@ -58,13 +69,17 @@ export type StoreTemplateInput = {
   logoStyle: string;
   logoColor: string;
   logoFeelings: string[];
+  /** `null`: a loja sai sem promoção. */
+  discountPercent: number | null;
 };
 
 export type StoreTemplateField = keyof StoreTemplateInput;
 export type StoreTemplateErrors = Partial<Record<StoreTemplateField, string>>;
 
 /** O que o formulário mandou, como texto, pra voltar preenchido quando algo está errado. */
-export type StoreTemplateValues = StoreTemplateInput;
+export type StoreTemplateValues = Omit<StoreTemplateInput, 'discountPercent'> & {
+  discountPercent: string;
+};
 
 export type StoreTemplateFormState = {
   saved: boolean;
@@ -85,6 +100,7 @@ export function storeTemplateValues(form: FormLike): StoreTemplateValues {
     logoStyle: text(form.get('logoStyle')),
     logoColor: text(form.get('logoColor')),
     logoFeelings: form.getAll('logoFeelings').map(text),
+    discountPercent: text(form.get('discountPercent')),
   };
 }
 
@@ -117,6 +133,13 @@ export function parseStoreTemplate(
   else if (feelings.length > STORE_TEMPLATE_FEELINGS_MAX)
     errors.logoFeelings = `Escolha até ${STORE_TEMPLATE_FEELINGS_MAX}.`;
 
+  const discount =
+    values.discountPercent === '' || values.discountPercent === '0'
+      ? null
+      : Number(values.discountPercent);
+  if (discount !== null && !STORE_TEMPLATE_DISCOUNTS.some((option) => option === discount))
+    errors.discountPercent = 'Escolha o desconto na lista.';
+
   if (Object.keys(errors).length || !name.ok || !description.ok) return { ok: false, errors };
   return {
     ok: true,
@@ -127,6 +150,7 @@ export function parseStoreTemplate(
       logoStyle: values.logoStyle,
       logoColor: values.logoColor,
       logoFeelings: feelings,
+      discountPercent: discount,
     },
   };
 }

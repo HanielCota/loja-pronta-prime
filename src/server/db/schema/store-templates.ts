@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { check, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import type { StoreTemplateProduct } from '../../../features/loja-pronta/store-templates';
 import { user } from './auth';
 
@@ -21,6 +21,8 @@ export const storeTemplates = pgTable(
       .$type<string[]>()
       .notNull()
       .default(sql`'[]'::jsonb`),
+    /** Desconto da loja na Shopee, em %; `null` sem promoção (ver STORE_TEMPLATE_DISCOUNTS). */
+    discountPercent: integer('discount_percent'),
     /** Fornecedor da SellBridge (ID e nome na hora da escolha). */
     supplierId: text('supplier_id'),
     supplierName: text('supplier_name'),
@@ -37,6 +39,10 @@ export const storeTemplates = pgTable(
   },
   (table) => [
     check('store_templates_products_count_check', sql`jsonb_array_length(${table.products}) <= 20`),
+    check(
+      'store_templates_discount_check',
+      sql`${table.discountPercent} is null or ${table.discountPercent} between 5 and 50`,
+    ),
     check(
       'store_templates_supplier_check',
       sql`jsonb_array_length(${table.products}) = 0 or ${table.supplierId} is not null`,

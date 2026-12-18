@@ -19,6 +19,7 @@ import {
   STORE_TEMPLATE_PRODUCTS,
   STORE_TEMPLATES_PATH,
   storeTemplateColor,
+  storeTemplateDiscountLabel,
 } from '@/features/loja-pronta/store-templates';
 import { ConfirmAction } from '@/features/staff/components/confirm-action';
 import { requireStaff } from '@/features/staff/server/staff-guard';
@@ -98,6 +99,10 @@ export default async function StoreTemplatePage({
               ) : null}
             </p>
           </div>
+          <div className="flex flex-col gap-2">
+            <h3 className="text-body font-semibold">Promoção</h3>
+            <p className="text-body">{storeTemplateDiscountLabel(template.discountPercent)}</p>
+          </div>
         </section>
 
         <section aria-labelledby="template-products" className={`${adminCard} flex flex-col gap-4`}>
@@ -147,7 +152,9 @@ export default async function StoreTemplatePage({
       </div>
 
       <details className="group/admin-disclosure">
-        <AdminDisclosureSummary icon={Pencil}>Editar a loja e o logo</AdminDisclosureSummary>
+        <AdminDisclosureSummary icon={Pencil}>
+          Editar a loja, o logo e a promoção
+        </AdminDisclosureSummary>
         <div className="mt-4">
           <StoreTemplateForm
             id={template.id}
@@ -159,6 +166,7 @@ export default async function StoreTemplatePage({
               logoStyle: template.logoStyle,
               logoColor: template.logoColor,
               logoFeelings: template.logoFeelings,
+              discountPercent: template.discountPercent ? String(template.discountPercent) : '',
             }}
           />
         </div>
