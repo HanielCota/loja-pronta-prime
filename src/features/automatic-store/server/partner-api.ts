@@ -11,6 +11,8 @@ export class PartnerApiError extends Error {
   constructor(
     readonly code: string,
     readonly status: number | null,
+    /** Os campos recusados (`issues[].path`), só para o log: dizem o que corrigir. */
+    readonly fields: readonly string[] = [],
   ) {
     super(`SellBridge partner call failed with ${code} (${status ?? 'no status'}).`);
     this.name = 'PartnerApiError';
@@ -39,7 +41,16 @@ function partnerSettings(options: PartnerOptions) {
   return { origin, key };
 }
 
-const problemSchema = z.object({ code: z.string().max(100) }).loose();
+const problemSchema = z
+  .object({
+    code: z.string().max(100),
+    issues: z
+      .array(z.object({ path: z.string().max(200) }).loose())
+      .max(50)
+      .optional()
+      .catch(undefined),
+  })
+  .loose();
 
 async function partnerRequest<T>(
   method: 'GET' | 'POST' | 'PUT',
@@ -96,6 +107,7 @@ async function partnerRequest<T>(
   throw new PartnerApiError(
     problem.success ? problem.data.code : `http_${response.status}`,
     response.status,
+    problem.success ? (problem.data.issues?.map((issue) => issue.path) ?? []) : [],
   );
 }
 

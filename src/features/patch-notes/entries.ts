@@ -10,6 +10,17 @@ export type PatchNoteDay = {
 /** Curated daily notes, newest first. Dates follow America/Sao_Paulo. */
 export const patchNotes: readonly PatchNoteDay[] = [
   {
+    date: '2026-12-18',
+    changes: [
+      {
+        kind: 'Correção',
+        title: 'Lojas automáticas que paravam com “validation_failed”',
+        description:
+          'Algumas lojas automáticas não publicavam nada e mostravam o motivo “validation_failed”, mesmo depois de “Tentar de novo”. O modelo da loja guardava o código antigo de um produto que o fornecedor passou a vender com tamanhos e cores, e o SellBridge recusava o pedido inteiro. Agora a loja usa o código atual do produto. Produto que o SellBridge não aceitaria (título ou descrição curtos demais, ou com grade enquanto a publicação com grade está desligada) fica de fora, e os outros seguem. Depois desta versão no ar, é só clicar em “Tentar de novo” nas lojas que pararam assim.',
+      },
+    ],
+  },
+  {
     date: '2026-12-16',
     changes: [
       {

@@ -3,6 +3,17 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-12-18
+
+- Fix automatic store setups refused by SellBridge with `validation_failed`. Templates can keep a
+  legacy combination ID that SellBridge now resolves to its grouped model; `buildSetupRequest`
+  sent the stored ID, and SellBridge refuses any plan whose `requestedId` differs from the
+  current product ID. The request now carries the current ID (deduplicated), and leaves out
+  products SellBridge would refuse: variations while grouped publishing is off, titles under 10
+  characters and descriptions under 20 (title and description are joined first). Refused
+  problem `issues[].path` values are now logged with the failure code. Stores already failed
+  this way publish after support clicks “Tentar de novo”.
+
 ## 2026-12-16
 
 - Hold automatic store setups for support approval before they reach SellBridge. With the
