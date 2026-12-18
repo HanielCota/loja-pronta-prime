@@ -24,8 +24,8 @@ Position and size come from each state's classes. A value Motion has to interpol
 
 ```tsx
 <motion.div
-  animate={{ borderRadius: expanded ? "8px" : "32px" }}
-  className={cn("absolute bg-surface", expanded ? "inset-4" : "size-8")}
+  animate={{ borderRadius: expanded ? '8px' : '32px' }}
+  className={cn('bg-surface absolute', expanded ? 'inset-4' : 'size-8')}
   layoutId="card"
 />
 ```
@@ -70,9 +70,9 @@ Render the indicator only inside the active tab and let the shared id carry it a
     >
       {active === tab && (
         <motion.div
-          className="absolute inset-0 rounded-xl bg-surface-active"
+          className="bg-surface-active absolute inset-0 rounded-xl"
           layoutId="tab-indicator"
-          transition={{ type: "spring", duration: 0.4, bounce: 0 }}
+          transition={{ type: 'spring', duration: 0.4, bounce: 0 }}
         />
       )}
       <span className="relative z-10">{tab}</span>
@@ -125,9 +125,9 @@ The outer element animates to a measured number and the inner wrapper is what ge
 ```tsx
 const [ref, bounds] = useMeasure({ offsetSize: true });
 
-<motion.div animate={{ height: step === "default" ? 388 : bounds.height }}>
+<motion.div animate={{ height: step === 'default' ? 388 : bounds.height }}>
   <div ref={ref}>{content}</div>
-</motion.div>
+</motion.div>;
 ```
 
 `bounds.height` is `0` until the content mounts and is measured. A dialog that opens on a measured height therefore grows from nothing, which is why the first state above takes a fixed number.
@@ -135,7 +135,7 @@ const [ref, bounds] = useMeasure({ offsetSize: true });
 Where the project has no measuring hook, this one is enough:
 
 ```tsx
-import { useEffect, useState } from "react";
+import { useEffect, useState } from 'react';
 
 export function useMeasure<T extends HTMLElement>({ offsetSize = false } = {}) {
   const [node, setNode] = useState<T | null>(null);

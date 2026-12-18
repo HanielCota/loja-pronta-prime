@@ -161,16 +161,16 @@ Record what was built and what was turned down in the notes. The next run reads 
 
 ## Before you finish
 
-| Pattern | Fix |
-| --- | --- |
-| A proposal has no count | Count it across the full history or move it to the guesses |
-| A count in the report came from a reader | Re-count it yourself |
-| The first proposal is a habit that works | Order by cost, not by count |
-| Most full sessions are gone | Count from the project record and label those counts |
-| No proposal comes from a correction | Count the corrections by reading, as **Check the claims** says |
-| Every proposal is a skill | Walk each one down the rungs |
-| A proposal restates a rule the agent docs already carry | Move it up a rung or cut it |
-| The evidence is all from before the stretch you weighted | Mark it for the person to confirm before building |
-| A quote contains a key, an address or a customer's words | Replace it with a description |
-| The report opens with the method | Open with the findings |
-| A built skill runs past a screen | Cut it to its steps |
+| Pattern                                                  | Fix                                                            |
+| -------------------------------------------------------- | -------------------------------------------------------------- |
+| A proposal has no count                                  | Count it across the full history or move it to the guesses     |
+| A count in the report came from a reader                 | Re-count it yourself                                           |
+| The first proposal is a habit that works                 | Order by cost, not by count                                    |
+| Most full sessions are gone                              | Count from the project record and label those counts           |
+| No proposal comes from a correction                      | Count the corrections by reading, as **Check the claims** says |
+| Every proposal is a skill                                | Walk each one down the rungs                                   |
+| A proposal restates a rule the agent docs already carry  | Move it up a rung or cut it                                    |
+| The evidence is all from before the stretch you weighted | Mark it for the person to confirm before building              |
+| A quote contains a key, an address or a customer's words | Replace it with a description                                  |
+| The report opens with the method                         | Open with the findings                                         |
+| A built skill runs past a screen                         | Cut it to its steps                                            |

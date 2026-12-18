@@ -36,12 +36,12 @@ Optical sizes predate variable fonts. Many families still ship them as separate 
 
 /* Good: custom axis with no property of its own */
 .heading-grade {
-  font-variation-settings: "GRAD" 80;
+  font-variation-settings: 'GRAD' 80;
 }
 
 /* Bad: weight via raw tag breaks on fallback fonts */
 .heading {
-  font-variation-settings: "wght" 650;
+  font-variation-settings: 'wght' 650;
 }
 ```
 
@@ -63,7 +63,7 @@ Common features have a `font-variant-*` property, and `font-feature-settings` is
 
 /* Good: niche feature with no property of its own */
 .logo {
-  font-feature-settings: "ss01" 1;
+  font-feature-settings: 'ss01' 1;
 }
 ```
 
