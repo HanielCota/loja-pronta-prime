@@ -36,6 +36,10 @@ import { productsToRetry, setupMayPublish } from '../store-approval';
 import { readStoreAutopilot } from './autopilot';
 import { buildSetupProducts, type AutomaticSetupRequest } from '../setup-products';
 import { reportFlowFailure } from './report-failure';
+import { encodeSetupLogo } from './setup-logo';
+import { isStoreLogoKey } from '@/features/brand/logo-key';
+import { STORED_LOGO_MAX_BYTES } from '@/features/brand/logo-studio/server/logo-images';
+import { readStorageObject } from '@/server/storage/read-object';
 import {
   createAutomaticSetup,
   createPartnerAccount,
@@ -601,9 +605,14 @@ async function buildSetupRequest(
   if (products.length === 0) throw new PartnerApiError('nothing_to_publish', 422);
   // Quem já fez a conversa tem a própria marca pronta: a loja sai com ela, não com a do modelo.
   const [brand] = await db
-    .select({ name: storeBrand.name, description: storeBrand.description })
+    .select({
+      name: storeBrand.name,
+      description: storeBrand.description,
+      logoImage: storeBrand.logoImage,
+    })
     .from(storeBrand)
     .where(and(eq(storeBrand.userId, userId), isNotNull(storeBrand.completedAt)));
+  const logo = await brandSetupLogo(userId, brand?.logoImage ?? null);
   return {
     subject: userId,
     supplierId: template.supplierId,
@@ -612,8 +621,24 @@ async function buildSetupRequest(
     profile: {
       name: brand?.name ?? template.storeName,
       description: brand?.description ?? template.description,
+      ...(logo === null ? {} : { logo }),
     },
   };
+}
+
+/**
+ * O logo que a aluna fez no estúdio, pronto pro pedido. O modelo não tem imagem de logo, então
+ * sem marca a loja sai sem logo. Uma falha ao ler ou converter também não segura a loja.
+ */
+async function brandSetupLogo(userId: string, key: string | null) {
+  if (!isStoreLogoKey(userId, key)) return null;
+  try {
+    const png = await readStorageObject(key, STORED_LOGO_MAX_BYTES);
+    return png === null ? null : await encodeSetupLogo(png);
+  } catch (error) {
+    console.error('[sellbridge] Store logo unavailable for the automatic setup.', { error });
+    return null;
+  }
 }
 
 /**

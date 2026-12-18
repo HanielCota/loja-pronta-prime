@@ -13,6 +13,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-18',
     changes: [
       {
+        kind: 'Melhoria',
+        title: 'Loja automática com o logo da aluna e até 20 produtos',
+        description:
+          'Quando a aluna já fez a marca, a loja automática agora vai para a Shopee também com o logo dela, além do nome e do texto. Sem marca, a loja sai sem logo, como antes. Os modelos com mais de 5 produtos também passam a publicar: antes, o SellBridge aceitava só 5 e recusava a loja inteira. As duas coisas só valem depois que a nova versão do SellBridge estiver no ar. Banner e promoção ainda não sobem sozinhos.',
+      },
+      {
         kind: 'Correção',
         title: 'Emojis na descrição não travam mais o envio da loja',
         description:

@@ -5,6 +5,14 @@ recorded separately from code integration.
 
 ## 2026-12-18
 
+- Send the student's studio logo with the automatic store setup (`profile.logo`). The PNG is
+  read from the bucket and re-encoded as a square white-background JPEG that fits the
+  SellBridge 24,576-byte limit (`encodeSetupLogo`); an unreadable or oversized logo is left out
+  and the store still publishes. `POST /store-setups` now waits up to 30 s instead of 10 s:
+  SellBridge asks Shopee and the AI about up to twenty products before answering. Requires the
+  SellBridge change that raises the automatic plan from 5 to 20 products and the body limit to
+  256 KB; until it is deployed, templates with more than five usable products keep failing with
+  `validation_failed`.
 - Strip or refuse emojis in product descriptions sent to SellBridge, which refuses them
   (`refuseEmoji` on `listingDescriptionSchema`) and fails the whole store setup. Added
   `hasEmoji` and `removeEmojis` in `src/lib/text.ts`, mirroring the SellBridge rule. Automatic

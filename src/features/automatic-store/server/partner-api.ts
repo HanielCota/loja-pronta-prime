@@ -4,6 +4,8 @@ import { parseSellBridgeBridgeConfig } from '@/features/sellbridge/bridge-config
 import type { AutomaticSetupRequest } from '../setup-products';
 
 const REQUEST_TIMEOUT_IN_MS = 10_000;
+// A montagem pergunta à Shopee e à IA por até vinte produtos antes de responder.
+const SETUP_REQUEST_TIMEOUT_IN_MS = 30_000;
 const MAX_RESPONSE_BYTES = 256 * 1024;
 
 /** Falha numa chamada ao SellBridge, com o `code` estável do problem+json quando ele veio. */
@@ -56,7 +58,7 @@ async function partnerRequest<T>(
   method: 'GET' | 'POST' | 'PUT',
   path: `/${string}`,
   schema: z.ZodType<T>,
-  options: PartnerOptions & { body?: unknown; idempotencyKey?: string },
+  options: PartnerOptions & { body?: unknown; idempotencyKey?: string; timeoutInMs?: number },
 ): Promise<{ status: number; data: T }> {
   const { origin, key } = partnerSettings(options);
   const fetcher = options.fetcher ?? fetch;
@@ -76,7 +78,7 @@ async function partnerRequest<T>(
       ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
       cache: 'no-store',
       redirect: 'error',
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_IN_MS),
+      signal: AbortSignal.timeout(options.timeoutInMs ?? REQUEST_TIMEOUT_IN_MS),
     });
   } catch {
     throw new PartnerApiError('unavailable', null);
@@ -244,6 +246,7 @@ export async function createAutomaticSetup(
     ...options,
     body: request,
     idempotencyKey,
+    timeoutInMs: SETUP_REQUEST_TIMEOUT_IN_MS,
   });
   return data;
 }

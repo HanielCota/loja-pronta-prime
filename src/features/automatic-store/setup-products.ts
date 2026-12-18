@@ -32,7 +32,12 @@ export type AutomaticSetupRequest = {
   supplierId: string;
   mode: 'automatic';
   products: SetupProduct[];
-  profile?: { name?: string; description?: string };
+  profile?: {
+    name?: string;
+    description?: string;
+    /** O logo da marca da aluna, já reduzido pro limite do SellBridge (ver server/setup-logo.ts). */
+    logo?: { mime: 'image/jpeg'; base64: string };
+  };
 };
 
 /**
