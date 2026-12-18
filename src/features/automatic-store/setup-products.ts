@@ -1,3 +1,5 @@
+import { removeEmojis } from '@/lib/text';
+
 // Os limites são os do SellBridge (`POST /store-setups`): um produto fora deles faz o pedido
 // inteiro voltar com `validation_failed` e a loja não publica nada.
 const TITLE_MIN_LENGTH = 10;
@@ -33,9 +35,18 @@ export type AutomaticSetupRequest = {
   profile?: { name?: string; description?: string };
 };
 
-/** A primeira descrição que o SellBridge aceita: a do fornecedor, o título ou os dois juntos. */
-function setupDescription(title: string, description: string) {
-  const candidates = [description, title, description === '' ? '' : `${title}. ${description}`];
+/**
+ * A primeira descrição que o SellBridge aceita: a do fornecedor, o título ou os dois juntos.
+ * Sem emoji: o SellBridge recusa emoji na descrição, e o título do fornecedor pode ter.
+ */
+function setupDescription(title: string, rawDescription: string) {
+  const description = removeEmojis(rawDescription);
+  const plainTitle = removeEmojis(title);
+  const candidates = [
+    description,
+    plainTitle,
+    description === '' ? '' : `${plainTitle}. ${description}`,
+  ];
   const chosen = candidates.find((text) => text.length >= DESCRIPTION_MIN_LENGTH);
   return chosen?.slice(0, DESCRIPTION_MAX_LENGTH).trim();
 }

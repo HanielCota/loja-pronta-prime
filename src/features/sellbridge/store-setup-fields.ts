@@ -1,8 +1,15 @@
 import { z } from 'zod';
+import { hasEmoji } from '@/lib/text';
 
+// Os mesmos limites do SellBridge: um anúncio fora deles faz o plano inteiro voltar recusado.
 export const storeSetupText = z.object({
   title: z.string().trim().min(10).max(60),
-  description: z.string().trim().min(20).max(5000),
+  description: z
+    .string()
+    .trim()
+    .min(20)
+    .max(5000)
+    .refine((text) => !hasEmoji(text), 'A descrição não pode ter emoji.'),
 });
 
 export function readStoreSetupPrice(value: string) {

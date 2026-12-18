@@ -5,6 +5,14 @@ recorded separately from code integration.
 
 ## 2026-12-18
 
+- Strip or refuse emojis in product descriptions sent to SellBridge, which refuses them
+  (`refuseEmoji` on `listingDescriptionSchema`) and fails the whole store setup. Added
+  `hasEmoji` and `removeEmojis` in `src/lib/text.ts`, mirroring the SellBridge rule. Automatic
+  setups strip them (supplier titles used as fallback descriptions may carry them); the manual
+  review form refuses them with a specific message; AI copy suggestions are stripped before
+  validation. The other SellBridge payloads were reviewed: the approval setup and the Loja
+  Pronta entry link already send current product IDs, and profile names and descriptions stay
+  within the SellBridge limits.
 - Fix automatic store setups refused by SellBridge with `validation_failed`. Templates can keep a
   legacy combination ID that SellBridge now resolves to its grouped model; `buildSetupRequest`
   sent the stored ID, and SellBridge refuses any plan whose `requestedId` differs from the

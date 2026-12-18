@@ -101,6 +101,17 @@ describe('buildSetupProducts', () => {
     expect(product?.description).toBe('Copo térmico. Inox 500ml');
   });
 
+  test('takes emojis out of the description', () => {
+    const [product] = buildSetupProducts(
+      [{ id: 'p1', title: 'x' }],
+      [choice('p1', { title: 'Copo térmico 🔥', description: '✨ Mantém a bebida gelada' })],
+      allowed,
+    );
+
+    expect(product?.title).toBe('Copo térmico 🔥');
+    expect(product?.description).toBe('Mantém a bebida gelada');
+  });
+
   test('leaves out products the store setup would refuse', () => {
     const products = buildSetupProducts(
       [

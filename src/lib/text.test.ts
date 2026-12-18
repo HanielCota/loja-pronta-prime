@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { cleanTypedText, hasControlCharacters } from './text';
+import { cleanTypedText, hasControlCharacters, hasEmoji, removeEmojis } from './text';
 
 test('reconhece controles em qualquer posição sem rejeitar acentos ou espaços', () => {
   for (const code of [0, 9, 10, 13, 31, 127])
@@ -24,4 +24,18 @@ test('cleanTypedText: keeps visible text, joins CRLF and maps NBSP to a space', 
 test('cleanTypedText: keeps emoji joiners inside visible text', () => {
   expect(cleanTypedText('Loja 👩\u200D💻')).toBe('Loja 👩\u200D💻');
   expect(cleanTypedText('\u200D\u200E')).toBe('');
+});
+
+test('hasEmoji finds emojis and keeps brand symbols as text', () => {
+  expect(hasEmoji('Oferta 🔥')).toBe(true);
+  expect(hasEmoji('Feito com ❤️')).toBe(true);
+  expect(hasEmoji('Marca® Loja™ ©2026')).toBe(false);
+  expect(hasEmoji('Copo térmico 500ml')).toBe(false);
+});
+
+test('removeEmojis keeps the words and the lines', () => {
+  expect(removeEmojis('Oferta🔥imperdível')).toBe('Oferta imperdível');
+  expect(removeEmojis('✨ Promoção\nCor: azul')).toBe('Promoção\nCor: azul');
+  expect(removeEmojis('👩‍💻 Kit família 🇧🇷')).toBe('Kit família');
+  expect(removeEmojis('Sem emoji')).toBe('Sem emoji');
 });
