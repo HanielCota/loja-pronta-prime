@@ -623,6 +623,9 @@ async function buildSetupRequest(
       description: brand?.description ?? template.description,
       ...(logo === null ? {} : { logo }),
     },
+    ...(template.discountPercent === null
+      ? {}
+      : { promotion: { discountPercent: template.discountPercent } }),
   };
 }
 

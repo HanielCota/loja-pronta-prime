@@ -5,6 +5,11 @@ recorded separately from code integration.
 
 ## 2026-12-18
 
+- Add a store discount to store templates (`store_templates.discount_percent`, 5 to 50, `null`
+  for none; migration `0122_store-template-discount`). The form offers "Sem promoção" and 5% to
+  30%; the automatic setup sends it as `promotion.discountPercent`. SellBridge creates the Shopee
+  shop discount (`v2.discount.add_discount`) once the products are live, starting an hour later
+  and lasting 179 days. Requires the matching SellBridge release (migration `0159`).
 - Send the student's studio logo with the automatic store setup (`profile.logo`). The PNG is
   read from the bucket and re-encoded as a square white-background JPEG that fits the
   SellBridge 24,576-byte limit (`encodeSetupLogo`); an unreadable or oversized logo is left out

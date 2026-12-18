@@ -1,0 +1,2 @@
+ALTER TABLE "store_templates" ADD COLUMN "discount_percent" integer;--> statement-breakpoint
+ALTER TABLE "store_templates" ADD CONSTRAINT "store_templates_discount_check" CHECK ("store_templates"."discount_percent" is null or "store_templates"."discount_percent" between 5 and 50);

@@ -13,10 +13,12 @@ import { adminCard } from '@/features/admin/components/admin-card';
 import { cn } from '@/lib/utils';
 import {
   STORE_TEMPLATE_COLORS,
+  STORE_TEMPLATE_DISCOUNTS,
   STORE_TEMPLATE_FEELINGS,
   STORE_TEMPLATE_FEELINGS_MAX,
   STORE_TEMPLATE_NICHE_MAX,
   STORE_TEMPLATE_STYLE_OPTIONS,
+  storeTemplateDiscountLabel,
   type StoreTemplateFormState,
   type StoreTemplateValues,
 } from '../store-templates';
@@ -233,6 +235,55 @@ function TemplateFields({
           <FieldError>{errors.logoFeelings}</FieldError>
         </fieldset>
       </section>
+
+      <DiscountField value={values.discountPercent} error={errors.discountPercent} />
     </>
+  );
+}
+
+/** Um desconto pra todos os produtos da loja, criado na Shopee quando eles já estão no ar. */
+function DiscountField({ value, error }: { value: string; error: string | undefined }) {
+  const options = [
+    { value: '0', label: storeTemplateDiscountLabel(null) },
+    ...STORE_TEMPLATE_DISCOUNTS.map((percent) => ({
+      value: String(percent),
+      label: `${percent}%`,
+    })),
+  ];
+  const checked = value === '' ? '0' : value;
+
+  return (
+    <section aria-labelledby="template-discount" className={cn(adminCard, 'flex flex-col gap-4')}>
+      <div className="flex flex-col gap-1">
+        <h2 id="template-discount" className="text-title font-semibold">
+          3. A promoção
+        </h2>
+        <p id="template-discount-hint" className="text-body text-muted-foreground">
+          Desconto em todos os produtos. Começa uma hora depois que a loja vai pro ar e dura quase 6
+          meses.
+        </p>
+      </div>
+      <fieldset
+        className="flex min-w-0 flex-col gap-3"
+        aria-describedby={`template-discount-hint${error ? ' template-discount-error' : ''}`}
+        aria-invalid={Boolean(error) || undefined}
+      >
+        <legend className="sr-only">Desconto da loja</legend>
+        <div className="flex flex-wrap gap-2.5">
+          {options.map((option) => (
+            <Chip key={option.value} label={option.label}>
+              <input
+                type="radio"
+                name="discountPercent"
+                value={option.value}
+                defaultChecked={checked === option.value}
+                className="sr-only"
+              />
+            </Chip>
+          ))}
+        </div>
+        <FieldError id="template-discount-error">{error}</FieldError>
+      </fieldset>
+    </section>
   );
 }

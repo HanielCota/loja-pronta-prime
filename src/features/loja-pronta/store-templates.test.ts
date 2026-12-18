@@ -5,6 +5,7 @@ import {
   STORE_TEMPLATE_COLORS,
   STORE_TEMPLATE_FEELINGS,
   STORE_TEMPLATE_STYLES,
+  storeTemplateDiscountLabel,
   storeTemplateProductsLabel,
   storeTemplateValues,
   type StoreTemplateValues,
@@ -17,6 +18,7 @@ const valid: StoreTemplateValues = {
   logoStyle: STORE_TEMPLATE_STYLES[0]!,
   logoColor: STORE_TEMPLATE_COLORS[0]!.label,
   logoFeelings: [STORE_TEMPLATE_FEELINGS[0]!],
+  discountPercent: '10',
 };
 
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
@@ -46,8 +48,24 @@ describe('modelos de loja', () => {
   test('aceita um modelo completo e limpa os espaços', () => {
     expect(parseStoreTemplate(valid)).toEqual({
       ok: true,
-      value: { ...valid, niche: 'Moda praia' },
+      value: { ...valid, niche: 'Moda praia', discountPercent: 10 },
     });
+  });
+
+  test('aceita modelo sem promoção e recusa desconto fora da lista', () => {
+    expect(parseStoreTemplate({ ...valid, discountPercent: '' })).toMatchObject({
+      ok: true,
+      value: { discountPercent: null },
+    });
+    expect(parseStoreTemplate({ ...valid, discountPercent: '75' })).toEqual({
+      ok: false,
+      errors: { discountPercent: 'Escolha o desconto na lista.' },
+    });
+  });
+
+  test('escreve o desconto do modelo', () => {
+    expect(storeTemplateDiscountLabel(15)).toBe('15% de desconto');
+    expect(storeTemplateDiscountLabel(null)).toBe('Sem promoção');
   });
 
   test('aponta cada campo errado', () => {
@@ -58,6 +76,7 @@ describe('modelos de loja', () => {
       logoStyle: 'Neon',
       logoColor: 'Outra cor',
       logoFeelings: ['Confiança', 'Energia', 'Diversão'],
+      discountPercent: '',
     });
     expect(parsed.ok).toBe(false);
     if (parsed.ok) return;

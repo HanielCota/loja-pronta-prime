@@ -13,6 +13,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     date: '2026-12-18',
     changes: [
       {
+        kind: 'Novo',
+        title: 'Promoção nos modelos de loja',
+        description:
+          'Em Modelos de loja, cada modelo agora tem a parte “3. A promoção”: sem promoção ou um desconto de 5% a 30% em todos os produtos. Quando a loja automática vai para a Shopee com esse modelo, o SellBridge cria a promoção sozinho depois que os produtos estão no ar. Ela começa uma hora depois (regra da Shopee) e dura quase 6 meses. Só vale depois que a nova versão do SellBridge estiver no ar. Banner continua sendo feito na mão.',
+      },
+      {
         kind: 'Melhoria',
         title: 'Loja automática com o logo da aluna e até 20 produtos',
         description:

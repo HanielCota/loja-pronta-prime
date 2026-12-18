@@ -579,7 +579,8 @@ o tema escuro e o alto contraste.
 
 - Store templates (`/admin/modelos-de-loja`, added at the owner's request on 2026-12-09) reuse the
   student conversation controls: style cards (`OptionRow`), colour swatches (`Swatch`) and feeling
-  chips (`Chip`, capped at two). The list shows the colour dot (`ColorDot`) and a "Completo" /
+  chips (`Chip`, capped at two). A third card, "3. A promoção" (added 2026-12-18), offers the
+  store discount as radio `Chip`s ("Sem promoção", 5% to 30%); the summary lists it under "Promoção". The list shows the colour dot (`ColorDot`) and a "Completo" /
   "Faltam N produtos" pill. A template opens as a delivery summary: "Para a Shopee" with copy
   buttons for the name and text, the products beside it, and editing in a collapsed disclosure.
   Product picking reuses the SellBridge cards as whole-card checkboxes with a sticky bar (counter,
