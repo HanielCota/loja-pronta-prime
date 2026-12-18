@@ -1,11 +1,19 @@
+// Os limites são os do SellBridge (`POST /store-setups`): um produto fora deles faz o pedido
+// inteiro voltar com `validation_failed` e a loja não publica nada.
+const TITLE_MIN_LENGTH = 10;
 const TITLE_MAX_LENGTH = 60;
+const DESCRIPTION_MIN_LENGTH = 20;
 const DESCRIPTION_MAX_LENGTH = 5000;
 const MAX_PRICE_CENTS = 100_000_000;
 
 export type TemplateProduct = { id: string; title: string };
 export type SupplierChoice = {
+  /** O ID guardado no modelo, como foi pedido ao fornecedor. */
+  requestedId: string;
+  /** O ID que o fornecedor usa agora: um ID antigo de combinação vira o do produto com grade. */
   id: string;
   title: string;
+  hasVariations?: boolean | undefined;
   description?: string | undefined;
   suggestedPriceCents?: number | null | undefined;
 };
@@ -25,30 +33,44 @@ export type AutomaticSetupRequest = {
   profile?: { name?: string; description?: string };
 };
 
+/** A primeira descrição que o SellBridge aceita: a do fornecedor, o título ou os dois juntos. */
+function setupDescription(title: string, description: string) {
+  const candidates = [description, title, description === '' ? '' : `${title}. ${description}`];
+  const chosen = candidates.find((text) => text.length >= DESCRIPTION_MIN_LENGTH);
+  return chosen?.slice(0, DESCRIPTION_MAX_LENGTH).trim();
+}
+
 /**
  * Monta os produtos da loja automática a partir do modelo sorteado e do que o fornecedor mostra
- * agora. Produto que sumiu do fornecedor ou está sem preço sugerido fica de fora: a montagem não
- * inventa preço.
+ * agora. Produto que sumiu do fornecedor, está sem preço sugerido, tem grade sem a publicação
+ * com grade ligada ou não cabe nos limites do SellBridge fica de fora: a montagem não inventa
+ * preço nem texto, e um produto recusado derrubaria a loja inteira.
  */
 export function buildSetupProducts(
   template: readonly TemplateProduct[],
   choices: readonly SupplierChoice[],
+  options: { variationsAllowed: boolean },
 ): SetupProduct[] {
-  const byId = new Map(choices.map((choice) => [choice.id, choice]));
+  const byRequestedId = new Map(choices.map((choice) => [choice.requestedId, choice]));
   const products: SetupProduct[] = [];
+  const used = new Set<string>();
   for (const item of template) {
-    const choice = byId.get(item.id);
+    const choice = byRequestedId.get(item.id);
     const price = choice?.suggestedPriceCents;
     if (choice === undefined || price === null || price === undefined) continue;
     if (Number.isSafeInteger(price) === false || price <= 0 || price > MAX_PRICE_CENTS) continue;
-    const title = (choice.title.trim() === '' ? item.title : choice.title).trim();
-    const description = choice.description?.trim() ?? '';
-    products.push({
-      productId: item.id,
-      title: title.slice(0, TITLE_MAX_LENGTH),
-      description: (description === '' ? title : description).slice(0, DESCRIPTION_MAX_LENGTH),
-      priceCents: price,
-    });
+    if (choice.hasVariations === true && options.variationsAllowed === false) continue;
+    // Duas combinações antigas do mesmo produto viram um produto só: o SellBridge recusa repetido.
+    if (used.has(choice.id)) continue;
+    const title = (choice.title.trim() === '' ? item.title : choice.title)
+      .trim()
+      .slice(0, TITLE_MAX_LENGTH)
+      .trim();
+    if (title.length < TITLE_MIN_LENGTH) continue;
+    const description = setupDescription(title, choice.description?.trim() ?? '');
+    if (description === undefined) continue;
+    used.add(choice.id);
+    products.push({ productId: choice.id, title, description, priceCents: price });
   }
   return products;
 }

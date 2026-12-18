@@ -594,7 +594,9 @@ async function buildSetupRequest(
   );
   const products = buildSetupProducts(
     template.products,
-    resolved.selected.map(({ requestedId, product }) => ({ ...product, id: requestedId })),
+    // Envia o ID atual do produto: o SellBridge recusa o pedido inteiro com um ID antigo.
+    resolved.selected.map(({ requestedId, product }) => ({ ...product, requestedId })),
+    { variationsAllowed: resolved.groupedShopeePublicationEnabled },
   );
   if (products.length === 0) throw new PartnerApiError('nothing_to_publish', 422);
   // Quem já fez a conversa tem a própria marca pronta: a loja sai com ela, não com a do modelo.
@@ -731,7 +733,10 @@ export async function startAutomaticSetup(userId: string) {
         .where(eq(sellBridgeOnboarding.userId, userId));
     });
   } catch (error) {
-    console.error('[sellbridge] Automatic setup request failed.', { code: errorCode(error) });
+    console.error('[sellbridge] Automatic setup request failed.', {
+      code: errorCode(error),
+      fields: error instanceof PartnerApiError ? error.fields : [],
+    });
     if (needsOwnerConfirmation(error)) {
       await forgetOwnerConfirmation(userId);
       await db

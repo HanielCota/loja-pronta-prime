@@ -169,6 +169,26 @@ describe('partner api', () => {
     expect(refused).rejects.toMatchObject({ code: 'terms_version_outdated', status: 422 });
   });
 
+  test('keeps the refused fields of a validation problem for the log', async () => {
+    const refusing: PartnerFetch = async () =>
+      json(400, {
+        code: 'validation_failed',
+        issues: [{ path: 'body.products.0.description', message: 'Curta demais' }],
+      });
+
+    const refused = createAutomaticSetup(
+      { subject: 'user-1', supplierId: 'sup-1', mode: 'automatic', products: [] },
+      'auto-setup:user-1:conn',
+      options(refusing),
+    );
+
+    expect(refused).rejects.toMatchObject({
+      code: 'validation_failed',
+      status: 400,
+      fields: ['body.products.0.description'],
+    });
+  });
+
   test('retries consent with new request metadata and reads the original authorization time', async () => {
     const standIn = sellBridgeStandIn();
     const submit = (acceptedAt: string) =>
