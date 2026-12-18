@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { requireProductAction } from '@/features/products/server/access';
 import { runAsStudent } from '@/features/staff/server/impersonation';
 import { consumeAttempt } from '@/server/auth/rate-limit';
+import { hasEmoji } from '@/lib/text';
 import { readStoreSetupPrice, storeSetupText, type SetupState } from '../store-setup-fields';
 import { findLojaProntaPurchase } from './loja-pronta-bridge';
 import { suggestSetupCopy } from './setup-copy';
@@ -73,6 +74,9 @@ async function updateStoreSetup(
     const priceCents = readStoreSetupPrice(field.price);
     return text.success && priceCents !== null ? [{ productId: id, ...text.data, priceCents }] : [];
   });
+  if (fields.some((field) => hasEmoji(field.description))) {
+    return error('Tire os emojis da descrição dos anúncios. O SellBridge não aceita emoji ali.');
+  }
   if (products.length !== 5) {
     return error('Confira o título, a descrição e o preço em reais dos cinco anúncios.');
   }

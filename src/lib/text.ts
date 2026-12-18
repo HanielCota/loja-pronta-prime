@@ -26,3 +26,29 @@ export function cleanTypedText(value: string): string {
     .trim();
   return cleaned.replace(INVISIBLE_WHEN_ALONE, '').trim() ? cleaned : '';
 }
+
+/**
+ * Um emoji ou uma peça que monta um (tom de pele, letra de bandeira, keycap, joiner, seletor de
+ * variação). ©, ® e ™ são texto comum em nomes de marca e ficam. É a mesma regra do SellBridge,
+ * que recusa emoji na descrição de produto (o Mercado Livre não aceita).
+ */
+const EMOJI = String.raw`(?:(?![©®™])\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|[\u200D\u20E3\uFE0E\uFE0F]|[\u{E0020}-\u{E007F}])`;
+const EMOJI_TEST = new RegExp(EMOJI, 'u');
+const EMOJI_RUN_WITH_SPACES = new RegExp(String.raw`[^\S\n]*${EMOJI}+[^\S\n]*`, 'gu');
+
+export function hasEmoji(text: string): boolean {
+  return EMOJI_TEST.test(text);
+}
+
+/** O texto sem emojis: palavras que um emoji separava ficam com um espaço entre elas. */
+export function removeEmojis(text: string): string {
+  if (!hasEmoji(text)) return text;
+  return text
+    .split('\n')
+    .map((line) => {
+      const cleaned = line.replaceAll(EMOJI_RUN_WITH_SPACES, ' ');
+      return cleaned === line ? line : cleaned.trim();
+    })
+    .join('\n')
+    .trim();
+}

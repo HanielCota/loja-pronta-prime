@@ -14,6 +14,12 @@ export const patchNotes: readonly PatchNoteDay[] = [
     changes: [
       {
         kind: 'Correção',
+        title: 'Emojis na descrição não travam mais o envio da loja',
+        description:
+          'O SellBridge não aceita emoji na descrição de produto e recusava a loja inteira. Na loja automática, os emojis agora saem da descrição antes do envio. Na revisão dos anúncios, a tela avisa “Tire os emojis da descrição” em vez de um erro geral, e as sugestões de texto chegam sem emoji.',
+      },
+      {
+        kind: 'Correção',
         title: 'Lojas automáticas que paravam com “validation_failed”',
         description:
           'Algumas lojas automáticas não publicavam nada e mostravam o motivo “validation_failed”, mesmo depois de “Tentar de novo”. O modelo da loja guardava o código antigo de um produto que o fornecedor passou a vender com tamanhos e cores, e o SellBridge recusava o pedido inteiro. Agora a loja usa o código atual do produto. Produto que o SellBridge não aceitaria (título ou descrição curtos demais, ou com grade enquanto a publicação com grade está desligada) fica de fora, e os outros seguem. Depois desta versão no ar, é só clicar em “Tentar de novo” nas lojas que pararam assim.',

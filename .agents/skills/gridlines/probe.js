@@ -11,16 +11,16 @@
 window.__gridlines = function (opts = {}) {
   const draw = opts.draw !== false;
   const TOL = 1;
-  document.querySelectorAll("[data-gridline]").forEach((n) => n.remove());
+  document.querySelectorAll('[data-gridline]').forEach((n) => n.remove());
 
   const containerSelector =
     opts.containers ||
     [
-      "aside",
-      "nav",
-      "header",
-      "section",
-      "article",
+      'aside',
+      'nav',
+      'header',
+      'section',
+      'article',
       '[role="dialog"]',
       '[role="menu"]',
       '[role="listbox"]',
@@ -29,28 +29,27 @@ window.__gridlines = function (opts = {}) {
       '[data-slot="popover-content"]',
       '[data-slot="dropdown-menu-content"]',
       '[data-slot="card"]',
-    ].join(", ");
+    ].join(', ');
 
   const clear = (c) => !c || /rgba\(0, 0, 0, 0\)|transparent/.test(c);
   const shown = (el) => {
     const cs = getComputedStyle(el);
-    return cs.visibility !== "hidden" && parseFloat(cs.opacity) > 0;
+    return cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0;
   };
-  const skip = (el) =>
-    el.closest('.sr-only, [data-gridline], canvas');
+  const skip = (el) => el.closest('.sr-only, [data-gridline], canvas');
 
   // An <svg>'s box is its viewBox, and glyphs sit at different insets inside
   // it. The ink is the drawn shape's bounds plus half its stroke.
   const ink = (el) => {
     const r = el.getBoundingClientRect();
-    if (el.tagName.toLowerCase() !== "svg") return r;
+    if (el.tagName.toLowerCase() !== 'svg') return r;
     try {
       const b = el.getBBox();
       const m = el.getScreenCTM();
       if (!m || !b.width || !b.height) return r;
-      const stroked = el.querySelector("[stroke-width]") || el;
+      const stroked = el.querySelector('[stroke-width]') || el;
       const cs = getComputedStyle(stroked);
-      const half = cs.stroke === "none" ? 0 : (parseFloat(cs.strokeWidth) || 0) / 2;
+      const half = cs.stroke === 'none' ? 0 : (parseFloat(cs.strokeWidth) || 0) / 2;
       const x0 = m.a * (b.x - half) + m.e;
       const x1 = m.a * (b.x + b.width + half) + m.e;
       const y0 = m.d * (b.y - half) + m.f;
@@ -68,10 +67,10 @@ window.__gridlines = function (opts = {}) {
     if (/^(TR|TD|TH|TBODY|THEAD|TABLE)$/.test(el.tagName)) return false;
     const cs = getComputedStyle(el);
     const fill = !clear(cs.backgroundColor);
-    const border = ["Left", "Right", "Top", "Bottom"].every(
+    const border = ['Left', 'Right', 'Top', 'Bottom'].every(
       (s) => parseFloat(cs[`border${s}Width`]) > 0 && !clear(cs[`border${s}Color`]),
     );
-    const shadow = cs.boxShadow && cs.boxShadow !== "none";
+    const shadow = cs.boxShadow && cs.boxShadow !== 'none';
     return fill || border || shadow;
   };
 
@@ -107,29 +106,29 @@ window.__gridlines = function (opts = {}) {
       if (box) {
         if (!seenBoxes.has(box)) {
           seenBoxes.add(box);
-          items.push({ r: box.getBoundingClientRect(), kind: "box", t: `[${text.slice(0, 18)}]` });
+          items.push({ r: box.getBoundingClientRect(), kind: 'box', t: `[${text.slice(0, 18)}]` });
         }
         continue;
       }
       const range = document.createRange();
       range.selectNodeContents(n);
       for (const r of range.getClientRects())
-        if (r.width > 1) items.push({ r, kind: "text", t: text.slice(0, 18) });
+        if (r.width > 1) items.push({ r, kind: 'text', t: text.slice(0, 18) });
     }
 
     c.querySelectorAll("svg, img, input, [role='checkbox'], [role='switch']").forEach((el) => {
-      if (skip(el) || !shown(el) || el.parentElement?.closest("svg")) return;
+      if (skip(el) || !shown(el) || el.parentElement?.closest('svg')) return;
       const r = el.getBoundingClientRect();
       if (r.width < 6 || r.width > 64 || r.height > 64) return;
       const box = boxOf(el.parentElement, c, cr);
       if (box) {
         if (!seenBoxes.has(box)) {
           seenBoxes.add(box);
-          items.push({ r: box.getBoundingClientRect(), kind: "box", t: "[icon]" });
+          items.push({ r: box.getBoundingClientRect(), kind: 'box', t: '[icon]' });
         }
         return;
       }
-      items.push({ r: ink(el), kind: "icon", t: `<${el.tagName.toLowerCase()}>` });
+      items.push({ r: ink(el), kind: 'icon', t: `<${el.tagName.toLowerCase()}>` });
     });
 
     const inside = items.filter(
@@ -153,13 +152,19 @@ window.__gridlines = function (opts = {}) {
       const L = row.items.reduce((a, b) => (a.r.left <= b.r.left ? a : b));
       const R = row.items.reduce((a, b) => (a.r.right >= b.r.right ? a : b));
       const centres = row.items.map((i) => (i.r.top + i.r.bottom) / 2);
-      const label = L.kind === "icon" ? row.items.filter((i) => i.kind === "text" && i.r.left > L.r.right).sort((a, b) => a.r.left - b.r.left)[0] : undefined;
+      const label =
+        L.kind === 'icon'
+          ? row.items
+              .filter((i) => i.kind === 'text' && i.r.left > L.r.right)
+              .sort((a, b) => a.r.left - b.r.left)[0]
+          : undefined;
       return {
         y: Math.round(row.cy - cr.top),
         left: Math.round(L.r.left - cr.left),
         leftKind: L.kind,
         lt: L.t,
-        iconCentre: L.kind === "icon" ? Math.round((L.r.left + L.r.right) / 2 - cr.left) : undefined,
+        iconCentre:
+          L.kind === 'icon' ? Math.round((L.r.left + L.r.right) / 2 - cr.left) : undefined,
         label: label ? Math.round(label.r.left - cr.left) : undefined,
         labelText: label?.t,
         right: Math.round(cr.right - R.r.right),
@@ -172,7 +177,9 @@ window.__gridlines = function (opts = {}) {
 
     const dominant = (key, filter = () => true) => {
       const h = {};
-      rowEdges.filter((e) => e[key] !== undefined && filter(e)).forEach((e) => (h[e[key]] = (h[e[key]] || 0) + 1));
+      rowEdges
+        .filter((e) => e[key] !== undefined && filter(e))
+        .forEach((e) => (h[e[key]] = (h[e[key]] || 0) + 1));
       return Object.entries(h)
         .sort((a, b) => b[1] - a[1])
         .map(([v, count]) => ({ px: +v, count }));
@@ -190,61 +197,91 @@ window.__gridlines = function (opts = {}) {
       return rowsOnIt >= 2 ? px : undefined;
     };
     const lines = {
-      lead: dominant("left", (e) => e.leftKind !== "box")[0]?.px,
-      iconCentre: sharedCentre("iconCentre"),
-      label: dominant("label")[0]?.px,
-      box: dominant("left", (e) => e.leftKind === "box")[0]?.px,
-      trailing: dominant("right", reachesTrailing)[0]?.px,
-      trailCentre: sharedCentre("trailCentre", reachesTrailing),
+      lead: dominant('left', (e) => e.leftKind !== 'box')[0]?.px,
+      iconCentre: sharedCentre('iconCentre'),
+      label: dominant('label')[0]?.px,
+      box: dominant('left', (e) => e.leftKind === 'box')[0]?.px,
+      trailing: dominant('right', reachesTrailing)[0]?.px,
+      trailCentre: sharedCentre('trailCentre', reachesTrailing),
     };
 
     const outliers = rowEdges.flatMap((e) => {
       const miss = [];
-      const leadLine = e.leftKind === "box" ? lines.box : lines.lead;
+      const leadLine = e.leftKind === 'box' ? lines.box : lines.lead;
       const onALine =
-        [lines.lead, lines.box, lines.label].some((l) => near(e.left, l)) || near(e.iconCentre, lines.iconCentre);
+        [lines.lead, lines.box, lines.label].some((l) => near(e.left, l)) ||
+        near(e.iconCentre, lines.iconCentre);
       if (leadLine !== undefined && !onALine)
-        miss.push({ y: e.y, edge: "leading", px: e.left, line: leadLine, item: e.lt });
+        miss.push({ y: e.y, edge: 'leading', px: e.left, line: leadLine, item: e.lt });
       if (e.label !== undefined && !near(e.label, lines.label))
-        miss.push({ y: e.y, edge: "label", px: e.label, line: lines.label, item: e.labelText });
-      if (e.iconCentre !== undefined && lines.iconCentre !== undefined && !near(e.iconCentre, lines.iconCentre))
-        miss.push({ y: e.y, edge: "icon-column", px: e.iconCentre, line: lines.iconCentre, item: e.lt });
-      if (reachesTrailing(e) && !near(e.right, lines.trailing) && !near(e.trailCentre, lines.trailCentre))
-        miss.push({ y: e.y, edge: "trailing", px: e.right, line: lines.trailing, item: e.rt });
+        miss.push({ y: e.y, edge: 'label', px: e.label, line: lines.label, item: e.labelText });
+      if (
+        e.iconCentre !== undefined &&
+        lines.iconCentre !== undefined &&
+        !near(e.iconCentre, lines.iconCentre)
+      )
+        miss.push({
+          y: e.y,
+          edge: 'icon-column',
+          px: e.iconCentre,
+          line: lines.iconCentre,
+          item: e.lt,
+        });
+      if (
+        reachesTrailing(e) &&
+        !near(e.right, lines.trailing) &&
+        !near(e.trailCentre, lines.trailCentre)
+      )
+        miss.push({ y: e.y, edge: 'trailing', px: e.right, line: lines.trailing, item: e.rt });
       if (e.centreSpread > 1)
-        miss.push({ y: e.y, edge: "vertical-centre", px: e.centreSpread, line: 0, item: `${e.lt} … ${e.rt}` });
+        miss.push({
+          y: e.y,
+          edge: 'vertical-centre',
+          px: e.centreSpread,
+          line: 0,
+          item: `${e.lt} … ${e.rt}`,
+        });
       return miss;
     });
 
     const name =
-      c.getAttribute("aria-label") ||
+      c.getAttribute('aria-label') ||
       c.querySelector("h1, h2, h3, [role='heading']")?.textContent.trim().slice(0, 30) ||
       c.dataset.slot ||
       c.tagName.toLowerCase();
-    out.push({ container: name, x: Math.round(cr.left), w: Math.round(cr.width), lines, outliers, rows: rowEdges });
+    out.push({
+      container: name,
+      x: Math.round(cr.left),
+      w: Math.round(cr.width),
+      lines,
+      outliers,
+      rows: rowEdges,
+    });
 
     if (draw) {
       const guide = (x, colour) => {
-        const d = document.createElement("div");
-        d.dataset.gridline = "";
+        const d = document.createElement('div');
+        d.dataset.gridline = '';
         Object.assign(d.style, {
-          position: "fixed",
+          position: 'fixed',
           left: `${x}px`,
           top: `${cr.top}px`,
           height: `${cr.height}px`,
-          width: "0",
+          width: '0',
           borderLeft: `1px dashed ${colour}`,
           zIndex: 2147483646,
-          pointerEvents: "none",
+          pointerEvents: 'none',
         });
         document.body.appendChild(d);
       };
-      if (lines.lead !== undefined) guide(cr.left + lines.lead, "rgba(255,90,90,0.95)");
-      if (lines.box !== undefined && lines.box !== lines.lead) guide(cr.left + lines.box, "rgba(255,90,90,0.5)");
-      if (lines.iconCentre !== undefined) guide(cr.left + lines.iconCentre, "rgba(255,90,90,0.35)");
-      if (lines.label !== undefined) guide(cr.left + lines.label, "rgba(255,90,90,0.95)");
-      if (lines.trailing !== undefined) guide(cr.right - lines.trailing, "rgba(90,200,255,0.95)");
-      if (lines.trailCentre !== undefined) guide(cr.right - lines.trailCentre, "rgba(255,190,60,0.6)");
+      if (lines.lead !== undefined) guide(cr.left + lines.lead, 'rgba(255,90,90,0.95)');
+      if (lines.box !== undefined && lines.box !== lines.lead)
+        guide(cr.left + lines.box, 'rgba(255,90,90,0.5)');
+      if (lines.iconCentre !== undefined) guide(cr.left + lines.iconCentre, 'rgba(255,90,90,0.35)');
+      if (lines.label !== undefined) guide(cr.left + lines.label, 'rgba(255,90,90,0.95)');
+      if (lines.trailing !== undefined) guide(cr.right - lines.trailing, 'rgba(90,200,255,0.95)');
+      if (lines.trailCentre !== undefined)
+        guide(cr.right - lines.trailCentre, 'rgba(255,190,60,0.6)');
     }
   }
   return out;

@@ -13,12 +13,12 @@ Recipes for staged entrances and the exits that follow them. For interactive sta
 
 ```tsx
 const item = {
-  hidden: { opacity: 0, y: 12, filter: "blur(4px)" },
+  hidden: { opacity: 0, y: 12, filter: 'blur(4px)' },
   visible: {
     opacity: 1,
     y: 0,
-    filter: "blur(0px)",
-    transition: { duration: 0.3, ease: "easeOut" },
+    filter: 'blur(0px)',
+    transition: { duration: 0.3, ease: 'easeOut' },
   },
 };
 
@@ -56,11 +56,17 @@ The hidden state lives in the `from` keyframe, so an item whose animation never 
   }
 }
 
-.stagger-item:nth-child(2) { animation-delay: 100ms; }
-.stagger-item:nth-child(3) { animation-delay: 200ms; }
+.stagger-item:nth-child(2) {
+  animation-delay: 100ms;
+}
+.stagger-item:nth-child(3) {
+  animation-delay: 200ms;
+}
 
 @keyframes fade-in {
-  from { opacity: 0; }
+  from {
+    opacity: 0;
+  }
 }
 
 @keyframes fade-in-up {
@@ -140,7 +146,9 @@ A context menu or a command menu opens at once and animates only as it closes. W
 
 ```css
 .popup {
-  transition: opacity 150ms ease-out, scale 150ms ease-out;
+  transition:
+    opacity 150ms ease-out,
+    scale 150ms ease-out;
 }
 
 .popup[data-ending-style] {
@@ -158,8 +166,8 @@ A context menu or a command menu opens at once and animates only as it closes. W
   exit={{
     opacity: 0,
     y: -12,
-    filter: "blur(4px)",
-    transition: { duration: 0.15, ease: "easeOut" },
+    filter: 'blur(4px)',
+    transition: { duration: 0.15, ease: 'easeOut' },
   }}
 >
   {content}
@@ -174,8 +182,8 @@ Slide fully out only where the destination carries meaning, such as a card retur
 <motion.div
   exit={{
     opacity: 0,
-    x: "-100%",
-    transition: { duration: 0.2, ease: "easeOut" },
+    x: '-100%',
+    transition: { duration: 0.2, ease: 'easeOut' },
   }}
 >
   {content}
@@ -189,7 +197,9 @@ Slide fully out only where the destination carries meaning, such as a card retur
 .item-exit {
   opacity: 0;
   transform: translateY(-12px);
-  transition: opacity 150ms ease-out, transform 150ms ease-out;
+  transition:
+    opacity 150ms ease-out,
+    transform 150ms ease-out;
 }
 
 /* Bad: dramatic exit that steals focus */

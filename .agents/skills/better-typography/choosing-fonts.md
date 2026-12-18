@@ -20,7 +20,7 @@ html {
 
 /* Commercial brand face with safe fallbacks */
 html {
-  font-family: "Helvetica Now", "Helvetica Neue", Arial, sans-serif;
+  font-family: 'Helvetica Now', 'Helvetica Neue', Arial, sans-serif;
 }
 ```
 

@@ -130,11 +130,11 @@ Drafts from **Stay reversible** go with the ideas, ready to paste.
 
 ## Before you finish
 
-| Pattern | Fix |
-| --- | --- |
-| A commit subject needs "and" | Split it into two commits |
-| The report lists commit subjects | Say what a user sees now, and why it was built |
-| A diff touches files the person had uncommitted | Move the work to a separate worktree and restore theirs |
-| A comment explains what the code does | Delete it unless the code would look wrong without it |
-| A new color, spacing value or component appears in the diff | Replace it with the repository's nearest existing one |
-| Time is left and built changes are unproven | Prove them before building the next idea |
+| Pattern                                                     | Fix                                                     |
+| ----------------------------------------------------------- | ------------------------------------------------------- |
+| A commit subject needs "and"                                | Split it into two commits                               |
+| The report lists commit subjects                            | Say what a user sees now, and why it was built          |
+| A diff touches files the person had uncommitted             | Move the work to a separate worktree and restore theirs |
+| A comment explains what the code does                       | Delete it unless the code would look wrong without it   |
+| A new color, spacing value or component appears in the diff | Replace it with the repository's nearest existing one   |
+| Time is left and built changes are unproven                 | Prove them before building the next idea                |

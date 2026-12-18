@@ -60,7 +60,7 @@ a:hover {
 // 13px rendered from a 16px font-size: 13 / 16 = 0.8125
 <div className="flex h-10 items-center overflow-hidden rounded-[10px] bg-gray-300 px-2.5 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-blue-500">
   <input
-    className="h-full w-[calc(100%/0.8125)] shrink-0 origin-left rtl:origin-right scale-[0.8125] bg-transparent text-base leading-[calc(1.125/0.8125)] outline-none sm:w-full sm:scale-100 sm:text-[13px]"
+    className="h-full w-[calc(100%/0.8125)] shrink-0 origin-left scale-[0.8125] bg-transparent text-base leading-[calc(1.125/0.8125)] outline-none sm:w-full sm:scale-100 sm:text-[13px] rtl:origin-right"
     type="email"
   />
 </div>
@@ -72,13 +72,13 @@ The transform shrinks the whole box, not only the glyphs, so let a wrapper draw 
 
 ## Decorative text
 
-| Property | Effect |
-| --- | --- |
-| `::first-letter` | Drop cap, widely supported |
-| `::first-line` | Styles only the first line |
-| `initial-letter` | Sizes the drop cap; Safari needs `-webkit-initial-letter`, no Firefox yet |
-| `background-clip: text` | Clips a background or gradient to the letter shapes |
-| `-webkit-text-stroke` | Outlines the letters; works across modern browsers despite the prefix |
-| `text-shadow` | Like `box-shadow` but follows the character shapes |
+| Property                | Effect                                                                    |
+| ----------------------- | ------------------------------------------------------------------------- |
+| `::first-letter`        | Drop cap, widely supported                                                |
+| `::first-line`          | Styles only the first line                                                |
+| `initial-letter`        | Sizes the drop cap; Safari needs `-webkit-initial-letter`, no Firefox yet |
+| `background-clip: text` | Clips a background or gradient to the letter shapes                       |
+| `-webkit-text-stroke`   | Outlines the letters; works across modern browsers despite the prefix     |
+| `text-shadow`           | Like `box-shadow` but follows the character shapes                        |
 
 If `-webkit-text-stroke` draws lines inside the letters, the font has overlapping contours. Variable fonts often keep them unmerged, so use the static cut for stroked text.

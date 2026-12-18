@@ -65,7 +65,7 @@ Start the icon side at `2px` less padding than the text side, then judge by eye.
 
 ```tsx
 // Tailwind
-<button className="ps-4 pe-3.5 flex items-center gap-2">
+<button className="flex items-center gap-2 ps-4 pe-3.5">
   <span>Continue</span>
   <ArrowRightIcon />
 </button>
@@ -100,12 +100,10 @@ Three layers. The first acts as a 1px ring, the second adds lift and the third a
 ```css
 :root {
   --shadow-border:
-    0px 0px 0px 1px oklch(0 0 0 / 0.06),
-    0px 1px 2px -1px oklch(0 0 0 / 0.06),
+    0px 0px 0px 1px oklch(0 0 0 / 0.06), 0px 1px 2px -1px oklch(0 0 0 / 0.06),
     0px 2px 4px 0px oklch(0 0 0 / 0.04);
   --shadow-border-hover:
-    0px 0px 0px 1px oklch(0 0 0 / 0.08),
-    0px 1px 2px -1px oklch(0 0 0 / 0.08),
+    0px 0px 0px 1px oklch(0 0 0 / 0.08), 0px 1px 2px -1px oklch(0 0 0 / 0.08),
     0px 2px 4px 0px oklch(0 0 0 / 0.06);
 }
 ```

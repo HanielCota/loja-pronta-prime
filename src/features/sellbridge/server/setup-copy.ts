@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { readLimitedBody } from '@/lib/request-body';
+import { removeEmojis } from '@/lib/text';
 import { storeSetupText } from '../store-setup-fields';
 
 const completionSchema = z.object({
@@ -56,5 +57,14 @@ export async function suggestSetupCopy(
   const raw = await readLimitedBody(response, 64 * 1024);
   const completion = completionSchema.parse(JSON.parse(new TextDecoder().decode(raw)));
   const content = completion.choices[0]?.message.content ?? '';
-  return draftsSchema.parse(JSON.parse(content)).drafts;
+  // A IA às vezes põe emoji mesmo pedindo sem: tira antes de conferir, em vez de perder tudo.
+  const answer = z
+    .object({ drafts: z.array(z.object({ title: z.string(), description: z.string() })) })
+    .parse(JSON.parse(content));
+  return draftsSchema.parse({
+    drafts: answer.drafts.map((draft) => ({
+      ...draft,
+      description: removeEmojis(draft.description),
+    })),
+  }).drafts;
 }

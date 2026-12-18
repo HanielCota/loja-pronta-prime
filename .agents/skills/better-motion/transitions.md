@@ -4,11 +4,11 @@ Recipes for interruptible transitions, press feedback, a shared spring, first-re
 
 ## Interruptible animations
 
-| | CSS transitions | CSS keyframe animations |
-| --- | --- | --- |
-| **Behavior** | Interpolate toward the latest state | Run on a fixed timeline |
-| **Interrupted** | Retarget mid-flight and reverse | Snap or restart from the beginning |
-| **Use for** | Hover, toggle, open and close | Sequences that run once, such as enters and loading |
+|                 | CSS transitions                     | CSS keyframe animations                             |
+| --------------- | ----------------------------------- | --------------------------------------------------- |
+| **Behavior**    | Interpolate toward the latest state | Run on a fixed timeline                             |
+| **Interrupted** | Retarget mid-flight and reverse     | Snap or restart from the beginning                  |
+| **Use for**     | Hover, toggle, open and close       | Sequences that run once, such as enters and loading |
 
 ```css
 /* Good: clicking again mid-animation reverses smoothly */
@@ -90,7 +90,7 @@ function Button({ static: isStatic, className, children, ...props }) {
 `MotionConfig` sets the default transition for every `motion` element inside it. A child overrides it only where it differs, as a tab indicator at `0.4` does:
 
 ```tsx
-<MotionConfig transition={{ type: "spring", duration: 0.3, bounce: 0 }}>
+<MotionConfig transition={{ type: 'spring', duration: 0.3, bounce: 0 }}>
   <Dialog />
 </MotionConfig>
 ```
@@ -115,21 +115,17 @@ Setting it around a first-time entrance skips that entrance entirely. Check the 
 Inject a stylesheet that turns off every transition, force a style flush so the new colors commit while it applies, then remove it after the next frame:
 
 ```tsx
-"use client";
+'use client';
 
-import { useEffect } from "react";
+import { useEffect } from 'react';
 
 export function DisableThemeTransitions() {
   useEffect(() => {
-    const mql = window.matchMedia("(prefers-color-scheme: dark)");
+    const mql = window.matchMedia('(prefers-color-scheme: dark)');
 
     const handleChange = () => {
-      const style = document.createElement("style");
-      style.append(
-        document.createTextNode(
-          "*,*::before,*::after{transition:none !important}"
-        )
-      );
+      const style = document.createElement('style');
+      style.append(document.createTextNode('*,*::before,*::after{transition:none !important}'));
       document.head.append(style);
 
       void document.body.offsetHeight; // forces a synchronous style flush
@@ -139,8 +135,8 @@ export function DisableThemeTransitions() {
       });
     };
 
-    mql.addEventListener("change", handleChange);
-    return () => mql.removeEventListener("change", handleChange);
+    mql.addEventListener('change', handleChange);
+    return () => mql.removeEventListener('change', handleChange);
   }, []);
 
   return null;
