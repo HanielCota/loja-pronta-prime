@@ -105,19 +105,13 @@ export async function findLojaProntaPurchase(userId: string, sessionId?: string)
 
 export async function createSellBridgeCode(userId: string, sessionId: string, challenge: string) {
   const code = randomBytes(32).toString('base64url');
-  const now = new Date();
-  await db.transaction(async (tx) => {
-    await tx
-      .delete(verification)
-      .where(
-        and(sql`${verification.id} like ${`${CODE_PREFIX}%`}`, lte(verification.expiresAt, now)),
-      );
-    await tx.insert(verification).values({
-      id: CODE_PREFIX + hash(code),
-      identifier: CODE_PREFIX + challenge,
-      value: JSON.stringify({ userId, sessionId }),
-      expiresAt: new Date(now.getTime() + CODE_LIFETIME_MS),
-    });
+  // Códigos vencidos não valem (consumeSellBridgeCode confere o prazo) e o worker apaga os antigos
+  // em lote (pruneExpiredAuthRows): nada de varrer a tabela a cada pedido.
+  await db.insert(verification).values({
+    id: CODE_PREFIX + hash(code),
+    identifier: CODE_PREFIX + challenge,
+    value: JSON.stringify({ userId, sessionId }),
+    expiresAt: new Date(Date.now() + CODE_LIFETIME_MS),
   });
   return code;
 }
