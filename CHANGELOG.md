@@ -3,6 +3,55 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-12-21
+
+Fixes from a full code review (Claude, Codex, Gemini). The shared default student password was
+left unchanged by the owner's decision.
+
+- Fix: `withAdminRole` returns `'user'` for students; migration `0124_student-role-backfill`
+  restores NULL roles, which had broken the first-access password, invite worker and SellBridge
+  benefit after any admin edit.
+- Fix: the SellBridge progress route no longer recovers the Shopee connection during staff
+  visits (blocked rule `recoverShopeeConnectionRoute`) and spends `sellBridgePerUser` first.
+  `readJourney` gains `readOnly`, used by `readStoreProgress` and the `loja-pronta` layout during
+  visits; `markStoreNoticeSeen` skips visits. `connectShopeeAction` and
+  `checkShopeeConnectionAction` are rate-limited (`shopeePerUser`, `sellBridgePerUser`).
+- Fix: SellBridge eligibility requires the account not to be banned; accounts paused for lost
+  access are re-queued when access returns. A manual `loja-pronta` revoke pauses the pending
+  SellBridge account. `pending_cpf` is cleared (and `request_key` rotated) after definitive
+  refusals from the 3rd attempt.
+- Fix: store approval is bound to `md5(setup_request::text)`. Approve, retry, template change and
+  autopilot re-check the staff/admin session inside the transaction and write the audit row
+  atomically.
+- Fix: `startAutomaticSetup` uses a `setup_claim_id` lease for every post-network write. A 2xx
+  with an invalid body is retryable with the same idempotency key. `published` items are final.
+  Product events must match the subject's current setupId (503 while the setup answer is not yet
+  saved). Retries read published items under the onboarding row lock and clear `notice_seen_at`.
+- Fix: SellBridge `terms.url` and `shopUrl` must be https without credentials. Admin store page:
+  `requireStaff` before a guarded `decodeURIComponent`; shop link opens in a new tab.
+- Perf: `listStoreSetups` selects only needed columns and always includes stores needing staff
+  action. Migration `0123_automatic-store-claim-and-indexes` adds `setup_claim_id`,
+  `sellbridge_accounts_updated_idx`, `sellbridge_onboarding_stalled_idx` and narrows
+  `store_templates_discount_check` to 5, 10, 15, 20, 25, 30. `createSellBridgeCode` no longer
+  deletes expired codes per request (`pruneExpiredAuthRows` covers them).
+- Fix(admin): an admin email change revokes the target's sessions and staff-started visits; staff
+  guards reject sessions with an unverified email. The presence-visibility control keeps its
+  designated address and now also requires that email to be verified.
+- Fix(errors): separate per-process write budgets for browser (20/min) and server (60/min)
+  error reports.
+- Fix(hotmart): recoverability ignores the email-changed suffix; older approved events may
+  backfill a missing `purchasedAt` only. Hottok: cached HKDF key, 16-byte GCM tag, SHA-256 digest
+  comparison.
+- Fix: Zod validation of the supplier `SelectionContext`/intent; lead id validated before lookup
+  and redirect; store-change images checked by real format and page count; SLL tool material
+  downloads revalidate session and access before streaming; WhatsApp fallback redirect uses
+  `BETTER_AUTH_URL`; the assistant worker no longer sleeps after processing a store change.
+- Security: full CSP (`default-src 'self'`, explicit img/media/frame/connect/font/style/worker
+  sources, `object-src 'none'`, `base-uri 'self'`). `script-src` keeps `'unsafe-inline'`
+  because nonces would force dynamic rendering.
+- Chore: oxlint ignores `tmp/`, `output/`, `.agents/`, `.claude/`; removed unused
+  `emailRepliesAction`.
+
 ## 2026-12-18
 
 - Add a store discount to store templates (`store_templates.discount_percent`, 5 to 50, `null`

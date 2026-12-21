@@ -5,6 +5,7 @@ import {
   STORE_AUTHORIZATION_ORIGINS,
   drawTemplate,
   journeyStep,
+  keepPendingCpf,
   ownerConfirmedFromAnswer,
   progressSummary,
   setupClaimAllowed,
@@ -163,8 +164,8 @@ describe('compra reembolsada ou revogada', () => {
     expect(setupClaimAllowed({ ...connected, hasLojaProntaAccess: true })).toBe(true);
   });
 
-  test('montagem em andamento ou pronta não é pedida de novo', () => {
-    for (const setupStatus of ['running', 'completed'] as const) {
+  test('montagem em andamento, pronta ou que falhou não é pedida de novo', () => {
+    for (const setupStatus of ['running', 'completed', 'failed'] as const) {
       expect(
         setupClaimAllowed({
           hasLojaProntaAccess: true,
@@ -202,4 +203,14 @@ test('a autorização aceita somente as origens do formulário da loja', () => {
   ]) {
     expect(allowedAuthorizationUrl(url)).toBe(false);
   }
+});
+
+describe('keepPendingCpf', () => {
+  test('falha passageira guarda o CPF; recusas definitivas repetidas o apagam', () => {
+    expect(keepPendingCpf({ attempt: 9, retryable: true })).toBe(true);
+    expect(keepPendingCpf({ attempt: 1, retryable: false })).toBe(true);
+    expect(keepPendingCpf({ attempt: 2, retryable: false })).toBe(true);
+    expect(keepPendingCpf({ attempt: 3, retryable: false })).toBe(false);
+    expect(keepPendingCpf({ attempt: 4, retryable: false })).toBe(false);
+  });
 });

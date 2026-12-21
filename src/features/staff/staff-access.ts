@@ -75,6 +75,17 @@ export function isStaffRole(role: string | null | undefined): boolean {
   return staffRoleOf(role) !== null;
 }
 
+/**
+ * A equipe só age com o e-mail confirmado. Trocar o e-mail de alguém da equipe desmarca a
+ * confirmação: até confirmar a caixa nova, as guardas da equipe recusam a sessão (falha fechada).
+ * O login já exige e-mail confirmado, então uma conta em dia nunca cai aqui.
+ */
+export function hasConfirmedStaffEmail(account: {
+  emailVerified?: boolean | null | undefined;
+}): boolean {
+  return account.emailVerified === true;
+}
+
 export function hasStaffPermission(
   role: string | null | undefined,
   permission: StaffPermission,

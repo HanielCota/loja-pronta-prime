@@ -141,9 +141,15 @@ export async function submitListingChanges(form: FormData): Promise<void> {
       if (file instanceof File && file.size) {
         if (file.size > 5_000_000 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
           throw new Error('Imagem inválida.');
-        const bytes = await sharp(Buffer.from(await file.arrayBuffer()), {
+        const image = sharp(Buffer.from(await file.arrayBuffer()), {
           limitInputPixels: 40_000_000,
-        })
+        });
+        // O tipo do arquivo vem do navegador: confere o formato real (e uma página só, sem GIF
+        // animado ou TIFF de várias páginas) antes de mandar pra Shopee.
+        const { format, pages = 1 } = await image.metadata();
+        if (!format || !['png', 'jpeg', 'webp'].includes(format) || pages !== 1)
+          throw new Error('Imagem inválida.');
+        const bytes = await image
           .rotate()
           .resize(1200, 1200, { fit: 'inside', withoutEnlargement: true })
           .flatten({ background: '#ffffff' })

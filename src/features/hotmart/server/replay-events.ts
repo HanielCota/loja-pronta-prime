@@ -3,11 +3,11 @@ import { db } from '@/server/db';
 import { hotmartEvents } from '@/server/db/schema';
 import type { AdminSessionActor } from '@/features/admin/server/current-session';
 import {
-  HOTMART_RETRYABLE_RESULTS,
+  HOTMART_RETRYABLE_STORED_RESULTS,
   HOTMART_REVOCATION_EVENTS,
   canRetryStoredHotmartEvent,
   hotmartEventForReplay,
-  staleHotmartEventResult,
+  STALE_HOTMART_STORED_RESULTS,
 } from '../recovery';
 import { mentorshipProductUcode } from './mentorship-purchase';
 import { HotmartReplayAccessChangedError, processHotmartEvent } from './process-event';
@@ -15,9 +15,9 @@ import { HotmartReplayAccessChangedError, processHotmartEvent } from './process-
 // Um reembolso antigo marcado como "aviso antigo" volta pra fila: a compra pode ter sido gravada depois.
 export const pendingHotmartCondition = () =>
   or(
-    inArray(hotmartEvents.result, [...HOTMART_RETRYABLE_RESULTS]),
+    inArray(hotmartEvents.result, [...HOTMART_RETRYABLE_STORED_RESULTS]),
     and(
-      eq(hotmartEvents.result, staleHotmartEventResult),
+      inArray(hotmartEvents.result, [...STALE_HOTMART_STORED_RESULTS]),
       inArray(hotmartEvents.event, [...HOTMART_REVOCATION_EVENTS]),
     ),
   );

@@ -70,6 +70,8 @@ export const BLOCKED_DURING_VISIT: Readonly<Record<string, BlockedAction>> = {
   acceptTermsAction: { what: 'aceitar os termos e autorizar a publicação por ela' },
   connectShopeeAction: SHOPEE_LINK,
   checkShopeeConnectionAction: SHOPEE_LINK,
+  // A espera da volta da Shopee (rota de progresso) pede ao SellBridge para ligar a loja.
+  recoverShopeeConnectionRoute: SHOPEE_LINK,
   startRecoveredPublication: SHOPEE_PUBLISH,
   confirmRecoveredPublicationAction: SHOPEE_PUBLISH,
   submitPublicationBatch: SHOPEE_STORE,

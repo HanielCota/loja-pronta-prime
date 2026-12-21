@@ -27,6 +27,12 @@ function json(status: number, payload: unknown) {
 const pending: PartnerFetch = async () =>
   json(409, { code: 'owner_confirmation_required', title: 'Conta não confirmada' });
 
+const refusing: PartnerFetch = async () =>
+  json(400, {
+    code: 'validation_failed',
+    issues: [{ path: 'body.products.0.description', message: 'Curta demais' }],
+  });
+
 const linkedAccount: PartnerFetch = async () =>
   json(200, {
     data: { outcome: 'linked_by_email', organizationId: 'org-9', ownerConfirmed: false },
@@ -35,6 +41,24 @@ const linkedAccount: PartnerFetch = async () =>
 const offline: PartnerFetch = async () => {
   throw new TypeError('fetch failed');
 };
+
+const garbled: PartnerFetch = async () => json(201, { data: { setupId: 'not-a-uuid' } });
+
+const terms =
+  (url: string): PartnerFetch =>
+  async () =>
+    json(200, { data: { version: '2026-11-01', url } });
+
+const accountWithShop =
+  (shopUrl: string): PartnerFetch =>
+  async () =>
+    json(200, {
+      data: {
+        outcome: 'created',
+        organizationId: 'org-1',
+        shopeeStore: { storeId: 's1', shopId: 7, shopUrl },
+      },
+    });
 
 function sellBridgeStandIn() {
   const calls: { method: string; path: string; headers: Headers; body: unknown }[] = [];
@@ -170,12 +194,6 @@ describe('partner api', () => {
   });
 
   test('keeps the refused fields of a validation problem for the log', async () => {
-    const refusing: PartnerFetch = async () =>
-      json(400, {
-        code: 'validation_failed',
-        issues: [{ path: 'body.products.0.description', message: 'Curta demais' }],
-      });
-
     const refused = createAutomaticSetup(
       { subject: 'user-1', supplierId: 'sup-1', mode: 'automatic', products: [] },
       'auto-setup:user-1:conn',
@@ -313,5 +331,38 @@ describe('partner api', () => {
     expect('authorizationUrl' in connection).toBe(true);
     expect(setup.products.map((product) => product.status)).toEqual(['queued', 'skipped']);
     expect(standIn.calls.at(-1)?.body).toMatchObject({ mode: 'automatic' });
+  });
+
+  test('treats a 2xx without a readable answer as uncertain, to repeat with the same key', async () => {
+    const failure = await createAutomaticSetup(
+      { subject: 'user-1', supplierId: 'sup-1', mode: 'automatic', products: [] },
+      'auto-setup:user-1:conn',
+      options(garbled),
+    ).catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({ code: 'invalid_response', status: 201 });
+    expect((failure as PartnerApiError).retryable).toBe(true);
+  });
+
+  test('accepts only https links from SellBridge', async () => {
+    expect((await readCurrentTerms(options(terms('https://sellbridge.test/termos')))).url).toBe(
+      'https://sellbridge.test/termos',
+    );
+    for (const url of ['javascript:alert(1)', 'data:text/html,x', 'http://sellbridge.test/t']) {
+      await expect(readCurrentTerms(options(terms(url)))).rejects.toMatchObject({
+        code: 'invalid_response',
+      });
+    }
+    const safe = await readPartnerAccount(
+      'user-1',
+      options(accountWithShop('https://shopee.com.br/x')),
+    );
+    expect(safe.shopeeStore?.shopUrl).toBe('https://shopee.com.br/x');
+    const unsafe = await readPartnerAccount(
+      'user-1',
+      options(accountWithShop('javascript:alert(1)')),
+    );
+    expect(unsafe.shopeeStore?.shopUrl).toBeNull();
+    expect(unsafe.shopeeStore?.shopId).toBe('7');
   });
 });

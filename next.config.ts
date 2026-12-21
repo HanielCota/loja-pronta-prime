@@ -11,12 +11,16 @@ import {
   SELLBRIDGE_ENTRY_ORIGINS,
   SLL_SUPPLIERS_PATH,
 } from './src/features/sellbridge/catalog-links';
+import { PANDA_PLAYER_ORIGIN } from './src/features/sll/panda-video';
+import { contentSecurityPolicy } from './src/lib/content-security-policy';
 
-// Só scripts do próprio site: um <script src> injetado de outro domínio não roda. O inline segue
-// liberado porque o Next e o script do tema usam scripts inline (nonce exigiria renderizar toda
-// página sob demanda). O vídeo da Panda é um iframe e não depende disto. Em dev, o React usa eval.
-const scriptPolicy = `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'production' ? '' : " 'unsafe-eval'"}`;
-const contentPolicy = `frame-ancestors 'none'; object-src 'none'; base-uri 'self'; ${scriptPolicy}`;
+// A política completa, com o porquê de cada origem, fica em `src/lib/content-security-policy.ts`.
+const csp = (formActionOrigins: readonly string[] = []) =>
+  contentSecurityPolicy({
+    production: process.env.NODE_ENV === 'production',
+    frameOrigins: [PANDA_PLAYER_ORIGIN],
+    formActionOrigins,
+  });
 
 const nextConfig: NextConfig = {
   // A imagem leva só os arquivos usados pelo servidor, sem as ferramentas de desenvolvimento.
@@ -89,7 +93,7 @@ const nextConfig: NextConfig = {
           // Ninguém embute as telas em outro site (protege o login contra clickjacking).
           {
             key: 'Content-Security-Policy',
-            value: `${contentPolicy}; form-action 'self'`,
+            value: csp(),
           },
           { key: 'X-Frame-Options', value: 'DENY' },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
@@ -141,7 +145,7 @@ const nextConfig: NextConfig = {
         headers: [
           {
             key: 'Content-Security-Policy',
-            value: `${contentPolicy}; form-action 'self' https://open.shopee.com https://open.sandbox.test-stable.shopee.com`,
+            value: csp(['https://open.shopee.com', 'https://open.sandbox.test-stable.shopee.com']),
           },
         ],
       })),
@@ -150,7 +154,7 @@ const nextConfig: NextConfig = {
         headers: [
           {
             key: 'Content-Security-Policy',
-            value: `${contentPolicy}; form-action 'self' ${STORE_AUTHORIZATION_ORIGINS.join(' ')}`,
+            value: csp(STORE_AUTHORIZATION_ORIGINS),
           },
         ],
       },
@@ -160,7 +164,7 @@ const nextConfig: NextConfig = {
         headers: [
           {
             key: 'Content-Security-Policy',
-            value: `${contentPolicy}; form-action 'self' ${SELLBRIDGE_ENTRY_ORIGINS.join(' ')}`,
+            value: csp(SELLBRIDGE_ENTRY_ORIGINS),
           },
         ],
       })),
@@ -169,7 +173,7 @@ const nextConfig: NextConfig = {
         headers: [
           {
             key: 'Content-Security-Policy',
-            value: `${contentPolicy}; form-action 'self' https://www.bling.com.br`,
+            value: csp(['https://www.bling.com.br']),
           },
         ],
       },

@@ -1,5 +1,13 @@
 import { expect, test } from 'bun:test';
-import { hotmartEventForReplay, isRetryableHotmartResult } from './recovery';
+import {
+  HOTMART_RETRYABLE_STORED_RESULTS,
+  STALE_HOTMART_STORED_RESULTS,
+  canRetryStoredHotmartEvent,
+  hotmartEventForReplay,
+  isRetryableHotmartResult,
+  staleHotmartEventResult,
+  withHotmartEmailChangedNote,
+} from './recovery';
 import { parseHotmartEvent } from './event';
 
 const record = {
@@ -63,4 +71,24 @@ test('only unresolved integration results are reopened', () => {
     true,
   );
   expect(isRetryableHotmartResult('Compra aprovada; acesso liberado.')).toBe(false);
+});
+
+test('a changed buyer email keeps an unresolved result recoverable', () => {
+  const missingDate = withHotmartEmailChangedNote('Compra sem data original; acesso não liberado.');
+  expect(isRetryableHotmartResult(missingDate)).toBe(true);
+  expect(canRetryStoredHotmartEvent(missingDate, 'PURCHASE_APPROVED')).toBe(true);
+  expect(HOTMART_RETRYABLE_STORED_RESULTS).toContain(missingDate);
+
+  const staleRefund = withHotmartEmailChangedNote(staleHotmartEventResult);
+  expect(canRetryStoredHotmartEvent(staleRefund, 'PURCHASE_REFUNDED')).toBe(true);
+  expect(canRetryStoredHotmartEvent(staleRefund, 'PURCHASE_APPROVED')).toBe(false);
+  expect(STALE_HOTMART_STORED_RESULTS).toContain(staleRefund);
+
+  const approved = withHotmartEmailChangedNote('Compra aprovada; acesso liberado.');
+  expect(isRetryableHotmartResult(approved)).toBe(false);
+  expect(canRetryStoredHotmartEvent(approved, 'PURCHASE_APPROVED')).toBe(false);
+  // Só o aviso no fim conta: o texto sozinho não torna um resultado recuperável.
+  expect(
+    isRetryableHotmartResult(' O email mudou na Hotmart; a compra segue na mesma conta.'),
+  ).toBe(false);
 });

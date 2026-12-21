@@ -41,7 +41,8 @@ export const storeTemplates = pgTable(
     check('store_templates_products_count_check', sql`jsonb_array_length(${table.products}) <= 20`),
     check(
       'store_templates_discount_check',
-      sql`${table.discountPercent} is null or ${table.discountPercent} between 5 and 50`,
+      // Os mesmos degraus de STORE_TEMPLATE_DISCOUNTS (5% a 30%).
+      sql`${table.discountPercent} is null or ${table.discountPercent} in (5, 10, 15, 20, 25, 30)`,
     ),
     check(
       'store_templates_supplier_check',

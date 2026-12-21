@@ -6,10 +6,9 @@ import { z } from 'zod';
 import { requireAdmin } from '@/features/admin/server/access';
 import { requireStaff } from '@/features/staff/server/staff-guard';
 import { STORE_SETUPS_PATH } from '../store-approval-paths';
+import { parseSetupRevision } from '../store-approval';
 import { approveStoreSetup, changeStoreTemplate, retryStoreSetup } from './approval';
 import { saveStoreAutopilot } from './autopilot';
-import { db } from '@/server/db';
-import { staffAuditLog } from '@/server/db/schema';
 
 function errorKind(error: unknown) {
   return error instanceof Error ? error.name : typeof error;
@@ -17,17 +16,28 @@ function errorKind(error: unknown) {
 
 const userIdSchema = z.string().trim().min(1).max(128);
 
+const approvalResults = {
+  approved: 'aprovada',
+  changed: 'pedido-mudou',
+  unavailable: 'indisponivel',
+  staff_changed: 'sem-acesso',
+} as const;
+
 export async function approveStoreSetupAction(form: FormData) {
   const { user, session } = await requireStaff(STORE_SETUPS_PATH, 'stores.deliver');
   const userId = userIdSchema.safeParse(form.get('userId'));
   if (!userId.success || session.impersonatedBy) redirect(STORE_SETUPS_PATH);
   const path = `${STORE_SETUPS_PATH}/${encodeURIComponent(userId.data)}`;
-  const approved = await approveStoreSetup(userId.data, user.id).catch((error: unknown) => {
+  // Sem a versão conferida (página antiga, aberta antes desta regra), pede para conferir de novo.
+  const revision = parseSetupRevision(form.get('revision'));
+  if (revision === null) redirect(`${path}?resultado=${approvalResults.changed}`);
+  const actor = { userId: user.id, sessionId: session.id };
+  const result = await approveStoreSetup(userId.data, actor, revision).catch((error: unknown) => {
     console.error('[store-setup] Approval failed.', { errorKind: errorKind(error) });
-    return false;
+    return 'unavailable' as const;
   });
   revalidatePath(STORE_SETUPS_PATH);
-  redirect(`${path}?resultado=${approved ? 'aprovada' : 'indisponivel'}`);
+  redirect(`${path}?resultado=${approvalResults[result]}`);
 }
 
 const retryResults = {
@@ -36,6 +46,7 @@ const retryResults = {
   nothing_left: 'nada-pendente',
   unavailable: 'indisponivel',
   not_configured: 'sem-conexao',
+  staff_changed: 'sem-acesso',
 } as const;
 
 export async function retryStoreSetupAction(form: FormData) {
@@ -43,7 +54,8 @@ export async function retryStoreSetupAction(form: FormData) {
   const userId = userIdSchema.safeParse(form.get('userId'));
   if (!userId.success || session.impersonatedBy) redirect(STORE_SETUPS_PATH);
   const path = `${STORE_SETUPS_PATH}/${encodeURIComponent(userId.data)}`;
-  const result = await retryStoreSetup(userId.data, user.id).catch((error: unknown) => {
+  const actor = { userId: user.id, sessionId: session.id };
+  const result = await retryStoreSetup(userId.data, actor).catch((error: unknown) => {
     console.error('[store-setup] Retry failed.', { errorKind: errorKind(error) });
     return 'unavailable' as const;
   });
@@ -58,7 +70,8 @@ export async function changeStoreTemplateAction(form: FormData) {
   if (!userId.success || session.impersonatedBy) redirect(STORE_SETUPS_PATH);
   const path = `${STORE_SETUPS_PATH}/${encodeURIComponent(userId.data)}`;
   if (!templateId.success) redirect(`${path}?resultado=modelo-invalido`);
-  const changed = await changeStoreTemplate(userId.data, templateId.data, user.id).catch(
+  const actor = { userId: user.id, sessionId: session.id };
+  const changed = await changeStoreTemplate(userId.data, templateId.data, actor).catch(
     (error: unknown) => {
       console.error('[store-setup] Template change failed.', { errorKind: errorKind(error) });
       return false;
@@ -70,16 +83,10 @@ export async function changeStoreTemplateAction(form: FormData) {
 
 /** Só o administrador liga ou desliga o piloto automático: vale para todas as lojas. */
 export async function saveStoreAutopilotAction(form: FormData) {
-  const { user } = await requireAdmin(STORE_SETUPS_PATH);
+  const { user, session } = await requireAdmin(STORE_SETUPS_PATH);
   const autopilot = form.get('autopilot') === 'on';
-  await saveStoreAutopilot(autopilot, user.id);
-  await db.insert(staffAuditLog).values({
-    area: 'settings',
-    action: autopilot ? 'store-autopilot-on' : 'store-autopilot-off',
-    actorId: user.id,
-    targetId: null,
-    detail: null,
-  });
+  const saved = await saveStoreAutopilot(autopilot, { userId: user.id, sessionId: session.id });
   revalidatePath(STORE_SETUPS_PATH);
+  if (!saved) redirect(`${STORE_SETUPS_PATH}?resultado=sem-acesso`);
   redirect(`${STORE_SETUPS_PATH}?resultado=${autopilot ? 'piloto-ligado' : 'piloto-desligado'}`);
 }

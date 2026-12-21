@@ -28,6 +28,7 @@ export const metadata: Metadata = { title: 'Lojas automáticas' };
 const results: Record<string, string> = {
   'piloto-ligado': 'Piloto automático ligado. As lojas que esperavam aprovação vão ser publicadas.',
   'piloto-desligado': 'Piloto automático desligado. As próximas lojas esperam sua aprovação.',
+  'sem-acesso': 'Nada mudou: sua sessão ou seu acesso mudou. Entre de novo e tente outra vez.',
 };
 
 const numberFormat = new Intl.NumberFormat('pt-BR');

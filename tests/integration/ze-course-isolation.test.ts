@@ -32,6 +32,8 @@ const session = () => ({
     email: `${currentId}@example.invalid`,
     role: [adminId, entitledAdminId].includes(currentId) ? 'user,admin' : 'user',
     mustChangePassword: false,
+    // Quem tem sessão já confirmou o e-mail (o login exige); as guardas da equipe conferem.
+    emailVerified: true,
   },
   session: { id: sessionIds.get(currentId), createdAt: new Date() },
 });

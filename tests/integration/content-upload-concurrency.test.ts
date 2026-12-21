@@ -22,7 +22,11 @@ mock.module('@/features/auth/server/session', () => ({
   invalidateSessionRead: async () => {},
   getSessionState: async () => ({
     status: 'active',
-    session: { user: { id: adminId, role: 'admin' }, session: { id: sessionId } },
+    session: {
+      // Quem tem sessão já confirmou o e-mail (o login exige); as guardas da equipe conferem.
+      user: { id: adminId, role: 'admin', emailVerified: true },
+      session: { id: sessionId },
+    },
   }),
   needsFirstPassword: () => false,
 }));

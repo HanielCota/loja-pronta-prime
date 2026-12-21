@@ -276,4 +276,27 @@ test('downloads check live publication and return a private response when storag
   expect(archived.status).toBe(404);
   expect(archived.headers.get('cache-control')).toBe('no-store');
   expect(stream).toHaveBeenCalledTimes(3);
+
+  // Acesso ao SLL tirado enquanto o arquivo abria: a segunda conferência, no banco, já recusa.
+  await db
+    .update(learningResources)
+    .set({ archivedAt: null })
+    .where(eq(learningResources.slug, TOOL_MATERIALS_RESOURCE_SLUG));
+  let revokedCanceled = false;
+  stream.mockImplementationOnce(async () => {
+    await db.delete(studentProducts).where(eq(studentProducts.userId, userId));
+    return {
+      body: new ReadableStream({
+        cancel() {
+          revokedCanceled = true;
+        },
+      }),
+      length: undefined,
+      contentRange: undefined,
+      contentType: undefined,
+    };
+  });
+  expect((await download()).status).toBe(404);
+  expect(revokedCanceled).toBe(true);
+  expect(stream).toHaveBeenCalledTimes(4);
 });

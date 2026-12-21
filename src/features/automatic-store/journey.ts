@@ -99,7 +99,25 @@ export function setupClaimAllowed(input: {
 }) {
   if (input.hasLojaProntaAccess === false) return false;
   if (input.connectionStatus !== 'connected') return false;
-  return input.setupStatus !== 'running' && input.setupStatus !== 'completed';
+  // Uma montagem que falhou só volta pela nova tentativa do suporte (retryFailedSetup), que limpa a
+  // situação antes: repetir daqui mandaria o pedido antigo com a chave já gasta.
+  return (
+    input.setupStatus !== 'running' &&
+    input.setupStatus !== 'completed' &&
+    input.setupStatus !== 'failed'
+  );
+}
+
+/** A partir desta tentativa, uma recusa definitiva do SellBridge apaga o CPF guardado. */
+export const CPF_REFUSAL_LIMIT_ATTEMPT = 3;
+
+/**
+ * O CPF fica em texto até a conta ser aceita. Uma recusa definitiva (4xx) repetiria a cada 12
+ * horas para sempre: depois de algumas tentativas ele é apagado e a conta segue sem ele (o CPF é
+ * opcional no SellBridge). Falha passageira (rede, 5xx) mantém o CPF para ligar a conta certa.
+ */
+export function keepPendingCpf(input: { attempt: number; retryable: boolean }) {
+  return input.retryable || input.attempt < CPF_REFUSAL_LIMIT_ATTEMPT;
 }
 
 export const NEEDS_SUPPORT_MESSAGE =

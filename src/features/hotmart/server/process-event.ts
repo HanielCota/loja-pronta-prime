@@ -25,15 +25,18 @@ import {
 } from '@/features/automatic-store/server/flow';
 import { productIdentityConflict, resolveProductIdentity } from './product-identity';
 import {
-  HOTMART_RETRYABLE_RESULTS,
+  HOTMART_RETRYABLE_STORED_RESULTS,
   HOTMART_REVOCATION_EVENTS,
   canRetryStoredHotmartEvent,
   pendingRefundResult,
+  STALE_HOTMART_STORED_RESULTS,
   staleHotmartEventResult,
+  withHotmartEmailChangedNote,
 } from '../recovery';
 export { isRetryableHotmartResult } from '../recovery';
 import {
   purchaseEffect,
+  backfillsPurchaseDate,
   shouldApplyEvent,
   transactionMismatch,
   type HotmartPurchaseEvent,
@@ -221,7 +224,10 @@ async function purchaseEventResult(
           : or(isNull(hotmartEvents.productId), eq(hotmartEvents.productId, knownProductId)),
         ne(hotmartEvents.id, context.event.id),
         inArray(hotmartEvents.event, HOTMART_REVOCATION_EVENTS),
-        inArray(hotmartEvents.result, [...HOTMART_RETRYABLE_RESULTS, staleHotmartEventResult]),
+        inArray(hotmartEvents.result, [
+          ...HOTMART_RETRYABLE_STORED_RESULTS,
+          ...STALE_HOTMART_STORED_RESULTS,
+        ]),
       ),
     });
     if (refund) {
@@ -230,8 +236,7 @@ async function purchaseEventResult(
   }
 
   const result = await applyPurchaseEvent(tx, mapping, previous, mismatch, context, knownProductId);
-  if (mismatch === 'email')
-    return result + ' O email mudou na Hotmart; a compra segue na mesma conta.';
+  if (mismatch === 'email') return withHotmartEmailChangedNote(result);
   return result;
 }
 
@@ -265,13 +270,11 @@ async function applyPurchaseEvent(
     });
   }
 
+  // Um aviso aprovado mais antigo ainda completa a data original que faltava; o estado e o
+  // `lastEventAt` continuam os do aviso mais novo (o cálculo abaixo fica com o maior).
   const applies =
     shouldApplyEvent(previous, { createdAt, active }) ||
-    (active &&
-      previous?.active &&
-      !previous.purchasedAt &&
-      orderDate &&
-      createdAt >= previous.lastEventAt);
+    backfillsPurchaseDate(previous, { active, orderDate });
   if (!applies) {
     if (!active && previous && !previous.active) {
       return 'Reembolso já aplicado; acesso mantido.';

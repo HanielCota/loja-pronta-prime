@@ -11,7 +11,7 @@ const studentId = randomUUID();
 const sessionId = randomUUID();
 const visibleId = randomUUID();
 const studentEmail = `${studentId}@example.invalid`;
-let viewer = { id: ownerId, email: 'beedfialho@gmail.com', role: 'admin' };
+let viewer = { id: ownerId, email: 'beedfialho@gmail.com', emailVerified: true, role: 'admin' };
 mock.module('@/features/admin/server/access', () => ({
   requireAdmin: async () => ({ user: viewer }),
   requireStaff: async () => {
@@ -98,7 +98,7 @@ test('hiding persists across heartbeats and removes presence from every admin su
   ).toBe('accepted');
   for (const account of [
     viewer,
-    { id: ownerId, email: 'another-admin@example.invalid', role: 'admin' },
+    { id: ownerId, email: 'another-admin@example.invalid', emailVerified: true, role: 'admin' },
   ]) {
     viewer = account;
     const { rows } = await getOnlineStudents();
@@ -112,9 +112,11 @@ test('hiding persists across heartbeats and removes presence from every admin su
   expect(
     await db.select().from(hiddenUserPresence).where(eq(hiddenUserPresence.userId, studentId)),
   ).toHaveLength(1);
-  viewer = { id: ownerId, email: 'beedfialho@gmail.com', role: 'user' };
+  viewer = { id: ownerId, email: 'beedfialho@gmail.com', emailVerified: true, role: 'user' };
   expect(await rejectionMessage(changePresenceVisibility(form('visible')))).toContain('not-found');
-  viewer = { id: ownerId, email: 'beedfialho@gmail.com', role: 'admin' };
+  viewer = { id: ownerId, email: 'beedfialho@gmail.com', emailVerified: false, role: 'admin' };
+  expect(await rejectionMessage(changePresenceVisibility(form('visible')))).toContain('not-found');
+  viewer = { id: ownerId, email: 'beedfialho@gmail.com', emailVerified: true, role: 'admin' };
   expect(await rejectionMessage(changePresenceVisibility(form('visible')))).toContain(
     'redirect:/admin/online?visibility=saved',
   );

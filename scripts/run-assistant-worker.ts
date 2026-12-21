@@ -302,7 +302,8 @@ export async function runAssistantWorker(shutdown: AbortController, once: boolea
         }
 
         failures = 0;
-        if (!job && !recovered && !once) {
+        // Ciclo que fez algum trabalho emenda no próximo: pode haver mais na fila.
+        if (!job && !recovered && !changed && !once) {
           await waitForNextCycle(signal);
         }
       } catch (error) {

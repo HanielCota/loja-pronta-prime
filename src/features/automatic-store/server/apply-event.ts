@@ -1,4 +1,4 @@
-import { and, eq, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, isNull, notInArray, or, sql } from 'drizzle-orm';
 import { db } from '@/server/db';
 import {
   sellBridgeAccounts,
@@ -7,6 +7,7 @@ import {
   sellBridgeSetupItems,
 } from '@/server/db/schema';
 import type { SellBridgeEvent } from '../events';
+import { FINAL_SETUP_ITEM_STATUSES } from '../store-approval';
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -40,11 +41,7 @@ async function applyChange(tx: Transaction, event: SellBridgeEvent) {
       .where(forSubject)
       .for('update');
     // Desfaz o registro do evento para que o SellBridge possa reenviar depois da resposta do POST.
-    if (
-      onboarding?.connectionStatus === 'connected' &&
-      onboarding.setupId === null &&
-      (onboarding.setupStatus === 'sending' || onboarding.setupStatus === null)
-    ) {
+    if (onboarding !== undefined && setupAnswerPending(onboarding)) {
       throw new SetupReceiptPendingError();
     }
   }
@@ -143,7 +140,7 @@ async function applyChange(tx: Transaction, event: SellBridgeEvent) {
       return;
     }
     case 'setup.product_published': {
-      await upsertItem(tx, event.data.setupId, event.data.productId, {
+      await upsertItem(tx, subject, event.data.setupId, event.data.productId, {
         status: 'published',
         code: null,
         listingUrl: event.data.listingUrl ?? null,
@@ -151,7 +148,7 @@ async function applyChange(tx: Transaction, event: SellBridgeEvent) {
       return;
     }
     case 'setup.product_failed': {
-      await upsertItem(tx, event.data.setupId, event.data.productId, {
+      await upsertItem(tx, subject, event.data.setupId, event.data.productId, {
         status: event.data.code === 'no_stock' ? 'skipped' : 'failed',
         code: event.data.code,
         listingUrl: null,
@@ -181,6 +178,7 @@ async function applyChange(tx: Transaction, event: SellBridgeEvent) {
 
 async function upsertItem(
   tx: Transaction,
+  subject: string,
   setupId: string,
   productId: string,
   change: {
@@ -189,12 +187,45 @@ async function upsertItem(
     listingUrl: string | null;
   },
 ) {
-  // Events arrive in any order: a product result can come before the setup answer is saved.
+  // The setup must belong to the event's subject. Locking the row also serializes this write with
+  // a support retry (retryFailedSetup), which reads the published products under the same lock.
+  const [onboarding] = await tx
+    .select({
+      setupId: sellBridgeOnboarding.setupId,
+      setupStatus: sellBridgeOnboarding.setupStatus,
+      connectionStatus: sellBridgeOnboarding.connectionStatus,
+    })
+    .from(sellBridgeOnboarding)
+    .where(eq(sellBridgeOnboarding.userId, subject))
+    .for('update');
+  if (onboarding === undefined) return;
+  if (onboarding.setupId !== setupId) {
+    // Events arrive in any order: a product result can come before the setup answer is saved.
+    // Until then ownership cannot be checked, so SellBridge sends it again later.
+    if (setupAnswerPending(onboarding)) throw new SetupReceiptPendingError();
+    console.warn('[sellbridge] Product event for a setup the subject does not own was ignored.');
+    return;
+  }
   await tx
     .insert(sellBridgeSetupItems)
     .values({ setupId, productId, title: 'Produto', ...change })
     .onConflictDoUpdate({
       target: [sellBridgeSetupItems.setupId, sellBridgeSetupItems.productId],
       set: change,
+      // A published product is on Shopee: a late or repeated failure must not undo it.
+      setWhere: notInArray(sellBridgeSetupItems.status, [...FINAL_SETUP_ITEM_STATUSES]),
     });
+}
+
+/** The setup request may have reached SellBridge, but its answer (with the setupId) is not saved. */
+function setupAnswerPending(onboarding: {
+  setupId: string | null;
+  setupStatus: string | null;
+  connectionStatus: string | null;
+}) {
+  return (
+    onboarding.connectionStatus === 'connected' &&
+    onboarding.setupId === null &&
+    (onboarding.setupStatus === 'sending' || onboarding.setupStatus === null)
+  );
 }

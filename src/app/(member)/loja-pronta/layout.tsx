@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { AUTOMATIC_STORE_PATH } from '@/features/automatic-store/journey';
 import { readJourney } from '@/features/automatic-store/server/flow';
+import { isStaffVisit } from '@/features/automatic-store/server/progress';
 import { readProductAccess } from '@/features/products/server/access';
 
 /**
@@ -13,7 +14,8 @@ import { readProductAccess } from '@/features/products/server/access';
 export default async function LojaProntaLayout({ children }: { children: ReactNode }) {
   const access = await readProductAccess('loja-pronta');
   if (access) {
-    const journey = await readJourney(access.session.user.id);
+    // Na visita da equipe só lê: pôr a conta na fila contaria como se a aluna tivesse entrado.
+    const journey = await readJourney(access.session.user.id, { readOnly: await isStaffVisit() });
     if (journey !== null && journey.account !== null) {
       redirect(AUTOMATIC_STORE_PATH);
     }

@@ -17,6 +17,7 @@ import {
   LEAD_FIELDS,
   leadSchema,
   leadRecord,
+  parseLeadId,
   stageLabels,
   type LeadInput,
   type LeadValues,
@@ -256,16 +257,25 @@ export async function addLeadNote(_state: { message?: string; saved?: boolean },
 
 export async function archiveLead(form: FormData) {
   const session = await requireAdmin('/leads');
-  const id = String(form.get('id') ?? '');
+  // O ID vira endereço do redirecionamento: só um contato válido e existente volta pra ficha dele.
+  const id = parseLeadId(form.get('id'));
+  if (!id) {
+    redirect('/leads');
+  }
+
   const restore = form.get('restore') === 'yes';
-  await db.transaction(async (tx) => {
+  const found = await db.transaction(async (tx) => {
     if (!(await hasCurrentAdminSession(tx, adminActor(session)))) {
-      return;
+      return true;
     }
 
     const [lead] = await tx.select().from(leads).where(eq(leads.id, id)).for('update').limit(1);
-    if (!lead || Boolean(lead.archivedAt) === !restore) {
-      return;
+    if (!lead) {
+      return false;
+    }
+
+    if (Boolean(lead.archivedAt) === !restore) {
+      return true;
     }
 
     await tx
@@ -279,9 +289,10 @@ export async function archiveLead(form: FormData) {
       kind: restore ? 'restored' : 'archived',
       body: restore ? 'Contato restaurado.' : 'Contato arquivado.',
     });
+    return true;
   });
   revalidatePath('/leads');
-  redirect(`/leads/${id}`);
+  redirect(found ? `/leads/${id}` : '/leads');
 }
 
 export async function importLeads(_state: ImportState, form: FormData): Promise<ImportState> {

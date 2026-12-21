@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  hasConfirmedStaffEmail,
   hasStaffPermission,
   isPlatformOwner,
   isStaffRole,
@@ -95,5 +96,14 @@ describe('dono da plataforma', () => {
     expect(isPlatformOwner({ ...owner, role: 'support_supervisor' }, owners)).toBe(false);
     expect(isPlatformOwner({ ...owner, email: 'admin@exemplo.com' }, owners)).toBe(false);
     expect(isPlatformOwner(owner, [])).toBe(false);
+  });
+});
+
+describe('e-mail confirmado da equipe', () => {
+  test('só a confirmação explícita libera; falta de marca conta como não confirmado', () => {
+    expect(hasConfirmedStaffEmail({ emailVerified: true })).toBe(true);
+    expect(hasConfirmedStaffEmail({ emailVerified: false })).toBe(false);
+    expect(hasConfirmedStaffEmail({ emailVerified: null })).toBe(false);
+    expect(hasConfirmedStaffEmail({})).toBe(false);
   });
 });

@@ -3,6 +3,7 @@ import { authHref } from '@/features/auth/links';
 import { getSessionState, needsFirstPassword } from '@/features/auth/server/session';
 import { VISIT_OVER_PATH } from '@/lib/visit-window';
 import { hasAdminRole } from '@/lib/account-roles';
+import { hasConfirmedStaffEmail } from '@/features/staff/staff-access';
 
 /** Confere a permissão no servidor; páginas e futuras ações administrativas devem usar esta guarda. */
 export async function requireAdmin(path = '/admin') {
@@ -14,7 +15,12 @@ export async function requireAdmin(path = '/admin') {
 
   const { session } = state;
   if (needsFirstPassword(session.user)) redirect(authHref('/primeiro-acesso', path));
-  if (session.session.impersonatedBy || !hasAdminRole(session.user.role)) notFound();
+  if (
+    session.session.impersonatedBy ||
+    !hasConfirmedStaffEmail(session.user) ||
+    !hasAdminRole(session.user.role)
+  )
+    notFound();
 
   return session;
 }

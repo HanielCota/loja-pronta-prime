@@ -47,6 +47,7 @@ const ERRORS: Record<string, string> = {
   indisponivel: 'Não deu para salvar agora. Espere um minuto e toque de novo.',
   ligar:
     'Não deu para abrir a Shopee agora. Espere um minuto e toque em "Ligar minha loja" de novo.',
+  aguarde: 'Você tocou várias vezes seguidas. Espere um minuto e toque de novo.',
 };
 
 /** A loja automática: uma tela por etapa, sempre com uma ação só. */

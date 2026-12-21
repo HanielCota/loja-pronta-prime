@@ -6,8 +6,10 @@ import {
   ADMIN_STORE_STATUS_ORDER,
   ADMIN_STORE_STATUS_TONES,
   adminStoreStatus,
+  parseSetupRevision,
   parseStoreFilter,
   productsToRetry,
+  setupItemStatusMayChange,
   setupMayPublish,
   STORE_FILTERS,
   storeMatchesFilter,
@@ -145,5 +147,31 @@ describe('storesPage', () => {
 
   it('has one empty page for an empty list', () => {
     expect(storesPage([], 4, 3)).toEqual({ page: 1, pages: 1, items: [] });
+  });
+});
+
+describe('setup item status', () => {
+  it('never lets a late failure undo a published product', () => {
+    expect(setupItemStatusMayChange('published')).toBe(false);
+    for (const status of ['queued', 'failed', 'skipped'] as const) {
+      expect(setupItemStatusMayChange(status)).toBe(true);
+    }
+  });
+});
+
+describe('setup revision', () => {
+  it('accepts only the md5 the page received', () => {
+    expect(parseSetupRevision('0123456789abcdef0123456789abcdef')).toBe(
+      '0123456789abcdef0123456789abcdef',
+    );
+    for (const value of [
+      null,
+      '',
+      'abc',
+      '0123456789ABCDEF0123456789ABCDEF',
+      ' 0123456789abcdef0123456789abcdef',
+    ]) {
+      expect(parseSetupRevision(value)).toBeNull();
+    }
   });
 });

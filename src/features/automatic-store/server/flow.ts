@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull, lte, or, sql, type SQLWrapper } from 'drizzle-orm';
 import { db } from '@/server/db';
 import {
   hotmartProductMappings,
@@ -25,6 +25,7 @@ import {
   allowedAuthorizationUrl,
   drawTemplate,
   journeyStep,
+  keepPendingCpf,
   ownerConfirmedFromAnswer,
   PUBLISH_AUTHORIZATION_TEXT,
   PUBLISH_AUTHORIZATION_TEXT_VERSION,
@@ -66,9 +67,19 @@ const MANUAL_GRANT_PRODUCT = 'manual-grant';
 
 type Executor = Transaction | typeof db;
 
+/**
+ * Acesso que deixa algo ir ao SellBridge: a Loja Pronta ativa e a conta não bloqueada. O bloqueio
+ * do admin (`user.banned`) não tira o produto, mas para o envio do CPF e a publicação, como na
+ * marca automática e no benefício do SellBridge.
+ */
+function operationalAccess(userId: SQLWrapper | string) {
+  return sql<boolean>`(${effectiveProductAccess(userId, 'loja-pronta')}
+    and exists (select 1 from ${user} where ${user.id} = ${userId} and ${user.banned} is not true))`;
+}
+
 async function hasLojaProntaAccess(executor: Executor, userId: string) {
   const { rows } = await executor.execute<{ allowed: boolean }>(
-    sql`select ${effectiveProductAccess(userId, 'loja-pronta')} as allowed`,
+    sql`select ${operationalAccess(userId)} as allowed`,
   );
   return rows[0]?.allowed === true;
 }
@@ -315,11 +326,15 @@ async function sendAccount(userId: string) {
       ? (RETRY_DELAYS_IN_MINUTES[Math.min(row.attempts, RETRY_DELAYS_IN_MINUTES.length - 1)] ?? 360)
       : REFUSED_RETRY_IN_MINUTES;
     console.error('[sellbridge] Account request failed.', { code: errorCode(error), retryable });
+    const keepCpf = row.cpf === null || keepPendingCpf({ attempt: row.attempts + 1, retryable });
     const [failed] = await db
       .update(sellBridgeAccounts)
       .set({
         lastError: errorCode(error),
         nextAttemptAt: new Date(Date.now() + delay * 60_000),
+        // Sem o CPF o corpo muda: a chave da repetição também, para o SellBridge não recusar a
+        // mesma chave com outro conteúdo.
+        ...(keepCpf ? {} : { pendingCpf: null, requestKey: 'account:' + randomUUID() }),
       })
       .where(sameAttempt)
       .returning({ id: sellBridgeAccounts.userId });
@@ -404,30 +419,45 @@ export async function peekJourneyStep(userId: string) {
   });
 }
 
-/** Estado da aluna. Ao abrir a página, tenta de novo a conta pendente (o "próximo login"). */
-export async function readJourney(userId: string) {
-  if (automaticStoreEnabled() === false) return null;
-  let [account] = await db
+async function readAccountState(userId: string) {
+  const [account] = await db
     .select({
       outcome: sellBridgeAccounts.outcome,
       nextAttemptAt: sellBridgeAccounts.nextAttemptAt,
       ownerConfirmedAt: sellBridgeAccounts.ownerConfirmedAt,
+      lastError: sellBridgeAccounts.lastError,
     })
     .from(sellBridgeAccounts)
     .where(eq(sellBridgeAccounts.userId, userId));
-  if (account === undefined && (await enrollExistingBuyer(userId))) {
-    account = { outcome: 'pending', nextAttemptAt: new Date(0), ownerConfirmedAt: null };
+  return account;
+}
+
+/**
+ * Estado da aluna. Ao abrir a página, tenta de novo a conta pendente (o "próximo login").
+ * `readOnly` (visita da equipe pela conta da aluna): só lê, sem pôr a conta na fila nem chamar o
+ * SellBridge, porque isso contaria como se fosse ela.
+ */
+export async function readJourney(userId: string, options: { readOnly?: boolean } = {}) {
+  if (automaticStoreEnabled() === false) return null;
+  const writes = options.readOnly !== true;
+  let account = await readAccountState(userId);
+  if (writes && account === undefined && (await enrollExistingBuyer(userId))) {
+    account = {
+      outcome: 'pending',
+      nextAttemptAt: new Date(0),
+      ownerConfirmedAt: null,
+      lastError: null,
+    };
   }
-  if (account?.outcome === 'pending' && account.nextAttemptAt <= new Date()) {
+  // Pausada sem acesso (reembolso, bloqueio) e com o acesso de volta: volta para a fila agora,
+  // sem esperar a pausa longa acabar.
+  if (writes && account?.outcome === 'pending' && account.lastError === NO_ACCESS_ERROR) {
+    await enrollExistingBuyer(userId);
+    account = await readAccountState(userId);
+  }
+  if (writes && account?.outcome === 'pending' && account.nextAttemptAt <= new Date()) {
     await sendAccount(userId);
-    [account] = await db
-      .select({
-        outcome: sellBridgeAccounts.outcome,
-        nextAttemptAt: sellBridgeAccounts.nextAttemptAt,
-        ownerConfirmedAt: sellBridgeAccounts.ownerConfirmedAt,
-      })
-      .from(sellBridgeAccounts)
-      .where(eq(sellBridgeAccounts.userId, userId));
+    account = await readAccountState(userId);
   }
   const [onboarding] = await db
     .select()
@@ -438,7 +468,8 @@ export async function readJourney(userId: string) {
     account: outcome,
     ownerConfirmed:
       (account?.ownerConfirmedAt ?? null) !== null ||
-      (accountNeedsOwnerConfirmation({ account: outcome, ownerConfirmed: false }) &&
+      (writes &&
+        accountNeedsOwnerConfirmation({ account: outcome, ownerConfirmed: false }) &&
         (await refreshOwnerConfirmation(userId))),
     termsAcceptedAt: onboarding?.termsAcceptedAt ?? null,
     publishAuthorizedAt: onboarding?.publishAuthorizedAt ?? null,
@@ -650,6 +681,7 @@ async function brandSetupLogo(userId: string, key: string | null) {
  */
 export async function startAutomaticSetup(userId: string) {
   if (!automaticStoreEnabled()) return;
+  const claimId = randomUUID();
   const claimed = await db.transaction(async (tx) => {
     const [row] = await tx
       .select()
@@ -682,12 +714,19 @@ export async function startAutomaticSetup(userId: string) {
     if (templateId === null && row.setupRequest === null) return null;
     await tx
       .update(sellBridgeOnboarding)
-      .set({ templateId, setupStatus: 'sending', setupError: null })
+      .set({ templateId, setupStatus: 'sending', setupError: null, setupClaimId: claimId })
       .where(eq(sellBridgeOnboarding.userId, userId));
     return { templateId, connectionId: row.connectionId, setupRequest: row.setupRequest };
   });
   if (claimed === null) return;
 
+  // Depois da rede, só grava quem ainda tem o envio: passado o prazo, outra execução pode ter
+  // pegado a loja e terminado, e esta (atrasada) não pode escrever por cima.
+  const stillClaimed = and(
+    eq(sellBridgeOnboarding.userId, userId),
+    eq(sellBridgeOnboarding.setupStatus, 'sending'),
+    eq(sellBridgeOnboarding.setupClaimId, claimId),
+  );
   try {
     let request = claimed.setupRequest;
     if (request === null) {
@@ -697,11 +736,14 @@ export async function startAutomaticSetup(userId: string) {
         .set({
           setupRequest: { key: `auto-setup:${userId}:${claimed.connectionId ?? 'existing'}`, body },
         })
-        .where(
-          and(eq(sellBridgeOnboarding.userId, userId), isNull(sellBridgeOnboarding.setupRequest)),
-        )
+        .where(and(stillClaimed, isNull(sellBridgeOnboarding.setupRequest)))
         .returning({ request: sellBridgeOnboarding.setupRequest });
-      if (!saved?.request) return;
+      if (!saved?.request) {
+        // Já havia um pedido salvo: solta o envio para a próxima volta mandar esse pedido, em vez
+        // de a loja ficar "enviando" até o prazo acabar.
+        await db.update(sellBridgeOnboarding).set({ setupStatus: null }).where(stillClaimed);
+        return;
+      }
       // Usa a ordem de campos do JSONB já no primeiro envio para repetir os mesmos bytes.
       request = saved.request;
     }
@@ -719,26 +761,26 @@ export async function startAutomaticSetup(userId: string) {
       await db
         .update(sellBridgeOnboarding)
         .set({ setupStatus: 'awaiting_approval' })
-        .where(
-          and(
-            eq(sellBridgeOnboarding.userId, userId),
-            eq(sellBridgeOnboarding.setupStatus, 'sending'),
-          ),
-        );
+        .where(stillClaimed);
       return;
     }
+    // Confere de novo logo antes da chamada: um reembolso ou bloqueio pode ter chegado agora.
     if (!(await hasLojaProntaAccess(db, userId))) {
-      await db
-        .update(sellBridgeOnboarding)
-        .set({ setupStatus: null })
-        .where(eq(sellBridgeOnboarding.userId, userId));
+      await db.update(sellBridgeOnboarding).set({ setupStatus: null }).where(stillClaimed);
       return;
     }
     const setup = await createAutomaticSetup(request.body, request.key);
     const titles = new Map(
       request.body.products.map((product) => [product.productId, product.title]),
     );
+    // A linha da loja primeiro, depois os produtos: a mesma ordem dos avisos (apply-event).
     await db.transaction(async (tx) => {
+      const [saved] = await tx
+        .update(sellBridgeOnboarding)
+        .set({ setupId: setup.setupId, setupStatus: 'running', setupRequest: null })
+        .where(stillClaimed)
+        .returning({ id: sellBridgeOnboarding.userId });
+      if (!saved) return;
       await tx
         .insert(sellBridgeSetupItems)
         .values(
@@ -755,10 +797,6 @@ export async function startAutomaticSetup(userId: string) {
           target: [sellBridgeSetupItems.setupId, sellBridgeSetupItems.productId],
           set: { title: sql`excluded.title` },
         });
-      await tx
-        .update(sellBridgeOnboarding)
-        .set({ setupId: setup.setupId, setupStatus: 'running', setupRequest: null })
-        .where(eq(sellBridgeOnboarding.userId, userId));
     });
   } catch (error) {
     console.error('[sellbridge] Automatic setup request failed.', {
@@ -770,16 +808,27 @@ export async function startAutomaticSetup(userId: string) {
       await db
         .update(sellBridgeOnboarding)
         .set({ setupStatus: null, setupError: null })
-        .where(eq(sellBridgeOnboarding.userId, userId));
+        .where(stillClaimed);
       return;
     }
+    // Falha passageira ou resposta incerta (2xx ilegível): a loja volta para a fila e repete o
+    // mesmo pedido, com a mesma chave. Só a recusa clara do SellBridge encerra a montagem.
     const retryable =
       error instanceof PartnerApiError
         ? error.retryable
         : error instanceof SellBridgeError
           ? error.code === 'unavailable' || error.code === 'rate_limited'
           : true;
-    if (retryable === false) {
+    const [failed] = await db
+      .update(sellBridgeOnboarding)
+      .set(
+        retryable
+          ? { setupStatus: null, setupError: errorCode(error) }
+          : { setupStatus: 'failed', setupError: errorCode(error) },
+      )
+      .where(stillClaimed)
+      .returning({ id: sellBridgeOnboarding.userId });
+    if (failed && retryable === false) {
       await reportFlowFailure({
         failure: 'setupRequest',
         userId,
@@ -787,25 +836,24 @@ export async function startAutomaticSetup(userId: string) {
         path: STORE_PAGE,
       });
     }
-    await db
-      .update(sellBridgeOnboarding)
-      .set(
-        retryable
-          ? { setupStatus: null, setupError: errorCode(error) }
-          : { setupStatus: 'failed', setupError: errorCode(error) },
-      )
-      .where(eq(sellBridgeOnboarding.userId, userId));
   }
 }
 
-export type SetupRetryResult = 'retried' | 'unavailable' | 'catalog' | 'nothing_left';
+export type SetupRetryResult =
+  'retried' | 'unavailable' | 'catalog' | 'nothing_left' | 'staff_changed';
 
 /**
  * Nova tentativa de uma loja que não publicou, pedida pelo suporte. Monta o pedido de novo com o
  * catálogo atual (ou repete o último, sem modelo), tira os produtos que já foram publicados e usa
  * uma chave nova: a anterior já foi gasta no SellBridge com outro conteúdo.
+ *
+ * `approve` roda na mesma transação da nova tentativa (confere a sessão de quem pediu, grava a
+ * aprovação e o registro): se devolve `false`, nada muda.
  */
-export async function retryFailedSetup(userId: string): Promise<SetupRetryResult> {
+export async function retryFailedSetup(
+  userId: string,
+  approve: (tx: Transaction, previousError: string | null) => Promise<boolean>,
+): Promise<SetupRetryResult> {
   if (!automaticStoreEnabled()) return 'unavailable';
   const [row] = await db
     .select({
@@ -813,23 +861,12 @@ export async function retryFailedSetup(userId: string): Promise<SetupRetryResult
       setupId: sellBridgeOnboarding.setupId,
       templateId: sellBridgeOnboarding.templateId,
       setupRequest: sellBridgeOnboarding.setupRequest,
-      publishedProductIds: sellBridgeOnboarding.publishedProductIds,
     })
     .from(sellBridgeOnboarding)
     .where(eq(sellBridgeOnboarding.userId, userId));
   if (row?.setupStatus !== 'failed') return 'unavailable';
 
-  const published = row.setupId
-    ? await db
-        .select({ productId: sellBridgeSetupItems.productId })
-        .from(sellBridgeSetupItems)
-        .where(
-          and(
-            eq(sellBridgeSetupItems.setupId, row.setupId),
-            eq(sellBridgeSetupItems.status, 'published'),
-          ),
-        )
-    : [];
+  // O catálogo vem da rede: fica fora da transação.
   let body: AutomaticSetupRequest;
   try {
     body =
@@ -840,41 +877,61 @@ export async function retryFailedSetup(userId: string): Promise<SetupRetryResult
     console.error('[sellbridge] Setup retry could not be built.', { code: errorCode(error) });
     return 'catalog';
   }
-  // Soma o que esta montagem publicou ao que as anteriores já tinham publicado.
-  const publishedIds = new Set([
-    ...row.publishedProductIds,
-    ...published.map((item) => item.productId),
-  ]);
-  const products = productsToRetry(body.products, publishedIds);
-  if (products.length === 0) return 'nothing_left';
 
-  const [saved] = await db
-    .update(sellBridgeOnboarding)
-    .set({
-      setupRequest: {
-        key: `auto-setup:${userId}:retry:${randomUUID()}`,
-        body: { ...body, products },
-      },
-      publishedProductIds: [...publishedIds].toSorted(),
-      setupStatus: null,
-      setupError: null,
-      // Sem a montagem antiga, os avisos dela não se confundem com os da nova.
-      setupId: null,
-      finishedAt: null,
-    })
-    .where(
-      and(
-        eq(sellBridgeOnboarding.userId, userId),
-        eq(sellBridgeOnboarding.setupStatus, 'failed'),
-        row.setupId === null
-          ? isNull(sellBridgeOnboarding.setupId)
-          : eq(sellBridgeOnboarding.setupId, row.setupId),
-      ),
-    )
-    .returning({ id: sellBridgeOnboarding.userId });
-  if (!saved) return 'unavailable';
-  await startAutomaticSetup(userId);
-  return 'retried';
+  const result = await db.transaction(async (tx): Promise<SetupRetryResult> => {
+    const [current] = await tx
+      .select({
+        setupStatus: sellBridgeOnboarding.setupStatus,
+        setupId: sellBridgeOnboarding.setupId,
+        setupError: sellBridgeOnboarding.setupError,
+        publishedProductIds: sellBridgeOnboarding.publishedProductIds,
+      })
+      .from(sellBridgeOnboarding)
+      .where(eq(sellBridgeOnboarding.userId, userId))
+      .for('update');
+    if (current?.setupStatus !== 'failed' || current.setupId !== row.setupId) return 'unavailable';
+    // Lidos com a linha da loja travada: um aviso de produto publicado grava sob a mesma trava
+    // (apply-event), então nada publicado agora escapa da lista e vai de novo.
+    const published = current.setupId
+      ? await tx
+          .select({ productId: sellBridgeSetupItems.productId })
+          .from(sellBridgeSetupItems)
+          .where(
+            and(
+              eq(sellBridgeSetupItems.setupId, current.setupId),
+              eq(sellBridgeSetupItems.status, 'published'),
+            ),
+          )
+      : [];
+    // Soma o que esta montagem publicou ao que as anteriores já tinham publicado.
+    const publishedIds = new Set([
+      ...current.publishedProductIds,
+      ...published.map((item) => item.productId),
+    ]);
+    const products = productsToRetry(body.products, publishedIds);
+    if (products.length === 0) return 'nothing_left';
+    if (!(await approve(tx, current.setupError))) return 'staff_changed';
+    await tx
+      .update(sellBridgeOnboarding)
+      .set({
+        setupRequest: {
+          key: `auto-setup:${userId}:retry:${randomUUID()}`,
+          body: { ...body, products },
+        },
+        publishedProductIds: [...publishedIds].toSorted(),
+        setupStatus: null,
+        setupError: null,
+        // Sem a montagem antiga, os avisos dela não se confundem com os da nova.
+        setupId: null,
+        finishedAt: null,
+        // O aviso de fim da nova tentativa aparece de novo para a aluna.
+        noticeSeenAt: null,
+      })
+      .where(eq(sellBridgeOnboarding.userId, userId));
+    return 'retried';
+  });
+  if (result === 'retried') await startAutomaticSetup(userId);
+  return result;
 }
 
 /** O worker também retoma montagens interrompidas antes ou durante o envio. */
@@ -891,7 +948,7 @@ export async function retryStalledSetups(shouldContinue = () => true) {
         eq(sellBridgeOnboarding.connectionStatus, 'connected'),
         isNotNull(sellBridgeAccounts.ownerConfirmedAt),
         isNotNull(sellBridgeOnboarding.publishAuthorizedAt),
-        effectiveProductAccess(sellBridgeOnboarding.userId, 'loja-pronta'),
+        operationalAccess(sellBridgeOnboarding.userId),
         or(
           isNull(sellBridgeOnboarding.setupStatus),
           autopilot ? eq(sellBridgeOnboarding.setupStatus, 'awaiting_approval') : undefined,
