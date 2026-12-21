@@ -70,3 +70,11 @@ test('a loja automática permite a autorização no envio sem JavaScript', async
     (await responseFor('/minha-loja/shopee/retorno')).headers.get('Content-Security-Policy'),
   ).toEndWith("form-action 'self'");
 });
+
+test('a política geral começa fechada e só embute o player da Panda', async () => {
+  const policy = (await responseFor('/sll')).headers.get('Content-Security-Policy');
+  expect(policy).toStartWith("default-src 'self'");
+  expect(policy).toContain('frame-src https://player-vz-dbb97dad-52b.tv.pandavideo.com.br;');
+  expect(policy).toContain("object-src 'none'");
+  expect(policy).toContain("base-uri 'self'");
+});
