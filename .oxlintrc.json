@@ -37,7 +37,17 @@
       }
     ]
   },
-  "ignorePatterns": [".next/**", "out/**", "build/**", "drizzle/**", "next-env.d.ts"],
+  "ignorePatterns": [
+    ".next/**",
+    "out/**",
+    "build/**",
+    "drizzle/**",
+    "next-env.d.ts",
+    "tmp/**",
+    "output/**",
+    ".agents/**",
+    ".claude/**"
+  ],
   "overrides": [
     {
       "files": [
