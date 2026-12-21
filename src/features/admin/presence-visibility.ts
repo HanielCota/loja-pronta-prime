@@ -1,17 +1,17 @@
-import { isPlatformOwner } from '@/features/staff/staff-access';
+import { hasAdminRole } from '@/lib/account-roles';
 
 /**
- * Esconder alguém da lista "Online agora" é decisão de dono da plataforma (PLATFORM_OWNER_EMAILS,
- * com o e-mail confirmado e a função de admin). A lista vem da configuração, não do código: trocar
- * quem cuida disso não exige versão nova, e um e-mail ainda não confirmado não ganha o poder.
+ * Esconder alguém de "Online agora" é só da dona designada. O e-mail precisa estar confirmado:
+ * um admin que trocasse o próprio e-mail para este, sem confirmar, não ganha o poder.
  */
-export function canManagePresenceVisibility(
-  account: {
-    email?: string | null | undefined;
-    emailVerified?: boolean | null | undefined;
-    role?: string | null | undefined;
-  },
-  owners: readonly string[],
-): boolean {
-  return isPlatformOwner(account, owners);
+export function canManagePresenceVisibility(account: {
+  email: string;
+  emailVerified?: boolean | null | undefined;
+  role?: string | null | undefined;
+}): boolean {
+  return (
+    account.email.trim().toLowerCase() === 'beedfialho@gmail.com' &&
+    account.emailVerified === true &&
+    hasAdminRole(account.role)
+  );
 }

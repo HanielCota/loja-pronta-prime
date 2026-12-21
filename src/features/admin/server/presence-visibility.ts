@@ -2,8 +2,6 @@ import { asc, eq, notExists } from 'drizzle-orm';
 import { notFound } from 'next/navigation';
 import { db } from '@/server/db';
 import { hiddenUserPresence, user, userPresence } from '@/server/db/schema';
-import { env } from '@/config/env';
-import { parsePlatformOwners } from '@/features/staff/staff-access';
 import { canManagePresenceVisibility } from '../presence-visibility';
 import { requireAdmin } from './access';
 
@@ -17,16 +15,9 @@ export function visiblePresenceCondition() {
   );
 }
 
-/** Lida a cada chamada: os donos vêm da configuração do servidor. */
-export function isPresenceVisibilityOwner(
-  account: Parameters<typeof canManagePresenceVisibility>[0],
-) {
-  return canManagePresenceVisibility(account, parsePlatformOwners(env.PLATFORM_OWNER_EMAILS));
-}
-
 export async function requirePresenceVisibilityOwner() {
   const session = await requireAdmin('/admin/online');
-  if (!isPresenceVisibilityOwner(session.user)) notFound();
+  if (!canManagePresenceVisibility(session.user)) notFound();
   return session;
 }
 

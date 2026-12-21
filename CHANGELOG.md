@@ -35,9 +35,8 @@ left unchanged by the owner's decision.
   `store_templates_discount_check` to 5, 10, 15, 20, 25, 30. `createSellBridgeCode` no longer
   deletes expired codes per request (`pruneExpiredAuthRows` covers them).
 - Fix(admin): an admin email change revokes the target's sessions and staff-started visits; staff
-  guards reject sessions with an unverified email. Presence-visibility control uses
-  `PLATFORM_OWNER_EMAILS` plus a verified email instead of a hardcoded address — the previous
-  owner address must be listed in `PLATFORM_OWNER_EMAILS` before deploy.
+  guards reject sessions with an unverified email. The presence-visibility control keeps its
+  designated address and now also requires that email to be verified.
 - Fix(errors): separate per-process write budgets for browser (20/min) and server (60/min)
   error reports.
 - Fix(hotmart): recoverability ignores the email-changed suffix; older approved events may

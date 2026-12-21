@@ -8,10 +8,8 @@ import { PresenceTable } from '@/features/admin/components/presence-table';
 import { requireAdmin } from '@/features/admin/server/access';
 import { getOnlineStudents } from '@/features/admin/server/online';
 import { cn } from '@/lib/utils';
-import {
-  getHiddenPresenceAccounts,
-  isPresenceVisibilityOwner,
-} from '@/features/admin/server/presence-visibility';
+import { canManagePresenceVisibility } from '@/features/admin/presence-visibility';
+import { getHiddenPresenceAccounts } from '@/features/admin/server/presence-visibility';
 import { PresenceVisibilityManager } from '@/features/admin/components/presence-visibility-manager';
 import { ONLINE_WINDOW_MS } from '@/features/presence/presence';
 
@@ -35,7 +33,7 @@ export default async function AdminOnlinePage({
   searchParams: Promise<{ visibility?: string }>;
 }) {
   const session = await requireAdmin('/admin/online');
-  const owner = isPresenceVisibilityOwner(session.user);
+  const owner = canManagePresenceVisibility(session.user);
   const [{ now, rows, total }, hiddenAccounts, params] = await Promise.all([
     getOnlineStudents(),
     owner ? getHiddenPresenceAccounts() : Promise.resolve([]),

@@ -52,7 +52,7 @@ export const patchNotes: readonly PatchNoteDay[] = [
         kind: 'Correção',
         title: 'Trocar o e-mail de uma conta encerra as sessões abertas',
         description:
-          'Ao trocar o e-mail de uma conta no painel, as sessões abertas dela são encerradas. Quem é da equipe só volta a usar o painel depois de confirmar o e-mail novo. O controle de esconder alguém em “Online agora” passa a valer para os donos da plataforma com e-mail confirmado.',
+          'Ao trocar o e-mail de uma conta no painel, as sessões abertas dela são encerradas. Quem é da equipe só volta a usar o painel depois de confirmar o e-mail novo. O controle de esconder alguém em “Online agora” continua com a mesma pessoa, agora só com o e-mail confirmado.',
       },
       {
         kind: 'Correção',
