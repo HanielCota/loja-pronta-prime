@@ -1,4 +1,5 @@
 import { NextResponse, after } from 'next/server';
+import { env } from '@/config/env';
 import { SUPPORT_TOPICS } from '@/features/support/contacts';
 import { getSupportPhones } from '@/features/support/server/contacts';
 import {
@@ -26,7 +27,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ assu
   });
   if (!href) {
     return NextResponse.redirect(
-      new URL(source === 'login' ? '/suporte/acesso' : '/suporte', request.url),
+      // Origem da configuração, não do pedido: o Host do pedido pode vir trocado por um proxy.
+      new URL(source === 'login' ? '/suporte/acesso' : '/suporte', env.BETTER_AUTH_URL),
       303,
     );
   }
