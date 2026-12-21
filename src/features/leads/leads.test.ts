@@ -28,6 +28,7 @@ import {
   leadTags,
   leadRecord,
   parseLeadFilters,
+  parseLeadId,
   todayInBrazil,
 } from './model';
 
@@ -242,5 +243,21 @@ describe('CSV file encoding', () => {
     const utf8 = new TextEncoder().encode('\uFEFFJoão;Márcia');
     expect(decodeLeadCsv(utf8).replace(/^\uFEFF/, '')).toBe('João;Márcia');
     expect(decodeLeadCsv(new Uint8Array())).toBe('');
+  });
+});
+
+describe('ID do contato vindo de formulário', () => {
+  test('aceita o UUID com que o contato nasce', () => {
+    const id = crypto.randomUUID();
+    expect(parseLeadId(id)).toBe(id);
+  });
+
+  test('recusa vazio, caminho, consulta e arquivo', () => {
+    expect(parseLeadId(null)).toBeNull();
+    expect(parseLeadId('')).toBeNull();
+    expect(parseLeadId('../admin')).toBeNull();
+    expect(parseLeadId(`${crypto.randomUUID()}?x=1`)).toBeNull();
+    expect(parseLeadId(`${crypto.randomUUID()}/../../admin`)).toBeNull();
+    expect(parseLeadId(new File(['x'], 'id.txt'))).toBeNull();
   });
 });

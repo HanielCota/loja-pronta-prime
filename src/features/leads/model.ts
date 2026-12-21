@@ -107,6 +107,17 @@ export const EMPTY_LEAD: LeadValues = {
 };
 export const LEAD_FIELDS = Object.keys(EMPTY_LEAD) as (keyof LeadInput)[];
 
+const leadIdSchema = z.uuid();
+
+/**
+ * O ID do contato que veio de um formulário: os contatos nascem com `crypto.randomUUID()`. Qualquer
+ * outro formato (inclusive `/` ou `?`) é descartado antes de ir ao banco ou a um endereço.
+ */
+export function parseLeadId(value: FormDataEntryValue | null): string | null {
+  const parsed = leadIdSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
 const brazilianDate = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Sao_Paulo',
   year: 'numeric',
