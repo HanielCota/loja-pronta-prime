@@ -95,13 +95,6 @@ export async function rateAction(
   return runAsStudent('rateAction', async () => retired);
 }
 
-export async function emailRepliesAction(
-  _state: TicketActionState,
-  _form: FormData,
-): Promise<TicketActionState> {
-  return runAsStudent('emailRepliesAction', async () => retired);
-}
-
 export async function markMyTicketRead(_number: number, _messageId: string): Promise<void> {
   return runAsStudent('markMyTicketRead', async () => {});
 }
