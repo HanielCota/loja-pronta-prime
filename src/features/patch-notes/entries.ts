@@ -10,6 +10,65 @@ export type PatchNoteDay = {
 /** Curated daily notes, newest first. Dates follow America/Sao_Paulo. */
 export const patchNotes: readonly PatchNoteDay[] = [
   {
+    date: '2026-12-21',
+    changes: [
+      {
+        kind: 'Correção',
+        title: 'Salvar uma aluna no painel não apaga mais a função dela',
+        description:
+          'Corrigir só o nome de uma aluna no painel apagava a função “aluna” da conta. Com isso ela não conseguia entrar com a senha inicial, não recebia o e-mail de primeiro acesso e perdia o benefício do SellBridge. Agora a função fica, e as contas que já tinham perdido voltam ao normal quando esta versão for ao ar.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Visita da equipe em Minha loja só mostra a situação',
+        description:
+          'Ao entrar na conta de uma aluna, a página Minha loja não liga mais a loja na Shopee, não envia a conta ao SellBridge e não marca o aviso de fim como visto. Antes, abrir a página na visita podia fazer essas coisas no lugar da aluna.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Conta bloqueada não publica loja automática',
+        description:
+          'Conta bloqueada pelo admin não envia mais o CPF ao SellBridge nem publica a loja. Se o bloqueio sair e a aluna ainda tiver acesso, a loja volta para a fila. Tirar o acesso à Loja Pronta no painel também apaga o CPF guardado.',
+      },
+      {
+        kind: 'Correção',
+        title: '“Aprovar e publicar” aprova a loja que está na tela',
+        description:
+          'Se a marca, o modelo ou os produtos mudaram depois que a página foi aberta, a aprovação para e pede para conferir de novo. Aprovar, tentar de novo, trocar o modelo e ligar o piloto automático conferem se a pessoa ainda tem permissão, e o histórico é gravado junto.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Loja automática mais segura contra repetição',
+        description:
+          'Uma resposta incompleta do SellBridge não encerra mais a montagem como falha: a plataforma repete o mesmo pedido, sem anúncio duplicado. Produto já publicado não volta a aparecer como falha nem é enviado de novo em “Tentar de novo”. Depois de tentar de novo, o aviso de fim volta a aparecer para a aluna. Os botões de ligar e conferir a loja têm limite de toques seguidos, e o CPF é apagado depois de recusas repetidas do SellBridge.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Lista de lojas automáticas mais rápida',
+        description:
+          'A lista de Lojas automáticas carrega menos dados e nunca esconde lojas que esperam aprovação ou tiveram problema, mesmo com muitas lojas. O desconto dos modelos aceita no banco só os degraus da tela (5% a 30%).',
+      },
+      {
+        kind: 'Correção',
+        title: 'Trocar o e-mail de uma conta encerra as sessões abertas',
+        description:
+          'Ao trocar o e-mail de uma conta no painel, as sessões abertas dela são encerradas. Quem é da equipe só volta a usar o painel depois de confirmar o e-mail novo. O controle de esconder alguém em “Online agora” passa a valer para os donos da plataforma com e-mail confirmado.',
+      },
+      {
+        kind: 'Correção',
+        title: 'Compras da Hotmart com e-mail trocado',
+        description:
+          'Compras em que a Hotmart trocou o e-mail da compradora voltam a ser reprocessadas quando ficam pendentes. Um aviso mais antigo com a data da compra agora completa a data que faltava, sem mudar a situação da compra.',
+      },
+      {
+        kind: 'Melhoria',
+        title: 'Mais proteção nas páginas e nos envios',
+        description:
+          'Política de segurança mais restrita em todas as páginas. Downloads das Ferramentas do SLL conferem a sessão e o acesso de novo antes de enviar o arquivo. Imagens das mudanças da loja são conferidas pelo formato real. Erros enviados pelo navegador têm um limite próprio e não escondem mais os erros do servidor.',
+      },
+    ],
+  },
+  {
     date: '2026-12-18',
     changes: [
       {
