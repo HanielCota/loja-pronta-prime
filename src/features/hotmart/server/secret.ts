@@ -1,17 +1,22 @@
 import {
   createCipheriv,
   createDecipheriv,
+  createHash,
   hkdfSync,
   randomBytes,
   timingSafeEqual,
 } from 'node:crypto';
 import { env } from '@/config/env';
 
+// A derivação é fixa por processo: calcular uma vez evita refazê-la a cada aviso da Hotmart.
+let encryptionKey: Buffer | undefined;
+
 function key(): Buffer {
   // Derive a separate encryption key from the required application secret.
-  return Buffer.from(
+  encryptionKey ??= Buffer.from(
     hkdfSync('sha256', env.BETTER_AUTH_SECRET, 'loja-pronta-prime', 'hotmart-hottok-v1', 32),
   );
+  return encryptionKey;
 }
 
 export function encryptHottok(value: string): string {
@@ -27,7 +32,10 @@ export function decryptHottok(value: string): string {
     throw new Error('Invalid stored Hotmart token.');
   }
 
-  const decipher = createDecipheriv('aes-256-gcm', key(), Buffer.from(iv, 'base64url'));
+  // Tamanho da etiqueta fixo: sem ele, uma etiqueta truncada guardada no banco ainda passaria.
+  const decipher = createDecipheriv('aes-256-gcm', key(), Buffer.from(iv, 'base64url'), {
+    authTagLength: 16,
+  });
   decipher.setAuthTag(Buffer.from(tag, 'base64url'));
   return Buffer.concat([
     decipher.update(Buffer.from(encrypted, 'base64url')),
@@ -35,12 +43,15 @@ export function decryptHottok(value: string): string {
   ]).toString('utf8');
 }
 
+function digest(value: string): Buffer {
+  return createHash('sha256').update(value).digest();
+}
+
+/** Compara os resumos de tamanho fixo: o tempo da comparação não revela o tamanho do token. */
 export function verifyHottok(received: string | null, expected: string): boolean {
   if (!received) {
     return false;
   }
 
-  const one = Buffer.from(received);
-  const two = Buffer.from(expected);
-  return one.length === two.length && timingSafeEqual(one, two);
+  return timingSafeEqual(digest(received), digest(expected));
 }
