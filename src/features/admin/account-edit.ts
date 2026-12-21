@@ -40,13 +40,14 @@ export function parseAccountEdit(data: FormData): AccountEdit | null {
 
 /**
  * Liga ou desliga só a função admin, sem perder outras que o Better Auth tenha guardado (ele
- * separa por vírgula). Sem nenhuma função, volta a ser null, como numa conta nova.
+ * separa por vírgula). Sem nenhuma função, volta a ser `user`, como numa conta nova: o login, o
+ * e-mail de primeiro acesso e a ponte do SellBridge só aceitam aluna com `role = 'user'`.
  */
-export function withAdminRole(role: string | null | undefined, admin: boolean): string | null {
+export function withAdminRole(role: string | null | undefined, admin: boolean): string {
   const others = (role ?? '')
     .split(',')
     .map((item) => item.trim())
     .filter((item) => item && item !== 'admin' && item !== 'user');
   const roles = admin ? ['admin', ...others] : others;
-  return roles.length ? roles.join(',') : null;
+  return roles.length ? roles.join(',') : 'user';
 }

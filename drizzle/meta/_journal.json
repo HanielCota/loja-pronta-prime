@@ -869,6 +869,13 @@
       "when": 1797878631767,
       "tag": "0123_automatic-store-claim-and-indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1797878632244,
+      "tag": "0124_student-role-backfill",
+      "breakpoints": true
     }
   ]
 }

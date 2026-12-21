@@ -53,9 +53,14 @@ describe('parseAccountEdit', () => {
 describe('withAdminRole', () => {
   test('liga e desliga só a função admin', () => {
     expect(withAdminRole(null, true)).toBe('admin');
-    expect(withAdminRole('admin', false)).toBeNull();
     expect(withAdminRole('admin,support', false)).toBe('support');
     expect(withAdminRole('support', true)).toBe('admin,support');
-    expect(withAdminRole('user', false)).toBeNull();
+  });
+
+  test('aluna fica com a função user, que o login e a ponte do SellBridge exigem', () => {
+    expect(withAdminRole('admin', false)).toBe('user');
+    expect(withAdminRole('user', false)).toBe('user');
+    expect(withAdminRole(null, false)).toBe('user');
+    expect(withAdminRole('', false)).toBe('user');
   });
 });
