@@ -15,25 +15,13 @@ import {
   type ErrorKind,
   type ErrorSource,
 } from '../report';
+import { consumeErrorWrite, type ErrorWriteBudget } from '../write-budget';
 
-/**
- * Teto de gravações por minuto em cada processo. Se o banco cair, toda página dá erro e cada erro
- * tentaria gravar: sem teto, o registro de erros pioraria a queda.
- */
-const MAX_WRITES_PER_MINUTE = 60;
+// Um teto por origem e por processo (ver `write-budget.ts`); no global, sobrevive ao recarregar do dev.
+const globalForErrors = globalThis as unknown as { appErrorWriteBudget?: ErrorWriteBudget };
 
-const globalForErrors = globalThis as unknown as {
-  appErrorWrites?: { windowStart: number; count: number };
-};
-
-function withinBudget(now: number): boolean {
-  const budget = (globalForErrors.appErrorWrites ??= { windowStart: now, count: 0 });
-  if (now - budget.windowStart >= 60_000) {
-    budget.windowStart = now;
-    budget.count = 0;
-  }
-  budget.count += 1;
-  return budget.count <= MAX_WRITES_PER_MINUTE;
+function withinBudget(source: ErrorSource, now: number): boolean {
+  return consumeErrorWrite((globalForErrors.appErrorWriteBudget ??= {}), source, now);
 }
 
 type ErrorRecord = ErrorDetails & {
@@ -50,7 +38,7 @@ type ErrorRecord = ErrorDetails & {
  * pode virar um segundo erro na tela.
  */
 export async function recordError(record: ErrorRecord): Promise<void> {
-  if (isFrameworkSignal(record) || !withinBudget(Date.now())) return;
+  if (isFrameworkSignal(record) || !withinBudget(record.source, Date.now())) return;
 
   const path = pathOnly(record.path);
   const route = record.route ? pathOnly(record.route) : routePattern(path);
