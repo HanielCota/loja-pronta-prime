@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import type { ProductId } from '@/config/products';
 import type { db } from '@/server/db';
 import { manualProductGrants, studentProducts } from '@/server/db/schema';
+import { pauseSellBridgeAccountWithoutAccess } from '@/features/automatic-store/server/flow';
 
 type ProductAccessChange = 'changed' | 'unchanged';
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -56,5 +57,9 @@ export async function revokeProductAccess(
     select exists (select 1 from membership) or exists (select 1 from manual)
       or exists (select 1 from historical) or exists (select 1 from exclusions) as changed
   `);
-  return result?.changed ? 'changed' : 'unchanged';
+  if (!result?.changed) return 'unchanged';
+  // Como no reembolso da Hotmart: a conta pendente no SellBridge para e o CPF guardado é apagado
+  // (só se nenhuma outra fonte ainda dá acesso à Loja Pronta; a função confere).
+  if (product === 'loja-pronta') await pauseSellBridgeAccountWithoutAccess(tx, userId);
+  return 'changed';
 }
