@@ -34,7 +34,7 @@ import { hasAdminRole, isStudentRole } from '@/lib/account-roles';
 import { progressResetMessage } from '../progress-reset';
 import { requireAdmin } from './access';
 import { env } from '@/config/env';
-import { parsePlatformOwners } from '@/features/staff/staff-access';
+import { isStaffRole, parsePlatformOwners } from '@/features/staff/staff-access';
 import { OWNER_ONLY_STAFF_CHANGE, mustReverifyEmail, staffChangeRefusal } from '../staff-guard';
 import { hasCurrentAdminSession, lockAdminAccountTarget } from './current-session';
 import { deleteStudentProgress } from './student-progress-reset';
@@ -294,6 +294,9 @@ export async function saveAccount(
         await revokeAccountAccess(tx, id, promoted, wasAdmin);
       } else if (emailChanged) {
         await revokePasswordResetLinks(tx, id);
+        // As sessões abertas (e as visitas que a pessoa da equipe abriu) entraram com o e-mail
+        // antigo: sem encerrar, quem estava dentro seguia na conta depois da troca.
+        await revokeAccountSessions(tx, id, 'credentialsChanged', isStaffRole(target.role));
       }
 
       if (emailChanged) {

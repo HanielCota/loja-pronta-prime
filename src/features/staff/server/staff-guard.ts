@@ -1,7 +1,12 @@
 import { notFound, redirect } from 'next/navigation';
 import { authHref } from '@/features/auth/links';
 import { getSessionState, needsFirstPassword } from '@/features/auth/server/session';
-import { hasStaffPermission, isStaffRole, type StaffPermission } from '../staff-access';
+import {
+  hasConfirmedStaffEmail,
+  hasStaffPermission,
+  isStaffRole,
+  type StaffPermission,
+} from '../staff-access';
 import { VISIT_OVER_PATH } from '@/lib/visit-window';
 
 /**
@@ -18,7 +23,11 @@ export async function requireStaff(path: string, permission: StaffPermission) {
   if (state.status === 'visit_over') redirect(VISIT_OVER_PATH);
   const { session } = state;
   if (needsFirstPassword(session.user)) redirect(authHref('/primeiro-acesso', path));
-  if (session.session.impersonatedBy || !hasStaffPermission(session.user.role, permission))
+  if (
+    session.session.impersonatedBy ||
+    !hasConfirmedStaffEmail(session.user) ||
+    !hasStaffPermission(session.user.role, permission)
+  )
     notFound();
   return session;
 }
@@ -37,6 +46,7 @@ export async function readStaffSession(permission: StaffPermission) {
   if (state.status !== 'active') return null;
   const { session } = state;
   if (session.session.impersonatedBy || needsFirstPassword(session.user)) return null;
+  if (!hasConfirmedStaffEmail(session.user)) return null;
   if (!hasStaffPermission(session.user.role, permission)) return null;
   return session;
 }
@@ -49,6 +59,7 @@ export async function readStaffFrameSession() {
   if (
     session.session.impersonatedBy ||
     needsFirstPassword(session.user) ||
+    !hasConfirmedStaffEmail(session.user) ||
     !isStaffRole(session.user.role)
   )
     return null;
