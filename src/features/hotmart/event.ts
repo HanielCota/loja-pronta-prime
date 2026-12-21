@@ -95,6 +95,22 @@ export function shouldApplyEvent(
 }
 
 /**
+ * Compra aprovada gravada sem a data original: um aviso aprovado com a data completa só essa
+ * data, mesmo que seja mais antigo que o último aplicado (a Hotmart não garante a ordem). Não vale
+ * pra compra desativada: reembolso e chargeback continuam terminais.
+ */
+export function backfillsPurchaseDate(
+  current: { active: boolean; purchasedAt: Date | null } | undefined,
+  next: { active: boolean; orderDate: Date | null },
+): boolean {
+  if (!current?.active || !next.active || current.purchasedAt) {
+    return false;
+  }
+
+  return next.orderDate !== null && Number.isFinite(next.orderDate.getTime());
+}
+
+/**
  * Compare a notification with the stored purchase. A changed buyer email preserves the original
  * account link. A different product cannot change the purchase.
  */

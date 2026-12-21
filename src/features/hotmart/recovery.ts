@@ -11,14 +11,41 @@ export const pendingRefundResult = HOTMART_RETRYABLE_RESULTS[3];
 export const staleHotmartEventResult = 'Aviso antigo; acesso mantido.';
 export const HOTMART_REVOCATION_EVENTS = ['PURCHASE_REFUNDED', 'PURCHASE_CHARGEBACK'] as const;
 
+/**
+ * Aviso que a compra mudou de e-mail na Hotmart: vai no fim do resultado guardado. As regras de
+ * recuperação comparam o resultado sem ele; senão, a compra sem data de quem trocou o e-mail
+ * deixava de ser reaberta e a Hotmart parava de reenviar.
+ */
+export const hotmartEmailChangedNote = ' O email mudou na Hotmart; a compra segue na mesma conta.';
+
+export function withHotmartEmailChangedNote(result: string): string {
+  return result + hotmartEmailChangedNote;
+}
+
+/** O resultado sem o aviso de e-mail trocado, pra comparar com as listas acima. */
+export function hotmartResultBase(result: string): string {
+  return result.endsWith(hotmartEmailChangedNote)
+    ? result.slice(0, -hotmartEmailChangedNote.length)
+    : result;
+}
+
+/** Todas as formas guardadas (com e sem o aviso de e-mail), para os filtros no banco. */
+export const HOTMART_RETRYABLE_STORED_RESULTS: readonly string[] =
+  HOTMART_RETRYABLE_RESULTS.flatMap((result) => [result, withHotmartEmailChangedNote(result)]);
+export const STALE_HOTMART_STORED_RESULTS: readonly string[] = [
+  staleHotmartEventResult,
+  withHotmartEmailChangedNote(staleHotmartEventResult),
+];
+
 export function isRetryableHotmartResult(result: string) {
-  return HOTMART_RETRYABLE_RESULTS.some((item) => item === result);
+  const base = hotmartResultBase(result);
+  return HOTMART_RETRYABLE_RESULTS.some((item) => item === base);
 }
 
 export function canRetryStoredHotmartEvent(result: string, event: string): boolean {
   return (
     isRetryableHotmartResult(result) ||
-    (result === staleHotmartEventResult && purchaseEffect(event) === 'revoke')
+    (hotmartResultBase(result) === staleHotmartEventResult && purchaseEffect(event) === 'revoke')
   );
 }
 

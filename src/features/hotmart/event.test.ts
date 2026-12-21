@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  backfillsPurchaseDate,
   cleanBuyerName,
   parseHotmartEvent,
   purchaseEffect,
@@ -189,5 +190,24 @@ describe('avisos da Hotmart', () => {
     expect(
       transactionMismatch(purchase, { buyerEmail: 'ana@novo.com', productUcode: 'outro' }),
     ).toBe('product');
+  });
+
+  test('aviso aprovado mais antigo completa só a data que faltava', () => {
+    const orderDate = new Date('2026-10-01T12:00:00Z');
+    const undated = { active: true, purchasedAt: null };
+    expect(backfillsPurchaseDate(undated, { active: true, orderDate })).toBe(true);
+    // Sem data no aviso, nada a completar.
+    expect(backfillsPurchaseDate(undated, { active: true, orderDate: null })).toBe(false);
+    expect(backfillsPurchaseDate(undated, { active: true, orderDate: new Date(NaN) })).toBe(false);
+    // Data já gravada não é trocada por aviso antigo.
+    expect(
+      backfillsPurchaseDate({ active: true, purchasedAt: orderDate }, { active: true, orderDate }),
+    ).toBe(false);
+    // Reembolso continua terminal: nem a compra desativada nem um aviso de reembolso completam.
+    expect(
+      backfillsPurchaseDate({ active: false, purchasedAt: null }, { active: true, orderDate }),
+    ).toBe(false);
+    expect(backfillsPurchaseDate(undated, { active: false, orderDate })).toBe(false);
+    expect(backfillsPurchaseDate(undefined, { active: true, orderDate })).toBe(false);
   });
 });

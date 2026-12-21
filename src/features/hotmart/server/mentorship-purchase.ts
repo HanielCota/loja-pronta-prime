@@ -2,7 +2,7 @@ import { sql, type SQLWrapper } from 'drizzle-orm';
 import { env } from '@/config/env';
 import { db } from '@/server/db';
 import { hotmartPurchases } from '@/server/db/schema';
-import { HOTMART_RETRYABLE_RESULTS } from '../recovery';
+import { HOTMART_RETRYABLE_STORED_RESULTS } from '../recovery';
 
 export const mentorshipProductUcode = env.HOTMART_MENTORSHIP_PRODUCT_UCODE;
 
@@ -37,7 +37,7 @@ export function mentorshipPurchaseGrantsAccess() {
         and (e.product_id is null or ${p.productId} is null or e.product_id = ${p.productId})
         and e.event in ('PURCHASE_REFUNDED', 'PURCHASE_CHARGEBACK')
         and e.result in (${sql.join(
-          HOTMART_RETRYABLE_RESULTS.map((result) => sql`${result}`),
+          HOTMART_RETRYABLE_STORED_RESULTS.map((result) => sql`${result}`),
           sql`, `,
         )})
     )
