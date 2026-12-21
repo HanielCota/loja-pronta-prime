@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { readLimitedBody, RequestBodyTooLargeError } from '@/lib/request-body';
+import { toSafeWebUrl } from '@/lib/urls';
 import { parseSellBridgeBridgeConfig } from '@/features/sellbridge/bridge-config';
 import type { AutomaticSetupRequest } from '../setup-products';
 
@@ -20,9 +21,14 @@ export class PartnerApiError extends Error {
     this.name = 'PartnerApiError';
   }
 
-  /** Rede, 5xx ou limite: vale tentar de novo mais tarde com a mesma chave. */
+  /**
+   * Rede, 5xx ou limite: vale tentar de novo mais tarde com a mesma chave. Um 2xx com resposta
+   * ilegível também: o SellBridge pode ter aceitado o pedido, então o resultado é incerto e só a
+   * repetição com a mesma chave (e o mesmo corpo) diz o que aconteceu, sem pedido duplicado.
+   */
   get retryable() {
-    return this.status === null || this.status === 429 || this.status >= 500;
+    if (this.status === null || this.status === 429 || this.status >= 500) return true;
+    return this.status >= 200 && this.status < 300;
   }
 }
 
@@ -113,6 +119,18 @@ async function partnerRequest<T>(
   );
 }
 
+/**
+ * Endereço que vira link na tela (loja na Shopee, termos): só https e sem usuário ou senha.
+ * `z.url()` sozinho aceita `javascript:` e `data:`.
+ */
+const webLink = z
+  .string()
+  .max(2048)
+  .refine((value) => toSafeWebUrl(value)?.startsWith('https://') === true);
+
+/** O link da loja é um extra: um endereço que não serve some, e o resto da resposta vale. */
+const shopLink = webLink.nullable().optional().catch(null);
+
 const outcomeSchema = z.enum(['created', 'linked_by_email', 'linked_by_cpf', 'needs_support']);
 const accountAnswer = z.object({
   outcome: outcomeSchema,
@@ -151,7 +169,7 @@ const accountState = accountAnswer.extend({
     .object({
       storeId: z.string().max(128),
       shopId: z.union([z.string().max(128), z.number()]).transform(String),
-      shopUrl: z.string().max(2048).nullable().optional(),
+      shopUrl: shopLink,
     })
     .nullable()
     .optional(),
@@ -167,7 +185,7 @@ export async function readPartnerAccount(subject: string, options: PartnerOption
   return data;
 }
 
-const termsSchema = z.object({ version: z.string().min(1).max(40), url: z.url() });
+const termsSchema = z.object({ version: z.string().min(1).max(40), url: webLink });
 
 export async function readCurrentTerms(options: PartnerOptions = {}) {
   const { data } = await partnerRequest('GET', '/terms/current', termsSchema, options);
@@ -204,7 +222,7 @@ const connectionAnswer = z.union([
   z.object({
     status: z.literal('already_connected'),
     storeId: z.string().max(128),
-    shopUrl: z.string().max(2048).nullable().optional(),
+    shopUrl: shopLink,
   }),
   z.object({
     connectionId: z.uuid(),

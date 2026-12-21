@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { env } from '@/config/env';
 import { requireProductAction } from '@/features/products/server/access';
 import { runAsStudent } from '@/features/staff/server/impersonation';
+import { consumeAttempt } from '@/server/auth/rate-limit';
 import { getClientAddress } from '@/server/request/client-ip';
 import { AUTOMATIC_STORE_PATH, SHOPEE_RETURN_PATH } from '../journey';
 import {
@@ -58,6 +59,10 @@ export async function acceptTermsAction(formData: FormData): Promise<void> {
 export async function connectShopeeAction(): Promise<void> {
   return runAsStudent('connectShopeeAction', async () => {
     const userId = await requireStep('shopee');
+    // Cada toque cria uma ligação no SellBridge: rajadas e várias abas param aqui.
+    if (!(await consumeAttempt('shopeePerUser', userId))) {
+      redirect(`${AUTOMATIC_STORE_PATH}?erro=aguarde`);
+    }
     const returnUrl = new URL(SHOPEE_RETURN_PATH, env.BETTER_AUTH_URL).href;
     let destination: string | null;
     try {
@@ -79,6 +84,10 @@ export async function checkShopeeConnectionAction(): Promise<void> {
     const { userId } = await requireProductAction('loja-pronta');
     const journey = await readJourney(userId);
     if (journey?.step === 'shopee' && journey.onboarding?.connectionStatus === 'started') {
+      // Cada conferência pergunta ao SellBridge: o mesmo limite das consultas da aluna.
+      if (!(await consumeAttempt('sellBridgePerUser', userId))) {
+        redirect(`${AUTOMATIC_STORE_PATH}?erro=aguarde`);
+      }
       await recoverShopeeConnection(userId);
     }
     redirect(AUTOMATIC_STORE_PATH);

@@ -862,6 +862,13 @@
       "when": 1797608625922,
       "tag": "0122_store-template-discount",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1797878631767,
+      "tag": "0123_automatic-store-claim-and-indexes",
+      "breakpoints": true
     }
   ]
 }

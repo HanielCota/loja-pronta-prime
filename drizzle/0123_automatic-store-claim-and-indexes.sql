@@ -1,0 +1,5 @@
+ALTER TABLE "store_templates" DROP CONSTRAINT "store_templates_discount_check";--> statement-breakpoint
+ALTER TABLE "sellbridge_onboarding" ADD COLUMN "setup_claim_id" uuid;--> statement-breakpoint
+CREATE INDEX "sellbridge_accounts_updated_idx" ON "sellbridge_accounts" USING btree ("updated_at" DESC NULLS LAST,"user_id");--> statement-breakpoint
+CREATE INDEX "sellbridge_onboarding_stalled_idx" ON "sellbridge_onboarding" USING btree ("updated_at") WHERE "sellbridge_onboarding"."connection_status" = 'connected' and ("sellbridge_onboarding"."setup_status" is null or "sellbridge_onboarding"."setup_status" in ('sending', 'awaiting_approval'));--> statement-breakpoint
+ALTER TABLE "store_templates" ADD CONSTRAINT "store_templates_discount_check" CHECK ("store_templates"."discount_percent" is null or "store_templates"."discount_percent" in (5, 10, 15, 20, 25, 30));

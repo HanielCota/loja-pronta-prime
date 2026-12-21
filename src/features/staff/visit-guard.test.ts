@@ -33,6 +33,7 @@ const STUDENT_WRITE_ROUTES = [
   'app/api/suporte/chamados/route.ts',
   'app/api/suporte/chamados/[numero]/mensagens/route.ts',
   'app/api/shopee/callback/route.ts',
+  'app/api/sellbridge/progress/route.ts',
 ];
 
 function filesUnder(dir: string): string[] {

@@ -61,7 +61,25 @@ const results: Record<string, { text: string; error?: true }> = {
     text: 'A loja mudou de situação. Confira a página e tente de novo.',
     error: true,
   },
+  'pedido-mudou': {
+    text: 'A marca ou os produtos mudaram depois que você abriu a página. Confira de novo antes de aprovar.',
+    error: true,
+  },
+  'sem-acesso': {
+    text: 'Nada mudou: sua sessão ou seu acesso mudou. Entre de novo e tente outra vez.',
+    error: true,
+  },
 };
+
+/** O id vem da URL: um `%` solto não pode virar erro 500. */
+function decodedUserId(rawId: string) {
+  try {
+    return decodeURIComponent(rawId);
+  } catch (error) {
+    if (error instanceof URIError) return null;
+    throw error;
+  }
+}
 
 const dateTime = new Intl.DateTimeFormat('pt-BR', {
   dateStyle: 'short',
@@ -87,8 +105,9 @@ export default async function StoreSetupPage({
   searchParams: Promise<SearchParams>;
 }) {
   const { userId: rawId } = await params;
-  const userId = decodeURIComponent(rawId);
   await requireStaff(`${STORE_SETUPS_PATH}/${rawId}`, 'stores.deliver');
+  const userId = decodedUserId(rawId);
+  if (userId === null) notFound();
   const store = await readStoreSetup(userId);
   if (!store) notFound();
   const result = results[getParam((await searchParams).resultado) ?? ''];
@@ -135,6 +154,8 @@ export default async function StoreSetupPage({
         {waiting ? (
           <form action={approveStoreSetupAction}>
             <input type="hidden" name="userId" value={store.userId} />
+            {/* A versão do pedido mostrado: aprova só o que foi conferido aqui. */}
+            <input type="hidden" name="revision" value={store.requestRevision ?? ''} />
             <Button className="@min-[36rem]:w-auto @min-[36rem]:px-8">
               <Check aria-hidden="true" className="size-5" />
               Aprovar e publicar
@@ -268,7 +289,7 @@ export default async function StoreSetupPage({
               </dl>
               {store.shopUrl ? (
                 <Button asChild variant="soft">
-                  <a href={store.shopUrl}>
+                  <a href={store.shopUrl} target="_blank" rel="noreferrer">
                     <ExternalLink aria-hidden="true" className="size-5" />
                     Abrir loja na Shopee
                   </a>

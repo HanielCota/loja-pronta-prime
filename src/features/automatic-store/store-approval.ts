@@ -35,6 +35,27 @@ export function productsToRetry<T extends { productId: string }>(
 
 export type SetupItemStatus = 'queued' | 'published' | 'failed' | 'skipped';
 
+/**
+ * Um produto publicado está na Shopee: um aviso atrasado ou repetido de falha não o desfaz. É
+ * a lista que o banco usa ao gravar os avisos (setWhere).
+ */
+export const FINAL_SETUP_ITEM_STATUSES = [
+  'published',
+] as const satisfies readonly SetupItemStatus[];
+
+export function setupItemStatusMayChange(current: SetupItemStatus) {
+  const final: readonly SetupItemStatus[] = FINAL_SETUP_ITEM_STATUSES;
+  return !final.includes(current);
+}
+
+/**
+ * A versão do pedido que o suporte conferiu (md5 do pedido salvo, calculado no banco). A tela
+ * manda junto com "Aprovar": se o pedido mudou depois, a aprovação não vale.
+ */
+export function parseSetupRevision(value: unknown): string | null {
+  return typeof value === 'string' && /^[0-9a-f]{32}$/.test(value) ? value : null;
+}
+
 export const SETUP_ITEM_LABELS: Readonly<Record<SetupItemStatus, string>> = {
   queued: 'Na fila',
   published: 'Publicado',

@@ -52,48 +52,64 @@ export const sellBridgeAccounts = pgTable(
     index('sellbridge_accounts_pending_idx')
       .on(table.nextAttemptAt)
       .where(sql`${table.outcome} = 'pending'`),
+    // A lista de lojas do admin lê as mais recentes primeiro, sem ordenar a tabela inteira.
+    index('sellbridge_accounts_updated_idx').on(table.updatedAt.desc(), table.userId),
   ],
 );
 
 /** Onde a aluna está no caminho automático: termos, nicho, Shopee e montagem da loja. */
-export const sellBridgeOnboarding = pgTable('sellbridge_onboarding', {
-  userId: text('user_id')
-    .primaryKey()
-    .references(() => user.id, { onDelete: 'cascade' }),
-  niche: text('niche'),
-  termsVersion: text('terms_version'),
-  termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
-  publishAuthorizedAt: timestamp('publish_authorized_at', { withTimezone: true }),
-  connectionId: uuid('connection_id'),
-  connectionStatus: text('connection_status', {
-    enum: ['started', 'connected', 'failed'],
-  }),
-  connectionFailure: text('connection_failure'),
-  shopId: text('shop_id'),
-  shopName: text('shop_name'),
-  shopUrl: text('shop_url'),
-  templateId: uuid('template_id').references(() => storeTemplates.id, { onDelete: 'set null' }),
-  setupId: uuid('setup_id'),
-  setupRequest: jsonb('setup_request').$type<{ key: string; body: AutomaticSetupRequest }>(),
-  setupStatus: text('setup_status', {
-    enum: ['sending', 'awaiting_approval', 'running', 'completed', 'failed'],
-  }),
-  setupError: text('setup_error'),
-  // Sem o piloto automático, a loja montada espera o suporte conferir antes de ir para a Shopee.
-  approvedAt: timestamp('approved_at', { withTimezone: true }),
-  approvedBy: text('approved_by').references(() => user.id, { onDelete: 'set null' }),
-  // Produtos publicados por montagens anteriores: uma nova tentativa nunca os manda de novo.
-  publishedProductIds: jsonb('published_product_ids')
-    .$type<string[]>()
-    .notNull()
-    .default(sql`'[]'::jsonb`),
-  finishedAt: timestamp('finished_at', { withTimezone: true }),
-  noticeSeenAt: timestamp('notice_seen_at', { withTimezone: true }),
-  updatedAt: timestamp('updated_at', { withTimezone: true })
-    .notNull()
-    .defaultNow()
-    .$onUpdate(() => new Date()),
-});
+export const sellBridgeOnboarding = pgTable(
+  'sellbridge_onboarding',
+  {
+    userId: text('user_id')
+      .primaryKey()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    niche: text('niche'),
+    termsVersion: text('terms_version'),
+    termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
+    publishAuthorizedAt: timestamp('publish_authorized_at', { withTimezone: true }),
+    connectionId: uuid('connection_id'),
+    connectionStatus: text('connection_status', {
+      enum: ['started', 'connected', 'failed'],
+    }),
+    connectionFailure: text('connection_failure'),
+    shopId: text('shop_id'),
+    shopName: text('shop_name'),
+    shopUrl: text('shop_url'),
+    templateId: uuid('template_id').references(() => storeTemplates.id, { onDelete: 'set null' }),
+    setupId: uuid('setup_id'),
+    setupRequest: jsonb('setup_request').$type<{ key: string; body: AutomaticSetupRequest }>(),
+    setupStatus: text('setup_status', {
+      enum: ['sending', 'awaiting_approval', 'running', 'completed', 'failed'],
+    }),
+    setupError: text('setup_error'),
+    // Quem pegou o envio (setup_status = 'sending'). Uma execução atrasada, vencido o prazo, não
+    // grava por cima do que outra já terminou: toda gravação depois da rede confere este id.
+    setupClaimId: uuid('setup_claim_id'),
+    // Sem o piloto automático, a loja montada espera o suporte conferir antes de ir para a Shopee.
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    approvedBy: text('approved_by').references(() => user.id, { onDelete: 'set null' }),
+    // Produtos publicados por montagens anteriores: uma nova tentativa nunca os manda de novo.
+    publishedProductIds: jsonb('published_product_ids')
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+    noticeSeenAt: timestamp('notice_seen_at', { withTimezone: true }),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    // O worker procura as montagens paradas a cada volta (retryStalledSetups).
+    index('sellbridge_onboarding_stalled_idx')
+      .on(table.updatedAt)
+      .where(
+        sql`${table.connectionStatus} = 'connected' and (${table.setupStatus} is null or ${table.setupStatus} in ('sending', 'awaiting_approval'))`,
+      ),
+  ],
+);
 
 /** Um produto da montagem automática, atualizado pelos avisos do SellBridge. */
 export const sellBridgeSetupItems = pgTable(

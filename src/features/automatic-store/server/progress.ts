@@ -1,12 +1,22 @@
 import { eq } from 'drizzle-orm';
 import { db } from '@/server/db';
 import { sellBridgeOnboarding } from '@/server/db/schema';
+import { getVisit } from '@/features/auth/server/session';
+import { toSafeWebUrl } from '@/lib/urls';
 import { progressSummary, type StoreProgress } from '../journey';
 import { readJourney, readSetupItems } from './flow';
 
-/** O que o card e a página de volta da Shopee mostram. Lê só as tabelas da Loja Pronta. */
+/** A equipe vendo a conta da aluna ("Entrar como aluna"): as páginas só leem. */
+export async function isStaffVisit() {
+  return (await getVisit()) !== null;
+}
+
+/**
+ * O que o card e a página de volta da Shopee mostram. Lê só as tabelas da Loja Pronta. Durante a
+ * visita da equipe não põe a conta na fila nem chama o SellBridge (contaria como a aluna).
+ */
 export async function readStoreProgress(userId: string): Promise<StoreProgress | null> {
-  const journey = await readJourney(userId);
+  const journey = await readJourney(userId, { readOnly: await isStaffVisit() });
   if (journey === null) return null;
   const onboarding = journey.onboarding;
   const setupId = onboarding?.setupId ?? null;
@@ -14,7 +24,8 @@ export async function readStoreProgress(userId: string): Promise<StoreProgress |
   return {
     step: journey.step,
     summary: items.length === 0 ? null : progressSummary(items),
-    shopUrl: onboarding?.shopUrl ?? null,
+    // Endereço gravado antes da conferência de https pode não servir como link.
+    shopUrl: toSafeWebUrl(onboarding?.shopUrl ?? '') ?? null,
     connectionStatus: onboarding?.connectionStatus ?? null,
     connectionFailure: onboarding?.connectionFailure ?? null,
     noticePending:
@@ -23,7 +34,9 @@ export async function readStoreProgress(userId: string): Promise<StoreProgress |
   };
 }
 
+/** O aviso de fim é da aluna: a visita da equipe não o marca como visto. */
 export async function markStoreNoticeSeen(userId: string) {
+  if (await isStaffVisit()) return;
   await db
     .update(sellBridgeOnboarding)
     .set({ noticeSeenAt: new Date() })

@@ -19,9 +19,14 @@ import {
   sellBridgeEventReceipts,
   sellBridgeOnboarding,
   sellBridgeSetupItems,
+  session,
   user,
 } from '@/server/db/schema';
-import { approveStoreSetup, retryStoreSetup } from '@/features/automatic-store/server/approval';
+import {
+  approveStoreSetup,
+  readStoreSetup,
+  retryStoreSetup,
+} from '@/features/automatic-store/server/approval';
 import {
   readStoreAutopilot,
   saveStoreAutopilot,
@@ -29,6 +34,26 @@ import {
 import { rejection } from '../support/rejection';
 
 afterAll(() => db.$client.end());
+
+/** An administrator with a live session: approvals and the autopilot check both in the write. */
+async function createStaff(actor = { userId: randomUUID(), sessionId: randomUUID() }) {
+  const { userId, sessionId } = actor;
+  await db.insert(user).values({
+    id: userId,
+    email: `${userId}@example.invalid`,
+    name: 'Suporte',
+    role: 'admin',
+    emailVerified: true,
+    mustChangePassword: false,
+  });
+  await db.insert(session).values({
+    id: sessionId,
+    token: sessionId,
+    userId,
+    expiresAt: new Date(Date.now() + 600_000),
+  });
+  return actor;
+}
 
 test('a terminal event can be redelivered once the setup receipt exists', async () => {
   const subject = randomUUID();
@@ -416,6 +441,7 @@ test('a built setup waits for support until approval or the autopilot sends it',
     Object.assign(send, { preconnect: fetch.preconnect }),
   );
   const previousAutopilot = await readStoreAutopilot();
+  const staff = { userId: randomUUID(), sessionId: randomUUID() };
 
   try {
     const now = new Date();
@@ -449,7 +475,8 @@ test('a built setup waits for support until approval or the autopilot sends it',
         },
       });
     }
-    await saveStoreAutopilot(false, subjects[0]);
+    await createStaff(staff);
+    await saveStoreAutopilot(false, staff);
 
     // Sem o piloto, nada vai ao SellBridge: as duas lojas esperam o suporte.
     for (const subject of subjects) await startAutomaticSetup(subject);
@@ -459,25 +486,29 @@ test('a built setup waits for support until approval or the autopilot sends it',
     expect(await setupStatusOf(subjects[1])).toBe('awaiting_approval');
 
     // A aprovação manda só aquela loja, com quem aprovou guardado.
-    expect(await approveStoreSetup(subjects[0], subjects[1])).toBe(true);
+    // Aprova a versão que a tela mostrou; outra versão não vale.
+    const revision = (await readStoreSetup(subjects[0]))?.requestRevision ?? '';
+    expect(await approveStoreSetup(subjects[0], staff, '0'.repeat(32))).toBe('changed');
+    expect(sent).toHaveLength(0);
+    expect(await approveStoreSetup(subjects[0], staff, revision)).toBe('approved');
     expect(sent).toEqual([subjects[0]]);
     expect(await setupStatusOf(subjects[0])).toBe('running');
     expect(
       await db.query.sellBridgeOnboarding.findFirst({
         where: eq(sellBridgeOnboarding.userId, subjects[0]),
       }),
-    ).toMatchObject({ approvedBy: subjects[1] });
+    ).toMatchObject({ approvedBy: staff.userId });
     // Aprovar de novo não manda outra vez.
-    expect(await approveStoreSetup(subjects[0], subjects[1])).toBe(false);
+    expect(await approveStoreSetup(subjects[0], staff, revision)).toBe('unavailable');
 
     // Ligar o piloto solta a loja que ainda esperava.
-    await saveStoreAutopilot(true, subjects[0]);
+    await saveStoreAutopilot(true, staff);
     await retryStalledSetups();
     expect(sent).toEqual([subjects[0], subjects[1]]);
     expect(await setupStatusOf(subjects[1])).toBe('running');
   } finally {
     fetcher.mockRestore();
-    await saveStoreAutopilot(previousAutopilot, subjects[0]).catch(() => undefined);
+    await saveStoreAutopilot(previousAutopilot, staff).catch(() => undefined);
     for (const [name, value] of previousEnv) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
@@ -485,7 +516,9 @@ test('a built setup waits for support until approval or the autopilot sends it',
     for (const setupId of setupIds) {
       await db.delete(sellBridgeSetupItems).where(eq(sellBridgeSetupItems.setupId, setupId));
     }
-    await db.delete(user).where(or(eq(user.id, subjects[0]), eq(user.id, subjects[1])));
+    await db
+      .delete(user)
+      .where(or(eq(user.id, subjects[0]), eq(user.id, subjects[1]), eq(user.id, staff.userId)));
   }
 });
 
@@ -498,7 +531,7 @@ async function setupStatusOf(subject: string) {
 
 test('a failed setup retries with a new key and without the products already published', async () => {
   const subject = randomUUID();
-  const actor = randomUUID();
+  const actor = { userId: randomUUID(), sessionId: randomUUID() };
   const oldSetupId = randomUUID();
   const [published, missing] = [randomUUID(), randomUUID()];
   const env = {
@@ -550,10 +583,10 @@ test('a failed setup retries with a new key and without the products already pub
 
   try {
     const now = new Date();
-    await db.insert(user).values([
-      { id: subject, email: `${subject}@example.invalid`, name: 'Aluna' },
-      { id: actor, email: `${actor}@example.invalid`, name: 'Suporte' },
-    ]);
+    await db
+      .insert(user)
+      .values({ id: subject, email: `${subject}@example.invalid`, name: 'Aluna' });
+    await createStaff(actor);
     await saveStoreAutopilot(false, actor);
     await db.insert(manualProductGrants).values({ userId: subject, product: 'loja-pronta' });
     await db.insert(sellBridgeAccounts).values({
@@ -592,7 +625,7 @@ test('a failed setup retries with a new key and without the products already pub
       setupId: newSetupId,
       setupStatus: 'running',
       setupError: null,
-      approvedBy: actor,
+      approvedBy: actor.userId,
     });
     // A loja já não está mais com falha: clicar de novo não manda outra vez.
     expect(await retryStoreSetup(subject, actor)).toBe('unavailable');
@@ -625,6 +658,6 @@ test('a failed setup retries with a new key and without the products already pub
           eq(sellBridgeSetupItems.setupId, newSetupId),
         ),
       );
-    await db.delete(user).where(or(eq(user.id, subject), eq(user.id, actor)));
+    await db.delete(user).where(or(eq(user.id, subject), eq(user.id, actor.userId)));
   }
 });
