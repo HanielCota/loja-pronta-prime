@@ -6,7 +6,11 @@ import {
   openLearningMedia,
   streamLearningMedia,
 } from '@/features/sll/server/media-response';
-import { requireSllResourceAccess } from '@/features/sll/server/resource-access';
+import { readMediaPermissions } from '@/features/sll/server/media-access';
+import {
+  readLiveSllResourceAccess,
+  requireSllResourceAccess,
+} from '@/features/sll/server/resource-access';
 import { TOOL_MATERIALS, TOOL_MATERIALS_RESOURCE_SLUG } from '@/features/sll/tools/catalog';
 import { isSafeContentDestination } from '@/lib/urls';
 import { db } from '@/server/db';
@@ -33,7 +37,8 @@ async function toolMaterialsPublished() {
 
 export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  await requireSllResourceAccess('/sll/recursos/materiais');
+  const { session } = await requireSllResourceAccess('/sll/recursos/materiais');
+  const viewer = { userId: session.user.id, sessionId: session.session.id };
   const material = TOOL_MATERIALS.find((item) => item.slug === slug);
   if (!material || !(await toolMaterialsPublished())) {
     return mediaNotFound();
@@ -55,8 +60,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
     return mediaUnavailable();
   }
 
-  // A abertura do arquivo pode demorar: confere de novo antes de mandar o primeiro byte.
-  if (!(await confirmLearningMedia(stored, toolMaterialsPublished))) {
+  // A abertura do arquivo pode demorar: confere de novo (sessão, acesso ao SLL e página publicada)
+  // no banco antes de mandar o primeiro byte, como no material das aulas.
+  const allowed = async () =>
+    Boolean(await readMediaPermissions(viewer)) &&
+    (await readLiveSllResourceAccess(viewer.userId)) &&
+    (await toolMaterialsPublished());
+  if (!(await confirmLearningMedia(stored, allowed))) {
     return mediaNotFound();
   }
 
