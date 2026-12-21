@@ -14,21 +14,19 @@ import {
   supplierSelectionLimits,
   type SupplierCatalogArea,
 } from '../catalog-links';
+import {
+  invalidSelectionHref,
+  selectionContextSchema,
+  selectionIntentSchema,
+  type SelectionContext,
+} from '../selection-context';
 import { resolveSavedSupplierChoices } from '../supplier-choices';
 import { SellBridgeError } from './client';
 import { canCreateSellBridgeEntryLink, createSellBridgeEntryLink } from './entry-link';
 import { readSupplierSelection, writeSupplierSelection } from './selection';
 import { readGroupedSupplierSelections, readMemberSupplierCatalog } from './suppliers';
 
-export type SelectionContext = {
-  area: SupplierCatalogArea;
-  supplierId: string;
-  supplierPage: number;
-  productPage: number;
-  version: number;
-  pageProductIds?: string[];
-  removalAliases?: [string, string][];
-};
+export type { SelectionContext };
 
 function selectionHref(context: SelectionContext, status: string) {
   return supplierCatalogHref(
@@ -57,11 +55,20 @@ async function requireSelectionAccess(area: SupplierCatalogArea) {
 }
 
 export async function saveSupplierSelection(
-  context: SelectionContext,
-  intent: 'choose' | 'products' | 'remove',
+  rawContext: SelectionContext,
+  rawIntent: 'choose' | 'products' | 'remove',
   formData: FormData,
 ) {
   return runAsStudent('saveSupplierSelection', async () => {
+    // Os argumentos presos com `bind` também chegam do navegador: confere antes de usar.
+    const parsedContext = selectionContextSchema.safeParse(rawContext);
+    const parsedIntent = selectionIntentSchema.safeParse(rawIntent);
+    if (!parsedContext.success || !parsedIntent.success) {
+      redirect(invalidSelectionHref(rawContext));
+    }
+
+    const context = parsedContext.data;
+    const intent = parsedIntent.data;
     const { area, supplierId, supplierPage, version } = context;
     const userId = await requireSelectionAccess(area);
     const previous = await readSupplierSelection(userId, area);
@@ -159,8 +166,14 @@ export async function saveSupplierSelection(
   });
 }
 
-export async function continueSupplierSelection(context: SelectionContext) {
+export async function continueSupplierSelection(rawContext: SelectionContext) {
   return runAsStudent('continueSupplierSelection', async () => {
+    const parsedContext = selectionContextSchema.safeParse(rawContext);
+    if (!parsedContext.success) {
+      redirect(invalidSelectionHref(rawContext));
+    }
+
+    const context = parsedContext.data;
     const { area, supplierId, version } = context;
     const userId = await requireSelectionAccess(area);
     const selection = await readSupplierSelection(userId, area);
