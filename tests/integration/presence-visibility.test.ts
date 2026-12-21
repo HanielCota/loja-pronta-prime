@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, mock, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { eq, inArray } from 'drizzle-orm';
+import { env } from '@/config/env';
 import { db } from '@/server/db';
 import { hiddenUserPresence, session, user, userPresence } from '@/server/db/schema';
 import { ONLINE_WINDOW_MS } from '@/features/presence/presence';
@@ -11,7 +12,10 @@ const studentId = randomUUID();
 const sessionId = randomUUID();
 const visibleId = randomUUID();
 const studentEmail = `${studentId}@example.invalid`;
-let viewer = { id: ownerId, email: 'beedfialho@gmail.com', role: 'admin' };
+const ownerEmail = `${ownerId}-owner@example.invalid`;
+// Os donos vêm da configuração; o objeto do env é lido a cada conferência.
+env.PLATFORM_OWNER_EMAILS = ownerEmail;
+let viewer = { id: ownerId, email: ownerEmail, emailVerified: true, role: 'admin' };
 mock.module('@/features/admin/server/access', () => ({
   requireAdmin: async () => ({ user: viewer }),
   requireStaff: async () => {
@@ -98,7 +102,8 @@ test('hiding persists across heartbeats and removes presence from every admin su
   ).toBe('accepted');
   for (const account of [
     viewer,
-    { id: ownerId, email: 'another-admin@example.invalid', role: 'admin' },
+    { id: ownerId, email: 'another-admin@example.invalid', emailVerified: true, role: 'admin' },
+    { id: ownerId, email: ownerEmail, emailVerified: false, role: 'admin' },
   ]) {
     viewer = account;
     const { rows } = await getOnlineStudents();
@@ -112,9 +117,9 @@ test('hiding persists across heartbeats and removes presence from every admin su
   expect(
     await db.select().from(hiddenUserPresence).where(eq(hiddenUserPresence.userId, studentId)),
   ).toHaveLength(1);
-  viewer = { id: ownerId, email: 'beedfialho@gmail.com', role: 'user' };
+  viewer = { id: ownerId, email: ownerEmail, emailVerified: true, role: 'user' };
   expect(await rejectionMessage(changePresenceVisibility(form('visible')))).toContain('not-found');
-  viewer = { id: ownerId, email: 'beedfialho@gmail.com', role: 'admin' };
+  viewer = { id: ownerId, email: ownerEmail, emailVerified: true, role: 'admin' };
   expect(await rejectionMessage(changePresenceVisibility(form('visible')))).toContain(
     'redirect:/admin/online?visibility=saved',
   );
