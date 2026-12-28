@@ -3,6 +3,11 @@
 Dates use the America/Sao_Paulo time zone. Operational verification and rollout limits are
 recorded separately from code integration.
 
+## 2026-12-28
+
+- Add the 2026-12-23 Zé Mauro mentorship live recording to `data/mentorship/content.json`
+  with its own one-time release key (`mentorship-recording-2026-12-23`).
+
 ## 2026-12-21
 
 Fixes from a full code review (Claude, Codex, Gemini). The shared default student password was
